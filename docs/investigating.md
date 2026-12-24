@@ -73769,3 +73769,15 @@ obtainStyledAttributes の styleable index 解決を調査: ConstraintLayout_Lay
 - viewdbg 実測: getLayoutParams が ConstraintLayout$LayoutParams を 260 回返している — **dex インスタンスは正しくアタッチされている**(host fallback 説否定)
 - 残る断点はさらに絞られた: **(i) getViewWidget 内の iget-object(lp.widget) がフィールド解決ミスで null/別スロットを読む**(identity/field 欠陥ファミリー cont.7452 系 — LP クラスは継承階層がありフィールドレイアウトずれのリスクあり)、(ii) widget は読めるが getTargetWidget(id) の sibling 参照解決(mChildrenById map)が失敗し target 不明で接続スキップ、(iii) 接続はするが addToSolver 側で anchors がシステムに登録されない
 - 次回の一手: インタプリタにターゲット限定の iget トレースを仕込むか、MTRACEDUMPARG で getViewWidget 戻り値を観測。widget 非 null なら (ii) の map 照合(getTargetWidget は id → view → lp.widget の2段 lookup)へ進む
+
+## cont.10260 — 最有力仮説確定: LP フィールドの write/read スロット不一致
+
+### 決定的な数値
+- **getTargetWidget が setChildrenConstraints から 3 回のみ**(connect 3 回と一致)— 制約適用ループがほぼ入らない = lp フィールドが -1 unset として読まれている
+- 一方でコンストラクタは完走している(終端の validate() 到達を確認済み)、TypedArray の値解決も正しい(ta_hit で sibling id/bias float 確認)
+- つまり: **write は発生しているはずなのに read が unset を返す** — インタプリタのフィールドスロット解決が write 時と read 時で不一致の疑いが極めて強い
+- 機序候補: ConstraintLayout$LayoutParams は MarginLayoutParams 継承で、フィールド配置が親クラス分オフセットされる。iput/iget のフィールド参照解決が declaring-class 基準と flattened index でずれると別スロットを読み書きする。cont.7452 系の identity/field 欠陥ファミリー
+### 次回の検証手順(確定)
+1. インタプリタの iget/iput フィールド解決ロジック(field resolution cache)を読み、継承階層のあるクラスで write/read が同じスロットキーに解決されるか確認
+2. 最小再現: サブクラスフィールドへの iput→iget がコンストラクタ外から読めるかの単体テスト(dex fixture 不要、既存テスト基盤でクラス合成可能なはず)
+3. 解消すれば ConstraintLayout 配置レーン全体(archerystats/grocerymanager/debitum 系)が一気に開ける見込み
