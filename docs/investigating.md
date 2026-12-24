@@ -73763,3 +73763,9 @@ obtainStyledAttributes の styleable index 解決を調査: ConstraintLayout_Lay
 - copy constructor(LayoutParams 引数)も4回実行 — dex の copy は全フィールドコピーなので widget もコピーされるはず
 - したがって断点は2択: **(a) view.getLayoutParams() がホスト側で dex LP インスタンスではなく host フォールバック lp を返す**(Toolbar ゼロ幅レーンと同じ構造 — getLayoutParams インターセプトが P_LP 未設定やparentless 時に空 lp を生成する経路)、または (b) addView 連鎖でセットされる lp が dex 生成インスタンスと別物にすり替わる
 - 次回の決定打: getViewWidget 内の iget-object の結果を直接観測 — OVELO_TRACE_FIELD 系で widget フィールドの読み出し値が null かどうか。null なら getLayoutParams が返すオブジェクトの正体(dex instance or host fallback)を P_LP 設定経路と照合
+
+## cont.10259 — 仮説(a) 否定: getLayoutParams は正しい dex LP を返す
+
+- viewdbg 実測: getLayoutParams が ConstraintLayout$LayoutParams を 260 回返している — **dex インスタンスは正しくアタッチされている**(host fallback 説否定)
+- 残る断点はさらに絞られた: **(i) getViewWidget 内の iget-object(lp.widget) がフィールド解決ミスで null/別スロットを読む**(identity/field 欠陥ファミリー cont.7452 系 — LP クラスは継承階層がありフィールドレイアウトずれのリスクあり)、(ii) widget は読めるが getTargetWidget(id) の sibling 参照解決(mChildrenById map)が失敗し target 不明で接続スキップ、(iii) 接続はするが addToSolver 側で anchors がシステムに登録されない
+- 次回の一手: インタプリタにターゲット限定の iget トレースを仕込むか、MTRACEDUMPARG で getViewWidget 戻り値を観測。widget 非 null なら (ii) の map 照合(getTargetWidget は id → view → lp.widget の2段 lookup)へ進む
