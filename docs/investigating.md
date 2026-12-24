@@ -73065,3 +73065,21 @@ boot+last-event+10s; frames in this app run ~500-800ms apart (heavy
 per-frame dex work — performance lane candidate); key is `key back`
 not `back`. Screenshots: /tmp/al-dialog-crop.png shows oracle-plausible
 editor rendering with correct toolbar title post-fix.
+
+## cont.10221 — sweep batch: acrylic drawing pipeline works; lightning/alarmclock near-misses
+
+- **anupam.acrylic**: custom-canvas drawing pipeline verified end-to-end
+  — swipe input produces strokes at the correct canvas positions (two
+  green strokes match swipe paths exactly, evidence
+  docs/app-screenshots/app-acrylic-drawing-probe.png). Toolbar exists in
+  the view tree ("Acrylic Paint" + overflow) but renders white-on-white
+  or not at all — appbar color/render lane again. NOT counted: visible
+  deviation. This is nonetheless strong evidence the touch-drag → custom
+  View onDraw pipeline is healthy (OPMT/BabyDots family).
+- **acr.browser.lightning** (vc=88 rich tree): browser chrome, omnibox
+  text input ("example.com" typed lands correctly), tabs/bookmarks
+  drawer all render. WebView content load unproven — page area blank
+  after navigation attempt; needs webeval diagnostic lane. Near-miss.
+- sweep infrastructure rebuilt with correct methodology (stderr capture,
+  timeout = boot+script+margin); untested pool 1428 after proper
+  name-based exclusion of counted apps.
