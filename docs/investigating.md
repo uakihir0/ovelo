@@ -73835,3 +73835,11 @@ obtainStyledAttributes の styleable index 解決を調査: ConstraintLayout_Lay
 - 466回ヒットする完全な keys を持つ set も存在する — コンストラクタに届く set がどちらかが勝負
 ### 次回の一手(確定)
 obtainStyledAttributes インターセプトで AttributeSet の実体(Map keys)をダンプするインストルメントを追加 — LP コンストラクタからの呼び出しで keys=[layout_width, layout_height] のみなら確定。その場合 AttributeSet がどこで欠損するか: インフレータの attrs スナップショット生成(attrset_of は el.attrs を全コピーするはず)か、super コンストラクタ連鎖での置き換えかを追う
+
+## cont.10267 — ウィンドウ区切り: AttributeSet 欠損の生成経路が最後の unknown
+
+### 状態整理
+- 実測で確定: LP コンストラクタは obtainStyledAttributes まで到達し getIndexCount/getIndex ループも回るが、制約位置の lookup が **width/height のみの AttributeSet(keys=["layout_width","layout_height"])に対して miss** している证据が既に手持ちにあった(set=824)
+- AttributeSet(Map)の生成は attrset_of(全 attrs コピー)ただ1箇所 — なのに欠損 set が存在する。466ヒットの完全 keys を持つ set も共存しており、要素/経路によって AttributeSet が違う
+- 完全な keys を持つ set は正しく解決される — **LP コンストラクタに欠損 set が届く経路だけを潰せばよい**
+- 次回の一手: obtainStyledAttributes インターセプトに AttributeSet keys のダンプを追加し、LP コンストラクタからの呼び出し時の keys を直接観測 → 欠損なら生成経路(インフレータの attrs 渡し方、P_ATTRS 経由か直接か)を辿る。インストルメント方針は確定済み、あとは実行のみ
