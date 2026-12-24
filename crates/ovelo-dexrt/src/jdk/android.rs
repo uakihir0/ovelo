@@ -26344,7 +26344,12 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                 }
                 _ => 0,
             };
-            Some(Some(V::I32(n)))
+            {
+                if crate::hotflags().tadbg {
+                    eprintln!("[tadbg] getIndexCount -> {n} args0={:?}", args.first());
+                }
+                Some(Some(V::I32(n)))
+            }
         }
         ("Landroid/content/res/TypedArray;", "getIndex") => {
             let v = ta_index(vm, args)
@@ -26367,7 +26372,12 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                     }
                 })
                 .unwrap_or(0);
-            Some(Some(V::I32(v)))
+            {
+                if crate::hotflags().tadbg {
+                    eprintln!("[tadbg] getIndex -> {v} arg={:?}", args.get(1));
+                }
+                Some(Some(V::I32(v)))
+            }
         }
         ("Landroid/content/res/TypedArray;", "getType") => Some(Some(V::I32(0))),
         ("Landroid/content/res/TypedArray;", "getValue" | "peekValue") => {

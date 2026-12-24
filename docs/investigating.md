@@ -73807,3 +73807,12 @@ obtainStyledAttributes の styleable index 解決を調査: ConstraintLayout_Lay
 - 残る最有力仮説: ovelo の getIndex/getIndexCount は「lookup が Value に解決する位置」を数える実装だが、AOSP は **AttributeSet に実際に存在する属性**を数える。テーマフォールバック等で XML に無い位置が紛れ込むと系列がずれ、コンストラクタの if 連鎖(コンパイル時定数との比較)が全て外れてフィールドが書かれない — あるいはずれた位置で誤フィールドに書く
 - あるいは: getter は正しく呼ばれ値も正しいが mtrace caller 解決が artifact で見えないだけで、断点はさらに下流(getViewWidget の widget 読み出し、または結局のところ接続ロジックの別ゲート)
 - **次回はインストルメント一択**: getIndexCount/getIndex/getInt の実測値を eprintln で出す(OVELO_TADBG 系を拡張)か、setChildrenConstraints の lp フィールド iget 結果を直接出す。静的追跡は限界に達した
+
+## cont.10264 — getIndexCount/getIndex 実測: ループは正しい位置で回っている
+
+### インストルメント実測(OVELO_TADBG 拡張をコミット)
+- getIndexCount → 0(3回), 2(6回), 3(3回), 6(2回) — 小さいが要素毎ならありうる値。ただし **0 が3回ある**のは怪しい
+- getIndex → 40/16/15/43/21/44/30 — ta_lookup の attr 対応表と照合すると **正しい styleable 位置**(40=Start_toStartOf, 15=Bottom_toBottomOf, 43=Top_toTopOf)— インデックス写経説は否定
+- つまりコンストラクタは正しい位置でループし正しい属性を引いているはず — なのに接続されない
+- 残る未検証リンクは getter の実測戻り値のみ: (a) getResourceId/getInt がコンストラクタ内で呼ばれた時に何を返すか、(b) そもそも if 連鎖の比較定数が一致しているか。getIndexCount 合計11回は measure pass 数に対して少なすぎる点も未説明 — LP コンストラクタ自体の呼ばれ方が少ない(inflate 時にキャッシュ/再利用?)
+- 次回: getter 戻り値のインストルメント追加(同じ tadbg 経路に getInt/getResourceId を足す)で最終リンクを潰す。その先はもう unknown が無い
