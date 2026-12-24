@@ -73800,3 +73800,10 @@ obtainStyledAttributes の styleable index 解決を調査: ConstraintLayout_Lay
 - MTRACE=btainStyledAttributes で確認: LP コンストラクタは属性読み取りに**到達する**。cont.10261 の「読み取りブロック未到達」仮説は揺らぐ
 - 残る矛盾: getter 呼び出しの caller attribution に LP コンストラクタが見えない — ただし mtrace の caller 解決(CALLER_STACK)は host インターセプト経由で信用性が低い可能性があり、ここが artifact の可能性が出てきた
 - 次の決定的検証: **getIndexCount/getIndex の戻り値** — コンストラクタはこのループで回る。getIndexCount が 0 を返せば getter は一切呼ばれず全症状を説明できる。実装を読む限り set 付き TA では lookup が Value になる位置を数える正しい構造だが、P_TA_ITEMS や lookup 判定の細部で 0 になる経路がありうる。MTRACEDUMPARG または一時的な eprintln インストルメントで実測するのが最短
+
+## cont.10263 — ループは実行されている(getIndexCount 11回/getIndex 33回)— インデックス写経の疑いへ
+
+- LP コンストラクタから getIndexCount が 11 回呼ばれ、getIndex も 33 回 — **ループ本体は回っている**(count=0 説否定)
+- 残る最有力仮説: ovelo の getIndex/getIndexCount は「lookup が Value に解決する位置」を数える実装だが、AOSP は **AttributeSet に実際に存在する属性**を数える。テーマフォールバック等で XML に無い位置が紛れ込むと系列がずれ、コンストラクタの if 連鎖(コンパイル時定数との比較)が全て外れてフィールドが書かれない — あるいはずれた位置で誤フィールドに書く
+- あるいは: getter は正しく呼ばれ値も正しいが mtrace caller 解決が artifact で見えないだけで、断点はさらに下流(getViewWidget の widget 読み出し、または結局のところ接続ロジックの別ゲート)
+- **次回はインストルメント一択**: getIndexCount/getIndex/getInt の実測値を eprintln で出す(OVELO_TADBG 系を拡張)か、setChildrenConstraints の lp フィールド iget 結果を直接出す。静的追跡は限界に達した
