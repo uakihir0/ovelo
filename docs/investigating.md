@@ -72850,3 +72850,27 @@ dumpview frames after boot (oracle comparison baseline):
 Next: trace Toolbar title TextView measure path — the title is added
 by dex Toolbar code; check what measure spec it receives and why the
 result is zero (zero-width even though text present).
+
+## cont.10209 — toolbar-title lane: measure runs but yields zero; next probes specified
+
+Established (kanaquiz, msrdbg/mtrace):
+- dex Toolbar.onMeasure DOES run (has_virtual=true, ok=true, correct
+  360x56 result) — mtrace simply does not cover the measure-arm path,
+  so mtrace absence means nothing there.
+- The title textview h5046 (obfuscated l/k0) also runs its dex
+  onMeasure (mtrace hit exactly once) yet the frame is zero-width.
+  So the zero is produced INSIDE the obfuscated textview's measure
+  logic: either its dex text-width derivation (paint/font metrics
+  host bridge) returns zero, or the width spec offered by the dex
+  Toolbar measure logic is zero-width AT_MOST/EXACTLY (dex arithmetic
+  in margin collapsing — widthUsed corruption).
+- msrdbg's class filter is blind to obfuscated classes (l/k0 does not
+  contain "TextView") — extend the filter or use handle matching for
+  the next probe.
+- TEXT_SIMPLE bypass probe inconclusive (probe flakiness — zero
+  viewdump output twice; cold-boot flake per AGENTS.md — must repeat).
+Next exact probes: (1) repeat TEXT_SIMPLE probe until dumpview prints
+— if title width becomes nonzero, the dex text-measure chain inside
+the obfuscated textview is the culprit; if still zero, the spec the
+Toolbar offers is zero. (2) msrdbg with handle-based matching on
+h5046 to see the incoming spec bytes.
