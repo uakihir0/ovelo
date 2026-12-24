@@ -72809,3 +72809,21 @@ decisive probe: instrument view_drawable_state_base to log when it
 runs for a MaterialSwitch receiver and what bits it emits; compare
 before/after toggle. If bits correct → redraw lane; if missing →
 dex chain lane.
+
+## cont.10207 — sweep batches 48-95 reviewed; data-correct-layout-broken pattern dominates
+
+Sweeped apps 48-95 (20+/batch, shots in /tmp/sw-0xx). Rich renders:
+jtx (journal list), gardine (settings w/ radios), lift (radios with
+green selected dots — host-rendered widgets DO show checked state
+correctly, supporting the MaterialSwitch-specific dex-draw lane),
+poetassistant, nyaapantsu, aat. frenchcalendar oracle-compared: the
+calendar math pipeline is CORRECT (right republican date Nivôse 235,
+right decimal values visible) but the layout is unrecognizable —
+NumberPicker wheels collapsed into huge digits, three-method result
+list overlapping. Same family as kanaquiz (glyph misplaced + answer
+buttons pushed offscreen) and stoicreading (row text offset). The
+unifying measurement/positioning lane for pickers and custom layouts
+is THE count bottleneck across these candidates — more valuable than
+further breadth sweeping. Note scaledDensity=1.0 is deliberate and
+proportionally correct; frenchcalendar inflation is widget-specific
+(NumberPicker/custom), not a global sp-scale bug.
