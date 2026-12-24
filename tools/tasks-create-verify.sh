@@ -13,7 +13,7 @@ pkill -f "ovelo run" 2>/dev/null || true
 sleep 1
 LOG="${1:-/tmp/tasks-create-verify.log}"
 DBD=~/.ovelo/store/apps/org.tasks@a038a055bf43b265/data/files/data/local/ovelo/databases
-printf "12000 tap 164 689\n5000 type ZZVERIFY\n1500 tap 24 42\n" > /tmp/tasks-create-input.txt
+printf "12000 tap 315 740\n5000 type ZZVERIFY\n1500 tap 24 42\n" > /tmp/tasks-create-input.txt
 (OVELO_INPUTDBG=1 OVELO_PICKER_CANCEL=1 OVELO_INPUT_SCRIPT=/tmp/tasks-create-input.txt ./target/debug/ovelo run org.tasks > "$LOG" 2>&1 &)
 if ! bash tools/input-harness/wait-input-done.sh "$LOG" 'script complete' 1 90 20; then
   echo "input script incomplete in 90s — boot-flake harness issue"
