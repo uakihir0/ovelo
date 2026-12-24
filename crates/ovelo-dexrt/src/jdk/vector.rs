@@ -330,7 +330,17 @@ fn render_ripple(
         if el.depth != 1 || el.name != "item" {
             continue;
         }
-        let is_mask = el.attrs.iter().any(|a| a.name == "id");
+        let is_mask = el.attrs.iter().any(|a| {
+            // Only @android:id/mask (0x0102002e) is the alpha mask —
+            // content items legitimately carry their own layer ids
+            // (calculatorYou's tonal-button ripple ids every item), and
+            // treating any id'd item as the mask skipped the visible
+            // fill too.
+            a.name == "id"
+                && matches!(&a.value, Value::Reference(r) if *r == 0x0102_002e)
+                || a.name == "id"
+                    && matches!(&a.value, Value::Other { data, .. } if *data == 0x0102_002e)
+        });
         if is_mask {
             continue;
         }
@@ -2238,7 +2248,17 @@ pub(crate) fn drawable_shape_kind(rv: RCtx<'_>, res_id: u32) -> Option<i32> {
                 // ripple/selector content item: skip mask items, recurse
                 // into referenced drawables; inline children are flat
                 // siblings scanned by the outer loop naturally.
-                let is_mask = el.attrs.iter().any(|a| a.name == "id");
+                let is_mask = el.attrs.iter().any(|a| {
+            // Only @android:id/mask (0x0102002e) is the alpha mask —
+            // content items legitimately carry their own layer ids
+            // (calculatorYou's tonal-button ripple ids every item), and
+            // treating any id'd item as the mask skipped the visible
+            // fill too.
+            a.name == "id"
+                && matches!(&a.value, Value::Reference(r) if *r == 0x0102_002e)
+                || a.name == "id"
+                    && matches!(&a.value, Value::Other { data, .. } if *data == 0x0102_002e)
+        });
                 if is_mask {
                     continue;
                 }
@@ -2288,7 +2308,17 @@ pub(crate) fn drawable_flat_color(rv: RCtx<'_>, res_id: u32) -> Option<u32> {
             }
             // The mask item carries android:id="@android:id/mask"; it is
             // alpha-channel business, never a visible fill.
-            let is_mask = el.attrs.iter().any(|a| a.name == "id");
+            let is_mask = el.attrs.iter().any(|a| {
+            // Only @android:id/mask (0x0102002e) is the alpha mask —
+            // content items legitimately carry their own layer ids
+            // (calculatorYou's tonal-button ripple ids every item), and
+            // treating any id'd item as the mask skipped the visible
+            // fill too.
+            a.name == "id"
+                && matches!(&a.value, Value::Reference(r) if *r == 0x0102_002e)
+                || a.name == "id"
+                    && matches!(&a.value, Value::Other { data, .. } if *data == 0x0102_002e)
+        });
             if is_mask {
                 continue;
             }

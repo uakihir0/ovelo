@@ -2561,7 +2561,24 @@ fn style_attr_color(vm: &Vm, style: u32, attr_id: u32) -> Option<i32> {
     match ev.data_type {
         0x01 => overlay_aware_style_color(vm, style, ev.data)
             .map(|c| c as i32)
-            .or_else(|| color_v(vm, V::I32(ev.data as i32))),
+            .or_else(|| color_v(vm, V::I32(ev.data as i32)))
+            .or_else(|| {
+                // A background attr referencing drawable XML (shape /
+                // ripple / selector) is not a color — but its resting
+                // fill IS the visible background. Material3 tonal
+                // buttons carry exactly such a drawable in their style's
+                // android:background (calculatorYou's digit keys), and
+                // color-only resolution dropped them fill-less.
+                vector::drawable_flat_color(
+                    vector::RCtx {
+                        res,
+                        theme: vm.theme_id,
+                        depth: 0,
+                    },
+                    ev.data,
+                )
+                .map(|c| c as i32)
+            }),
         0x02 => crate::theme_color(vm, ev.data).map(|c| c as i32),
         0x1c..=0x1f | 0x10 | 0x11 | 0x04 => Some(ev.data as i32),
         0x03 => ev
