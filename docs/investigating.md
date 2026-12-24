@@ -73705,3 +73705,16 @@ LinearSystem の solver variable ルックアップが object-keyed(IdentityHash
 - 正しい部分: 行アイコン(星/ハンバーガ/FTP/SFTP/Windows/Android/電源)が色・位置共に正しく描画 — bitmap 系アイコンレーンはここでは健全
 - 乖離: (1)「Internal shared storage」行が欠落(oracle 8行 vs ovelo 7行 — permission 依存行?)、(2)**各行のサブタイトル(灰色説明文)が全て欠落**、(3) 上部 home: パンくずバーが空、(4) **下部ツールバーの Help/Prefs/Exit/Same/Swap ボタンが全て欠落**(灰色の空バーのみ)、(5) 行が縦に引き伸ばされている
 - サブタイトル欠落は他アプリでも見られるファミリー(two-line list item の2行目テキスト) — 共有レーン候補として要注目
+
+## cont.10253 — ConstraintLayout レーン: ホスト clobber 説否定 + XML 属性は正常、LP materialize が断点
+
+### 決定的证据チェーン
+1. **layoutdbg: dex の ConstraintLayout.onLayout 自身が child.layout(0,0,w,h) を呼んでいる** — ホスト側の frame clobber ではなく、solver 内で getDrawX/getDrawY が本当に 0 を返している(仮説 b 否定)
+2. サイズは正しい(48x96 等)のに位置だけ 0 — onLayout が位置は getDrawX/Y・サイズは measured 値から取る構造と一致。**computedValue が本当に 0**(sentinel なら setFrame(0,0,0,0) でサイズも 0 になるはず)
+3. viewdbg で例外ゼロ — interpreter 途中死説も否定
+4. **XML 证据: add_item_popup.xml の制約属性は正しく存在し axml_dump で読める**(layout_constraintStart_toStartOf=0 / layout_constraintBottom_toTopOf=@0x7f090119 等、parent=0 表現も正常)
+5. したがって断点は: **(a) LayoutInflater→ConstraintLayout$LayoutParams コンストラクタで styled attribute が LP java フィールドに materialize しない**(既存コメント 13202行「LP constraint fields fail to materialize」と一致 — これが元凶で、solver には anchor 未接続のグラフが渡り全制約が自明→全変数 0 に解ける)、または (b) materialize はするが solver anchor 接続(setChildrenConstraints)で参照解決に失敗
+6. Fossify 系では一部位置が出る(100/12 幅の退化だが原点固定ではない)— 全環境で一様に壊れているわけではない。両者の差分が手がかり
+
+### 次回の一手(確定)
+obtainStyledAttributes の styleable index 解決を調査: ConstraintLayout_Layout styleable の属性 index マッピングがライブラリ定義属性(res-auto 名前空間)で正しく引けているか。mtrace=LayoutParams でコンストラクタ内のフィールド書き込みを観測するのが最短
