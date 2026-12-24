@@ -11138,6 +11138,32 @@ pub(crate) fn call(
                     }
                 }
             }
+            // AOSP CompoundButton.performClick toggles the checked state
+            // before chaining to the listener dispatch — the toggle is
+            // framework behavior, so checkable widgets whose concrete
+            // class lives in a dex library (MaterialSwitch, AppCompatCheckBox)
+            // never see it unless the host performs it here. RadioButton
+            // overrides toggle() to only ever check, never uncheck.
+            {
+                let desc = class_of(vm, V::Ref(this));
+                let compound = desc.contains("CompoundButton")
+                    || desc.contains("CheckBox")
+                    || desc.contains("Switch")
+                    || desc.contains("RadioButton")
+                    || desc.contains("ToggleButton")
+                    || vm.assignable_desc(&desc, "Landroid/widget/CompoundButton;");
+                if compound {
+                    if crate::hotflags().touchdbg {
+                        eprintln!("[touchdbg] compound-toggle h{this} desc={desc}");
+                    }
+                    let checked = pint(vm, this, P_CHECKED);
+                    let radio = desc.contains("RadioButton")
+                        || vm.assignable_desc(&desc, "Landroid/widget/RadioButton;");
+                    if !(radio && checked != 0) {
+                        set_compound_checked(vm, this, if checked != 0 { 0 } else { 1 });
+                    }
+                }
+            }
             let has_custom_click_listener =
                 matches!(pseudo_get(vm, this, P_LISTENER), Some(V::Ref(l)) if l != 0);
             if !has_custom_click_listener {
