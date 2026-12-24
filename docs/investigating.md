@@ -73852,3 +73852,17 @@ obtainStyledAttributes インターセプトで AttributeSet の実体(Map keys)
 - つまり LP 連鎖はほぼ健全: 属性は届き、コンストラクタは回り、widget はある。`4811=F32(0.5)` は bias デフォルトだが指定の無い子なら正しい
 - 残る断点はごく一部: 制約フィールド(4786/4801/4806 等の -1 群)が本当に unset なのか、正しい値が書かれた上で solver 側の接続ゲートが失敗しているのか — **フィールド index → 制約名のマッピングを dex のフィールドテーブルから作り、実値を名前付きでダンプする**のが次の一手。接続ゲート(getTargetWidget 3回)の直上でどのフィールドが -1 と読まれるかを特定する
 - 副次疑惑: 最初の LP コンストラクタ呼び出しの keys が LinearLayout 系要素(src/onClick)なのに ConstraintLayout$LayoutParams を構築している — activity_main の LinearLayout 要素にまで CL lp が作られる inflate 連鎖の歪みがあるかもしれない(別レーン)
+
+## cont.10269 — 区切りメモ: 検証済みチェーンと残存 unknown の最終整理
+
+### 検証済み(全て実測)
+1. XML 制約属性は完全に存在し AttributeSet も完全(keys ダンプで確認)
+2. ta_lookup は正しくヒットし値も正しい(sibling id/bias float)
+3. LP コンストラクタは obtainStyledAttributes→getIndexCount/getIndex ループまで到達
+4. getLayoutParams は正しい dex LP インスタンスを返し、widget フィールドには Ref がある
+5. それでも connect は3回のみ・子は全員原点 — 両修正(getResourceId 0 参照 / getInt genuine 参照)適用後も変わらず
+### 残存 unknown(優先順)
+1. **getter(getInt/getResourceId)がコンストラクタ内で実際に呼ばれるか** — tadbg インストルメントでゼロだったが、これが最大の謎。getIndexCount/getIndex は届くのに getter だけ届かない構造の説明がついていない。invoke-virtual のディスパッチ解決で getter だけが host インターセプトをすり抜ける経路があるはず — **method resolution のキャッシュ/オーバーライド解決で TypedArray のメソッドが dex 側の何かに解決される**可能性(framework stub?)
+2. フィールド index→制約名マッピング未整備 — lp ダンプの -1 群が制約フィールドかどうか未確定
+### 次回の具体的一手
+method resolution のログ(RSLVDBG 系)で TypedArray.getInt の解決先を確認 — host interception vs 何か別のもの。これが最後の砦
