@@ -1249,6 +1249,24 @@ fn register_compat_shims(
                 .replace('/', ".")
         })
     }
+    fn intent_package(vm: &ovelo_dexrt::Vm, v: Option<ovelo_dexrt::V>) -> Option<String> {
+        let V::Ref(ih) = v? else {
+            return None;
+        };
+        if let Some(V::Ref(sh)) = ovelo_dexrt::pseudo_get(vm, ih, ovelo_dexrt::P_PACKAGE) {
+            if let Some(t) = vm.heap.str_val(sh).map(|t| t.to_string()) {
+                return Some(t);
+            }
+        }
+        let V::Ref(ch) = ovelo_dexrt::pseudo_get(vm, ih, ovelo_dexrt::P_COMPONENT)? else {
+            return None;
+        };
+        if let Some(V::Ref(sh)) = ovelo_dexrt::pseudo_get(vm, ch, ovelo_dexrt::P_COMPONENT) {
+            return vm.heap.str_val(sh).map(|t| t.to_string());
+        }
+        None
+    }
+
     fn mint_info(
         vm: &mut ovelo_dexrt::Vm,
         info_desc: &str,
@@ -1366,6 +1384,7 @@ fn register_compat_shims(
                 let own_pkg = own_pkg.clone();
                 Rc::new(RefCell::new(move |vm: &mut ovelo_dexrt::Vm, a: &[V]| {
                     let want = intent_class(vm, a.get(1).copied());
+                    let package_constraint = intent_package(vm, a.get(1).copied());
                     let action = match a.get(1).copied() {
                         Some(V::Ref(ih)) => ovelo_dexrt::pseudo_get(vm, ih, ovelo_dexrt::P_ACTION)
                             .and_then(|v| match v {
@@ -1396,12 +1415,14 @@ fn register_compat_shims(
                         .iter()
                         .filter(|(n, p)| {
                             want.as_deref().is_none_or(|c| n.ends_with(c) || *n == c)
+                                && package_constraint.as_deref().is_none_or(|pkg| *p == pkg)
                                 && (*p == own_pkg || want.is_some() || main_query)
                                 && (want.is_some()
                                     || action.is_none()
                                     || (*p != own_pkg && main_query)
                                     || intent_filters.iter().any(|f| {
-                                        f.activity == *n
+                                        f.enabled
+                                            && f.activity == *n
                                             && action.as_ref().is_some_and(|act| {
                                                 f.actions.iter().any(|a| a == act)
                                             })
