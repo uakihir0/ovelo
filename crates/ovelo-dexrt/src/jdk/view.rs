@@ -22817,6 +22817,14 @@ fn lp_ctor(vm: &mut Vm, class: &str, sig: &str, args: &[V]) {
         Some(V::Ref(h)) => *h,
         _ => return,
     };
+    if std::env::var_os("OVELO_LPDBG").is_some() {
+        let caller = vm
+            .stack
+            .last()
+            .map(|m| vm.describe_method(*m).to_string())
+            .unwrap_or_else(|| "host".into());
+        eprintln!("[lpdbg] lp_ctor-enter h{this} class={class} sig={sig} <- {caller}");
+    }
     // Field keys are written under every owner the app's readers can
     // name — but only owners inside THIS object's own class hierarchy:
     // an unrelated class declaring its own `width` must not get a

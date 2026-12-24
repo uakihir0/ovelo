@@ -72924,3 +72924,7 @@ empty shells collapses — this is a strong candidate for the unified
 "methods complete but state mutations don't materialize" family
 (cont.10201): constructor non-execution leaves zeroed objects that
 poison every downstream copy.
+
+## cont.10212 — empty-lp chain: obfuscated copy constructor runs in dex; source constructor never fired in any form
+
+New evidence: copyctor caller is `Lf/a;.<init>(Landroid/view/ViewGroup$LayoutParams;)V` — the R8-obfuscated lp subclass copy constructor DOES run in dex. The empty source h5133 (static type exactly framework Landroid/view/ViewGroup$LayoutParams;) has NO lp_ctor-enter anywhere in the boot — constructor never intercepted host-side — and no dex field writes either (nkeys=0 total). Two structural suspects: (a) host `<init>` interception at view.rs:7905 gates on `class.ends_with("LayoutParams;")` — R8-obfuscated lp classes (Lf/a;) never match, so if the construction chain delegates in a way that skips dex bytecode execution the object stays empty; (b) a host/dex factory path allocating shells without init. NOTE dex constructors for obfuscated classes DO run when invoked (Lf/a itself is proof — it ran as the copier), so the gap is specifically in whichever path created h5133. Next probe pinned: log allocation site (caller method) for every object whose class chain hits LayoutParams — compare the full allocation list against lp_ctor-enter handles; the diff is h5133's creation path. Implement lpdbg allocation print in alloc_host + the dex new-instance path.
