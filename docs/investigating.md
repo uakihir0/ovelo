@@ -72775,3 +72775,17 @@ resolution lane, ConstraintLayout); (c) SAVE text missing from the
 top-right button (grey box renders but label lost — possibly the same
 width-overflow clipping the text, or a compound-drawable lane).
 Keypad itself matches oracle closely.
+
+## cont.10205 — CompoundButton performClick toggle (dc7aaa527) + nitterizeme state-visual lane
+
+AOSP CompoundButton.performClick toggles before listener dispatch;
+the host arm now implements it (RadioButton keeps check-only).
+Verified the branch fires on nitterizeme's MaterialSwitch. REMAINING:
+the thumb/track visual does not change after the state flip — either
+the state-list drawable resolution for the material switch visuals
+ignores state_checked or the state flip does not invalidate into a
+surface repaint. This state-visual lane gates every switch/checkbox/
+radio visual update across the store. Next probe: check whether
+invalidate_view_drawable_state schedules a real repaint (draw gen
+bump → window redraw), then whether the material switch's dex onDraw
+re-reads isChecked or the cached drawable state.
