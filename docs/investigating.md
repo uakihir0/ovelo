@@ -73102,3 +73102,18 @@ transparent via the same broken theme attr chain, (c) canvas
 invalidation ordering means the bar is drawn then overdrawn by the
 white content root. Probe: render-instrument the toolbar subtree draw
 calls (which draw ops execute for h66/h159/h184).
+
+## cont.10223 — acrylic toolbar paints correctly AFTER interaction — invalidation lane
+
+Revised understanding: tapping the overflow position opens the menu
+(tree shows About/Blur/Fill background/Open image/Save/Share/Smudge —
+full menu functional) and the toolbar then paints DARK with action
+labels visible as text (screenshot app-acrylic-menu-open-probe.png).
+So the white-toolbar initial state is an INVALIDATION/paint-ordering
+defect that self-corrects on interaction, not a theme-color or
+draw-crash lane. Two residual defects: (1) initial paint skip —
+toolbar region stays content-white until first interaction forces a
+repaint — a z-order/invalidation lane symptom shared with the
+minesweeper/HashDroid z-order family, (2) action icons render as text
+labels instead of image icons (icon lane). App is otherwise remarkably
+functional: drawing strokes, full menu, correct frames.
