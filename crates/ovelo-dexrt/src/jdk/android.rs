@@ -10713,6 +10713,18 @@ pub(crate) fn call(
             // The primary volume has no UUID on Android (null).
             "getUuid" => Some(Some(V::Ref(0))),
             "getMediaStoreVolumeName" => Some(Some(jstr(vm, "external_primary"))),
+            // Q+ tree-picker builder. macOS has no system DocumentsUI, so
+            // the intent carries the action the startActivityForResult
+            // interception completes against the emulated external-storage
+            // provider (worldscribe's onboarding gates on this, cont.10232).
+            "createOpenDocumentTreeIntent" => {
+                let intent = host(vm, "Landroid/content/Intent;", HostState::Map(vec![]));
+                if let V::Ref(ih) = intent {
+                    let action = jstr(vm, "android.intent.action.OPEN_DOCUMENT_TREE");
+                    pseudo_set(vm, ih, P_ACTION, action);
+                }
+                Some(Some(intent))
+            }
             _ => Some(None),
         }
     } else if desc_is_a(class, "Landroid/os/AsyncTask;")

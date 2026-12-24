@@ -73305,3 +73305,27 @@ Root-cause implementation of the ring-shape circular ProgressBar lane (cont.1022
 ## cont.10231 — ArrayAdapter empty-backing-list lane LANDED (spinner toString defect)
 
 Root cause chain for the broccoli spinner showing raw `androidx/appcompat/widget/AppCompatSpinner@hash` (cont.10196): broccoli builds its category spinners with `new ArrayAdapter(ctx, layout)` + repeated `add(Category)`. AOSP ArrayAdapter's mObjects is never null — every constructor adopts the passed list or allocates an empty one — but ovelo's host constructor only tagged data when a list/array arg was present, leaving it unset for the empty constructor. The first `add()` then ran the fallback field scan in array_adapter_data, which binds whatever list-like object the instance happens to reference — here a view-hierarchy list containing the spinner itself — and every subsequent mutation appended into that garbage list. Evidence chain: mutate log showed correct Category adds, then `fallback-scan adapter h5705 binds h5711 first=AppCompatSpinner`. Fix: constructor always seeds an empty backing list when no data arg exists (exactly AOSP). Verified: data now accumulates 4 Category objects, spinner row reads "All recipes" (Category toString resolves through the virtual chain). Regression analysis: dex subclasses overriding getItem/getView/getCount work virtually regardless; inherited-method users MUST populate via constructor or mutators in real Android too, so no correct app depended on the scan. Wide blast radius: every add()-built ArrayAdapter in every app (spinners, list adapters) hit this garbage-binding when the scan misfired. Tests 3691 green.
+
+## cont.10232 — SAF tree-picker builder lane (worldscribe onboarding) — LANDED
+
+worldscribe onboarding gates on `StorageVolume.createOpenDocumentTreeIntent()`
+(API 29+). The builder was unimplemented (resultvoid), so the intent came back
+null and the Continue button dead-ended the app on the data-location screen.
+The startActivityForResult interception for ACTION_OPEN_DOCUMENT_TREE existed
+since e05e30d57 but could never fire because no dex-visible intent ever carried
+the action. Fix: implement the builder on the StorageVolume interception to
+mint a real host Intent bearing the OPEN_DOCUMENT_TREE action; the existing
+startActivityForResult path then completes the grant against the emulated
+external-storage provider exactly like the CREATE_DOCUMENT sibling.
+
+Evidence: com.averi.worldscribe — AGREE -> privacy screen -> Continue ->
+world-creation screen -> typed "TestWorld" -> Create! -> inside the world's
+editor (title "TestWorld", "Nothing yet!" empty state, People/Groups/Places/
+Items bottom bar rendering). Onboarding + world creation core loop end-to-end.
+docs/app-screenshots/app-worldscribe-created.png.
+
+Blockers for counting: (1) the add-content action lives in the toolbar's
+ActionMenuView, which is EMPTY (zero-width, no children) — the appcompat
+toolbar action-menu materialization lane, same family as simpleaccounting's
+missing squiggle icon; (2) MarqueeToolbar.reflectTitle NPEs on reflective
+access to Toolbar's private mTitleTextView (app degrades gracefully).
