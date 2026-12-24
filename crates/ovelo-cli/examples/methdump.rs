@@ -64,7 +64,19 @@ fn main() {
                                 .type_descriptor(mm2.class_idx.into())
                                 .unwrap_or_else(|_| "?".into());
                             let n = dex.string(mm2.name_idx).unwrap_or_default();
-                            extra = format!(" -> {}.{}", o, n);
+                            let ps = (|| -> String {
+                                let Ok(p) = dex.proto(mm2.proto_idx as u32) else { return String::new() };
+                                let mut s = String::from("(");
+                                if let Ok(params) = dex.proto_params(p) {
+                                    for t in params {
+                                        s.push_str(&dex.type_descriptor(t as u32).unwrap_or_else(|_| "?".into()));
+                                    }
+                                }
+                                s.push(')');
+                                s.push_str(&dex.type_descriptor(p.return_type_idx).unwrap_or_else(|_| "?".into()));
+                                s
+                            })();
+                            extra = format!(" -> {}.{}{}", o, n, ps);
                         } else if let Ok(s) = dex.string(ix) {
                             extra = format!(" str={:?}", s);
                         } else if let Ok(t) = dex.type_descriptor(ix) {

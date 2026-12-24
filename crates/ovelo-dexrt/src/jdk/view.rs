@@ -10537,6 +10537,43 @@ pub(crate) fn call(
             pseudo_set(vm, this, P_CDESC, args.get(1).copied().unwrap_or(V::Ref(0)));
             Some(None)
         }
+        "append" => {
+            // AOSP TextView.append(CharSequence[,start,end]) concatenates
+            // the (sub-)sequence onto the current text. The interception
+            // was missing entirely, so output views fed through append —
+            // expreval's evaluation result writer spanned text through
+            // TextViewWriter.flush (cont.10237) — silently stayed empty.
+            let cur = match pseudo_get(vm, this, P_TEXT) {
+                Some(V::I32(id)) if id > 0 => vm
+                    .apk_res
+                    .as_ref()
+                    .and_then(|r| r.string_of(id as u32))
+                    .map(str::to_string)
+                    .unwrap_or_default(),
+                Some(v) => super::cs_text_arg(vm, v),
+                None => String::new(),
+            };
+            let piece_full = super::cs_text_arg(vm, args.get(1).copied().unwrap_or(V::Ref(0)));
+            let piece = if args.len() >= 4 {
+                let start = i32v(args.get(2).copied().unwrap_or(V::I32(0))).max(0) as usize;
+                let end = i32v(args.get(3).copied().unwrap_or(V::I32(0))).max(0) as usize;
+                piece_full
+                    .chars()
+                    .skip(start)
+                    .take(end.saturating_sub(start))
+                    .collect::<String>()
+            } else {
+                piece_full
+            };
+            let combined = format!("{cur}{piece}");
+            if crate::hotflags().viewdbg {
+                eprintln!("[viewdbg] append h{this} cur={cur:?} piece={piece:?}");
+            }
+            let jv = jstr(vm, &combined);
+            set_text_value(vm, this, jv);
+            bump_invalid_seq(vm, this);
+            Some(None)
+        }
         "setHint" => {
             pseudo_set(vm, this, P_HINT, args.get(1).copied().unwrap_or(V::Ref(0)));
             Some(None)

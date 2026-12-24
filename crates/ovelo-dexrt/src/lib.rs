@@ -15850,6 +15850,9 @@ impl Vm {
     }
 
     fn call_builtin(&mut self, midx: GIdx, args: &[V], has_receiver: bool) -> Rt<Option<V>> {
+        if std::env::var_os("OVELO_CBDBG").is_some() && self.describe_method(midx).contains(";.write") {
+            eprintln!("[cbdbg] call_builtin ENTER {}", self.describe_method(midx));
+        }
         if crate::dbg_flag("OVELO_VISDBG") && self.describe_method(midx).contains("setVisibility") {
             eprintln!(
                 "[visdbg] call_builtin ENTER {} recv={:?} val={:?}",
@@ -15917,6 +15920,9 @@ impl Vm {
         }
         let args = args.as_slice();
         let host = self.hosts.get(&midx).cloned().or(self.host_named(midx)?);
+        if std::env::var_os("OVELO_CBDBG").is_some() && self.describe_method(midx).contains(";.write") {
+            eprintln!("[cbdbg] host lookup found={}", host.is_some());
+        }
         if crate::dbg_flag("OVELO_CTORRES")
             && self.describe_method(midx).contains("<init>") && self.describe_method(midx).contains("widget") {
                 eprintln!("[ctorres] call_builtin {} host_found={}", self.describe_method(midx), host.is_some());
@@ -16163,6 +16169,9 @@ impl Vm {
                 Ok(None)
             }
             _ => {
+                if std::env::var_os("OVELO_CBDBG").is_some() && self.describe_method(midx).contains(";.write") {
+                    eprintln!("[cbdbg] reached catch-all arm");
+                }
                 let ret_desc;
                 {
                     let p = d.proto(mid.proto_idx as u32).map_err(E::Vm)?;
@@ -16215,7 +16224,11 @@ impl Vm {
                 if crate::dbg_flag("OVELO_VISDBG") && name == "setVisibility" {
                     eprintln!("[visdbg] exact-owner try class={class}");
                 }
-                if let Some(r) = jdk::call(self, &class, &name, &sig, args)? {
+                let exact_hit = jdk::call(self, &class, &name, &sig, args)?;
+                if std::env::var_os("OVELO_CBDBG").is_some() && name.as_str() == "write" {
+                    eprintln!("[cbdbg] exact-owner hit={} class={class}", exact_hit.is_some());
+                }
+                if let Some(r) = exact_hit {
                     if crate::dbg_flag("OVELO_VISDBG") && name == "setVisibility" {
                         eprintln!("[visdbg] exact-owner HIT");
                     }
@@ -16238,6 +16251,9 @@ impl Vm {
                 // (OverflowMenuButton.setVisibility never reached the
                 // host: cont.553-557). Continue through the host super
                 // table whenever the dex chain runs out.
+                if std::env::var_os("OVELO_CHAINDBG").is_some() && name.as_str() == "write" {
+                    eprintln!("[chaindbg] write class={class} sig={sig} super={:?}", self.super_desc(&class));
+                }
                 let mut ancestor = self
                     .super_desc(&class)
                     .or_else(|| jdk::host_supers(&class).first().map(|s| s.to_string()));
@@ -16252,7 +16268,11 @@ impl Vm {
                     if crate::dbg_flag("OVELO_FRAGDBG") && name == "getActivity" {
                         eprintln!("[fragdbg]   chain-try {desc}");
                     }
-                    if let Some(r) = jdk::call(self, &desc, &name, &sig, args)? {
+                    let hit = jdk::call(self, &desc, &name, &sig, args)?;
+                    if std::env::var_os("OVELO_CHAINDBG").is_some() && name.as_str() == "write" {
+                        eprintln!("[chaindbg]   try {desc} hit={}", hit.is_some());
+                    }
+                    if let Some(r) = hit {
                         return Ok(r);
                     }
                     ancestor = self
