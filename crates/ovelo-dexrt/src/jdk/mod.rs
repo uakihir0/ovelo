@@ -3465,6 +3465,47 @@ pub(crate) fn guest_list_backing(
         cands.sort_by_key(|x| usize::from(!matches!(vm.heap.get(*x), Some(Obj::Array { .. }))));
     }
     // Immutable hash collections keep both the dense element array and
+    // a sparse hash-table array in sibling fields. Obfuscation can hide
+    // every window-int name (Guava's RegularImmutableSet carries size,
+    // mask and hash as one-letter ints), so the size-based scorer below
+    // never engages. Density itself still separates the candidates:
+    // the iteration array is full while the open-addressed hash table
+    // is mostly null. Order multiple array candidates by that density
+    // before falling back to capacity — otherwise HashMap field order
+    // randomly picks the sparse table and copy constructors import its
+    // holes as null elements (AntennaPod/Media3 SessionCommands).
+    if size_field.is_none() && off_field == 0 && !ring {
+        let array_count = cands
+            .iter()
+            .filter(|x| matches!(vm.heap.get(**x), Some(Obj::Array { .. })))
+            .count();
+        if array_count > 1 {
+            let density_key = |x: u32| -> (usize, usize) {
+                let (len, non_null) = match vm.heap.get(x) {
+                    Some(Obj::Array { data, .. }) => (
+                        data.len(),
+                        data.iter()
+                            .filter(|v| !matches!(v, V::Ref(0) | V::I32(0)))
+                            .count(),
+                    ),
+                    Some(Obj::Host {
+                        state: HostState::List(l),
+                        ..
+                    }) => (
+                        l.len(),
+                        l.iter()
+                            .filter(|v| !matches!(v, V::Ref(0) | V::I32(0)))
+                            .count(),
+                    ),
+                    _ => (0, 0),
+                };
+                let density = (non_null * 1000).checked_div(len).unwrap_or(0);
+                (usize::MAX - density, len)
+            };
+            cands.sort_by_key(|&x| density_key(x));
+        }
+    }
+    // Immutable hash collections keep both the dense element array and
     // a sparse hash-table array in sibling fields. HashMap iteration order
     // must not decide which one is the backing store: when a logical size
     // is known, prefer the candidate whose first window is densest.

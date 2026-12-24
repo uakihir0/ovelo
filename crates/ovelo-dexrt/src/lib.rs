@@ -26270,6 +26270,71 @@ mod tests {
     }
 
     #[test]
+    fn guest_list_backing_prefers_dense_elements_over_sparse_hash_table() {
+        // Guava RegularImmutableSet's R8-renamed shape: the dense
+        // iteration array and the open-addressed hash table sit in
+        // sibling Object[] fields, while size/mask/hash are anonymous
+        // one-letter ints. Media3 SessionCommands copies that shape into
+        // a HashSet; picking the sparse table imports its holes as null
+        // elements and Guava then rejects the copy at index 0.
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LTestImmutableSet;",
+            sup: None,
+            ifaces: &["Ljava/util/Collection;"],
+            sfields: &[],
+            ifields: &[
+                ("[Ljava/lang/Object;", "k"),
+                ("[Ljava/lang/Object;", "m"),
+                ("I", "l"),
+                ("I", "n"),
+                ("I", "o"),
+            ],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let h = vm.instantiate("LTestImmutableSet;").expect("instance");
+        let elems: Vec<V> = (0..8)
+            .map(|i| crate::jdk::jstr(&mut vm, &format!("cmd{i}")))
+            .collect();
+        let dense = vm.heap.alloc(Obj::Array {
+            elem: "Ljava/lang/Object;".into(),
+            data: elems.clone(),
+        });
+        let mut table_data = vec![V::Ref(0); 16];
+        for (slot, elem) in elems.iter().enumerate() {
+            table_data[slot * 2] = *elem;
+        }
+        let table = vm.heap.alloc(Obj::Array {
+            elem: "Ljava/lang/Object;".into(),
+            data: table_data,
+        });
+        let put = |vm: &mut Vm, name: &str, ty: &str, value: V| {
+            let keys = vm.field_keys_named(name, ty);
+            assert_eq!(keys.len(), 1, "fixture field {name} resolves");
+            if let Some(Obj::Instance { fields, .. }) = vm.heap.get_mut(h) {
+                fields.insert(keys[0].1, value);
+            } else {
+                panic!("instance object");
+            }
+        };
+        put(&mut vm, "k", "[Ljava/lang/Object;", V::Ref(dense));
+        put(&mut vm, "m", "[Ljava/lang/Object;", V::Ref(table));
+        put(&mut vm, "l", "I", V::I32(397719));
+        put(&mut vm, "n", "I", V::I32(15));
+        put(&mut vm, "o", "I", V::I32(8));
+
+        let backing = crate::jdk::guest_list_backing(&vm, h, 8).expect("backing");
+        assert_eq!(backing.0, dense, "dense iteration array wins over sparse table");
+        let snapshot = crate::jdk::list_snapshot(&vm, h).expect("snapshot");
+        assert_eq!(snapshot.len(), 8, "no hash-table holes enter the collection copy");
+        assert!(
+            snapshot.iter().all(|v| !matches!(v, V::Ref(0) | V::I32(0))),
+            "snapshot contains no null holes"
+        );
+    }
+
+    #[test]
     fn theme_overlay_layers_fall_through_to_base_theme() {
         let (bytes, _ix) = build(&[C {
             ext: false,
