@@ -73608,3 +73608,14 @@ taswast の月ナビ矢印は `drawableLeft=@0x1080022 / drawableRight=@0x108002
 - tabletoptools: /tmp/tt-oracle*.png(D20 ロール後「1D20: 20」表示)
 
 ### スイープ状態: idx 309/1428 通過、バッチ295-318継続中
+
+## cont.10244 — スイープ idx301-318 完了 + mentalmath compose 判明 + grocerymanager 検証途中
+
+### スイープ318/1428通過。新規候補と判定
+- mentalmath(305): モード選択画面描画するが **compose アプリ**(dumpview 6 views・難読化 Lh60) — operation アイコン欠落は compose ImageVector レーン(DevinKicker レーン2そのもの)。compose hit-test 経路なので検証は困難レーン。oracle: /tmp/mm-oracle.png(Material3 デザイン、+ − × ÷ アイコン付き)
+- grocerymanager(295): 起動構造正しい(appbar+「+ ADD」+Empty list)。ただし ADD タップでダイアログが開かない — AppCompatImageButton id=0x7f090049 text="Add item" frame=0,0,77,20 (親相対) でタップ座標が未命中の可能性、または click レーン。次回: dumpview の親チェーンから絶対座標を計算して再タップ
+- livewallpaperdinogame(306): エディタ画面描画良好だが wallpaper 系で検証価値低
+- ukweather(302): 都市リスト描画、ネットワーク依存
+
+### 方法論メモ: tap 座標
+dumpview の frame は親相対 — ツリー上位の offset を累積しないと絶対座標にならない。appbar 内ボタンは特に注意(toolbar h56 内にネスト)
