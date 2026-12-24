@@ -72563,3 +72563,45 @@ Regression scope narrow (only GridView containers take the new branch);
 countaway boot byte-identical after the change. Note the GridView
 numColumns pseudo key took offset 997 — the 900s range is now: 975
 alpha, 993/994 gridlayout, 997 gridview-ncols.
+
+## cont.10196 — vector lane diagnosis: paths ARE built, drawPath NEVER fires (compose/RenderNode chain)
+
+GridView sweep results: 109 store apps reference GridView. Verification
+outcomes this round: memory green 590 (cont.10195); Weather USA still
+column-compressed (its grid is horizontal — different lane); manglish
+black-on-black text in the input field (text-color lane); amarok boots
+with full main screen but the wolf illustration and card elevation are
+missing vs oracle and the visibility state reads inverted ("Hidden" vs
+oracle "Visible") — vector+state lanes; broccoli spinner shows raw
+`androidx/appcompat/widget/AppCompatSpinner@20a7` toString (spinner
+adapter default-view lane — wide blast radius, worth its own fix);
+stately/timedsilence/omweather boot into plausible first screens
+needing interaction choreography; musicplayer (com.atul) lists REAL
+scanned media — oracle capture useless (blank: permission gate on the
+reference device), counting blocked on truth, not on ovelo.
+
+Regexcrossword logo deep-dive (compose ImageVector lane): precise
+chain state —
+1. path CONSTRUCTION works: host Path.moveTo/lineTo/setFillType/rewind
+   are invoked from the obfuscated compose vector code
+   (Lf0/b;.d = addPathNodes, LZ/j;.d/g = compose android Path wrapper).
+   Only a handful of segments though — the asterisk should have dozens;
+   either the logo is simple or construction aborts early. VERIFY NEXT.
+2. host Canvas.drawPath NEVER fires anywhere in the session — zero
+   pathdbg hits even though rounded rects/render nodes draw fine.
+3. compose draws via RenderNode display lists (drawRenderNode x many);
+   the vector content would be recorded inside a RecordingCanvas — but
+   drawPath is a shared arm, so zero hits means the vector painter's
+   draw lambda never executes OR routes through an unexpected overload.
+NEXT PROBE: MTRACE 'LZ/' around the vector painter draw; check whether
+`drawIntoCanvas`/transform ops precede; also verify segment count of
+path h5519 construction — few lineTo calls suggests construction
+ITSELF is truncated (pathData parse incomplete → maybe arcs 'A'
+commands unsupported in compose's kotlin parser input — no wait, the
+parser is dex-side; but OUR host Path methods might mishandle the
+relative/absolute coordinate state — the parse happens in dex, so host
+just records). Also candidate: the Image composable's painter draw is
+skipped because intrinsic size resolves to zero — the purple square
+container renders because it has explicit size, while the vector
+painter inside measures zero. Check layoutNode sizes for the icon
+subtree with nodedump.
