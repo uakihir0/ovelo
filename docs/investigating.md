@@ -72999,3 +72999,25 @@ whose lp is first read before attachment.
   dice-game layout (Roll! button, Rolls: 3, score labels).
 - simpletextcrypt is a compose app (p1/x root) — view tree trivial,
   visuals render; verification needs compose input path probing.
+
+## cont.10217 — boot-stall flakiness lane now blocks verification throughput
+
+Systematic pattern across alarmclock/shipcaptainandcrew/diceapp: probes
+intermittently produce ZERO dumpview output. The boot log reaches
+"dispatch done — opening window" every time, then nothing — no input
+script processing, no crash, no exception. Success rate varies by app
+and over time (alarmclock: first probes fine, later 7+ consecutive
+stalls regardless of timeout 12-20). This is NOT cold-boot slowness —
+callbacks all complete; the stall is between window-open and input
+dispatch. This is now the top verification blocker: every tap-sequence
+verification is a coin flip. Next window priority: instrument the
+window-open → input-script pump path (host event loop) and find where
+the pump wedges. Hypotheses: (a) the input script reader binds before
+the window is ready and misses the wake, (b) a worker-queue starvation
+interaction (cont.137/138 territory), (c) the render loop never
+signals readiness so timed script entries never fire.
+
+alarmclock verification status (pre-stall evidence): title "Alarm
+Klock" renders in framework Toolbar (post-fix), "No Alarms" empty
+state correct, + ImageButton present at abs ~(180,734); tap response
+unverified due to the stall lane.
