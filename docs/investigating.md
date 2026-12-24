@@ -72939,3 +72939,25 @@ instrumented; extend logging to the opcode-level allocation site
 before concluding anything. The h5133 empty-source mechanism remains
 the top pinned lead for the toolbar-title lane, which is the top
 blast-radius visual defect (missing titles across appcompat apps).
+
+## cont.10214 — empty-lp object: construction-path elimination narrows further
+
+Probe elimination results (kanaquiz, lpdbg full-capture): 23
+lp_ctor-enter lines cover LinearLayout/FrameLayout/MarginLayoutParams
+and even one base-class copy — the interception machinery works for
+all framework lp classes including the base. Yet h5133 (runtime class
+exactly the framework base) has NO ctor-enter and NO alloc line: dex
+new-instance of obfuscated lp classes does not match the lpdbg
+class_desc filter (Lf/a invisibility caveat) BUT h5133 prints the
+framework base name, so it is genuinely a base-class object. Remaining
+uneliminated creation paths: (a) dex new-instance of the literal
+framework base class followed by an invoke-direct resolution that
+never reaches the view.rs host interception (constructor-dispatch gap
+— note base-class (II)V interception never appears ANYWHERE in the
+boot while MarginLayoutParams (II)V does twice — suggestive), or (b)
+a host shell-minting path outside lp_ctor coverage. The fact that
+MarginLayoutParams(II)V intercepts but base LayoutParams(II)V never
+does — in a boot where the title's default lp should be constructed
+exactly that way — points at the constructor-resolution ordering for
+the exact-base-class case. Next: grep the constructor dispatch for
+class-specific gating on LayoutParams vs MarginLayoutParams.

@@ -8039,6 +8039,10 @@ impl Vm {
             fields: hashbrown::HashMap::new(),
         });
         self.mark_view_alloc(h, ty);
+        if std::env::var_os("OVELO_LPDBG").is_some() && class_desc.contains("LayoutParams") {
+            let caller = self.stack.last().map(|m| self.describe_method(*m).to_string()).unwrap_or_else(|| "host".into());
+            eprintln!("[lpdbg] alloc h{h} {class_desc} <- {caller}");
+        }
         if crate::dbg_flag("OVELO_REFDBG") {
             eprintln!("[refdbg] instantiate_ctor class={} midx={}", class_desc, self.describe_method(midx));
         }
