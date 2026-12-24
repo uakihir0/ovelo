@@ -25973,7 +25973,32 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                                     if name == "getResourceId" {
                                         V::I32(id)
                                     } else {
-                                        V::I32(i64v(def) as i32)
+                                        // AOSP numeric getters accept
+                                        // TYPE_REFERENCE and answer its
+                                        // data verbatim — the id IS the
+                                        // integer. constraintlayout 1.x
+                                        // reads constraint anchors with
+                                        // getInt (23 sites vs 14 for
+                                        // getResourceId), and view ids
+                                        // carry no arsc entry, so every
+                                        // sibling anchor collapsed to the
+                                        // -1 default and the solver graph
+                                        // never connected (grocerymanager
+                                        // form, cont.10261). Only genuine
+                                        // resource types (id/layout/…)
+                                        // qualify — an unresolved `?attr/`
+                                        // theme reference must still fall
+                                        // to the default (cont.7791).
+                                        let genuine = vm
+                                            .apk_res
+                                            .as_ref()
+                                            .and_then(|r| r.type_name(id as u32))
+                                            .is_some_and(|t| t != "attr");
+                                        if genuine {
+                                            V::I32(id)
+                                        } else {
+                                            V::I32(i64v(def) as i32)
+                                        }
                                     }
                                 }
                             }

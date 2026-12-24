@@ -73781,3 +73781,16 @@ obtainStyledAttributes の styleable index 解決を調査: ConstraintLayout_Lay
 1. インタプリタの iget/iput フィールド解決ロジック(field resolution cache)を読み、継承階層のあるクラスで write/read が同じスロットキーに解決されるか確認
 2. 最小再現: サブクラスフィールドへの iput→iget がコンストラクタ外から読めるかの単体テスト(dex fixture 不要、既存テスト基盤でクラス合成可能なはず)
 3. 解消すれば ConstraintLayout 配置レーン全体(archerystats/grocerymanager/debitum 系)が一気に開ける見込み
+
+## cont.10261 — getInt 参照修正 + 核心到達: LP コンストラクタの属性読み取りブロックが実行されない
+
+### 修正2件目(コミット): getInt/getInteger が genuine な参照(id/layout 型)の data を返すように — constraintlayout 1.x は制約読み取りに getInt を23箇所使用。ただし**これでも症状変わらず**
+
+### 核心证据
+- OVELO_MTRACE=TypedArray で採取: getInt/getResourceId の呼び出し元に ConstraintLayout$LayoutParams が**ほぼ無い**(TintTypedArray/AppCompatTextHelper 等ばかり、LayoutParams 系全体でも25回のみで constraintlayout ではない)
+- validate() は resolveLayoutDirection 等から外部呼び出しされるため、コンストラクタ完走の证据にはならないと訂正(cont.10260 の推論を修正)
+- つまり: **(Context,AttributeSet) コンストラクタが obtainStyledAttributes による属性読み取りブロックに到達していない** — デフォルト値 init(-1 群)だけが書かれた LP ができる。全症状を完全に説明: 属性解決は正常・getLayoutParams は正常・なのにフィールドは全て -1
+### 次回の一手(確定)
+1. コンストラクタ bytecode 先頭部: invoke-direct MarginLayoutParams.<init>(Context,AttributeSet) — この super コンストラクタ連鎖がインタプリタで静かに中断する疑い。host インターセプトの有無を確認
+2. コンストラクタのフレームが obtainStyledAttributes 呼び出しに到達するか MTRACE=obtainStyled で検証(filter はマッチするクラス名依存なので Context 系で引く)
+3. super 連鎖が原因なら subclass-dispatch 系の既知パターン(cont.10237)と同族の可能性
