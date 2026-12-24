@@ -20976,11 +20976,30 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
         return;
     }
     let (mut cw, mut chh) = (0i32, 0i32);
+    let mut first_pass_total_weight = 0f32;
     for c in kids.iter().copied() {
         let V::Ref(ch) = c else { continue };
         if ch == 0 || view_is_gone(vm, ch) {
             continue;
         }
+        // AOSP adds the child's weight before measuring it. While the
+        // running total is still zero, fixed children receive specs whose
+        // used axis is the space consumed by previous siblings; once any
+        // weight participates, later first-pass children are offered the
+        // full parent axis and the weight pass sorts out the overflow.
+        let child_weight = if linear_v || linear_h {
+            child_layout_weight(vm, ch)
+        } else {
+            0.0
+        };
+        first_pass_total_weight += child_weight;
+        let (child_w_used, child_h_used) = if linear_v {
+            (0, if first_pass_total_weight == 0.0 { chh } else { 0 })
+        } else if linear_h {
+            (if first_pass_total_weight == 0.0 { cw } else { 0 }, 0)
+        } else {
+            (0, 0)
+        };
         // AOSP LinearLayout defers weighted children when the parent
         // itself has an exact axis size: fixed children are measured
         // first, then the weight pass distributes only what remains.
@@ -20993,7 +21012,7 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
         // deferring it there leaves it unmeasured forever, collapsing
         // its layout rect to a zero-area point (chess-clock's digits).
         let parent_exact = ((if linear_v { ph } else { pw }) >> 30) == 1;
-        if (linear_v || linear_h) && parent_exact && child_layout_weight(vm, ch) > 0.0 {
+        if (linear_v || linear_h) && parent_exact && child_weight > 0.0 {
             // Even when measurement is deferred, the weighted child's
             // axis margins consume part of the exact parent extent.
             let lp_obj = match pseudo_get(vm, ch, P_LP) {
@@ -21027,15 +21046,10 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
             }
             continue;
         }
-        // AOSP measureChildWithMargins: `heightUsed` is the running
-        // total only for vertical stacking — a horizontal LinearLayout
-        // accumulates `widthUsed` instead, and FrameLayout children
-        // each get the full height.
-        // AOSP LinearLayout measures children via measureChildBeforeLayout,
-        // which passes widthUsed/heightUsed = 0 — consumed sibling space is
-        // tracked only in mTotalLength for the parent's own size, never
-        // subtracted from later children's offers (cont.10140).
-        measure_child(vm, this, ch, pw, 0, ph, 0, true);
+        // measureChildBeforeLayout forwards the orientation's used axis
+        // computed above. The cross axis is always unused: vertical stacks
+        // pass widthUsed=0 and horizontal stacks pass heightUsed=0.
+        measure_child(vm, this, ch, pw, child_w_used, ph, child_h_used, true);
         let w = pint(vm, ch, P_MEAS_W) & 0x00FF_FFFF;
         let hh = pint(vm, ch, P_MEAS_H) & 0x00FF_FFFF;
         // AOSP's mTotalLength / FrameLayout maxHeight fold in the
@@ -37953,6 +37967,88 @@ mod tests {
             effective_visibility(&vm, plain),
             8,
             "string-form visibility=gone must keep its legacy mapping"
+        );
+    }
+
+    // OpenKeychain's wizard is the canonical Toolbar + match_parent content
+    // LinearLayout shape. AOSP measureVertical passes the consumed sibling
+    // height as heightUsed while totalWeight is zero, so the content must
+    // receive the remaining 724px rather than the full 780px parent extent.
+    #[test]
+    fn vertical_linear_match_parent_child_gets_remaining_height_after_fixed_sibling() {
+        let mut vm = test_vm();
+        let parent = vm.alloc_host("Landroid/widget/LinearLayout;", HostState::Empty);
+        pseudo_set(&mut vm, parent, P_IS_VIEW, V::I32(1));
+        pseudo_set(&mut vm, parent, P_IS_GROUP, V::I32(1));
+        pseudo_set(&mut vm, parent, P_ORIENTATION, V::I32(1));
+
+        let toolbar = vm.alloc_host("Landroid/widget/FrameLayout;", HostState::Empty);
+        pseudo_set(&mut vm, toolbar, P_IS_VIEW, V::I32(1));
+        pseudo_set(&mut vm, toolbar, P_IS_GROUP, V::I32(1));
+        let toolbar_lp = vm.alloc_host("Landroid/widget/LinearLayout$LayoutParams;", HostState::Empty);
+        pseudo_set(&mut vm, toolbar_lp, P_LP_WIDTH, V::I32(-1));
+        pseudo_set(&mut vm, toolbar_lp, P_LP_HEIGHT, V::I32(56));
+        pseudo_set(&mut vm, toolbar, P_LP, V::Ref(toolbar_lp));
+
+        let content = vm.alloc_host("Landroid/widget/FrameLayout;", HostState::Empty);
+        pseudo_set(&mut vm, content, P_IS_VIEW, V::I32(1));
+        pseudo_set(&mut vm, content, P_IS_GROUP, V::I32(1));
+        let content_lp = vm.alloc_host("Landroid/widget/LinearLayout$LayoutParams;", HostState::Empty);
+        pseudo_set(&mut vm, content_lp, P_LP_WIDTH, V::I32(-1));
+        pseudo_set(&mut vm, content_lp, P_LP_HEIGHT, V::I32(-1));
+        pseudo_set(&mut vm, content, P_LP, V::Ref(content_lp));
+
+        attach(&mut vm, parent, V::Ref(toolbar));
+        attach(&mut vm, parent, V::Ref(content));
+        const EXACTLY: i32 = 1 << 30;
+        let _ = vm.call_virtual(
+            parent,
+            "measure",
+            &[V::I32(EXACTLY | 360), V::I32(EXACTLY | 780)],
+        );
+        assert_eq!(
+            pint(&vm, content, P_MEAS_H) & 0x00FF_FFFF,
+            724,
+            "match_parent content must measure the height remaining after the fixed toolbar"
+        );
+    }
+
+    #[test]
+    fn horizontal_linear_match_parent_child_gets_remaining_width_after_fixed_sibling() {
+        let mut vm = test_vm();
+        let parent = vm.alloc_host("Landroid/widget/LinearLayout;", HostState::Empty);
+        pseudo_set(&mut vm, parent, P_IS_VIEW, V::I32(1));
+        pseudo_set(&mut vm, parent, P_IS_GROUP, V::I32(1));
+        pseudo_set(&mut vm, parent, P_ORIENTATION, V::I32(0));
+
+        let fixed = vm.alloc_host("Landroid/widget/FrameLayout;", HostState::Empty);
+        pseudo_set(&mut vm, fixed, P_IS_VIEW, V::I32(1));
+        pseudo_set(&mut vm, fixed, P_IS_GROUP, V::I32(1));
+        let fixed_lp = vm.alloc_host("Landroid/widget/LinearLayout$LayoutParams;", HostState::Empty);
+        pseudo_set(&mut vm, fixed_lp, P_LP_WIDTH, V::I32(56));
+        pseudo_set(&mut vm, fixed_lp, P_LP_HEIGHT, V::I32(-1));
+        pseudo_set(&mut vm, fixed, P_LP, V::Ref(fixed_lp));
+
+        let content = vm.alloc_host("Landroid/widget/FrameLayout;", HostState::Empty);
+        pseudo_set(&mut vm, content, P_IS_VIEW, V::I32(1));
+        pseudo_set(&mut vm, content, P_IS_GROUP, V::I32(1));
+        let content_lp = vm.alloc_host("Landroid/widget/LinearLayout$LayoutParams;", HostState::Empty);
+        pseudo_set(&mut vm, content_lp, P_LP_WIDTH, V::I32(-1));
+        pseudo_set(&mut vm, content_lp, P_LP_HEIGHT, V::I32(-1));
+        pseudo_set(&mut vm, content, P_LP, V::Ref(content_lp));
+
+        attach(&mut vm, parent, V::Ref(fixed));
+        attach(&mut vm, parent, V::Ref(content));
+        const EXACTLY: i32 = 1 << 30;
+        let _ = vm.call_virtual(
+            parent,
+            "measure",
+            &[V::I32(EXACTLY | 360), V::I32(EXACTLY | 100)],
+        );
+        assert_eq!(
+            pint(&vm, content, P_MEAS_W) & 0x00FF_FFFF,
+            304,
+            "match_parent content must measure the width remaining after the fixed sibling"
         );
     }
 

@@ -68,8 +68,10 @@ update it when a leaf closes.
 
 - **OpenKeychain**: the intermittent fastadapter startup crash was closed by
   correct host SparseArray ascending-key order and bitwise-complement
-  `indexOfKey` miss semantics (0/6 crashes in verification). A useful
-  key-management UI flow still needs verification.
+  `indexOfKey` miss semantics (0/6 crashes in verification). Creation
+  onboarding now drives end-to-end through typed name/email into the final
+  identity-confirmation screen after the LinearLayout used-extent fix; actual
+  key generation and broader key-management UI still need verification.
 - **Census surface**: the census-driven defect-mining campaign is saturated for
   currently probed dimensions: boot across eight apps plus tap, type, swipe,
   fling, long-press, and DPAD focus navigation. High-frequency interaction
@@ -73692,3 +73694,47 @@ that test passed immediately in isolation and the rerun full suite was green.
 Honest remaining caveat: scientific-row/keypad symbol ordering still needs a
 separate oracle-checked investigation (`%`/`^` placement appears swapped
 against the reference capture).
+
+## cont.10241 — LinearLayout consumed extents; OpenKeychain wizard reaches CREATE KEY
+
+OpenKeychain's reported email-step stall was not fragment logic, email
+validation, focus, or click-listener delivery. A deterministic probe booted
+the wizard, typed `Alice`, and tapped the visible-name `Next` control. Before
+the fix the bottom action row did not rasterize at all and `tapview` resolved
+`Next` at logical y=864 — outside the 360x780 surface — while `clickview`
+(bypassing hit-testing) advanced immediately. That split isolated the defect
+to measure/layout rather than the wizard's dex behavior.
+
+The frame chain showed the exact measurement error: the activity's vertical
+LinearLayout contains a 56px Toolbar followed by a match_parent fragment
+FrameLayout. The FrameLayout measured 780px instead of the remaining 724px,
+so the fragment RelativeLayout extended past the surface and its
+alignParentBottom button row was pushed below the hit-testable/rasterable
+window. The existing implementation passed zero `heightUsed`/`widthUsed` for
+every LinearLayout child, citing cont.10140/10141. That earlier reading was
+too broad: AOSP `measureVertical` really computes
+`usedHeight = totalWeight == 0 ? mTotalLength : 0`, and `measureHorizontal`
+has the symmetric `usedWidth` rule. The zero-used behavior applies only once
+a layout weight has joined the pass, not to ordinary fixed + match_parent
+stacks.
+
+The host fallback now tracks first-pass total weight in child order and
+forwards the consumed running extent on the orientation axis while that total
+is zero. The cross axis remains unused, matching
+`measureChildBeforeLayout`; weighted-child deferral/distribution is unchanged.
+Regression coverage pins both axes: the vertical Toolbar + match_parent case
+measures 724px after a 56px fixed sibling (red before the fix: 780), and the
+horizontal mirror measures 304px after a 56px fixed sibling.
+
+Live evidence with a timestamp-verified production binary: `tapview Next` now
+resolves inside the surface at logical `(270,768)`, the name step advances,
+typing `alice@example.com` advances again, and the final confirmation renders
+Name `Alice`, Email `alice@example.com`, and the `CREATE KEY` action.
+Evidence: `docs/app-screenshots/app-openkeychain-createkey-final-d00306d3d.png`. Full `cargo test -q -p ovelo-dexrt` is green at 3720
+passed / 0 failed / 33 ignored plus the integration test; strict workspace
+clippy (`--lib --bins -- -D warnings`) is green. A follow-on CREATE KEY tap
+was delivered, but key generation did not settle within the first 10-second
+idle window, so actual crypto completion remains an open separate lane. The
+wizard bottom row is also still visually compressed (about 23px rather than a
+full list-preferred-item height); that is a fidelity lane, not the navigation
+blocker fixed here.
