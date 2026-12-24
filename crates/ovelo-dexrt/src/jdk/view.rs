@@ -6205,6 +6205,7 @@ const P_COMPOUND_TINT_MODE: u32 = u32::MAX - 847;
 const P_BG_TINT_LIST: u32 = u32::MAX - 848;
 const P_BG_TINT_MODE: u32 = u32::MAX - 849;
 const P_GRIDVIEW_COLW: u32 = u32::MAX - 850;
+const P_GRIDVIEW_NCOLS: u32 = u32::MAX - 997;
 const P_WINDOW_STATUS_COLOR: u32 = u32::MAX - 5156;
 const P_WINDOW_NAV_COLOR: u32 = u32::MAX - 5157;
 /// AdapterView.OnItemSelectedListener registered via setOnItemSelectedListener.
@@ -13633,6 +13634,15 @@ pub(crate) fn call(
                     .unwrap_or(0),
             },
         ))),
+        // GridView column count: programmatic value wins over the XML
+        // attr exactly like AOSP's mNumColumns (the setter is how most
+        // games configure their board — privacyfriendlymemory deals 4).
+        "setNumColumns" => {
+            pseudo_set(vm, this, P_GRIDVIEW_NCOLS, V::I32(vint(args.get(1))));
+            mark_layout_requested(vm, this);
+            Some(None)
+        }
+        "getNumColumns" => Some(Some(V::I32(gridview_ncols_setting(vm, this)))),
         // AOSP ScrollView.fullScroll: jump to the end edge for
         // FOCUS_DOWN(130)/FORWARD(2) and the start edge otherwise; the
         // return reports whether the scroll position actually changed.
@@ -18412,6 +18422,48 @@ fn attrset_value(vm: &mut Vm, set: V, name: &str) -> Option<V> {
 /// documented default is horizontal — except `TableLayout` and
 /// `RadioGroup`, whose constructors force VERTICAL, and `TableRow`,
 /// forced HORIZONTAL.
+/// GridView columnar metrics: effective column count + uniform column
+/// width for the content width. AOSP: numColumns wins when positive;
+/// AUTO_FIT derives the count as (avail+hspacing)/(columnWidth+hspacing);
+/// STRETCH_COLUMN_WIDTH (the default stretchMode) then distributes the
+/// width uniformly across the columns.
+fn gridview_ncols_setting(vm: &Vm, this: u32) -> i32 {
+    match pseudo_get(vm, this, P_GRIDVIEW_NCOLS) {
+        Some(V::I32(n)) => n,
+        _ => attr_find(vm, this, "numColumns").map(i32v).unwrap_or(1),
+    }
+}
+
+fn gridview_cols(vm: &Vm, this: u32, avail_w: i32) -> (i32, i32) {
+    let num = gridview_ncols_setting(vm, this);
+    let colw = match pseudo_get(vm, this, P_GRIDVIEW_COLW) {
+        Some(V::I32(w)) => w,
+        _ => attr_find(vm, this, "columnWidth")
+            .and_then(|v| lp_px(vm, v))
+            .unwrap_or(0),
+    };
+    let hs = attr_find(vm, this, "horizontalSpacing")
+        .and_then(|v| lp_px(vm, v))
+        .unwrap_or(0);
+    let cols = if num > 0 {
+        num
+    } else if colw > 0 && avail_w > 0 {
+        ((avail_w + hs) / (colw + hs)).max(1)
+    } else {
+        1
+    };
+    let cw = if avail_w > 0 && cols > 0 {
+        ((avail_w - hs * (cols - 1)) / cols).max(1)
+    } else {
+        colw.max(1)
+    };
+    (cols, cw)
+}
+
+fn gridview_like(vm: &Vm, desc: &str) -> bool {
+    desc.contains("GridView") || vm.extends_named(desc, "GridView")
+}
+
 fn linear_vertical(vm: &Vm, this: u32) -> bool {
     if let Some(V::I32(o)) = pseudo_get(vm, this, P_ORIENTATION) {
         return o != 0;
@@ -20613,6 +20665,63 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
     {
         sync_toolbar_action_items(vm, this);
     }
+    // GridView is NOT a linear stack: cells flow row-major across the
+    // computed columns, rows sizing to their tallest cell. Treating it
+    // as a vertical list collapsed every grid to a single column
+    // (privacyfriendlymemory card table, cont.10195).
+    if gridview_like(vm, &desc) && linear_vertical(vm, this) {
+        let avail = ((pw & 0x3FFF_FFFF) - pad_w).max(0);
+        let (cols, cw) = gridview_cols(vm, this, avail);
+        let hsp = attr_find(vm, this, "horizontalSpacing")
+            .and_then(|v| lp_px(vm, v))
+            .unwrap_or(0);
+        let vsp = attr_find(vm, this, "verticalSpacing")
+            .and_then(|v| lp_px(vm, v))
+            .unwrap_or(0);
+        let at_most_cw = (0x8000_0000u32 as i32) | ((cw + pad_w) & 0x3FFF_FFFF);
+        let mut col = 0i32;
+        let mut row_h = 0i32;
+        let mut rows = 0i32;
+        let mut total_h = 0i32;
+        for c in kids.iter().copied() {
+            let V::Ref(ch) = c else { continue };
+            if ch == 0 || view_is_gone(vm, ch) {
+                continue;
+            }
+            measure_child(vm, this, ch, at_most_cw, 0, 0, 0, true);
+            let mh = pint(vm, ch, P_MEAS_H) & 0x00FF_FFFF;
+            row_h = row_h.max(mh);
+            col += 1;
+            if col >= cols {
+                total_h += row_h;
+                rows += 1;
+                row_h = 0;
+                col = 0;
+            }
+        }
+        if col != 0 {
+            total_h += row_h;
+            rows += 1;
+        }
+        if rows > 1 {
+            total_h += vsp * (rows - 1);
+        }
+        let content_w = cols * cw + hsp * (cols - 1).max(0);
+        pseudo_set(
+            vm,
+            this,
+            P_MEAS_W,
+            V::I32(resolve_size(content_w + pad_w, pw, true)),
+        );
+        pseudo_set(
+            vm,
+            this,
+            P_MEAS_H,
+            V::I32(resolve_size(total_h + pad_h, ph, true)),
+        );
+        pseudo_set(vm, this, P_MEAS_SETDIM, V::I32(1));
+        return;
+    }
     let linear = desc.contains("LinearLayout")
         || desc.contains("RadioGroup")
         || desc.contains("AdapterView")
@@ -21615,6 +21724,45 @@ fn grid_layout_fallback(vm: &mut Vm, this: u32, r: i32, b: i32, l: i32, t: i32) 
     }
 }
 
+/// GridView cell layout: row-major placement across the computed
+/// columns, advancing one row-height (the row's tallest measured cell)
+/// plus vertical spacing whenever a row fills.
+fn gridview_layout_fallback(vm: &mut Vm, this: u32, w: i32, _h: i32) {
+    let (pad_l, pad_t, pad_r, _pad_b) = view_padding(vm, this);
+    let avail = (w - pad_l - pad_r).max(0);
+    let (cols, cw) = gridview_cols(vm, this, avail);
+    let hsp = attr_find(vm, this, "horizontalSpacing")
+        .and_then(|v| lp_px(vm, v))
+        .unwrap_or(0);
+    let vsp = attr_find(vm, this, "verticalSpacing")
+        .and_then(|v| lp_px(vm, v))
+        .unwrap_or(0);
+    let mut col = 0i32;
+    let mut y = pad_t;
+    let mut row_h = 0i32;
+    for c in children(vm, this) {
+        let V::Ref(ch) = c else { continue };
+        if ch == 0 || view_is_gone(vm, ch) {
+            continue;
+        }
+        let meas_w = pint(vm, ch, P_MEAS_W) & 0x00FF_FFFF;
+        let meas_h = pint(vm, ch, P_MEAS_H) & 0x00FF_FFFF;
+        let x = pad_l + col * (cw + hsp);
+        let _ = vm.call_virtual(
+            ch,
+            "layout",
+            &[V::I32(x), V::I32(y), V::I32(x + meas_w), V::I32(y + meas_h)],
+        );
+        row_h = row_h.max(meas_h);
+        col += 1;
+        if col >= cols {
+            col = 0;
+            y += row_h + vsp;
+            row_h = 0;
+        }
+    }
+}
+
 fn group_layout_fallback(vm: &mut Vm, this: u32, _l: i32, _t: i32, r: i32, b: i32) {
     let (pad_l, pad_t, pad_r, pad_b) = view_padding(vm, this);
     let desc = class_of(vm, V::Ref(this));
@@ -21637,6 +21785,10 @@ fn group_layout_fallback(vm: &mut Vm, this: u32, _l: i32, _t: i32, r: i32, b: i3
     }
     if !linear && (desc.contains("GridLayout") || vm.extends_named(&desc, "GridLayout")) {
         grid_layout_fallback(vm, this, r, b, _l, _t);
+        return;
+    }
+    if gridview_like(vm, &desc) && linear_vertical(vm, this) {
+        gridview_layout_fallback(vm, this, r - _l, b - _t);
         return;
     }
     // Children are laid out in THIS view's content coordinates —
