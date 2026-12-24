@@ -72647,3 +72647,7 @@ Note the state-list lane mattered too: the tint selector keys
 state_enabled=true FIRST and the disabled 12%-alpha default LAST — a
 naive first-item/default pick greys out every enabled button; the
 existing state-aware selector resolution handles it.
+
+## cont.10199 — OPMT near-miss: custom-canvas game fully playable, spurious piece-label text lane found
+
+Batch sweep found OPMT (one.scarecrow.games.OPMT): menu oracle-near-identical, full navigation chain works, custom canvas board renders with live game logic. Oracle comparison of the game screen (dark-theme truth vs light ovelo — device theme difference aside) shows: (1) pieces carry spurious "W"/"E" text labels truth doesn't have — candidate lane: text that should be invisible/clipped inside custom-view compositions being painted (same family as manglish black-on-black? no — opposite: text that should NOT render at all); (2) board overflows the right edge — custom view width measurement using width without constraint propagation; (3) center cell square-vs-circle. Not counted; evidence docs/app-screenshots/app-opmt-oracle-cmp-a1ea21254.png. ALSO of note this round: oracle dialogs are drivable but text-button positions differ from ovelo rendering — oracle taps must be measured off the oracle's own shots (device pixels), not extrapolated from ovelo geometry.

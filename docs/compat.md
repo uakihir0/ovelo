@@ -762,3 +762,4 @@ When updating this file, keep rows short and outcome-focused. Put long causal
 chains, screenshots, probe commands, and superseded theories in a dated
 investigation note — not in the table. `docs/archive/` is immutable historical
 evidence, not a destination for new findings.
+| OPMT | 🟡 | 591c | custom-canvas board game playable end-to-end: menu (oracle-compared, near-identical) → PLAY WITH COMPUTER → "Who will go first" dialog → game board renders fully with live turn logic ("It is currently Black turn.") — [evidence](docs/app-screenshots/app-opmt-game-a1ea21254.png). Oracle-cmp caveats: spurious W/E letter labels inside pieces (truth has none), board right-edge clipping, center square-vs-circle shape — [cmp](docs/app-screenshots/app-opmt-oracle-cmp-a1ea21254.png) |
