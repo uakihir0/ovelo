@@ -73575,3 +73575,23 @@ AOSP 実ソース(android.googlesource.com master)で検証: measureVertical/Hor
 - vector/vector-like アイコン非描画(taswast 矢印、tt スプリアスアイコン、bottom-nav アイコン全般)
 - テーマ色解決(material 紫フォールバック vs アプリ固有プライマリ)
 - span 色レンダリング(expreval エコー黄/結果緑) — 調査済み: setSpan が ForegroundColorSpan を記録せず破棄している。格納→append 伝播→抽出→セグメント描画の大規模レーン
+
+## cont.10242 — スイープ idx293-300 トリアージ + 次回検証キュー
+
+### 検証キュー(有望順)
+- **grocerymanager** — appbar+ADD+empty list 描画、完全ローカルな買い物リストアプリ。次回: ADD インタラクション→アイテム追加→リスト表示の検証
+- ghostsq.commander(248) — ファイルマネージャ、ドロワー完全描画。完全ローカル
+- mhgendatabase(249) — ヘッダーのみ描画、データロード検証必要(長めの wait で)
+- taswast/tabletoptools — 共有レーン(vector アイコン/テーマ色/グリッド列数)解決後に再検証するとカウント級(cont.10241)
+
+### スイープ状態
+- idx 300/1428 通過。293-299: grocerymanager 有望、lunadial(ライブ時計描画正確だが表示のみ)、materialistic(ネットワーク依存で空白)、remotenumpad(サーバ依存)、showapicture(レートダイアログ)
+- idx 300 launchh vc=0 — 起動失敗系(要個別調査)
+
+### 共有視覚レーン一覧(解くと複数 yellow が一斉にカウント級)
+1. vector/vector-like アイコン非描画(taswast 矢印・bottom-nav・overflow icons)
+2. テーマ色解決(material 紫フォールバック)
+3. span 色レンダリング(setSpan が ForegroundColorSpan を記録せず破棄 — 格納→append 伝播→抽出→セグメント描画の大規模レーン)
+4. nav-arrow パラドックス(cont.10236)
+5. EditText 下線形状・アクセントカラー
+6. グリッド列数測量(tabletoptools 3列 vs 真値4列)
