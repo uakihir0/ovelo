@@ -11067,12 +11067,27 @@ pub(crate) fn call(
             Some(None)
         }
         "setInputType" => {
-            pseudo_set(
-                vm,
-                this,
-                P_INPUT_TYPE,
-                args.get(1).copied().unwrap_or(V::I32(0)),
-            );
+            let it = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+            pseudo_set(vm, this, P_INPUT_TYPE, V::I32(it));
+            // AOSP TextView.setInputType applies PasswordTransformationMethod
+            // for the password variations — the recording-only interception
+            // never attached it, so XML/code-declared password fields
+            // rendered plaintext (sekreto Pasvorto, cont.10236 addendum).
+            // text class variations PASSWORD(0x80)/WEB_PASSWORD(0xe0) mask;
+            // VISIBLE_PASSWORD(0x90) deliberately does not. Number class
+            // password variation is 0x10.
+            let class = it & 0x0f;
+            let variation = it & 0x0ff0;
+            let masked = (class == 1 && (variation == 0x80 || variation == 0xe0))
+                || (class == 2 && variation == 0x10);
+            if masked && pseudo_get(vm, this, P_TRANSFORMATION).is_none() {
+                let tm = host(
+                    vm,
+                    "Landroid/text/method/PasswordTransformationMethod;",
+                    HostState::Empty,
+                );
+                pseudo_set(vm, this, P_TRANSFORMATION, tm);
+            }
             Some(None)
         }
         "startActionMode" => {
@@ -39370,6 +39385,32 @@ mod tests {
         // the stored pseudos are untouched — only the display extraction masks
         assert!(pseudo_get(&vm, tv, P_TEXT).is_some());
         assert_eq!(pseudo_get(&vm, tv, P_TEXT_DISPLAY).and_then(|v| sv(&vm, v)).as_deref(), Some("p"));
+    }
+
+    #[test]
+    fn input_type_password_variation_auto_masks() {
+        // cont.10236 addendum: XML/code-declared password fields rendered
+        // plaintext because the recording-only setInputType interception
+        // never attached the transformation AOSP applies. textPassword is
+        // class 1 | variation 0x80 = 0x81.
+        let mut vm = test_vm();
+        let cls = "Landroid/view/View;";
+        let tv = vm.alloc_host(cls, HostState::Empty);
+        pseudo_set(&mut vm, tv, P_IS_VIEW, V::I32(1));
+        let real = jstr(&mut vm, "pw123");
+        pseudo_set(&mut vm, tv, P_TEXT, real);
+        pseudo_set(&mut vm, tv, P_TEXT_DISPLAY, real);
+        let _ = call(&mut vm, cls, "setInputType", "(I)V", &[V::Ref(tv), V::I32(0x81)]);
+        let info = dex_view_info(&vm, tv).unwrap();
+        assert_eq!(info.text.as_deref(), Some("•••••"), "password variation must mask");
+        // visible-password variation 0x90 does NOT mask
+        let tv2 = vm.alloc_host(cls, HostState::Empty);
+        pseudo_set(&mut vm, tv2, P_IS_VIEW, V::I32(1));
+        pseudo_set(&mut vm, tv2, P_TEXT, real);
+        pseudo_set(&mut vm, tv2, P_TEXT_DISPLAY, real);
+        let _ = call(&mut vm, cls, "setInputType", "(I)V", &[V::Ref(tv2), V::I32(0x91)]);
+        let info2 = dex_view_info(&vm, tv2).unwrap();
+        assert_eq!(info2.text.as_deref(), Some("pw123"), "visible-password stays plain");
     }
 
 
