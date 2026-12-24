@@ -6302,6 +6302,23 @@ fn array_adapter_get_view(vm: &mut Vm, adapter: u32, pos: i32, parent: u32) -> u
                 .and_then(|items| items.get(pos as usize).copied())
                 .unwrap_or(V::Ref(0))
         });
+    if crate::dbg_flag("ADAPTERDBG") {
+        let icls = match item {
+            V::Ref(ih) if ih != 0 => class_of(vm, V::Ref(ih)),
+            _ => format!("{item:?}"),
+        };
+        let acls = class_of(vm, V::Ref(adapter));
+        let data_desc = array_adapter_data(vm, adapter)
+            .and_then(|h| list_values(vm, h))
+            .map(|items| {
+                items.iter().take(4).map(|v| match v {
+                    V::Ref(x) if *x != 0 => class_of(vm, V::Ref(*x)),
+                    other => format!("{other:?}"),
+                }).collect::<Vec<_>>().join(",")
+            })
+            .unwrap_or_else(|| "none".into());
+        eprintln!("[adapter] getView pos{pos} adapter_cls={acls} item={item:?} icls={icls} data=[{data_desc}]");
+    }
     // Cursor-backed adapters (SimpleCursorAdapter & friends): getItem
     // returns the cursor itself positioned at the row, and the
     // toString fallback renders a useless `object@N`. Pull the row's
@@ -6393,6 +6410,14 @@ fn array_adapter_data(vm: &mut Vm, adapter: u32) -> Option<u32> {
         None
     };
     if let Some(h) = found {
+        if crate::dbg_flag("ADAPTERDBG") {
+            let first = list_values(vm, h).and_then(|items| items.first().copied());
+            let fcls = match first {
+                Some(V::Ref(fh)) if fh != 0 => class_of(vm, V::Ref(fh)),
+                other => format!("{other:?}"),
+            };
+            eprintln!("[adapter] fallback-scan adapter h{adapter} binds h{h} first={fcls}");
+        }
         pseudo_set(vm, adapter, P_ARRAYADAPTER_DATA, V::Ref(h));
         return Some(h);
     }
@@ -6742,6 +6767,13 @@ fn adapter_notify_views(vm: &mut Vm, adapter: u32) {
 }
 
 fn mutate_array_adapter(vm: &mut Vm, adapter: u32, add: Option<Vec<V>>, clear: bool) {
+    if crate::dbg_flag("ADAPTERDBG") {
+        let desc = add.as_ref().map(|v| v.iter().take(3).map(|x| match x {
+            V::Ref(xh) if *xh != 0 => class_of(vm, V::Ref(*xh)),
+            other => format!("{other:?}"),
+        }).collect::<Vec<_>>().join(",")).unwrap_or_else(|| "none".into());
+        eprintln!("[adapter] mutate h{adapter} add=[{desc}] clear={clear}");
+    }
     let Some(data) = array_adapter_data(vm, adapter) else {
         adapter_notify_views(vm, adapter);
         return;
@@ -6942,6 +6974,9 @@ pub(crate) fn call(
                         })
                     );
                     if is_list {
+                        if crate::dbg_flag("ADAPTERDBG") {
+                            eprintln!("[adapter] ctor-tag adapter h{this} data h{ah}");
+                        }
                         pseudo_set(vm, this, P_ARRAYADAPTER_DATA, V::Ref(*ah));
                         break;
                     }
@@ -6953,6 +6988,19 @@ pub(crate) fn call(
                         }
                         break;
                     }
+                }
+            }
+            // AOSP ArrayAdapter's mObjects is never null: every constructor
+            // either adopts the passed list or allocates an empty one. When
+            // ovelo left it unset, the first `add()` fell into the fallback
+            // field scan, which binds whatever list-like object the instance
+            // happens to reference — broccoli's category spinners ended up
+            // backed by a view-hierarchy list containing the spinner itself,
+            // rendering `AppCompatSpinner@hash` as the row text (cont.10231).
+            if pseudo_get(vm, this, P_ARRAYADAPTER_DATA).is_none() {
+                let empty = host(vm, "Ljava/util/ArrayList;", HostState::List(vec![]));
+                if let V::Ref(eh) = empty {
+                    pseudo_set(vm, this, P_ARRAYADAPTER_DATA, V::Ref(eh));
                 }
             }
             Some(None)
