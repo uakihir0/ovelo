@@ -72751,3 +72751,27 @@ this one fix cascades across simpleaccounting rows, archerystats
 keypad and every dialog in the store. Next: inspect how the dex
 interpreter resolves the invoke-virtual for Context.getText from
 androidx dex — host-method resolution path in vm.call_virtual.
+
+## cont.10204 — android.R.string.yes seeded (e019f4764): archerystats scoring loop WORKS end-to-end
+
+Root cause chain fully verified: app builds the new-session dialog
+with android.R.string.yes (0x1040013) for the positive button; the
+framework string table lacked it (had No at 0x1040009 but not Yes —
+the table was built for text-editing menu items, not dialog buttons).
+Resolution failure yields "" and appcompat setupButtons hides
+empty-text buttons → no YES → no session → keypad digits dead. After
+the one-line seed: dialog shows NO+YES, YES starts the session, cell
+selection works, digit 9 lands in the cell (verified text="9" in the
+view tree and visually). Blast radius: every AlertDialog using
+android.R.string.yes across the store.
+
+Oracle comparison (apksim ground truth captured) — remaining
+archerystats gaps, NOT countable yet: (a) app bar should be pink/red
+with "No Session" title — ovelo shows blue without title; (b) shot
+cells should be small white boxes in 2 rows of 3 (first cell
+blue=selected) — ovelo inflates the selection background and cell
+widths to full-width overlapping bars (match-constraint 0dp width
+resolution lane, ConstraintLayout); (c) SAVE text missing from the
+top-right button (grey box renders but label lost — possibly the same
+width-overflow clipping the text, or a compound-drawable lane).
+Keypad itself matches oracle closely.
