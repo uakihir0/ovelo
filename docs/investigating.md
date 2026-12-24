@@ -73469,3 +73469,14 @@ getResourceId/getDrawable returns for navigationIcon-index lookups and
 the XML cur_attr_value typing of reference-zero; methdump
 MaterialToolbar.<init>. Evidence bundle in /tmp/tr-*.txt (probe
 artifacts) — regenerate with the tr5.txt probe script.
+
+cont.10236 addendum — sekreto oracle comparison: boot state CLOSE but
+not exact — gear icon and both card eye-vectors render correctly in both,
+but (1) title centered/smaller vs oracle left-aligned large (systematic
+appcompat toolbar measure lane, cont.1038 family), (2) spurious
+overflow-dots artifact at the appbar top-LEFT corner, (3) card widths
+narrower and positioned higher than oracle. This confirms the count
+bottleneck structure: small/simple apps are functionally complete but
+share the same 2-3 toolbar/layout lanes. Interactions untested (probe
+conflict with sweep window); verification recipe: tap Kaŝi card → input
+hidden message flow, tap Montri → reveal flow.
