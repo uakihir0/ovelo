@@ -73718,3 +73718,17 @@ LinearSystem の solver variable ルックアップが object-keyed(IdentityHash
 
 ### 次回の一手(確定)
 obtainStyledAttributes の styleable index 解決を調査: ConstraintLayout_Layout styleable の属性 index マッピングがライブラリ定義属性(res-auto 名前空間)で正しく引けているか。mtrace=LayoutParams でコンストラクタ内のフィールド書き込みを観測するのが最短
+
+## cont.10254 — ConstraintLayout: LayoutParams コンストラクタは実行、TypedArray 解決層が断点候補
+
+### 证据
+- mtrace=LayoutParams: LP コンストラクタ(h952 等)は**実行され validate() まで到達** — コンストラクタ未到達説は否定
+- LP コンストラクタ内では obtainStyledAttributes(attrs, R$styleable.ConstraintLayout_Layout) で属性を読み、index 定数で各 constraint フィールドに書く構造
+- ホスト側機構(attrset_of): AttributeSet は **local name → value の Map** として構築され、obtainStyledAttributes が styleable attr id → 名前解決 → Map 検索する設計
+- android 名前空間の属性は機能している证据: dumpview で margin(ml=10)が読めている — **marign/width/height は materialize するのに constraint 系だけしない**
+- したがって断点は id→名前解決が **app 名前空間(res-auto)の属性で失敗**している可能性が最有力: constraintlayout ライブラリの attr はアプリの arsc に 0x7f 台でマージされているはずだが、解決テーブルのカバレッジや namespace プレフィックス付き名の不一致がありうる
+
+### 次回の一手(確定)
+1. obtainStyledAttributes/typed_array の id→名前解決コードを読み、res-auto 属性 id の解決経路を確認(xml.rs:180 付近に namespace 処理あり)
+2. 必要なら attrset_of の Map キーに namespace 情報が欠落しているか、検索側が local name だけで引けているかを照合
+3. 修復後: grocerymanager フォーム配置 + archerystats セル配置で検証 — 成功すれば複数アプリ同時改善
