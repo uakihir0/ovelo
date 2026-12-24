@@ -1447,6 +1447,14 @@ fn render_shape(rv: RCtx<'_>, res_id: u32) -> Option<(u32, u32, Rc<Vec<u8>>)> {
     let root = els.iter().find(|e| e.depth == 0 && e.name == "shape")?;
     let span = |name: &str| els.iter().find(|e| e.name == name);
     let oval = matches!(root.android("shape"), Some(Value::Int(1)));
+    let ring = matches!(root.android("shape"), Some(Value::Int(3)));
+    // useLevel rings are level-dependent (progress arcs) — a static
+    // rasterization would freeze whatever level happened to be current,
+    // and level 0 draws nothing in real Android. Decline them here; the
+    // host ProgressBar lane renders them live (cont.10229).
+    if ring && matches!(root.android("useLevel"), Some(Value::Bool(true)) | Some(Value::Int(1))) {
+        return None;
+    }
     let size_el = span("size");
     let w = size_el
         .and_then(|e| xml_dimen_attr(rv, e, "width"))
@@ -1516,11 +1524,21 @@ fn render_shape(rv: RCtx<'_>, res_id: u32) -> Option<(u32, u32, Rc<Vec<u8>>)> {
         }
     };
     let (wf, hf) = (w as f32, h as f32);
+    let ring_band = if ring {
+        ring_shape_params(rv, res_id).map(|p| ring_band_from(&p, wf.min(hf)))
+    } else {
+        None
+    };
     for y in 0..h {
         for x in 0..w {
             let fx = x as f32 + 0.5;
             let fy = y as f32 + 0.5;
-            let inside = if oval {
+            let inside = if let Some((inner_r, outer_r)) = ring_band {
+                let nx = fx - wf / 2.0;
+                let ny = fy - hf / 2.0;
+                let r = (nx * nx + ny * ny).sqrt();
+                r >= inner_r && r <= outer_r
+            } else if oval {
                 let nx = fx - wf / 2.0;
                 let ny = fy - hf / 2.0;
                 let rx = wf / 2.0;
@@ -1545,6 +1563,67 @@ fn render_shape(rv: RCtx<'_>, res_id: u32) -> Option<(u32, u32, Rc<Vec<u8>>)> {
         }
     }
     Some((w as u32, h as u32, Rc::new(px)))
+}
+
+/// Ring band radii `(inner, outer)` inside `size` px (min dimension).
+/// AOSP GradientDrawable: innerRadius is the explicit dimension or
+/// size/innerRadiusRatio (default ratio 3); thickness likewise (default
+/// ratio 9); the band runs outward from the inner radius and never
+/// exceeds the bounds.
+pub(crate) fn ring_band_from(params: &RingShape, size: f32) -> (f32, f32) {
+    let inner = params
+        .inner_px
+        .or_else(|| {
+            params
+                .inner_ratio
+                .map(|r| if r > 0.0 { size / r } else { size / 3.0 })
+        })
+        .unwrap_or(size / 3.0);
+    let thickness = params
+        .thickness_px
+        .or_else(|| {
+            params
+                .thickness_ratio
+                .map(|r| if r > 0.0 { size / r } else { size / 9.0 })
+        })
+        .unwrap_or(size / 9.0);
+    let outer = (inner + thickness).min(size / 2.0);
+    (inner.max(0.0), outer.max(0.0))
+}
+
+/// Parsed `<shape ring>` parameters — shared by the static rasterizer
+/// (full rings) and the live host ProgressBar lane (level sweeps).
+pub(crate) struct RingShape {
+    pub color: u32,
+    pub inner_ratio: Option<f32>,
+    pub inner_px: Option<f32>,
+    pub thickness_ratio: Option<f32>,
+    pub thickness_px: Option<f32>,
+    pub use_level: bool,
+}
+
+/// Parse `res_id` as a `<shape ring>` drawable, resolving the solid
+/// color through the theme. `None` for any other drawable kind.
+pub(crate) fn ring_shape_params(rv: RCtx<'_>, res_id: u32) -> Option<RingShape> {
+    let els = rv.res.document(res_id)?;
+    let root = els.iter().find(|e| e.depth == 0 && e.name == "shape")?;
+    if !matches!(root.android("shape"), Some(Value::Int(3))) {
+        return None;
+    }
+    let span = |name: &str| els.iter().find(|e| e.name == name);
+    let color = span("solid").and_then(|e| color_attr(rv, e, "color"))?;
+    let use_level = matches!(
+        root.android("useLevel"),
+        Some(Value::Bool(true)) | Some(Value::Int(1))
+    );
+    Some(RingShape {
+        color,
+        inner_ratio: f32_attr(rv, root, "innerRadiusRatio"),
+        inner_px: xml_dimen_attr(rv, root, "innerRadius"),
+        thickness_ratio: f32_attr(rv, root, "thicknessRatio"),
+        thickness_px: xml_dimen_attr(rv, root, "thickness"),
+        use_level,
+    })
 }
 
 fn root_is(rv: RCtx<'_>, res_id: u32, name: &str) -> bool {

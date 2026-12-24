@@ -350,6 +350,51 @@ impl<'a> Canvas<'a> {
         }
     }
 
+    /// Circular ring arc, AOSP GradientDrawable `<shape ring>` +
+    /// level semantics: the band between `inner_r` and `outer_r`
+    /// centered in `r`, swept clockwise from 12 o'clock for `sweep`
+    /// degrees (360 = full ring). Per-pixel like [`Canvas::stroke_oval`]
+    /// — circular ProgressBars (HIIT's count-up ring) and spinner
+    /// tracks are exactly this shape (cont.10229).
+    pub fn ring_arc(&mut self, r: Rect, inner_r: f32, outer_r: f32, sweep: f32, p: Paint) {
+        if p.clear {
+            self.erase_with_mask(|mc| mc.ring_arc(r, inner_r, outer_r, sweep, Paint { clear: false, ..p }));
+            return;
+        }
+        if outer_r <= 0.0 || sweep <= 0.0 {
+            return;
+        }
+        let r = self.tr(r);
+        let col = self.scaled_color(p.color);
+        let (rw, rh) = ((r.x1 - r.x) as f32, (r.y1 - r.y) as f32);
+        if rw <= 0.0 || rh <= 0.0 {
+            return;
+        }
+        let (cx, cy) = (r.x as f32 + rw / 2.0, r.y as f32 + rh / 2.0);
+        let sweep = sweep.min(360.0);
+        for y in r.y..r.y1 {
+            for x in r.x..r.x1 {
+                let dx = x as f32 + 0.5 - cx;
+                let dy = y as f32 + 0.5 - cy;
+                let dist = (dx * dx + dy * dy).sqrt();
+                if dist < inner_r || dist > outer_r {
+                    continue;
+                }
+                if sweep < 360.0 {
+                    // Clockwise degrees from 12 o'clock.
+                    let mut ang = dx.atan2(-dy).to_degrees();
+                    if ang < 0.0 {
+                        ang += 360.0;
+                    }
+                    if ang > sweep {
+                        continue;
+                    }
+                }
+                self.surf.blend_pixel(x, y, col, 255);
+            }
+        }
+    }
+
     /// Rounded-rect stroke — the ring between the outer rounded rect and
     /// the rect shrunk by `w` per side, with the corner radius reduced
     /// accordingly. Per-pixel like [`Canvas::stroke_oval`]: inside outer
@@ -867,6 +912,41 @@ mod tests {
         assert_eq!(c.surf.pixel(2, 1), Color::TRANSPARENT);
         assert_eq!(c.surf.pixel(4, 2), Color::TRANSPARENT);
         assert_eq!(c.surf.pixel(5, 2), Color::srgb(255, 0, 0));
+    }
+
+
+    #[test]
+    fn ring_arc_sweeps_clockwise_from_twelve() {
+        let mut s = Surface::new(40, 40).unwrap();
+        let fonts = FontSet::new();
+        let red = Paint::color(Color::srgb(255, 0, 0));
+        let mut c = Canvas::new(&mut s, &fonts);
+        // 120° sweep: top through past-3-o'clock paints, bottom doesn't.
+        c.ring_arc(Rect::new(0, 0, 40, 40), 12.0, 19.0, 120.0, red);
+        // 12 o'clock (top center) — inside the sweep.
+        assert_eq!(c.surf.pixel(20, 4).a, 255);
+        // 3 o'clock (right center, 91.7° at pixel centers) — inside.
+        assert_eq!(c.surf.pixel(36, 20).a, 255);
+        // 6 o'clock (bottom center) — outside the sweep.
+        assert_eq!(c.surf.pixel(20, 36).a, 0);
+        // 9 o'clock (left center) — outside the sweep.
+        assert_eq!(c.surf.pixel(4, 20).a, 0);
+        // Center — inside the inner radius, never painted.
+        assert_eq!(c.surf.pixel(20, 20).a, 0);
+    }
+
+    #[test]
+    fn ring_arc_full_sweep_paints_whole_band() {
+        let mut s = Surface::new(40, 40).unwrap();
+        let fonts = FontSet::new();
+        let red = Paint::color(Color::srgb(255, 0, 0));
+        let mut c = Canvas::new(&mut s, &fonts);
+        c.ring_arc(Rect::new(0, 0, 40, 40), 12.0, 19.0, 360.0, red);
+        assert_eq!(c.surf.pixel(20, 4).a, 255);
+        assert_eq!(c.surf.pixel(20, 36).a, 255);
+        assert_eq!(c.surf.pixel(4, 20).a, 255);
+        assert_eq!(c.surf.pixel(36, 20).a, 255);
+        assert_eq!(c.surf.pixel(20, 20).a, 0);
     }
 
     #[test]

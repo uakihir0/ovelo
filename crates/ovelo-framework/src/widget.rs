@@ -267,6 +267,55 @@ impl Drawable for View {
                 Paint::color(Color::srgb(245, 245, 245)),
             );
         }
+        if let Some(ring) = self.ring {
+            // Circular ProgressBar with a `<shape ring>` progress
+            // drawable — AOSP sweeps clockwise from 12 o'clock by
+            // level/10000·360° when the ring uses its level, full ring
+            // otherwise. Band radii follow GradientDrawable: explicit
+            // dimension or size/ratio (defaults 3 and 9), the band
+            // growing outward from the inner radius, clamped to bounds.
+            let (pad_l, pad_t, pad_r, pad_b) = self.padding;
+            let cw = (s.w - pad_l - pad_r).max(1) as f32;
+            let ch = (s.h - pad_t - pad_b).max(1) as f32;
+            let size = cw.min(ch);
+            let inner = ring
+                .inner_px
+                .or_else(|| {
+                    ring.inner_ratio
+                        .map(|r| if r > 0.0 { size / r } else { size / 3.0 })
+                })
+                .unwrap_or(size / 3.0);
+            let thickness = ring
+                .thickness_px
+                .or_else(|| {
+                    ring.thickness_ratio
+                        .map(|r| if r > 0.0 { size / r } else { size / 9.0 })
+                })
+                .unwrap_or(size / 9.0);
+            let outer = (inner + thickness).min(size / 2.0);
+            let sweep = if ring.use_level {
+                if ring.max > 0 {
+                    360.0 * (ring.progress.clamp(0, ring.max) as f32) / (ring.max as f32)
+                } else {
+                    0.0
+                }
+            } else {
+                360.0
+            };
+            if sweep > 0.0 && outer > 0.0 {
+                let a = (ring.color >> 24) as u8;
+                let rc = ((ring.color >> 16) & 0xff) as u8;
+                let gc = ((ring.color >> 8) & 0xff) as u8;
+                let bc = (ring.color & 0xff) as u8;
+                c.ring_arc(
+                    Rect::new(self.left + pad_l, self.top + pad_t, cw as i32, ch as i32),
+                    inner,
+                    outer,
+                    sweep,
+                    Paint::color(Color::from_srgb8(rc, gc, bc, a)),
+                );
+            }
+        }
         if let Some((iw, ih, px)) = &self.image {
             let (pl, pt, pr, pb) = self.padding;
             let cw = (s.w - pl - pr).max(0);

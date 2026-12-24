@@ -638,6 +638,7 @@ fn make_dex_view(vm: &Vm, info: &ovelo_dexrt::DexViewInfo, fonts: &Rc<FontSet>) 
                 },
             );
             v.seek = info.seek;
+            v.ring = info.ring;
             v
         })
     }
@@ -800,6 +801,10 @@ fn update_dex_view(g: &mut GuestView, info: &ovelo_dexrt::DexViewInfo, dh: u32) 
         }
         if v.seek != info.seek {
             v.seek = info.seek;
+            changed = true;
+        }
+        if v.ring != info.ring {
+            v.ring = info.ring;
             changed = true;
         }
         if v.scale_type != info.scale_type {
@@ -4938,6 +4943,7 @@ mod tests {
             ellipsize: 0,
             single_line: false,
             seek: None,
+            ring: None,
             scroll_x: 0,
             scroll_y: 0,
             linear_vertical: true,

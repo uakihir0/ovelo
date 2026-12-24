@@ -1151,6 +1151,10 @@ pub struct DexViewInfo {
     pub single_line: bool,
     /// SeekBar `(progress, max)` for widgets with a host-rendered track.
     pub seek: Option<(i32, i32)>,
+    /// Circular ProgressBar ring parameters for host rendering — a
+    /// level-driven partial sweep can never be a static rasterization,
+    /// so the host leaf re-renders the arc per frame (cont.10229).
+    pub ring: Option<RingSpec>,
     /// Horizontal scroll offset (`scrollTo`/`setScrollX`).
     pub scroll_x: i32,
     /// Vertical scroll offset (`scrollTo`/`setScrollY`).
@@ -4580,6 +4584,11 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
     } else {
         None
     };
+    let ring = if seek.is_none() && is_progress_bar_desc(vm, &desc) {
+        ring_spec_for(vm, h)
+    } else {
+        None
+    };
     let overrides_draw = vm.heap.class_of(h).is_some_and(|ci| {
         ["onDraw", "dispatchDraw"].iter().any(|m| {
             let found = vm
@@ -4860,6 +4869,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         ellipsize,
         single_line,
         seek,
+        ring,
         adapter_row: pseudo_get(vm, h, P_ADAPTER_ROW_PARENT).is_some(),
         compound_checked: if is_compound {
             Some(matches!(pseudo_get(vm, h, P_CHECKED), Some(V::I32(v)) if v != 0))
@@ -28506,6 +28516,44 @@ fn is_progress_bar_desc(vm: &Vm, desc: &str) -> bool {
     desc.contains("ProgressBar")
         || desc.contains("ProgressIndicator")
         || vm.assignable_desc(desc, "Landroid/widget/ProgressBar;")
+}
+
+/// Ring-shape progress drawable parameters extracted for host rendering
+/// of circular ProgressBars (cont.10229). A level-driven partial sweep
+/// can never be a static rasterization, so the parameters travel to the
+/// host leaf which re-renders the arc per frame.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RingSpec {
+    pub progress: i32,
+    pub max: i32,
+    /// Solid color of the ring shape, argb.
+    pub color: u32,
+    pub inner_ratio: Option<f32>,
+    pub inner_px: Option<f32>,
+    pub thickness_ratio: Option<f32>,
+    pub thickness_px: Option<f32>,
+    pub use_level: bool,
+}
+
+/// Extract the ring spec for a circular ProgressBar — gated on the
+/// progressDrawable actually being a `<shape ring>`, so horizontal bars
+/// (whose drawables are layer-lists/clips) never match.
+fn ring_spec_for(vm: &Vm, h: u32) -> Option<RingSpec> {
+    let res_id = styled_res_id_attr(vm, h, "progressDrawable", 0x0101_013c, true)?;
+    let rv = vector::rctx(vm)?;
+    let shape = vector::ring_shape_params(rv, res_id)?;
+    let max = seekbar_max(vm, h);
+    let progress = seekbar_progress(vm, h, max);
+    Some(RingSpec {
+        progress,
+        max,
+        color: shape.color,
+        inner_ratio: shape.inner_ratio,
+        inner_px: shape.inner_px,
+        thickness_ratio: shape.thickness_ratio,
+        thickness_px: shape.thickness_px,
+        use_level: shape.use_level,
+    })
 }
 
 fn is_progress_bar_receiver(vm: &Vm, class: &str, h: u32) -> bool {

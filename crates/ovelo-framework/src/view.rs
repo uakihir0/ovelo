@@ -142,6 +142,9 @@ pub struct View {
     pub padding: (i32, i32, i32, i32),
     /// SeekBar `(progress, max)` when this leaf is a seek widget.
     pub seek: Option<(i32, i32)>,
+    /// Circular ProgressBar ring spec — re-rendered per frame because
+    /// the sweep angle tracks the live progress level.
+    pub ring: Option<ovelo_dexrt::RingSpec>,
     /// ImageView scaleType enum (default fitCenter=3).
     pub scale_type: i32,
     /// `setOnClickListener` — fired on tap inside the laid-out rect.
@@ -196,6 +199,7 @@ impl View {
             image: None,
             padding: (0, 0, 0, 0),
             seek: None,
+            ring: None,
             scale_type: 3,
             on_click: None,
             custom_ops: None,
