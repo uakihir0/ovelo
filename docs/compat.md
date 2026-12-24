@@ -424,7 +424,7 @@ order, not chronological order.
 | Tusky | 🟢 | 279 | Login screen renders fully (mascot, instance field, login button) — framework `colorBackground` default unblocked startup. |
 | FairEmail | 🟢 | 280 | Welcome screen and EULA content render; minor theme contrast artifacts remain. |
 | Neumorphic Calculator | `com.neumorphic.calculator` | ⛔ | Flutter/Dart UI runs in native `libflutter.so`, outside the dex runtime scope. |
-| AntennaPod | 🟢 | 281 | Welcome screen renders centered real content after RxJava/Handler startup fixes. |
+| AntennaPod | 🟢 | 281 | Major podcast workflow verified end-to-end: online search returns live Apple/Podcast Index results with cover art, subscribing downloads and parses the real feed, episode details/shownotes render, and streaming reaches media3 playback with Pause state plus continuously advancing position. Evidence: docs/app-screenshots/app-antennapod-streaming-7f9e53880.png docs/app-screenshots/app-antennapod-player-9e47e68d8.png |
 | Privacy Friendly Solitaire | 🟢 | 282 | Welcome onboarding renders correctly. |
 | NetTools | 🟡 | 283 | Preferences controls render, but window layering overlaps the main UI. |
 | Gurgle (billthefarmer) | 🟢 | 284 | Wordle-style grid and keyboard render correctly. |

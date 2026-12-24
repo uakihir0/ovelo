@@ -73492,3 +73492,63 @@ nav-button visibility diverges in BOTH directions), password field
 unmasked (inputType password rendering lane), eye-toggle icon missing,
 KAŜI-button outcome unverified (probe tap x=180 missed the x16-88
 button — retest x≈50). Oracle KAŜI flow captured at sk-oracle-kasi.png.
+
+## cont.10237 — AntennaPod live podcast workflow: search → subscribe → streaming
+
+AntennaPod is now a deep major-app positive rather than a boot/navigation
+shell. The verified live chain is: online search for `noagenda` returns real
+Apple/Podcast Index results with decoded cover art; selecting No Agenda and
+subscribing downloads/parses the real RSS feed (`FeedDbWriter` adds it as a
+new feed); episode detail renders real metadata and jsoup-cleaned shownotes;
+`Stream` reaches media3/ExoPlayer preparation and playback. In two final
+probes `AudioPlayerFragment.currentPosition` advanced continuously
+(00:20:38→00:20:44 and 00:21:10→00:21:23), the playback tree exposed Pause
+controls and a real position/duration pair, and there were no Playback
+error/Source error, BundleableByteArray, BufferOverflowException, or
+divide-by-zero failures. Evidence:
+`docs/app-screenshots/app-antennapod-streaming-7f9e53880.png` and
+`docs/app-screenshots/app-antennapod-player-9e47e68d8.png`.
+
+Root-fix chain across the branch:
+
+- okhttp `ResponseBody` construction is structural rather than positional
+  (3976e9884): R8's synthetic constructor permutation no longer nulls the
+  source capture, so Podcast Index JSON parsing and image loading complete.
+- Glide rounded covers rasterize BitmapShader-backed round-rect fills
+  (67c74b9b9) instead of black silhouettes; BitmapFactory decode options
+  supply bounds/sampling/density/inBitmap semantics (763e47925).
+- jsoup shownotes survive empty immutable collection mutation no-ops
+  (7c28484a2); media3 startup sees the single enabled media-button receiver
+  (2349bf193) and the dense immutable-set backing array rather than hash
+  holes (725625d67).
+- Collection copy constructors now drain guest iterators when no host
+  backing snapshot exists. androidx/media3 collection views otherwise copied
+  as empty and session/controller state disappeared.
+- Filter stream inherited `in`/`out` fields are coherent for both reads and
+  guest writes. media3's ReusableBufferedOutputStream resets the delegate
+  field per cache segment; mirroring only constructor state kept writing to
+  the first closed file.
+- SharedMemory.create uses the requested byte size rather than mistaking the
+  string-name handle for a size, and IBinder.getSuggestedMaxIpcSizeBytes
+  reports AOSP's 64KiB budget. This closes the media3 BundleableByteArray
+  artwork/position-sync BufferOverflowException/ArithmeticException chain.
+- ConnectivityManager.getNetworkInfo now reports the single host network as
+  connected Wi-Fi for Network/TYPE_WIFI lookups and does not fabricate a
+  mobile network, so AntennaPod does not take the cellular fallback path.
+- Service teardown is a FIFO main-queue lifecycle task instead of jumping
+  ahead of already queued application work. The service registry entry stays
+  alive until that task runs; a start/rebind that wins the queue race cancels
+  the teardown envelope and reuses the same service object. This matches the
+  media3 race where the short-lived controller unbinds while the queued
+  player update is what starts the foreground playback service.
+
+Regression evidence: focused service-ordering/cancellation, guest-collection,
+filter-stream, SharedMemory/IPC, and NetworkInfo tests; full `cargo test -q
+-p ovelo-dexrt` 3712 passed/0 failed; strict workspace clippy
+(`--lib --bins -- -D warnings`) and all-target clippy both green. A tasks.org
+creation smoke probe using semantic `clickview Create new task` also persisted
+its sqlite row and was cleaned up. Honest remaining caveats: MediaCodec is
+still a pass-through/timing emulation and AudioTrack a consumption model
+rather than decoded-PCM/host-speaker audition, the post-start RedirectChecker
+`interrupted` line is nonfatal, and player visual fidelity has not been
+oracle-compared.
