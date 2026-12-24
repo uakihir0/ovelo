@@ -73754,3 +73754,12 @@ obtainStyledAttributes の styleable index 解決を調査: ConstraintLayout_Lay
 - ConstraintWidget は 153 個生成されている(widget 自体は作られる)のに接続が起きない → **solver が読む LP と widget を持つ LP が別インスタンス**の疑い
 - Toolbar タイトルゼロ幅レーン(dac51e528)と同族: addView/inflate 過程で LP が copy-constructor 経由で複製される際、host 側 lp コピーが独自フィールド(widget)を欠落させると、solver は widget=null の LP を読む。getViewWidget が null を返せば setChildrenConstraints は接続をスキップ — 全症状と一致
 - 検証手順: methdump で ConstraintLayout$LayoutParams の copy constructor(LayoutParams 引数のもの)を開き、widget フィールドをコピーしているか確認 + getViewWidget の実装が lp.widget を読むか確認。host 側の lp 複製経路(view.rs の lp copy/generateLayoutParams 連鎖)で独自フィールドが引き継がれるかをコード確認
+
+## cont.10258 — getViewWidget は lp.widget を読む構造確定 + 残る2択
+
+### 確定
+- dex getViewWidget: `view.getLayoutParams()` → check-cast → iget-object(lp.widget) — widget は LP インスタンスフィールド
+- LP の (Context,AttributeSet) コンストラクタは ConstraintWidget を正しく生成(24回実行)
+- copy constructor(LayoutParams 引数)も4回実行 — dex の copy は全フィールドコピーなので widget もコピーされるはず
+- したがって断点は2択: **(a) view.getLayoutParams() がホスト側で dex LP インスタンスではなく host フォールバック lp を返す**(Toolbar ゼロ幅レーンと同じ構造 — getLayoutParams インターセプトが P_LP 未設定やparentless 時に空 lp を生成する経路)、または (b) addView 連鎖でセットされる lp が dex 生成インスタンスと別物にすり替わる
+- 次回の決定打: getViewWidget 内の iget-object の結果を直接観測 — OVELO_TRACE_FIELD 系で widget フィールドの読み出し値が null かどうか。null なら getLayoutParams が返すオブジェクトの正体(dex instance or host fallback)を P_LP 設定経路と照合
