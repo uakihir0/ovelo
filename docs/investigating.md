@@ -73595,3 +73595,16 @@ AOSP 実ソース(android.googlesource.com master)で検証: measureVertical/Hor
 4. nav-arrow パラドックス(cont.10236)
 5. EditText 下線形状・アクセントカラー
 6. グリッド列数測量(tabletoptools 3列 vs 真値4列)
+
+## cont.10243 — framework drawable バッキング欠落レーン特定 + 検証キューのオラクル素材
+
+### framework android.R.drawable レーン(新規、共有)
+taswast の月ナビ矢印は `drawableLeft=@0x1080022 / drawableRight=@0x1080025` — **framework 組み込み drawable を compound drawable として使用**。ovelo の rasterize は render_shape/vector/... → file_path の順で apk 内リソースを引くが、0x0108xxxx の framework id は apk リソーステーブルに存在せず全て失敗 → 非描画。影響範囲: android.R.drawable を直接参照する全アプリ(ic_media系・矢印・チェック系はレガシーアプリで多用)。修正方針: framework drawable の backing store(プロシージャル rasterizer テーブルまたは AOSP vector XML 埋め込み)。注意: 正確な id マッピングは AOSP public.xml 要参照(ネットワーク取得失敗、このマシンの DNS 傍受で googlesource/github raw 双方不可 — 次回は apksim 内部の framework リソースかミラーを探る)。また compound drawable 抽出レーン自体の到達確認も必要(P_COMPOUND_DRAWABLES)。
+
+### 検証キューのオラクル素材(次回すぐ検証可能)
+- ghostsq.commander: /tmp/gc-oracle.png — メニュー+アイコン+ボトムツールバー(Help/Prefs/Exit/Same/Swap)。ovelo sweep ショットと既にかなり近い。ファイルブラウジングは完全ローカル
+- mhgendatabase: /tmp/mh-oracle.png — ドロワーメニュー全項目+アイコン、背後にモンスターリスト。オフラインデータベースアプリ
+- taswast: /tmp/ts-oracle*.png(月遷移前後)
+- tabletoptools: /tmp/tt-oracle*.png(D20 ロール後「1D20: 20」表示)
+
+### スイープ状態: idx 309/1428 通過、バッチ295-318継続中
