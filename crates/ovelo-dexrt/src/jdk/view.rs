@@ -3023,6 +3023,27 @@ pub fn mark_layout_requested(vm: &mut Vm, h: u32) {
             _ => 0,
         };
     }
+    if crate::hotflags().measdbg {
+        // Chain-walk diagnostics (cont.10290): how high the invalidation
+        // propagated and where it stopped — a walk dying mid-chain means
+        // a missing P_PARENT link, which freezes the subtree forever.
+        let mut cur2 = h;
+        let mut hops = 0;
+        for _ in 0..64 {
+            match pseudo_get(vm, cur2, P_PARENT) {
+                Some(V::Ref(p)) if p != 0 => {
+                    hops += 1;
+                    cur2 = p;
+                }
+                _ => break,
+            }
+        }
+        eprintln!(
+            "[measdbg] reqchain h{h} {} hops={hops} top=h{cur2} {}",
+            crate::jdk::class_of(vm, V::Ref(h)),
+            crate::jdk::class_of(vm, V::Ref(cur2))
+        );
+    }
     if marked {
         // Layout passes are gated on view_gen; without this a dex-side
         // requestLayout (e.g. RecyclerView adapter data change) would only
