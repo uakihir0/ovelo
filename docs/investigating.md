@@ -73699,3 +73699,9 @@ LinearSystem の solver variable ルックアップが object-keyed(IdentityHash
 
 ### 次回の方針(決定)
 実機プローブでの静的解析は限界 — **最小再現 fixture を作り red-green デバッグに移行する**: dex テストアセット(or 既存 fixture)で 2-3 子の単純な ConstraintLayout(parent 両端 anchor + 数 dp margin)を構成し、solver 通過後の子位置をアサートする dexrt テスト。再現すれば interpreter 内部ステップ実行で updateFromSolver が途中死する正確な insn を特定できる。再現しなければ grocerymanager 固有の条件(obfuscation/バージョン)に絞れる。
+
+## cont.10252 — ghostsq commander ニアミス対比(oracle /tmp/gc-oracle.png vs /tmp/sw2-248-commander.png)
+
+- 正しい部分: 行アイコン(星/ハンバーガ/FTP/SFTP/Windows/Android/電源)が色・位置共に正しく描画 — bitmap 系アイコンレーンはここでは健全
+- 乖離: (1)「Internal shared storage」行が欠落(oracle 8行 vs ovelo 7行 — permission 依存行?)、(2)**各行のサブタイトル(灰色説明文)が全て欠落**、(3) 上部 home: パンくずバーが空、(4) **下部ツールバーの Help/Prefs/Exit/Same/Swap ボタンが全て欠落**(灰色の空バーのみ)、(5) 行が縦に引き伸ばされている
+- サブタイトル欠落は他アプリでも見られるファミリー(two-line list item の2行目テキスト) — 共有レーン候補として要注目
