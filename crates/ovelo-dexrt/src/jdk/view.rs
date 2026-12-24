@@ -9747,6 +9747,26 @@ pub(crate) fn call(
                 if !host_ran {
                     attach_at(vm, this, child, idx, notify, lp);
                 }
+                // AOSP addViewInner routes the params through
+                // child.setLayoutParams (preventRequestLayout=false),
+                // which ends in the child's own requestLayout — the
+                // child's FORCE_LAYOUT flag is what
+                // ConstraintLayout.updateHierarchy gates its resolution
+                // pass on. This must run whether or not a host bridge
+                // handled the attach: bridged groups never reach
+                // attach_at, so the flag otherwise never gets set and
+                // resolution never runs for late-added children
+                // (grocerymanager's add-item form — every child read
+                // isLayoutRequested=0 and the form piled at the origin).
+                // addViewInLayout/attachViewToParent are AOSP's
+                // prevent-request/direct-assignment paths — excluded.
+                if name == "addView" {
+                    if let V::Ref(ch) = child {
+                        if ch != 0 {
+                            mark_layout_requested(vm, ch);
+                        }
+                    }
+                }
             }
             Some(match ret(sig) {
                 "V" => None,
@@ -27988,6 +28008,24 @@ pub(crate) fn attach_at(
         // AOSP attachViewToParent never requests layout.
         if !noop_reattach {
             mark_layout_requested(vm, parent);
+            // AOSP addViewInner routes the params through
+            // child.setLayoutParams (unless preventRequestLayout), which
+            // ends in the child's own requestLayout — the child's
+            // FORCE_LAYOUT flag is what ConstraintLayout.updateHierarchy
+            // gates its resolution pass on. Without it a child added
+            // after the parent's first measure reads isLayoutRequested=0
+            // forever, the resolution never runs, and every sibling
+            // stays piled at the container origin (grocerymanager's
+            // add-item form). notify=false paths (attachViewToParent —
+            // RecyclerView's in-layout re-attach) match AOSP's direct
+            // field assignment with no request.
+            if notify {
+                if let V::Ref(ch) = child {
+                    if ch != 0 {
+                        mark_layout_requested(vm, ch);
+                    }
+                }
+            }
         }
         if is_view_animator(vm, parent) {
             view_animator_sync(vm, parent);
