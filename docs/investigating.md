@@ -72545,3 +72545,21 @@ appends to history with the DW badge. Oracle round-screen comparison:
 layout/colors/keypad match. cont.10192's lane conclusion retracted;
 compose hit-testing for simple taps is healthy — the memory-menu NEW
 GAME no-dispatch is a SEPARATE issue (worth its own look).
+
+## cont.10195 — ROOT FIX: GridView columnar layout + setNumColumns; Memory 🟢 590
+
+The memory card table collapsed to a single column because GridView was
+measured and laid out as a linear vertical stack — the AdapterView
+family arms included GridView in the LINEAR container set. Implemented
+row-major columnar measure+layout driven by numColumns/columnWidth/
+spacing attrs plus the programmatic setNumColumns arm (the app deals 4
+columns in code; the dex references setNumColumns once and XML declares
+neither attr — the programmatic path was essential). Result: perfect
+4x4 table, cards flip with real face images, Tries increments, timer
+runs. Counted 🟢 590 — oracle comparison impossible because the app
+crashes inside apksim itself (FATAL EXCEPTION on the reference
+emulator, interesting signal about app robustness expectations).
+Regression scope narrow (only GridView containers take the new branch);
+countaway boot byte-identical after the change. Note the GridView
+numColumns pseudo key took offset 997 — the 900s range is now: 975
+alpha, 993/994 gridlayout, 997 gridview-ncols.
