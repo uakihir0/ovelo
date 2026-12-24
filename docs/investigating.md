@@ -72651,3 +72651,19 @@ existing state-aware selector resolution handles it.
 ## cont.10199 — OPMT near-miss: custom-canvas game fully playable, spurious piece-label text lane found
 
 Batch sweep found OPMT (one.scarecrow.games.OPMT): menu oracle-near-identical, full navigation chain works, custom canvas board renders with live game logic. Oracle comparison of the game screen (dark-theme truth vs light ovelo — device theme difference aside) shows: (1) pieces carry spurious "W"/"E" text labels truth doesn't have — candidate lane: text that should be invisible/clipped inside custom-view compositions being painted (same family as manglish black-on-black? no — opposite: text that should NOT render at all); (2) board overflows the right edge — custom view width measurement using width without constraint propagation; (3) center cell square-vs-circle. Not counted; evidence docs/app-screenshots/app-opmt-oracle-cmp-a1ea21254.png. ALSO of note this round: oracle dialogs are drivable but text-button positions differ from ovelo rendering — oracle taps must be measured off the oracle's own shots (device pixels), not extrapolated from ovelo geometry.
+
+## cont.10200 — sweep batch 2 notes: archerystats keypad mystery + dialog-width sighting
+
+Batch: ImapNotes3 sparse-boot, maceditor full-rich screen (untestable
+root/Xposed core), dialer permission-gate, sudoq blank-boot (game —
+investigate), archerystats full scoring UI (numeric keypad grid
+renders). archerystats: a "Start New Session?" dialog fires from
+background taps — its YES action appears clipped off the right edge
+(dialog width overflow lane, same family as debitum). After NO-dispatch
+the keypad taps did not register shots — choreography unresolved:
+possibly the shot cells must be selected first, or keypad hit-testing
+diverges in this layout. Parked mid-investigation with exact repro:
+boot → tap (340,620) stray → dialog → NO → tap (298,670) keypad '6' —
+Shots stays 0. Next: dumpview the keypad rows for real frames, check
+whether keys are TextView-only (no click handlers) relying on a parent
+touch interceptor.
