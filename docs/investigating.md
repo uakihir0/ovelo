@@ -72983,3 +72983,19 @@ lp spec changed from EXACTLY-0 to AT_MOST|312, frame 16,18,123,38, and
 green; archerystats/countaway boot dumps unchanged in shape. Blast
 radius: every appcompat toolbar title and every programmatic child
 whose lp is first read before attachment.
+
+## cont.10216 — post-fix sweep observations
+
+- archerystats: title "ArcheryStats" now renders in the app bar after
+  the parentless-lp fix. Residual lanes unchanged: appbar color blue
+  (oracle pink — theme color lane), keypad buttons grey, target cells
+  overlapping full-width bars.
+- kanaquiz answer buttons (a/i/u/e/o) still zero-frame at 148,0 — they
+  live in MultipleChoicePad (vis=4) whose visibility lane is separate
+  from the lp lane; the lp fix did not address it.
+- shipcaptainandcrew/diceapp: repeated probes flaky — zero-dump boots
+  intermittent (cold-boot flakiness lane — the boot sometimes stalls
+  after 'dispatch done — opening window'). First boot showed a complete
+  dice-game layout (Roll! button, Rolls: 3, score labels).
+- simpletextcrypt is a compose app (p1/x root) — view tree trivial,
+  visuals render; verification needs compose input path probing.
