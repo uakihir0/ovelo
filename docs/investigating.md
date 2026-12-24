@@ -73227,3 +73227,37 @@ or a tutorial-completed data state.
 
 org.andstatus.game2048 still produces no shot post-gcs-fix — its
 blank-boot is a different lane (the game2048-row caveat stands).
+
+## cont.10227 — HIIT count-up oracle-verified; circular-ProgressBar lane opened
+
+HIIT (com.atr.hiit, yellow 585) deep verification with apksim oracle:
+
+1. Count-up semantics CONFIRMED oracle-identical: oracle itself shows
+   counter 0 until the timer-screen START is tapped (the main-screen
+   START only navigates). After tapping START on the timer screen,
+   ovelo ticks 1->4 across 3s with SET incrementing and START->PAUSE
+   transition — exactly matching oracle behavior (oracle go2 shot: 1,
+   SET 1, PAUSE). The "never-posted-work" caveat is retired.
+
+2. NEW blocker lane — circular ProgressBar: the oracle timer screen
+   shows a growing orange circular arc above the count digits
+   (determinate circular progress). ovelo renders NOTHING there.
+   dumpview shows `Landroid/widget/ProgressBar; frame=0,0,128,128
+   vis=0` present in the tree. Host-side seek rendering in widget.rs
+   is HORIZONTAL-only (track+thumb) — circular style has no rendering
+   path at all. Circular ProgressBar (both determinate arc and
+   indeterminate spinner) is near-universal across Android apps'
+   loading/progress states, making this a high-value visual lane.
+   Implementation surface: progress drawable resolution (app uses
+   custom ring drawable or default?), arc drawing in widget.rs/capture,
+   indeterminate rotation animation.
+
+3. Probe-infra note: concurrent probe-during-sweep corrupted the first
+   HIIT verification attempt (input injection is global — reconfirmed).
+   apksim drive.py oracle taps need physical-pixel coordinates scaled
+   from the 822x1782 shot space; first oracle tap missed the button
+   entirely (silent no-op — always verify navigation happened).
+
+HIIT stays yellow pending the circular-ProgressBar lane; the row now
+carries exact reproduction (tap START -> tap timer-screen START ->
+watch arc region).
