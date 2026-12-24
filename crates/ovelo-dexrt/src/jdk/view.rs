@@ -20947,11 +20947,15 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
         return;
     }
     let (mut cw, mut chh) = (0i32, 0i32);
+    let mut weight_seen = 0f32;
     for c in kids.iter().copied() {
         let V::Ref(ch) = c else { continue };
         if ch == 0 || view_is_gone(vm, ch) {
             continue;
         }
+        // AOSP accumulates totalWeight while iterating — once any child
+        // carries weight the used-extent subtraction stops applying.
+        weight_seen += child_layout_weight(vm, ch);
         // AOSP LinearLayout defers weighted children when the parent
         // itself has an exact axis size: fixed children are measured
         // first, then the weight pass distributes only what remains.
@@ -21009,11 +21013,19 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
         } else {
             (0, 0)
         };
-        // AOSP LinearLayout measures children via measureChildBeforeLayout,
-        // which passes widthUsed/heightUsed = 0 — consumed sibling space is
-        // tracked only in mTotalLength for the parent's own size, never
-        // subtracted from later children's offers (cont.10140).
-        measure_child(vm, this, ch, pw, 0, ph, 0, true);
+        // AOSP measureVertical/Horizontal: `usedHeight = totalWeight == 0
+        // ? mTotalLength : 0` — consumed sibling space IS subtracted from
+        // later children's offers until the first weighted child appears
+        // (after which redistribution owns the accounting). Passing 0
+        // unconditionally (cont.10140/10141, written under the mistaken
+        // belief that measureChildBeforeLayout passes 0) lets trailing
+        // match_parent children fill the WHOLE parent on top of their
+        // siblings: expreval's output TextView measured 748 = parentH -
+        // padding with the toolbar and input row's 152px unconsumed,
+        // pushing its bottom-gravity terminal output off-screen.
+        let eff_w_used = if linear_h && weight_seen <= 0.0 { w_used } else { 0 };
+        let eff_h_used = if linear_v && weight_seen <= 0.0 { h_used } else { 0 };
+        measure_child(vm, this, ch, pw, eff_w_used, ph, eff_h_used, true);
         let w = pint(vm, ch, P_MEAS_W) & 0x00FF_FFFF;
         let hh = pint(vm, ch, P_MEAS_H) & 0x00FF_FFFF;
         // AOSP's mTotalLength / FrameLayout maxHeight fold in the

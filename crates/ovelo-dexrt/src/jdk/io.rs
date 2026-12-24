@@ -7614,7 +7614,7 @@ pub(crate) const P_WRITER_CS: u32 = u32::MAX - 1079;
 /// must reach a wrapped dex Writer through virtual dispatch: expreval
 /// wires TextViewWriter into PrintWriter(writer, true) and relies on
 /// autoflush to span evaluation results into the output TextView.
-pub(crate) const P_WRITER_AUTOF: u32 = u32::MAX - 1080;
+pub(crate) const P_WRITER_AUTOF: u32 = u32::MAX - 1082;
 
 /// Forward a flush/close to the wrapped writer when it is a dex
 /// instance, through the virtual method so overrides run. java's
