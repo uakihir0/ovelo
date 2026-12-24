@@ -72625,3 +72625,25 @@ app-portknocker-oracle-cmp-3b8eab20a.png. The button-tint lane likely
 explains many grey-button complaints across compat — candidate root:
 materialButton themed backgroundTint from the app theme's
 colorPrimary not applied to host button drawing.
+
+## cont.10198 — ROOT FIX: material button backgroundTint must outrank the framework grey seed
+
+Every material button painted framework-grey (#ffd6d7d7) instead of the
+theme fill. Root cause chain: Widget.MaterialComponents.Button styles
+carry the fill in `backgroundTint` (mtrl_btn_bg_color_selector →
+state_enabled=true → ?attr/colorPrimary) and NO android:background of
+their own; the only background in the chain is ovelo's own framework
+seed on Widget.Material.Button — the deliberate grey fallback for naked
+framework-only buttons (cont.1523). The extraction checked background
+before tint in both style arms, so the grey seed always won. AOSP
+reality: the tint multiplies the background drawable and for material
+widgets the visible fill IS the tint. Reordered both arms (xml-style
+and themed-widget fallback) to resolve backgroundTint first. Verified:
+portknocker KNOCK KNOCK now amber matching oracle; framework-only
+com.ath0.rpn keypad still grey (no tint in chain → seed intact);
+countaway boot byte-identical; compose apps unaffected. Full suite
+3691 green. Evidence docs/app-screenshots/app-portknocker-amberbtn-6b017b4d3.png.
+Note the state-list lane mattered too: the tint selector keys
+state_enabled=true FIRST and the disabled 12%-alpha default LAST — a
+naive first-item/default pick greys out every enabled button; the
+existing state-aware selector resolution handles it.

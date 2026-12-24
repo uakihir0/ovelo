@@ -4166,7 +4166,21 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                                     eprintln!("[bgdbg]   style {nm} bg-attr={evd:?} target={tgt}");
                                 }
                             }
-                            style_attr_color(vm, style as u32, 0x0101_00d4)
+                            // backgroundTint outranks background in the
+                            // style chain (cont.10198): material widget
+                            // styles carry the fill in backgroundTint while
+                            // android:background only surfaces through the
+                            // framework base seed (Widget.Material.Button's
+                            // grey btn_default_material fallback). AOSP
+                            // tints the background drawable with the tint —
+                            // for material widgets the visible fill IS the
+                            // tint, so checking background first painted
+                            // every material button framework-grey.
+                            vm.apk_res
+                                .as_ref()
+                                .and_then(|r| r.attr_id_named("backgroundTint"))
+                                .and_then(|attr| style_attr_color(vm, style as u32, attr))
+                                .or_else(|| style_attr_color(vm, style as u32, 0x0101_00d4))
                                 .or_else(|| {
                                     // Appcompat styles key the same concept
                                     // under the app-namespace `background`
@@ -4178,12 +4192,6 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                                         .as_ref()
                                         .and_then(|r| r.attr_id_named("background"))
                                         .filter(|a| *a != 0x0101_00d4)
-                                        .and_then(|attr| style_attr_color(vm, style as u32, attr))
-                                })
-                                .or_else(|| {
-                                    vm.apk_res
-                                        .as_ref()
-                                        .and_then(|r| r.attr_id_named("backgroundTint"))
                                         .and_then(|attr| style_attr_color(vm, style as u32, attr))
                                 })
                         }
@@ -4269,16 +4277,13 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                         }
                         themed_widget_style_in(vm, &desc, view_theme(vm, h))
                             .and_then(|style| {
-                                style_attr_color(vm, style, 0x0101_00d4).or_else(|| {
-                                    // M3/MaterialComponents widget styles carry the
-                                    // fill in backgroundTint (filled button container
-                                    // = colorPrimary) rather than a flat-color
-                                    // android:background drawable.
-                                    vm.apk_res
-                                        .as_ref()
-                                        .and_then(|r| r.attr_id_named("backgroundTint"))
-                                        .and_then(|tint| style_attr_color(vm, style, tint))
-                                })
+                                // cont.10198: tint before background — see
+                                // the xml-style arm above.
+                                vm.apk_res
+                                    .as_ref()
+                                    .and_then(|r| r.attr_id_named("backgroundTint"))
+                                    .and_then(|tint| style_attr_color(vm, style, tint))
+                                    .or_else(|| style_attr_color(vm, style, 0x0101_00d4))
                             })
                     }),
             })
