@@ -5197,8 +5197,21 @@ pub(crate) fn call(
         // backing is a zero-filled ByteBuffer of the requested size.
         match name {
             "create" => {
-                // static: no receiver slot — first param is args[0]
-                let size = args.first().copied().map(i64v).unwrap_or(0).max(0);
+                // create(name, size): the name is a String reference, so
+                // the size is the final numeric argument. Taking args[0]
+                // interpreted the name handle as a byte count, produced a
+                // degenerate mapping, and media3's metadata artwork copy
+                // overflowed its ByteBuffer immediately.
+                let size = args
+                    .iter()
+                    .rev()
+                    .find_map(|v| match v {
+                        V::I32(x) => Some(*x as i64),
+                        V::I64(x) => Some(*x),
+                        _ => None,
+                    })
+                    .unwrap_or(0)
+                    .max(0);
                 let h = host(vm, class, HostState::Empty);
                 if let V::Ref(hh) = h {
                     pseudo_set(vm, hh, P_DATA, V::I64(size));
@@ -10956,6 +10969,12 @@ pub(crate) fn call(
     {
         match name {
             "getCallingUid" | "getCallingPid" | "getCallingUserHandle" => Some(Some(V::I32(1000))),
+            // AOSP keeps this at MAX_IPC_SIZE (64 KiB): a conservative
+            // payload budget below the one-megabyte binder transaction
+            // buffer. media3 sizes BundleableByteArray chunks from it;
+            // the generic zero stub made its first ceilDivide divide by
+            // zero and poisoned every playback-position sync.
+            "getSuggestedMaxIpcSizeBytes" => Some(Some(V::I32(64 * 1024))),
             // Parcel is an in-process value tape: the runtime never
             // marshals across a real binder boundary, and fragment/args
             // round-trips are symmetric write/read sequences within one
@@ -19807,6 +19826,19 @@ fn network_call(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> 
             let network = active_network(vm, args[0]);
             Some(Some(arr(vm, "Landroid/net/Network;", vec![network])))
         }
+        ("Landroid/net/ConnectivityManager;", "getNetworkInfo") => {
+            // The runtime exposes one host network and presents it as
+            // Wi-Fi. Modern callers pass the Network object; legacy callers
+            // pass a ConnectivityManager TYPE_* integer. In both shapes a
+            // lookup for the active Wi-Fi network must produce a real
+            // NetworkInfo — null here makes AntennaPod's cellular fallback
+            // chain misclassify the desktop connection as mobile.
+            match args.get(1).copied() {
+                Some(V::Ref(0)) | None => Some(Some(V::Ref(0))),
+                Some(V::I32(ty)) if ty != 1 => Some(Some(V::Ref(0))),
+                Some(_) => Some(Some(host(vm, "Landroid/net/NetworkInfo;", HostState::Empty))),
+            }
+        }
         ("Landroid/net/ConnectivityManager;", "getAllNetworkInfo") => {
             let info = host(vm, "Landroid/net/NetworkInfo;", HostState::Empty);
             Some(Some(arr(vm, "Landroid/net/NetworkInfo;", vec![info])))
@@ -20300,6 +20332,24 @@ fn list_activity_list_view(vm: &mut Vm, activity: u32) -> V {
         view::set_content_view(vm, activity, list);
     }
     list
+}
+
+pub(crate) fn cancel_service_destroy(vm: &mut Vm, service: u32) {
+    vm.pending_destroy.retain(|h| *h != service);
+}
+
+pub(crate) fn queue_service_destroy(vm: &mut Vm, service: u32) {
+    if vm.pending_destroy.contains(&service) {
+        return;
+    }
+    let task = host(vm, "Ljava/lang/Runnable;", HostState::Empty);
+    if let V::Ref(task_h) = task {
+        pseudo_set(vm, task_h, P_SERVICE_DESTROY, V::Ref(service));
+        // Keep the dedupe/root list alive until the ordered lifecycle
+        // task consumes it.
+        vm.pending_destroy.push(service);
+        vm.enqueue_runnable(task_h, true);
+    }
 }
 
 fn context_call(
@@ -21509,6 +21559,7 @@ fn context_call(
                         h
                     }
                 };
+                cancel_service_destroy(vm, sh);
                 vm.service_started.insert(sh);
                 vm.service_seq += 1;
                 let sid = vm.service_seq;
@@ -21617,8 +21668,8 @@ fn context_call(
             // tears the service down while its own onStartCommand (or
             // the startService call) is still on the stack. Live bound
             // clients keep the service up after the start request ends.
-            if !has_bindings && !vm.pending_destroy.contains(&this) {
-                vm.pending_destroy.push(this);
+            if !has_bindings {
+                queue_service_destroy(vm, this);
             }
             Some(Some(V::I32(1)))
         }
@@ -21671,6 +21722,7 @@ fn context_call(
                     }
                     _ => None,
                 })?;
+                cancel_service_destroy(vm, sh);
                 if !vm.service_bindings.contains_key(&conn) {
                     vm.service_bindings.insert(conn, sh);
                     *vm.service_bind_counts.entry(sh).or_insert(0) += 1;
@@ -21752,12 +21804,10 @@ fn context_call(
                     vm.service_started.remove(&sh);
                     vm.service_start_id.remove(&sh);
                     if vm.service_bind_counts.get(&sh).copied().unwrap_or(0) == 0 {
-                        vm.services.remove(&desc);
-                        // Same deferred-teardown rule as stopSelf: the
-                        // caller may be this service's own callback.
-                        if !vm.pending_destroy.contains(&sh) {
-                            vm.pending_destroy.push(sh);
-                        }
+                        // Keep the registry entry until the ordered teardown
+                        // task runs: a start/rebind that wins that queue race
+                        // must find and revive the same service object.
+                        queue_service_destroy(vm, sh);
                     }
                 }
             }
@@ -21780,10 +21830,7 @@ fn context_call(
                             vm.service_rebind.insert(sh, intent);
                         }
                         if !vm.service_started.contains(&sh) {
-                            vm.services.retain(|_, live| *live != sh);
-                            if !vm.pending_destroy.contains(&sh) {
-                                vm.pending_destroy.push(sh);
-                            }
+                            queue_service_destroy(vm, sh);
                         }
                     } else {
                         vm.service_bind_counts.insert(sh, remaining);
@@ -34254,6 +34301,94 @@ mod host_field_tests {
         }
     }
 
+    #[test]
+    fn ibinder_suggested_max_ipc_size_matches_aosp_budget() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/T;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let got = call(
+            &mut vm,
+            "Landroid/os/IBinder;",
+            "getSuggestedMaxIpcSizeBytes",
+            "()I",
+            &[],
+        );
+        assert!(
+            matches!(got, Ok(Some(Some(V::I32(65_536))))),
+            "media3-sized IPC chunks divide by this budget; zero is fatal"
+        );
+    }
+
+    #[test]
+    fn shared_memory_maps_requested_size_for_byte_array_put() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/T;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let name = jstr(&mut vm, "media3-test");
+        let created = call(
+            &mut vm,
+            "Landroid/os/SharedMemory;",
+            "create",
+            "(Ljava/lang/String;I)Landroid/os/SharedMemory;",
+            &[name, V::I32(2_773)],
+        )
+        .ok()
+        .flatten()
+        .flatten()
+        .expect("shared memory object");
+        let V::Ref(sm) = created else {
+            panic!("shared memory must be an object")
+        };
+        let size = call(
+            &mut vm,
+            "Landroid/os/SharedMemory;",
+            "getSize",
+            "()I",
+            &[V::Ref(sm)],
+        );
+        assert!(
+            matches!(size, Ok(Some(Some(V::I32(2_773))))),
+            "the string name must not be mistaken for the byte size"
+        );
+        let mapped = call(
+            &mut vm,
+            "Landroid/os/SharedMemory;",
+            "mapReadWrite",
+            "()Ljava/nio/ByteBuffer;",
+            &[V::Ref(sm)],
+        )
+        .ok()
+        .flatten()
+        .flatten()
+        .expect("shared memory mapping");
+        let payload = arr(&mut vm, "B", vec![V::I32(1); 2_773]);
+        let put = crate::jdk::call(
+            &mut vm,
+            "Ljava/nio/ByteBuffer;",
+            "put",
+            "([B)Ljava/nio/ByteBuffer;",
+            &[mapped, payload],
+        );
+        assert!(
+            put.is_ok(),
+            "media3's exact artwork-sized copy must fit the mapping"
+        );
+    }
+
     // NetworkRequest.canBeSatisfiedBy: unimplemented, it answered false
     // for everything — androidx.work's SharedNetworkCallback gates all
     // network-constrained work on it, so ConstraintsNotMet cancelled
@@ -34308,6 +34443,57 @@ mod host_field_tests {
             &[V::Ref(req), V::Ref(offered)],
         );
         assert!(matches!(transport_miss, Some(Some(V::I32(0)))));
+    }
+
+    #[test]
+    fn network_info_lookup_reports_the_active_wifi_network() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Ltest/T;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let cm = vm.alloc_host("Landroid/net/ConnectivityManager;", HostState::Empty);
+        let network = active_network(&mut vm, V::Ref(cm));
+        let info = network_call(
+            &mut vm,
+            "Landroid/net/ConnectivityManager;",
+            "getNetworkInfo",
+            "(Landroid/net/Network;)Landroid/net/NetworkInfo;",
+            &[V::Ref(cm), network],
+        );
+        let Some(Some(V::Ref(info_h))) = info else {
+            panic!("active network lookup must produce NetworkInfo")
+        };
+        assert_ne!(info_h, 0);
+        for (name, want) in [("getType", 1), ("isConnected", 1)] {
+            let got = network_call(
+                &mut vm,
+                "Landroid/net/NetworkInfo;",
+                name,
+                if name == "getType" { "()I" } else { "()Z" },
+                &[V::Ref(info_h)],
+            );
+            assert!(
+                matches!(got, Some(Some(V::I32(v))) if v == want),
+                "{name} must describe the connected Wi-Fi network"
+            );
+        }
+        let mobile = network_call(
+            &mut vm,
+            "Landroid/net/ConnectivityManager;",
+            "getNetworkInfo",
+            "(I)Landroid/net/NetworkInfo;",
+            &[V::Ref(cm), V::I32(0)],
+        );
+        assert!(
+            matches!(mobile, Some(Some(V::Ref(0)))),
+            "the Wi-Fi-only host must not fabricate a mobile network"
+        );
     }
 
     // Connectivity callbacks must never be delivered inline inside

@@ -4887,8 +4887,8 @@ pub struct Vm {
     /// registering them (self-stop inside `onCreate`) — the starter
     /// must not insert or start them.
     pub(crate) service_stop_pending: hashbrown::HashSet<u32>,
-    /// Services whose `onDestroy` is owed on the next drain — deferred
-    /// so `onStartCommand`/`startService` finish before teardown runs.
+    /// Services with a queued `onDestroy` lifecycle task — the list
+    /// dedupes and roots them until that task consumes the entry.
     pub(crate) pending_destroy: Vec<u32>,
     /// Accepted JobScheduler jobs `(JobInfo, ComponentName, due_ms)`
     /// waiting for a between-callback service dispatch.
@@ -4971,6 +4971,10 @@ pub struct Vm {
     /// `field GIdx` → canonical `field GIdx` — `canon_field` rebuilt the
     /// `(owner,name,type)` sig strings for every iget/iput.
     canon_field_cache: std::cell::RefCell<hashbrown::HashMap<GIdx, GIdx>>,
+    /// canonical field → whether it is the FilterInput/OutputStream
+    /// delegate (`in`/`out`). `write_instance_field` is far too hot to
+    /// format `dbg_field_name` for every guest store.
+    filter_delegate_field_cache: std::cell::RefCell<hashbrown::HashMap<GIdx, bool>>,
     /// canon class `GIdx` → ordered canon instance-field ids in memory
     /// layout order (superclass prefix first, then declared order) —
     /// the backing for byte-faithful `Unsafe.objectFieldOffset`.
@@ -6408,6 +6412,7 @@ impl Vm {
             resolve_cache: std::cell::RefCell::new(HashMap::new()),
             fp_exact_cache: std::cell::RefCell::new(hashbrown::HashMap::new()),
             canon_field_cache: std::cell::RefCell::new(HashMap::new()),
+            filter_delegate_field_cache: std::cell::RefCell::new(hashbrown::HashMap::new()),
             field_layout_cache: std::cell::RefCell::new(HashMap::new()),
             field_slot_cache: std::cell::RefCell::new(hashbrown::HashMap::new()),
             iget_pos_cache: std::cell::RefCell::new(hashbrown::HashMap::new()),
@@ -6491,6 +6496,7 @@ impl Vm {
         self.resolve_cache.borrow_mut().clear();
         self.fp_exact_cache.borrow_mut().clear();
         self.canon_field_cache.borrow_mut().clear();
+        self.filter_delegate_field_cache.borrow_mut().clear();
         self.host_named_cache.borrow_mut().clear();
         self.named_chain_cache.borrow_mut().clear();
         self.chain_cache_num.borrow_mut().clear();
@@ -6695,6 +6701,36 @@ impl Vm {
         // Centralized writers must tolerate either a raw reference or an
         // already-canonical index; canon_field is idempotent and cached.
         let canon_f = self.canon_field(canon_f);
+        // Filter streams expose their delegate twice in this host-model:
+        // once as the inherited java field guests read/write, and once as
+        // P_DATA for the builtin forwarding lanes. Framework field refs
+        // are frequently rebound to intermediate owners
+        // (`BufferedOutputStream.out`) and host classes have no dex field
+        // declarations to canonicalize through, so mirror every such
+        // assignment explicitly. media3's ReusableBufferedOutputStream
+        // resets the field for each cache segment; without this mirror the
+        // write lane kept feeding the first, already-closed file.
+        let filter_stream_delegate = if let Some(hit) = self
+            .filter_delegate_field_cache
+            .borrow()
+            .get(&canon_f)
+            .copied()
+        {
+            hit
+        } else {
+            let fname = self.dbg_field_name(canon_f);
+            let inherited = |suffix: &str, base: &str| {
+                fname
+                    .strip_suffix(suffix)
+                    .is_some_and(|owner| owner == base || jdk::host_supers(owner).contains(&base))
+            };
+            let hit = inherited(".out", "Ljava/io/FilterOutputStream;")
+                || inherited(".in", "Ljava/io/FilterInputStream;");
+            if let Ok(mut cache) = self.filter_delegate_field_cache.try_borrow_mut() {
+                cache.insert(canon_f, hit);
+            }
+            hit
+        };
         let obj_class = if dense_layout_enabled() {
             if let Some(Obj::Instance { class_idx, .. }) = self.heap.get(h) {
                 Some(*class_idx)
@@ -6752,6 +6788,9 @@ impl Vm {
             fields.insert(canon_f, v);
         } else {
             return false;
+        }
+        if filter_stream_delegate {
+            jdk::pseudo_set(self, h, jdk::P_DATA, v);
         }
         true
     }
@@ -10446,10 +10485,8 @@ impl Vm {
         let mut due_frame_cbs: Vec<(u32, u64)> = Vec::new();
         if !workers_only {
             // Host-side async deliveries before guest work: finished coil
-            // image fetches become drawables, and services that stopped
-            // since the last pass get their onDestroy here — not inline
-            // inside their own callback. Runs AFTER the draining flag is
-            // set so a nested drain from a delivered callback early-returns
+            // image fetches become drawables. Runs AFTER the draining flag
+            // is set so a nested drain from a delivered callback early-returns
             // instead of running an unbounded inner pass.
             jdk::http::drain_coil(self);
             jdk::android::drain_jobs(self);
@@ -10545,9 +10582,6 @@ impl Vm {
                     );
                 }
                 self.surface_cbs.push((holder, cb));
-            }
-            for h in std::mem::take(&mut self.pending_destroy) {
-                let _ = self.call_virtual(h, "onDestroy", &[]);
             }
             jdk::view::deliver_attach_callbacks(self);
             // Choreographer frame callbacks — `drain_runnables` runs once
@@ -16684,7 +16718,7 @@ impl Vm {
         // the read-side visibility probe: what a state read actually returns.
         if let Some(f) = if crate::invoke_probes_enabled() { crate::dbg_value("OVELO_MTRACERET") } else { None } {
             if let Ok(ms) = self.method_sig(midx) {
-                let td = format!("{};.{}", ms.0, ms.1);
+                let td = format!("{}.{}", ms.0, ms.1);
                 if f.split(',').any(|p| !p.is_empty() && td.contains(p)) {
                     let rs = match &out {
                         Ok(Some(V::Ref(h))) if *h != 0 => {
@@ -28429,6 +28463,123 @@ mod tests {
             .expect("size dispatch")
             .unwrap_or(V::I32(-1));
         assert_eq!(crate::jdk::i64v(sz), 3, "size must reflect positional adds");
+    }
+
+    #[test]
+    fn service_destroy_waits_for_already_queued_work() {
+        // An unbind can queue service destruction while playback/state
+        // messages are already pending. The teardown must not jump that
+        // queue: media3's short-lived controller unbinds immediately
+        // after play(), and the queued player update is what starts the
+        // foreground service that keeps playback alive.
+        let marker = C {
+            ext: false,
+            class: "Ltest/QueuedMarker;",
+            sup: None,
+            ifaces: &["Ljava/lang/Runnable;"],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "run",
+                ret: "V",
+                params: &[],
+                is_virtual: true,
+                regs: 2,
+                ins: 1,
+                outs: 0,
+                insns: vec![
+                    c4(0, 1),
+                    0x0069, 0x0000, // sput v0, Ltest/QueuedService;.ran
+                    0x000e,
+                ],
+                tries: vec![],
+                lits: &[],
+            }],
+        };
+        let service = C {
+            ext: false,
+            class: "Ltest/QueuedService;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[("I", "ran"), ("I", "destroy_saw_ran")],
+            ifields: &[],
+            methods: vec![
+                M {
+                    name: "onDestroy",
+                    ret: "V",
+                    params: &[],
+                    is_virtual: true,
+                    regs: 2,
+                    ins: 1,
+                    outs: 0,
+                    insns: vec![
+                        0x0060, 0x0000, // sget v0, ran
+                        0x0069, 0x0001, // sput v0, destroy_saw_ran
+                        0x000e,
+                    ],
+                    tries: vec![],
+                    lits: &[],
+                },
+                M {
+                    name: "destroySawRan",
+                    ret: "I",
+                    params: &[],
+                    is_virtual: false,
+                    regs: 1,
+                    ins: 0,
+                    outs: 0,
+                    insns: vec![
+                        0x0060, 0x0001, // sget v0, destroy_saw_ran
+                        0x000f,
+                    ],
+                    tries: vec![],
+                    lits: &[],
+                },
+                M {
+                    name: "resetDestroySawRan",
+                    ret: "V",
+                    params: &[],
+                    is_virtual: false,
+                    regs: 1,
+                    ins: 0,
+                    outs: 0,
+                    insns: vec![
+                        c4(0, 0),
+                        0x0069, 0x0001, // sput v0, destroy_saw_ran
+                        0x000e,
+                    ],
+                    tries: vec![],
+                    lits: &[],
+                },
+            ],
+        };
+        let (b, _ix) = build(&[marker, service]);
+        let mut v = vm(b);
+        let service_h = v.instantiate("Ltest/QueuedService;").expect("service");
+        let marker_h = v.instantiate("Ltest/QueuedMarker;").expect("marker");
+        v.enqueue_runnable(marker_h, true);
+        crate::jdk::android::queue_service_destroy(&mut v, service_h);
+        v.drain_runnables(8);
+        assert_eq!(
+            v.run("Ltest/QueuedService;", "destroySawRan", &[]).unwrap(),
+            Some(V::I32(1)),
+            "queued work must observe the service before deferred teardown"
+        );
+
+        // A start/rebind that reaches the runtime before the queued
+        // teardown envelope wins the service lifetime race. The envelope
+        // itself remains in FIFO order but must become a no-op.
+        v.run("Ltest/QueuedService;", "resetDestroySawRan", &[])
+            .unwrap();
+        let restarted = v.instantiate("Ltest/QueuedService;").expect("restarted service");
+        crate::jdk::android::queue_service_destroy(&mut v, restarted);
+        crate::jdk::android::cancel_service_destroy(&mut v, restarted);
+        v.drain_runnables(8);
+        assert_eq!(
+            v.run("Ltest/QueuedService;", "destroySawRan", &[]).unwrap(),
+            Some(V::I32(0)),
+            "cancelled teardown must not destroy a restarted service"
+        );
     }
 
     #[test]

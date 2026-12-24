@@ -438,6 +438,9 @@ pub(crate) const P_THREAD_TID: u64 = 0xFFFD_FE34;
 pub(crate) const P_TC_START: u64 = 0xFFFD_FE35;
 pub(crate) const P_TC_END: u64 = 0xFFFD_FE36;
 pub(crate) const P_TC_TEXT: u64 = 0xFFFD_FE37;
+/// Pseudo-runnable payload: service handle whose ordered destruction the
+/// queued task performs.
+pub(crate) const P_SERVICE_DESTROY: u64 = 0xFFFD_FE38;
 
 pub(crate) fn now_ms() -> i64 {
     std::time::SystemTime::now()
@@ -1551,6 +1554,18 @@ fn rt_out<T>(vm: &mut Vm, r: Rt<T>) -> std::result::Result<T, ovelo_error::Ovelo
 }
 
 fn dispatch_task(vm: &mut Vm, r: u32) -> std::result::Result<Option<V>, ovelo_error::OveloError> {
+    if let Some(V::Ref(service)) = pseudo_get(vm, r, P_SERVICE_DESTROY) {
+        // A start/rebind that wins the main-queue race removes the pending
+        // entry; the already queued teardown envelope then becomes a no-op,
+        // matching ActivityManager's service-state arbitration.
+        if let Some(pos) = vm.pending_destroy.iter().position(|h| *h == service) {
+            vm.pending_destroy.remove(pos);
+            vm.services.retain(|_, live| *live != service);
+            let out = vm.call_virtual_rt(service, "onDestroy", &[]);
+            rt_out(vm, out)?;
+        }
+        return Ok(None);
+    }
     if let Some(V::Ref(task)) = pseudo_get(vm, r, P_ASYNC_PROGRESS_TASK) {
         let params = pseudo_get(vm, r, P_ASYNC_PARAMS).unwrap_or(V::Ref(0));
         let out = vm.call_virtual_rt(task, "onProgressUpdate", &[params]);
@@ -6650,6 +6665,25 @@ fn context_service_name(n: &str) -> &'static str {
 /// fields the guest reads before writing (`PackageInfo.versionCode`,
 /// `DisplayMetrics.density`, `Point.x`…).
 pub(crate) fn ifield(vm: &Vm, h: u32, owner: &str, name: &str) -> Option<V> {
+    // Filter stream constructors store their delegate in P_DATA, while
+    // guest subclasses read the inherited protected field through refs
+    // rebound to intermediate framework owners (`BufferedOutputStream.out`
+    // rather than the declaring `FilterOutputStream.out`). Host framework
+    // classes have no dex field declarations to canonicalize through, so
+    // answer the inherited field from that constructor state instead of
+    // fabricating null (media3 ReusableBufferedOutputStream.close).
+    if name == "out"
+        && (owner == "Ljava/io/FilterOutputStream;"
+            || host_supers(owner).contains(&"Ljava/io/FilterOutputStream;"))
+    {
+        return Some(pseudo_get(vm, h, P_DATA).unwrap_or(V::Ref(0)));
+    }
+    if name == "in"
+        && (owner == "Ljava/io/FilterInputStream;"
+            || host_supers(owner).contains(&"Ljava/io/FilterInputStream;"))
+    {
+        return Some(pseudo_get(vm, h, P_DATA).unwrap_or(V::Ref(0)));
+    }
     // android.system.StructStat public final fields — the object carries
     // the AOSP field order in a HostState::List (minted by Os.stat/lstat).
     if owner == "Landroid/system/StructStat;" {

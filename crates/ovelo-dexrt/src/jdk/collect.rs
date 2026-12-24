@@ -4106,7 +4106,18 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
             // the sorted, duplicate-free invariant instead of copying in
             // source order.
             if let Some(V::Ref(sh)) = args.get(1).copied() {
-                let src = list_snapshot(vm, sh);
+                // Custom guest collections (androidx ArrayMap's values/keySet
+                // views, kotlin collection builders, app-defined types) keep
+                // their element store in dex-shaped fields, so no host backing
+                // snapshot exists. Java still observes their elements because
+                // ArrayList(Collection) drains the collection's own
+                // iteration contract; do the same instead of minting an empty
+                // copy (media3 never saw its sessions through values()).
+                let src = match list_snapshot(vm, sh) {
+                    Some(items) => Some(items),
+                    None if sh != 0 => collection_elements_rt(vm, sh)?,
+                    None => None,
+                };
                 if crate::hotflags().cctordbg {
                     eprintln!(
                         "[cctordbg] <init> {} sig={sig} srcclass={} srclen={:?} dstbacked={}",
@@ -11443,6 +11454,157 @@ mod set_tests {
         .is_ok());
         assert_eq!(list_get(&vm, copy, 0), Some(high));
         assert_eq!(list_get(&vm, copy, 1), Some(low));
+    }
+
+    #[test]
+    fn collection_copy_constructor_drains_a_guest_iterator() {
+        use ovelo_dex::testdex::{build, c4, C, M};
+
+        fn patch(bytes: &mut [u8], needle: u16, value: u16) {
+            let mut hits = 0;
+            for i in (0..bytes.len().saturating_sub(1)).step_by(2) {
+                if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == needle {
+                    bytes[i..i + 2].copy_from_slice(&value.to_le_bytes());
+                    hits += 1;
+                }
+            }
+            assert_eq!(hits, 1, "placeholder {needle:#x}");
+        }
+
+        let collection_iface = C {
+            ext: true,
+            class: "Ljava/util/Collection;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let iterator_iface = C {
+            ext: true,
+            class: "Ljava/util/Iterator;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let iter = C {
+            ext: false,
+            class: "LOneShotIter;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &["Ljava/util/Iterator;"],
+            sfields: &[],
+            ifields: &[("I", "i")],
+            methods: vec![
+                M {
+                    name: "<init>",
+                    lits: &[],
+                    ret: "V",
+                    params: &[],
+                    is_virtual: false,
+                    regs: 1,
+                    ins: 1,
+                    outs: 0,
+                    insns: vec![0x000e],
+                    tries: vec![],
+                },
+                M {
+                    name: "hasNext",
+                    lits: &[],
+                    ret: "Z",
+                    params: &[],
+                    is_virtual: true,
+                    regs: 2,
+                    ins: 1,
+                    outs: 0,
+                    insns: vec![
+                        0x1052, 0x9993, // iget v0,v1,i
+                        0x0038, 0x0004, // if-eqz v0,+4
+                        c4(0, 0),
+                        0x000f,
+                        c4(0, 1),
+                        0x000f,
+                    ],
+                    tries: vec![],
+                },
+                M {
+                    name: "next",
+                    lits: &["guest-item"],
+                    ret: "Ljava/lang/Object;",
+                    params: &[],
+                    is_virtual: true,
+                    regs: 2,
+                    ins: 1,
+                    outs: 0,
+                    insns: vec![
+                        c4(0, 1),
+                        0x1059, 0x9994, // iput v0,v1,i
+                        0x001a, 0x9995, // const-string v0,"guest-item"
+                        0x0011,
+                    ],
+                    tries: vec![],
+                },
+            ],
+        };
+        let collection = C {
+            ext: false,
+            class: "LOneShotCollection;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &["Ljava/util/Collection;"],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![
+                M {
+                    name: "<init>",
+                    lits: &[],
+                    ret: "V",
+                    params: &[],
+                    is_virtual: false,
+                    regs: 1,
+                    ins: 1,
+                    outs: 0,
+                    insns: vec![0x000e],
+                    tries: vec![],
+                },
+                M {
+                    name: "iterator",
+                    lits: &[],
+                    ret: "Ljava/util/Iterator;",
+                    params: &[],
+                    is_virtual: true,
+                    regs: 2,
+                    ins: 1,
+                    outs: 1,
+                    insns: vec![
+                        0x0022, 0x9991, // new-instance v0,LOneShotIter;
+                        0x1070, 0x9992, 0x0000, // invoke-direct {v0},<init>
+                        0x0011,
+                    ],
+                    tries: vec![],
+                },
+            ],
+        };
+        let (mut bytes, ix) = build(&[collection_iface, iterator_iface, iter, collection]);
+        patch(&mut bytes, 0x9991, ix.t("LOneShotIter;") as u16);
+        patch(&mut bytes, 0x9992, ix.m("LOneShotIter;", "<init>") as u16);
+        patch(&mut bytes, 0x9993, ix.f("LOneShotIter;", "i") as u16);
+        patch(&mut bytes, 0x9994, ix.f("LOneShotIter;", "i") as u16);
+        patch(&mut bytes, 0x9995, ix.s_idx("guest-item") as u16);
+        let mut vm = Vm::new(DexFile::open(bytes).unwrap()).unwrap();
+        let src = vm.alloc_instance_raw("LOneShotCollection;").unwrap();
+        let dst_v = host(&mut vm, "Ljava/util/ArrayList;", HostState::Empty);
+        let V::Ref(dst) = dst_v else { panic!("arraylist host") };
+        assert!(list_call(
+            &mut vm,
+            "<init>",
+            "(Ljava/util/Collection;)V",
+            &[V::Ref(dst), V::Ref(src)]
+        )
+        .is_ok());
+        let items = list_snapshot(&vm, dst).unwrap_or_default();
+        assert_eq!(items.len(), 1, "guest iterator elements must seed the copy");
+        assert_eq!(sv(&vm, items[0]).as_deref(), Some("guest-item"));
     }
 
     #[test]

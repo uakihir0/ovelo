@@ -52182,6 +52182,133 @@ mod filterstream_probe_tests {
         crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
     }
 
+    /// Guest subclasses read the wrapped sink through the inherited
+    /// `out` field with a field ref owned by BufferedOutputStream, not
+    /// FilterOutputStream (media3 ReusableBufferedOutputStream.close is
+    /// exactly this shape). Construction must make that read resolve to
+    /// the constructor sink rather than null/stub.
+    #[test]
+    fn inherited_out_field_reads_constructor_sink() {
+        use ovelo_dex::testdex::{build, extra_fref, C, M};
+        extra_fref(
+            "Ljava/io/BufferedOutputStream;",
+            "Ljava/io/OutputStream;",
+            "out",
+        );
+        let cls = C {
+            ext: false,
+            class: "LTestBOS;",
+            sup: Some("Ljava/io/BufferedOutputStream;"),
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![
+                M {
+                    name: "readOut",
+                    lits: &[],
+                    ret: "Ljava/io/OutputStream;",
+                    params: &[],
+                    is_virtual: true,
+                    regs: 2,
+                    ins: 1,
+                    outs: 0,
+                    insns: vec![
+                        0x1054, 0x9991, // iget-object v0,v1,BufferedOutputStream.out
+                        0x0011,
+                    ],
+                    tries: vec![],
+                },
+                M {
+                    name: "setOut",
+                    lits: &[],
+                    ret: "V",
+                    params: &["Ljava/io/OutputStream;"],
+                    is_virtual: true,
+                    regs: 3,
+                    ins: 2,
+                    outs: 0,
+                    insns: vec![
+                        0x125b, 0x9991, // iput-object v2,v1,BufferedOutputStream.out
+                        0x000e,
+                    ],
+                    tries: vec![],
+                },
+            ],
+        };
+        let (mut bytes, ix) = build(&[cls]);
+        let needle = 0x9991u16;
+        let value = ix.f("Ljava/io/BufferedOutputStream;", "out") as u16;
+        let mut hits = 0;
+        for i in (0..bytes.len().saturating_sub(1)).step_by(2) {
+            if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == needle {
+                bytes[i..i + 2].copy_from_slice(&value.to_le_bytes());
+                hits += 1;
+            }
+        }
+        assert_eq!(hits, 2, "field placeholders");
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let stream = vm.alloc_instance_raw("LTestBOS;").unwrap();
+        let sink = host(&mut vm, "Ljava/io/ByteArrayOutputStream;", HostState::Empty);
+        let init = crate::jdk::call(
+            &mut vm,
+            "Ljava/io/BufferedOutputStream;",
+            "<init>",
+            "(Ljava/io/OutputStream;)V",
+            &[V::Ref(stream), sink],
+        );
+        assert!(init.is_ok(), "buffered constructor runs");
+        let got = vm.call_virtual(stream, "readOut", &[]);
+        assert!(
+            matches!(got, Ok(Some(g)) if g == sink),
+            "inherited out must expose the exact constructor sink: {got:?}"
+        );
+
+        // media3 reuses one ReusableBufferedOutputStream by assigning the
+        // inherited field in reset(OutputStream). That assignment — not
+        // only the constructor — is the live delegate for later writes.
+        let sink2 = host(&mut vm, "Ljava/io/ByteArrayOutputStream;", HostState::Empty);
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Ljava/io/ByteArrayOutputStream;",
+            "<init>",
+            "()V",
+            &[sink2],
+        );
+        let set = vm.call_virtual(stream, "setOut", &[sink2]);
+        assert!(set.is_ok(), "field-reset method runs: {set:?}");
+        let payload = arr(&mut vm, "B", vec![V::I32(65)]);
+        let write = crate::jdk::call(
+            &mut vm,
+            "Ljava/io/BufferedOutputStream;",
+            "write",
+            "([B)V",
+            &[V::Ref(stream), payload],
+        );
+        assert!(write.is_ok(), "write through wrapper runs");
+        let size1 = crate::jdk::call(
+            &mut vm,
+            "Ljava/io/ByteArrayOutputStream;",
+            "size",
+            "()I",
+            &[sink],
+        );
+        let size2 = crate::jdk::call(
+            &mut vm,
+            "Ljava/io/ByteArrayOutputStream;",
+            "size",
+            "()I",
+            &[sink2],
+        );
+        assert!(
+            matches!(size1, Ok(Some(Some(v))) if i32v(v) == 0),
+            "old constructor sink must not receive post-reset bytes"
+        );
+        assert!(
+            matches!(size2, Ok(Some(Some(v))) if i32v(v) == 1),
+            "reset sink must receive post-reset bytes"
+        );
+    }
+
     /// BufferedOutputStream buffering contract: small writes accumulate
     /// without hitting the sink, flush pushes them through — the write
     /// coalescing layer under file output.
