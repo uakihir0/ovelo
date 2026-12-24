@@ -644,6 +644,7 @@ impl ApkResources {
             0x0104_000b => return Some("Paste"),
             0x0104_000c => return Some("Search"),
             0x0104_000d => return Some("Select all"),
+            0x0104_0013 => return Some("Yes"),
             0x0104_0019 => return Some("Paste as plain text"),
             0x0104_001a => return Some("Autofill"),
             _ => {}

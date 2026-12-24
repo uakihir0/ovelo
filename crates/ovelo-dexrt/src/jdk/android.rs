@@ -24762,9 +24762,17 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             {
                 Some(s) => {
                     let formatted = format_resource_string(vm, s, args, 2);
+                    if crate::hotflags().fmtdbg {
+                        eprintln!("[fmt] res.getText id={:#x} ok={formatted}", res_id());
+                    }
                     jstr(vm, &formatted)
                 }
-                None => jstr(vm, ""),
+                None => {
+                    if crate::hotflags().fmtdbg {
+                        eprintln!("[fmt] res.getText id={:#x} MISS", res_id());
+                    }
+                    jstr(vm, "")
+                }
             },
         )),
         "getQuantityString" | "getQuantityText" => {
