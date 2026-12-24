@@ -73492,3 +73492,30 @@ nav-button visibility diverges in BOTH directions), password field
 unmasked (inputType password rendering lane), eye-toggle icon missing,
 KAŜI-button outcome unverified (probe tap x=180 missed the x16-88
 button — retest x≈50). Oracle KAŜI flow captured at sk-oracle-kasi.png.
+
+## cont.10237 — Writer コンビニエンスメソッド仮想委譲根治 (869f7f3da) + expreval 分析
+
+expreval (com.github.gianlucanitti.expreval、非難読化小型) の調査で **java.io.Writer の仮想委譲セマンティクス欠陥**を根治:
+
+### 根本原因チェーン(完全解明)
+1. アプリの TextViewWriter(dex クラス、java.io.Writer 継承)は抽象メソッド write(char[],int,int) のみを override し、独自 StringBuilder に蓄積。flush() で SpannableString+ForegroundColorSpan を作り TextView.append() で出力ビューに載せる設計
+2. 呼び出し側は write(Ljava/lang/String;)V を invoke — dex 解決は sig 厳密で正しくミスし、call_builtin → 巨大 match → catch-all へ正しく到達
+3. しかし exact-owner 試行 `jdk::call(class=TextViewWriter)` で io.rs の `class.ends_with("Writer;")` ゲートが命中し stream_call へ — 祖先チェーン走査(java.io.Writer → print_call)に**到達しないまま**終端の no-op シンクに落下しテキスト全喪失
+4. 修正: dex_writer_delegate ヘルパー — レシーバが dex Instance で write([CII)V override を持つ場合、AOSP 通り char バッファにコピーして仮想委譲。print_call と stream_call 双方にフック。引数形状推論(sig 非依存)、([CII)V 自身は形状ガードで再帰防止
+5. 併せて TextView.append(CharSequence[,st,en]) の interception を新規実装(皆無だった) — flush 連鎖の最終段
+
+### 検証证据
+- 修正後プローブ: write(String) → 委譲 → dex write ループが文字単位で蓄積(sbdbg: h557 に "> 2+3*4\n" の8文字) → flush → TextView に `text="> 2+3*4\n"` 到達(dumpview 確認)
+- 計算自体は常に正しかった: stderr に「(3.0*4.0) evaluates to 12.0」「evaluates to 14.0」の正確な出力
+- テスト3693件全緑
+
+### 残レーン(expreval カウント未達)
+- **出力チェーン後半**: エコーのみ到達し評価結果行が来ない。mtrace で writeOutput が一切発火せず — ベースクラス(InteractiveExpressionContext)が結果を writeOutput 経路で書いていない。java.util.Observable は実装済み(util.rs:1626、テスト有り)だが、observer 経由の出力かどうか含めて未切り分け。次: ベース update のバイトコード精査 + Observer 通知の発火確認
+- **視覚レーン**: dumpview の P_TEXT は正しいが結果テキストが画面上に描画されない — 別途描画レーン(改行含有テキスト?dex 側 Layout 連動?)
+- レイアウト: h327 frame bottom=916 がウィンドウ(780)を大きく超過する測量乖離も残存
+- オラルク比較素材: /tmp/ee-oracle.png(オラクル)、/tmp/ee-crop.png(ovelo) — アプリバー・入力欄・EVALUATE ボタンは概ね一致済み
+
+### 方法論メモ
+- methdump を拡張し invoke ターゲットの sig 表示を追加(コミット済み) — write(Ljava/lang/String;)V の特定が即座になった
+- mtrace は dex フレームのみ表示するため host 経由の委譲は caller が直接呼んだように見える点に注意
+- 段階トレース(sbdbg/spandbg/wrtdbg/cbdbg/chaindbg、全て env ゲート)をチェーン各段に仕込む「どこで消えるか」手法が有効だった
