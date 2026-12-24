@@ -73599,3 +73599,54 @@ fresh boot layout is correct. Style-supplied `layout_width`/`layout_height`
 still are not generally merged into generated LayoutParams, a separate lane
 masked here because the divider is GONE. Task editing, reminders, CalDAV sync,
 and settings remain unverified.
+
+## cont.10239 — Programmatic TextView.setText fires TextWatchers; OpenCalculator evaluates
+
+OpenCalculator's keypad-to-evaluation chain is now live end-to-end. The
+deterministic probe taps `7`, `+`, `5`, `=`; digit writes echo in the input,
+the result display is rewritten through its watcher-driven live evaluation,
+and equals commits the correct result. The final capture shows `12`, and the
+freshly appended history row is `7+5`/`12`. Evidence:
+`docs/app-screenshots/app-opencalc-7plus5-12-textwatcher.png`.
+Older persisted `7+5`/`0` rows in the same history are pre-fix data, not a
+current evaluation failure.
+
+This was not the initially suspected generic coroutine/compose wedge. The app
+is classic View/XML, keypad taps reached the right MaterialButtons, the XML
+`onClick` handlers ran, `lifecycleScope`/`Dispatchers.Main` round trips ran,
+and programmatic `setText` itself wrote text (digits could echo). The missing
+contract was narrower: `setText` did not notify registered `TextWatcher`s, so
+OpenCalculator's `onTextChanged -> updateResultDisplay()` evaluator never ran.
+AOSP programmatic whole-text replacement is not silent: it emits
+`beforeTextChanged(old, 0, oldlen, newlen)`, then
+`onTextChanged(new, 0, oldlen, newlen)`, then `afterTextChanged`.
+
+The dispatch shape explains why an earlier builtin-only fix could not affect
+production: `ovelo-framework`'s guest bridge registers exact host
+implementations of `TextView/EditText/Button.setText`, and those call
+`Vm::set_view_text` directly rather than the hardcoded `jdk::view::call`
+builtin. Watcher notification therefore belongs in the shared low-level text
+writer. It is now centralized there: before/change callbacks use the
+whole-replacement lengths, suppression is nesting-safe for input commits that
+already emit precise incremental callbacks, and `afterTextChanged` receives
+the view-backed editable object so editable mutations can write back through
+the existing editable-target lane. Direct input-connection commits are
+explicitly suppressed from the generic full-replacement pair to avoid double
+notification.
+
+Regression evidence: `programmatic_set_text_notifies_text_watchers` exercises
+the shared `Vm::set_view_text` lane used by the guest bridge and checks the
+whole-replacement callback arguments plus editable materialization;
+`input_connection_commit_does_not_double_notify_text_watchers` checks that an
+input commit retains precise `(start=3, removed=0, added=1)` notification
+arguments rather than being overwritten by a duplicate full replacement. Full
+`cargo test -q -p ovelo-dexrt` is 3716 passed/0 failed/33 ignored plus the
+integration test; strict workspace clippy (`--lib --bins -- -D warnings`) is
+green. The final production binary was timestamp-verified before the live
+probe. A fossify Notes typing smoke also visibly appended `hello world` after
+the pre-existing `Census note` text; the pixel gate itself false-failed because
+that seeded fixture content means the placeholder-tail heuristic no longer
+applies. Honest caveats: cosmetic purple overlay/backspace artifacts remain on
+the calculator keypad, scientific functions and history detail interaction are
+unverified, and the editable object is the runtime's host-backed approximation
+rather than AOSP's real mutable TextView buffer.

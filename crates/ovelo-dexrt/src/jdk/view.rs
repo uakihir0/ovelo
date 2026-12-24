@@ -593,6 +593,10 @@ const P_ANIM_START_TASK: u32 = u32::MAX - 614;
 const P_ANIM_START_FIRED: u32 = u32::MAX - 669;
 /// TextWatcher objects registered through `addTextChangedListener`.
 const P_TEXT_WATCHERS: u32 = u32::MAX - 601;
+/// Set while an input-path edit commits text after emitting precise
+/// incremental watcher callbacks itself; the generic full-replacement
+/// `setText` notification must not double-fire for that commit.
+const P_TEXT_WATCHER_SUPPRESS: u32 = u32::MAX - 670;
 /// Display string resolved from the live P_TEXT object for host rendering.
 const P_TEXT_DISPLAY: u32 = u32::MAX - 615;
 /// TextView allCaps transformation flag — set by the textAllCaps attr,
@@ -10975,6 +10979,10 @@ pub(crate) fn call(
                     if !data.contains(&w) {
                         data.push(w);
                     }
+                }
+                if crate::hotflags().keydbg {
+                    let count = text_watchers(vm, this).len();
+                    eprintln!("[keydbg] addTextChangedListener view h{this} watcher {w:?} count={count}");
                 }
             }
             Some(None)
@@ -23727,13 +23735,8 @@ fn text_watchers(vm: &Vm, h: u32) -> Vec<V> {
     }
 }
 
-pub(crate) fn set_text_value(vm: &mut Vm, this: u32, value: V) {
-    if crate::hotflags().textstack {
-        let frames: Vec<String> = vm.describe_stack().into_iter().rev().take(14).collect();
-        eprintln!("[textstack] h{this} {}", frames.join(" <- "));
-    }
-    pseudo_set(vm, this, P_TEXT, value);
-    let text = match value {
+fn set_text_content_string(vm: &mut Vm, value: V) -> String {
+    match value {
         V::I32(id) if id > 0 => vm
             .apk_res
             .as_ref()
@@ -23742,7 +23745,54 @@ pub(crate) fn set_text_value(vm: &mut Vm, this: u32, value: V) {
             .unwrap_or_default(),
         v @ V::Ref(_) => super::cs_text_arg(vm, v),
         _ => String::new(),
+    }
+}
+
+pub(crate) fn set_text_value(vm: &mut Vm, this: u32, value: V) {
+    if crate::hotflags().textstack {
+        let frames: Vec<String> = vm.describe_stack().into_iter().rev().take(14).collect();
+        eprintln!("[textstack] h{this} {}", frames.join(" <- "));
+    }
+    // AOSP TextView.setText notifies registered TextWatchers even for
+    // programmatic writes: before sees the old buffer and both change
+    // callbacks receive (start=0, count=oldlen, after=newlen). Input-method
+    // commits emit precise incremental callbacks around their own edit and
+    // suppress this whole-text pair so they are not reported twice. This
+    // belongs in the low-level writer because the guest-ui bridge registers
+    // its own public setText override and never enters the view::call arm.
+    let notify_watchers = pint(vm, this, P_TEXT_WATCHER_SUPPRESS) == 0
+        && !text_watchers(vm, this).is_empty();
+    let mut presolved_new_text = None;
+    let (old_v, new_v, old_len, new_len) = if notify_watchers {
+        let old_text = input_text_string(vm, this);
+        let new_text = set_text_content_string(vm, value);
+        let old_v = match pseudo_get(vm, this, P_TEXT).or_else(|| attr_find(vm, this, "text")) {
+            Some(v @ V::Ref(r)) if r != 0 => v,
+            _ => jdynstr(vm, &old_text),
+        };
+        let new_v = match value {
+            v @ V::Ref(r) if r != 0 => v,
+            _ => jdynstr(vm, &new_text),
+        };
+        let new_len = utf16_len(&new_text);
+        presolved_new_text = Some(new_text);
+        (old_v, new_v, utf16_len(&old_text), new_len)
+    } else {
+        (V::Ref(0), V::Ref(0), 0, 0)
     };
+    if crate::hotflags().keydbg {
+        eprintln!(
+            "[keydbg] setText h{this} watchers={} suppress={} notify={} old_len={old_len} new_len={new_len}",
+            text_watchers(vm, this).len(),
+            pint(vm, this, P_TEXT_WATCHER_SUPPRESS),
+            notify_watchers as u8,
+        );
+    }
+    if notify_watchers {
+        notify_before_text_watchers(vm, this, old_v, 0, old_len, new_len);
+    }
+    pseudo_set(vm, this, P_TEXT, value);
+    let text = presolved_new_text.unwrap_or_else(|| set_text_content_string(vm, value));
     // Same-text writes must not dirty layout: state-synchronizing dex
     // code (RecyclerView rebinds, toolbar title sync) re-sets identical
     // text constantly, and each redundant requestLayout invalidates the
@@ -23772,6 +23822,9 @@ pub(crate) fn set_text_value(vm: &mut Vm, this: u32, value: V) {
     }
     if let Some((dialog, root)) = dialog_root_for_view(vm, this) {
         layout_dialog_root(vm, dialog, root);
+    }
+    if notify_watchers {
+        notify_text_changed_watchers(vm, this, new_v, 0, old_len, new_len);
     }
 }
 
@@ -23810,6 +23863,9 @@ fn notify_text_changed_watchers(
     if crate::hotflags().keydbg {
         eprintln!("[keydbg] notify watchers view h{view} count={}", watchers.len());
     }
+    if watchers.is_empty() {
+        return;
+    }
     for w in watchers.iter().copied() {
         let V::Ref(watcher) = w else { continue };
         if watcher != 0 {
@@ -23823,10 +23879,15 @@ fn notify_text_changed_watchers(
             }
         }
     }
+    // afterTextChanged is the editable-specific callback. Hand watchers the
+    // view-backed SpannableStringBuilder rather than the replacement
+    // CharSequence so mutations through `s` write back to the view through
+    // the editable-target lane, as they do on Android.
+    let after_text = input_editable_object(vm, view);
     for w in watchers {
         let V::Ref(watcher) = w else { continue };
         if watcher != 0 {
-            let r = vm.call_virtual(watcher, "afterTextChanged", &[new_text]);
+            let r = vm.call_virtual(watcher, "afterTextChanged", &[after_text]);
             if crate::hotflags().keydbg {
                 eprintln!("[keydbg] afterTextChanged h{watcher} -> {}", if r.is_ok() { "ok".into() } else { format!("ERR {r:?}") });
             }
@@ -25894,7 +25955,10 @@ fn commit_input_units(
     let old_v = jdynstr(vm, &old_text);
     notify_before_text_watchers(vm, view, old_v, start, removed, added);
     let new_v = jdynstr(vm, &new_text);
+    let suppression = pint(vm, view, P_TEXT_WATCHER_SUPPRESS);
+    pseudo_set(vm, view, P_TEXT_WATCHER_SUPPRESS, V::I32(suppression + 1));
     set_text_value(vm, view, new_v);
+    pseudo_set(vm, view, P_TEXT_WATCHER_SUPPRESS, V::I32(suppression));
     let _ = input_editable_object(vm, view);
     let len = utf16_len(&new_text);
     let cursor = cursor.clamp(0, len);
@@ -27360,6 +27424,11 @@ fn dispatch_key_inner(
                 // while `getText` still exposes the old value; the
                 // change notifications below run after the commit.
                 let desc = class_of(vm, V::Ref(view));
+                // This edit already emitted precise incremental watcher
+                // callbacks. Suppress the generic whole-text notification
+                // while the commit routes through the public setText path.
+                let suppression = pint(vm, view, P_TEXT_WATCHER_SUPPRESS);
+                pseudo_set(vm, view, P_TEXT_WATCHER_SUPPRESS, V::I32(suppression + 1));
                 let routed = vm
                     .named_host(&desc, "setText", "(Ljava/lang/CharSequence;)V")
                     .and_then(|f| {
@@ -27375,6 +27444,7 @@ fn dispatch_key_inner(
                         &[new_v],
                     );
                 }
+                pseudo_set(vm, view, P_TEXT_WATCHER_SUPPRESS, V::I32(suppression));
                 // A plain host-materialized EditText has neither a
                 // registered host setText nor a dex virtual — both routes
                 // above are no-ops and the edit would vanish (caught by
@@ -35159,6 +35229,174 @@ mod tests {
     }
 
     use ovelo_dex::testdex::*;
+
+    const TEXT_WATCHER_CLASS: &str = "Ltest/ProgrammaticTextWatcher;";
+
+    fn text_watcher_fixture() -> (Vm, u32) {
+        const BEFORE_HOLE: u16 = 0x7101;
+        const ON_HOLE: u16 = 0x7102;
+        const AFTER_HOLE: u16 = 0x7103;
+        let (mut bytes, ix) = build(&[
+            C {
+                ext: true,
+                class: "Landroid/text/TextWatcher;",
+                sup: Some("Ljava/lang/Object;"),
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+            C {
+                ext: false,
+                class: TEXT_WATCHER_CLASS,
+                sup: Some("Ljava/lang/Object;"),
+                ifaces: &["Landroid/text/TextWatcher;"],
+                sfields: &[],
+                ifields: &[("I", "before_after_len"), ("I", "on_old_len"), ("I", "after_called")],
+                methods: vec![
+                    // p0=v0; before(CharSequence,start,count,after) stores
+                    // the after-length parameter (v4) into before_after_len.
+                    M {
+                        name: "beforeTextChanged",
+                        ret: "V",
+                        params: &["Ljava/lang/CharSequence;", "I", "I", "I"],
+                        is_virtual: true,
+                        regs: 5,
+                        ins: 5,
+                        outs: 0,
+                        insns: vec![0x0459, BEFORE_HOLE, 0x000e],
+                        tries: vec![],
+                        lits: &[],
+                    },
+                    // onTextChanged stores the replaced-count parameter (v3).
+                    M {
+                        name: "onTextChanged",
+                        ret: "V",
+                        params: &["Ljava/lang/CharSequence;", "I", "I", "I"],
+                        is_virtual: true,
+                        regs: 5,
+                        ins: 5,
+                        outs: 0,
+                        insns: vec![0x0359, ON_HOLE, 0x000e],
+                        tries: vec![],
+                        lits: &[],
+                    },
+                    // afterTextChanged has one local v0; p0 is v1. Store
+                    // constant 3 as a simple invocation marker.
+                    M {
+                        name: "afterTextChanged",
+                        ret: "V",
+                        params: &["Landroid/text/Editable;"],
+                        is_virtual: true,
+                        regs: 3,
+                        ins: 2,
+                        outs: 0,
+                        insns: vec![0x3012, 0x1059, AFTER_HOLE, 0x000e],
+                        tries: vec![],
+                        lits: &[],
+                    },
+                ],
+            },
+        ]);
+        for (hole, field) in [
+            (BEFORE_HOLE, "before_after_len"),
+            (ON_HOLE, "on_old_len"),
+            (AFTER_HOLE, "after_called"),
+        ] {
+            let field = ix.f(TEXT_WATCHER_CLASS, field) as u16;
+            let mut patched = false;
+            for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+                let hole_at = u16::from_le_bytes([bytes[i + 2], bytes[i + 3]]);
+                if hole_at == hole {
+                    bytes[i + 2..i + 4].copy_from_slice(&field.to_le_bytes());
+                    patched = true;
+                }
+            }
+            assert!(patched, "watcher fixture field patch applied");
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let watcher = vm.alloc_instance_raw(TEXT_WATCHER_CLASS).unwrap();
+        (vm, watcher)
+    }
+
+    fn watcher_field(vm: &Vm, watcher: u32, field: &str) -> i32 {
+        vm.get_object_field(watcher, TEXT_WATCHER_CLASS, field)
+            .map(i32v)
+            .unwrap_or(-1)
+    }
+
+    fn text_view_with_watcher(vm: &mut Vm, watcher: u32) -> u32 {
+        let tv = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
+        pseudo_set(vm, tv, P_IS_VIEW, V::I32(1));
+        let old = jstr(vm, "abc");
+        set_text_value(vm, tv, old);
+        let _ = call(
+            vm,
+            "Landroid/widget/TextView;",
+            "addTextChangedListener",
+            "(Landroid/text/TextWatcher;)V",
+            &[V::Ref(tv), V::Ref(watcher)],
+        );
+        tv
+    }
+
+    // Regression for the calculator-evaluate lane: AOSP TextView.setText
+    // runs TextWatcher callbacks for programmatic writes, not only IME edits.
+    // OpenCalc's evaluator is launched from such a watcher; without the
+    // callbacks keypad input renders but no result coroutine ever starts.
+    // The guest-ui bridge shadows the public setter, so exercise the shared
+    // Vm::set_view_text lane that both public implementations use.
+    #[test]
+    fn programmatic_set_text_notifies_text_watchers() {
+        let (mut vm, watcher) = text_watcher_fixture();
+        let tv = text_view_with_watcher(&mut vm, watcher);
+        let new = jstr(&mut vm, "12345");
+        vm.set_view_text(tv, new);
+        for (field, want) in [
+            ("before_after_len", 5),
+            ("on_old_len", 3),
+            ("after_called", 3),
+        ] {
+            assert_eq!(
+                watcher_field(&vm, watcher, field),
+                want,
+                "programmatic setText must notify {field}"
+            );
+        }
+        let Some(V::Ref(editable)) = pseudo_get(&vm, tv, P_EDIT_TEXT_OBJ) else {
+            panic!("afterTextChanged must use the view-backed editable")
+        };
+        match vm.heap.get(editable) {
+            Some(Obj::Host {
+                state: HostState::StrBuf(buf),
+                ..
+            }) => assert_eq!(buf, "12345"),
+            other => panic!("unexpected editable state: {other:?}"),
+        }
+    }
+
+    // InputConnection edits emit precise incremental watcher callbacks around
+    // the commit. The shared writer must suppress its whole-text pair there or
+    // every keystroke reports a second, incorrect full replacement.
+    #[test]
+    fn input_connection_commit_does_not_double_notify_text_watchers() {
+        let (mut vm, watcher) = text_watcher_fixture();
+        let tv = text_view_with_watcher(&mut vm, watcher);
+        let units: Vec<u16> = "abcx".encode_utf16().collect();
+        commit_input_units(&mut vm, tv, &units, 3, 0, 1, 4);
+        assert_eq!(input_text_string(&vm, tv), "abcx");
+        for (field, want) in [
+            ("before_after_len", 1),
+            ("on_old_len", 0),
+            ("after_called", 3),
+        ] {
+            assert_eq!(
+                watcher_field(&vm, watcher, field),
+                want,
+                "input commit must keep precise watcher arguments for {field}"
+            );
+        }
+    }
 
     // Regression test for the popup frame sweep gen-signaling fix (#485):
     // the sweep must frame a never-laid-out single child from its measured
