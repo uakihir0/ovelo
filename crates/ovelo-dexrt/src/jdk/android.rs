@@ -26037,7 +26037,7 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                     other => other,
                 })
                 .filter(|v| matches!(v, V::I32(_)));
-            if crate::hotflags().tadbg && name == "getColor" {
+            if crate::hotflags().tadbg && matches!(name, "getColor" | "getInt" | "getResourceId") {
                 let idx = args.get(1).copied().unwrap_or(V::I32(0));
                 let attrinfo = ta_index(vm, args).map(|(h, i)| {
                     let aid = view::ta_attrs(vm, h).get(i).copied().unwrap_or(0) as u32;
