@@ -73747,3 +73747,10 @@ obtainStyledAttributes の styleable index 解決を調査: ConstraintLayout_Lay
 - 509 insns/1013 units の巨大メソッド: edit-mode ループ(getResourceName/setDesignInformation)→ reset ループ(getViewWidget+widget.reset)→ mDirtyHierarchy ゲート(iget+if-eq at 92)→ 制約適用本体
 - 次回の決定打: **LayoutParams コンストラクタの iput フィールド index と setChildrenConstraints の iget フィールド index を raw hex で照合** — interpreter のフィールド解決欠陥なら index 不一致で確定、一致なら値が書けていない。両メソッドの raw を並べるだけで分かる(methdump raw 行の比較)
 - 補助仮説: getViewWidget 15回は reset ループの回数として少なすぎる(8子×複数 measure パスで数十〜数百のはず)— ループが早期打ち切り or widget map が空で reset 本体に入っていない可能性。widget map(getViewWidget は map.get)に子が登録されるのは onViewAdded 経路 — addView 時の interceptor 連鎖も要確認
+
+## cont.10257 — 次の最有力仮説: lp.widget 参照の喪失(copy constructor ファミリー)
+
+- constraintlayout 1.x の getViewWidget は map ではなく **`((LayoutParams) view.getLayoutParams()).widget`** を返す — widget は LP オブジェクトのインスタンスフィールド
+- ConstraintWidget は 153 個生成されている(widget 自体は作られる)のに接続が起きない → **solver が読む LP と widget を持つ LP が別インスタンス**の疑い
+- Toolbar タイトルゼロ幅レーン(dac51e528)と同族: addView/inflate 過程で LP が copy-constructor 経由で複製される際、host 側 lp コピーが独自フィールド(widget)を欠落させると、solver は widget=null の LP を読む。getViewWidget が null を返せば setChildrenConstraints は接続をスキップ — 全症状と一致
+- 検証手順: methdump で ConstraintLayout$LayoutParams の copy constructor(LayoutParams 引数のもの)を開き、widget フィールドをコピーしているか確認 + getViewWidget の実装が lp.widget を読むか確認。host 側の lp 複製経路(view.rs の lp copy/generateLayoutParams 連鎖)で独自フィールドが引き継がれるかをコード確認
