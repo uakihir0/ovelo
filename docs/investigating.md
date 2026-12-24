@@ -72667,3 +72667,20 @@ boot → tap (340,620) stray → dialog → NO → tap (298,670) keypad '6' —
 Shots stays 0. Next: dumpview the keypad rows for real frames, check
 whether keys are TextView-only (no click handlers) relying on a parent
 touch interceptor.
+
+## cont.10200b — archerystats frame-vs-visual mismatch lead
+
+Keypad verification with REAL frames: '9' frame=237,546,325,594 — but
+the visual renders it one row LOWER (~605-650). Frames and paint
+positions disagree by roughly one row pitch (~55px): either layout
+runs twice with different spacing and the dump catches pre-pass
+values, or the paint pass offsets the keypad container the layout pass
+doesn't. This mismatch is exactly the hit-testing-divergence shape —
+taps aimed at visuals miss the frame rectangles the dispatcher uses.
+Universal candidate beyond this app: worth a probe that compares
+frame= in dumpview against rendered pixels for the same key across
+several keypad apps (tichu's keypad taps DID work though — so the
+divergence is conditional, possibly on re-layout after first paint).
+Also: keys visually depress-less, no ripple — but DEL/8/9 taps in
+archerystats produced NO state change even at frame-corrected coords,
+so a second input-path issue may stack here.
