@@ -73794,3 +73794,9 @@ obtainStyledAttributes の styleable index 解決を調査: ConstraintLayout_Lay
 1. コンストラクタ bytecode 先頭部: invoke-direct MarginLayoutParams.<init>(Context,AttributeSet) — この super コンストラクタ連鎖がインタプリタで静かに中断する疑い。host インターセプトの有無を確認
 2. コンストラクタのフレームが obtainStyledAttributes 呼び出しに到達するか MTRACE=obtainStyled で検証(filter はマッチするクラス名依存なので Context 系で引く)
 3. super 連鎖が原因なら subclass-dispatch 系の既知パターン(cont.10237)と同族の可能性
+
+## cont.10262 — obtainStyledAttributes は LP コンストラクタから呼ばれている(11回)
+
+- MTRACE=btainStyledAttributes で確認: LP コンストラクタは属性読み取りに**到達する**。cont.10261 の「読み取りブロック未到達」仮説は揺らぐ
+- 残る矛盾: getter 呼び出しの caller attribution に LP コンストラクタが見えない — ただし mtrace の caller 解決(CALLER_STACK)は host インターセプト経由で信用性が低い可能性があり、ここが artifact の可能性が出てきた
+- 次の決定的検証: **getIndexCount/getIndex の戻り値** — コンストラクタはこのループで回る。getIndexCount が 0 を返せば getter は一切呼ばれず全症状を説明できる。実装を読む限り set 付き TA では lookup が Value になる位置を数える正しい構造だが、P_TA_ITEMS や lookup 判定の細部で 0 になる経路がありうる。MTRACEDUMPARG または一時的な eprintln インストルメントで実測するのが最短
