@@ -73199,3 +73199,31 @@ that input-script events at script-ms 8000-16000 need a 90s wall
 timeout — shot-only scripts on the menu fire fine at 30s. Any probe
 that enters a timer-driven screen needs timeout >= 3x the naive
 estimate. This is the same collapse family as alarmclock (cont.10219).
+
+## cont.10226 — sweep v2 batches 28-92; anuto tutorial re-characterized
+
+Sweep v2 results (idx 28-69): strong renders include poetassistant
+(word-lookup tabs, minor tab-overflow), paseo (full step dashboard),
+gardine (settings screen, partially broken switches), FoCal (complete
+December calendar grid + bottom nav), materialflashlight (sun/cloud
+graphics, radios, FAB — graphics pipeline showcase), nyaapantsu (bitmap
+logo+character art), mindfulnessmeditation (vector bottom-nav icons),
+vanilla music (seekbar chrome), anuto (IN-GAME tower defense with map,
+tower popup, tutorial overlay). Blank-white family (sz=2717-2720):
+swiftp_free, jotdown, delist, virtuosity (vc=41! — the second blank
+family specimen), scrumchatter, calendarcolor. Zero-shot boot failures:
+bombvault.halleluja.design, minimalcalendarwidget, retromusic (vc=0 —
+popular app, worth a boot-lane probe).
+
+anuto re-characterization: the cont.9690 "tutorial wedge" was partly a
+PROBE ARTIFACT — the tutorial buttons (GOT IT!/SKIP TUTORIAL) are
+canvas-drawn inside the game view, NOT views in the tree, so tapview
+can never resolve them. Raw-coordinate taps DO advance the tutorial
+(step contents change across taps). Full completion unverified — the
+tutorial is long and state persists across probes; NEXT WAVE did not
+respond mid-tutorial (possibly correct gating). anuto remains uncounted
+but the wedge theory is weakened: needs a patient step-through probe
+or a tutorial-completed data state.
+
+org.andstatus.game2048 still produces no shot post-gcs-fix — its
+blank-boot is a different lane (the game2048-row caveat stands).
