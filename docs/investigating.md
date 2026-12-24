@@ -73168,3 +73168,34 @@ not visible in the actionbar (icons occupy the row — legacy actionbar
 title/layout lane), canvas white backing covers full window height
 behind the toolbar. acrylic remains uncounted pending oracle
 comparison of the menu/drawing flow.
+
+## cont.10225 — gcs-decor fix blast radius; second blank-render family; sweep v2
+
+Blast radius of the cont.10224 guest_content_set decor fix, verified:
+minesweeper (joeld, already 🟢584) now oracle-confirmed device-faithful —
+the solid-gold covered board is NOT a defect (oracle identical), the gold
+numeral tone is the app theme, menu cards match modulo the legitimately
+persisted Continue button. privacyfriendly2048 renders correct menus
+(no regression). OPMT menu unchanged (no regression). omgsoundboard
+still black — different lane.
+
+Newly identified SECOND blank-render family: sweep v2 (guest-surface
+`shot` instead of screencapture — shots are size-classified, blank
+white is reproducibly sz≈2717-2720 at 360x780) shows several apps with
+NONZERO view counts but blank surfaces — virtuosity vc=41 sz=2717 is
+the cleanest specimen: 41 views in the dump yet a pure-white surface.
+This is NOT the gcs lane (that fix is in); hypotheses: (a) non-gcs
+apps whose root compositing path has an analogous skip, (b) draw ops
+empty because capture/invalidate sequencing fails differently here,
+(c) surface presentation rather than content. Virtuosity is the
+designated probe vehicle when this lane opens.
+
+minesweeper oracle comparison methodology note: apksim drive.py has no
+taptext — use `tap X Y` with physical-pixel coordinates scaled from the
+shot dimensions (822x1782 for the oracle emulator).
+
+Frame-pacing rediscovery: minesweeper in-game frames are slow enough
+that input-script events at script-ms 8000-16000 need a 90s wall
+timeout — shot-only scripts on the menu fire fine at 30s. Any probe
+that enters a timer-driven screen needs timeout >= 3x the naive
+estimate. This is the same collapse family as alarmclock (cont.10219).
