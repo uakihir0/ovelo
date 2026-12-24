@@ -73825,3 +73825,13 @@ obtainStyledAttributes の styleable index 解決を調査: ConstraintLayout_Lay
 - 矛盾構造: 同一レシーバ・同一クラスのメソッド群で、一部(getIndexCount/getIndex)は host インターセプトに届き、一部(getInt/getResourceId/getColor)は届かない
 - 仮説: (a) コンストラクタの if 連鎖で比較が全て失敗し getter 呼び出しに到らない — しかし getIndex は正しい位置(15/40/43)を返していたので連鎖はマッチするはず… **待って、重要な気づき: コンストラクタは getIndex(i) で位置を得て `attr` と比較するが、ovelo の getIndex は lookup 解決できる位置しか数えない実装 — XML に存在するが解決しない属性があると系列がずれ、連鎖は外れる**。(b) あるいは getter 呼び出しが別ディスパッチ経路(dex 化/stub)に落ちる
 - 次回: getIndex の系列ずれ検証 — XML に存在する属性集合と「解決できる」集合の差分を出す。または constructor 内の getXxx 呼び出しを mtrace filter ではなくインターセプト手前の統一ログで捕捉する仕組みが必要
+
+## cont.10266 — 新最有力仮説: LP コンストラクタに渡される AttributeSet が width/height のみ
+
+### 証拠の統合
+- コンストラクタ構造は標準ループ(obtainStyled@145 → getIndexCount@149 → getIndex@156 → getter@197+ を if 内で)と確認
+- getIndexCount -> 0 が3回 — ConstraintLayout_Layout styleable は制約属性**のみ**を含み width/height は含まない(それらは親の MarginLayoutParams が別 TA で読む)。つまり制約属性が1つも解決しない TA がある
+- 思い出すべき证据: cont.10264 で `ta_miss ... set=824 keys=["layout_width", "layout_height"]` — width/height のみの AttributeSet が実在する。**LP コンストラクタがこの欠損 set を受け取っているなら全症状を説明できる**: ループは回るが解決0件、getter 不到達、フィールドは全てデフォルト
+- 466回ヒットする完全な keys を持つ set も存在する — コンストラクタに届く set がどちらかが勝負
+### 次回の一手(確定)
+obtainStyledAttributes インターセプトで AttributeSet の実体(Map keys)をダンプするインストルメントを追加 — LP コンストラクタからの呼び出しで keys=[layout_width, layout_height] のみなら確定。その場合 AttributeSet がどこで欠損するか: インフレータの attrs スナップショット生成(attrset_of は el.attrs を全コピーするはず)か、super コンストラクタ連鎖での置き換えかを追う
