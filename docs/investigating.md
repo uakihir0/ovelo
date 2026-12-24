@@ -73037,3 +73037,15 @@ buttons all render and the editor is interactive. Residual genuine
 flakiness may exist but is unproven; all verification must use
 generous timeouts and stderr capture. The alarmclock save-loop
 verification (arrow increment, list persistence) is the next probe.
+
+## cont.10219 — alarmclock probe coordinates note
+
+The tap at logical (66,160) intended for the hour+ arrow actually
+lands inside the time EditText (editor-relative y 88-184). Probe
+scripts for the editor must compute absolute logical coords from the
+full parent chain: content frame starts at y=56, editor pane within
+it. The hour+ arrow h169 sits in a row at editor-relative y~64-128,
+x 34-98 — estimated absolute logical ~(66, 170+56)=uncertain; better:
+dumpview AFTER opening the editor, compute exact chain, then a second
+probe for the tap. Genuine zero-dump intermittency beyond the timeout
+artifact remains unproven either way.
