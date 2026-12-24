@@ -7780,6 +7780,16 @@ impl Vm {
             class_idx: self.canon(ty),
             fields: hashbrown::HashMap::new(),
         });
+        if std::env::var_os("OVELO_LPDBG").is_some() {
+            if class_desc.ends_with("LayoutParams;") || class_desc.contains("LayoutParams") {
+                let caller = self
+                    .stack
+                    .last()
+                    .map(|m| self.describe_method(*m).to_string())
+                    .unwrap_or_else(|| "host".into());
+                eprintln!("[lpdbg] alloc h{h} {class_desc} <- {caller}");
+            }
+        }
         self.mark_view_alloc(h, ty);
         // A real guest Application subclass IS the app object —
         // `getApplication[Context]` must hand it back so onCreate state
