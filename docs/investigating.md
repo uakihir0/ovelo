@@ -73654,3 +73654,10 @@ ConstraintLayout.onLayout は子毎に `lp.widget.getDrawX()/getDrawY()`(Constra
 - probe で OVELO_MTRACE 系 trace を onMeasure 中にかけ、solver メソッド(resolveSystem/ConstraintWidgetContainer.layout)の dex フレーム到達を確認
 - 到達していれば内部で打ち切られる箇所をステップ特定、未到達なら measure 入口の条件分岐(needsRelayout フラグ等)を検証
 - 波及: archerystats セル重なり・grocerymanager フォーム・他 ConstraintLayout アプリ全般 — 最大級視覚レーン
+
+## cont.10248 — ConstraintLayout レーン調査メモ(途中状態)
+
+- `cl_simple`(OVELO_CL_SIMPLE)は opt-in で通常 off — dex の onMeasure/onLayout は呼ばれる設計
+- しかし grocerymanager で OVELO_MTRACE=1 採取したところ solver 系 dex フレームが**ゼロ**(arrayContains 等の通常 dex メソッドは出るのに measure/layout/solver 皆無)— measure が memo/cache ヒットや host 側 fast path で dex を迂回している疑い、または mtrace のカバレッジ自体に穴がある可能性
+- 既知の注記あり(13196行付近): 「dex solver degenerates when LP constraint fields fail to materialize」— 幅に対する fallback は既にあるが**位置(x/y)の fallback は無い** — 全子が 0,0 に残る原因はこれと一致
+- 次回の一手: (a) mtrace が measure 系を本当に捕捉するか fixture で検証、(b) has_dex_virtual(ConstraintLayout, onMeasure) の解決確認、(c) solver が走って退化しているなら LP constraint フィールド materialize の欠落箇所を特定 — 位置 fallback を足すのは最終手段(近似禁止の掟に触れるため根治優先)
