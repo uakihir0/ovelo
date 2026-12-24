@@ -7688,6 +7688,18 @@ fn push_strbuf(vm: &mut Vm, this: u32, t: &str) -> bool {
         }
         return true;
     }
+    // A chain ending in a dex Writer instance must receive the text
+    // through the virtual write(String): java delegation is virtual
+    // all the way down, and dex writers overriding the ranged array
+    // overload then pick it up through dex_writer_delegate. Sinking to
+    // stderr lost every PrintWriter-over-dex-writer line — expreval's
+    // evaluation output prints through exactly that composition
+    // (cont.10237 addendum).
+    if w != 0 && matches!(vm.heap.get(w), Some(Obj::Instance { .. })) {
+        let jv = jstr(vm, t);
+        let _ = vm.call_virtual_sig(w, "write", &["Ljava/lang/String;"], &[jv]);
+        return true;
+    }
     false
 }
 
