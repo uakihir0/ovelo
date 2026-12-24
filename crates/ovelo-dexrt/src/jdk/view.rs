@@ -18388,11 +18388,18 @@ fn layout_params(vm: &mut Vm, this: u32) -> V {
                 gen_lp(vm, p, attrs)
             }
         }
-        _ => host(
-            vm,
-            "Landroid/view/ViewGroup$LayoutParams;",
-            HostState::Empty,
-        ),
+        _ => {
+            // No parent recorded: still hand back a *constructed* base LP.
+            // AOSP ViewGroup.generateDefaultLayoutParams is wrap/wrap, and
+            // a bare host object carries no width/height at all — dex copy
+            // constructors (appcompat Toolbar$LayoutParams) then read
+            // literal 0/0 and the copied LP measures zero-width (kanaquiz
+            // toolbar-title collapse, cont.10208-10214).
+            let lp = "Landroid/view/ViewGroup$LayoutParams;";
+            let h = vm.alloc_host(lp, HostState::Empty);
+            lp_ctor(vm, lp, "(II)V", &[V::Ref(h), V::I32(-2), V::I32(-2)]);
+            V::Ref(h)
+        }
     };
     pseudo_set(vm, this, P_LP, v);
     if crate::hotflags().viewdbg {

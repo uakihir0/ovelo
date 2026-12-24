@@ -72961,3 +72961,25 @@ does — in a boot where the title's default lp should be constructed
 exactly that way — points at the constructor-resolution ordering for
 the exact-base-class case. Next: grep the constructor dispatch for
 class-specific gating on LayoutParams vs MarginLayoutParams.
+
+## cont.10215 — toolbar-title lane ROOTED: parentless-lp fallback minted empty lp
+
+The weeks-deep toolbar-title zero-width lane (cont.10208-10214) resolves
+to a one-line fallback in the getLayoutParams host arm: when a view has
+no recorded parent, the fallback minted a bare host object of the
+framework base lp class with HostState::Empty — no width/height keys at
+all. Dex copy constructors (appcompat Toolbar$LayoutParams copy ctor)
+then read literal 0/0 instead of -2/-2, and the copied lp measured the
+title TextView at zero width. The probe chain that pinned it: lpdbg
+copyctor-src showed the copy source had nkeys=0; elimination of every
+instrumented allocation path (23 lp_ctor-enter lines, none for the
+object; zero new-instance of any ViewGroup* class) left the host
+minting paths, and the parentless fallback was the only one not calling
+lp_ctor. Fix: the fallback now constructs the base lp through lp_ctor
+with WRAP_CONTENT/WRAP_CONTENT, matching AOSP
+ViewGroup.generateDefaultLayoutParams. Verified on kanaquiz: the title
+lp spec changed from EXACTLY-0 to AT_MOST|312, frame 16,18,123,38, and
+"The Kana Quiz" renders visibly in the pink app bar. 3691 lib tests
+green; archerystats/countaway boot dumps unchanged in shape. Blast
+radius: every appcompat toolbar title and every programmatic child
+whose lp is first read before attachment.
