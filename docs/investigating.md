@@ -73626,3 +73626,16 @@ dumpview の frame は親相対 — ツリー上位の offset を累積しない
 - しかし視覚的に崩壊: 全要素が (0,56) 付近に重なって配置される(添付級の证据 /tmp/gm-add2.png) — **debitum と同じ dialog layout レーン(DevinKicker レーン4)の追加证据**。ダイアログウィンドウの測量/配置が width/position を正しく解決していない
 - 方法論確立: dumpview 親相対フレームの絶対座標変換 python スクリプト(indent スタック累積) — 今後全プローブで使える
 - 次回: dialog 測量レーンの調査(debitum/grocerymanager 共通再現)。ダイアログはアプリ全体の追加/編集フローを支えるので波及大
+
+## cont.10246 — grocerymanager「ダイアログ崩壊」の真相: ConstraintLayout 配置レーン(仮説訂正)
+
+### 证据
+viewdump 解析で判明: grocerymanager の追加フォームはダイアログではなく**アクティビティ内の inline ConstraintLayout パネル**(h1492 frame=0,0,360,724 nc=8, ContentFrameLayout 直下)。フォームの子要素(EditText x3, ラベル x3, Save/Cancel ボタン)は**全て frame=0,0,... で親の原点に重なっている** — ConstraintLayout の制約ソルバによる子配置が一切適用されていない。debitum ダイアログ幅レーンとは別問題で、仮説を訂正。
+
+### これは大物共有レーン
+- archerystats の射撃セル重なり(cont.10200 系)も同じシグネチャ — ConstraintLayout 内の子が未配置で原点に重なる
+- ConstraintLayout は現代 Android アプリで遍在 — このレーンの根治はカウントに直結する最大級の視覚レーン
+- 同じ dump 内で ActionMenuView frame=360,0,360,56(ゼロ幅)も確認 — ツールバーメニュー測量レーン(cont.1038 系)も依然生存
+
+### 調査の方向
+ConstraintLayout は dex ライブラリクラス — solver が onMeasure 内で解決し子の layout 位置を決める。ovelo では (a) solver の dex 実行が子ビューに layout/measured を正しく書き込んでいない、(b) または host 側フレーム適用が上書きしている、のどちらか。次回: solver 実行 trace + 子の P_LEFT/P_TOP 書き込み観測。
