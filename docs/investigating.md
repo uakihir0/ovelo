@@ -73661,3 +73661,21 @@ ConstraintLayout.onLayout は子毎に `lp.widget.getDrawX()/getDrawY()`(Constra
 - しかし grocerymanager で OVELO_MTRACE=1 採取したところ solver 系 dex フレームが**ゼロ**(arrayContains 等の通常 dex メソッドは出るのに measure/layout/solver 皆無)— measure が memo/cache ヒットや host 側 fast path で dex を迂回している疑い、または mtrace のカバレッジ自体に穴がある可能性
 - 既知の注記あり(13196行付近): 「dex solver degenerates when LP constraint fields fail to materialize」— 幅に対する fallback は既にあるが**位置(x/y)の fallback は無い** — 全子が 0,0 に残る原因はこれと一致
 - 次回の一手: (a) mtrace が measure 系を本当に捕捉するか fixture で検証、(b) has_dex_virtual(ConstraintLayout, onMeasure) の解決確認、(c) solver が走って退化しているなら LP constraint フィールド materialize の欠落箇所を特定 — 位置 fallback を足すのは最終手段(近似禁止の掟に触れるため根治優先)
+
+## cont.10249 — ConstraintLayout レーン: writeback 連鎖の精確な切り分け完了
+
+### 確定した事実(grocerymanager, OVELO_MTRACE=constraintlayout で採取)
+- solver は**実行される**: LinearSystem.minimize/addToSolver/solveGraph 全て走る(3537 solver frames)
+- 子 widget の `updateFromSolver` も呼ばれる(24回)、`getObjectVariableValue` も呼ばれる(63回)
+- `setFrame`(位置writeback)も呼ばれる(8回、子 h953 含む)— なのに全子が frame=0,0
+- dex 证据: このバージョンの updateFromSolver は sentinel チェック失敗時に **setFrame(0,0,0,0) を書く設計**(bytecode 54-57 で const/4 x4)→ つまり setFrame が呼ばれていてもゼロを書いている可能性が高い
+- `getObjectVariableValue` は anchor の SolverVariable を引いて computed value を返す — **ここがゼロを返しているのが最有力**
+
+### 最有力仮説
+LinearSystem の solver variable ルックアップが object-keyed(IdentityHashMap 的)で、**identity セマンティクス欠陥ファミリー(cont.7452 系、AGENTS.md 記載の既知欠陥)**により変数の computed value が読めていない。または minimize が値を変数に書き戻していない。
+
+### 次回の一手(優先順)
+1. LinearSystem.getObjectVariableValue の dex を dump し lookup 構造を確認(map? 線形走査?)
+2. SolverVariable への値 writeback 経路(minimize 内)を同様に確認
+3. OVELO_MTRACE=LinearSystem で minimize 前後の値の流れを追う
+4. identity 系なら既知の修正パターン(cont.7452)を適用
