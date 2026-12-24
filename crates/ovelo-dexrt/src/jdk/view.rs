@@ -1450,6 +1450,41 @@ fn styled_int_attr(vm: &Vm, h: u32, name: &str, attr_id: u32, theme_default: boo
     None
 }
 
+/// XML/style visibility enum (0=visible, 1=invisible, 2=gone) mapped to
+/// the `View` constants (0/4/8). Some legacy pseudo-state paths stored
+/// the enum directly, so normalize those encodings as well.
+fn view_visibility_constant(n: i32) -> i32 {
+    match n {
+        1 | 4 => 4,
+        2 | 8 => 8,
+        _ => 0,
+    }
+}
+
+/// Effective visibility with the same precedence as the framework View
+/// constructor: an explicit `setVisibility` pseudo-state wins, then the
+/// XML attribute and the constructor style chain (`style`, defStyleAttr,
+/// defStyleRes). Tasks.org's pane divider carries `visibility=gone` only
+/// in `@style/vertical_divider`; treating it as visible starves the
+/// `0dp`-width weighted task list of all horizontal space.
+fn effective_visibility(vm: &Vm, h: u32) -> i32 {
+    if let Some(V::I32(v)) = pseudo_get(vm, h, P_VIS) {
+        return view_visibility_constant(v);
+    }
+    if let Some(V::Ref(r)) = attr_find(vm, h, "visibility") {
+        if let Some(text) = s(vm, r) {
+            return match text.as_str() {
+                "invisible" | "1" => 4,
+                "gone" | "2" => 8,
+                _ => 0,
+            };
+        }
+    }
+    styled_int_attr(vm, h, "visibility", 0x0101_00dc, false)
+        .map(view_visibility_constant)
+        .unwrap_or(0)
+}
+
 fn resource_entry_res_id(
     vm: &Vm,
     ev: &ovelo_apk::arsc::EntryValue,
@@ -4445,20 +4480,6 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         lp_gravity,
         attr_find(vm, h, "layout_anchorGravity").map(i32v).unwrap_or(0),
     );
-    // `android:visibility` is an XML enum: 0=visible, 1=invisible,
-    // 2=gone — map to the View constants (0/4/8) the rest of the
-    // runtime uses.
-    let vis_attr = attr_find(vm, h, "visibility").and_then(|v| match v {
-        V::I32(2) => Some(8),
-        V::I32(1) => Some(4),
-        V::I32(_) => Some(0),
-        V::Ref(r) => match s(vm, r).as_deref() {
-            Some("invisible") => Some(4),
-            Some("gone") => Some(8),
-            _ => Some(0),
-        },
-        _ => None,
-    });
     let alpha_attr = attr_find(vm, h, "alpha").map(|v| match v {
         V::F32(f) => f,
         V::F64(f) => f as f32,
@@ -4483,10 +4504,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
     }
     let scale = view_effective_scale(vm, h);
     let visible = alpha != 0.0
-        && !matches!(
-            pseudo_get(vm, h, P_VIS).or(vis_attr.map(V::I32)),
-            Some(V::I32(4) | V::I32(8))
-        )
+        && !matches!(effective_visibility(vm, h), 4 | 8)
         // Zero-scale paints nothing in real Android (the canvas matrix
         // collapses) — treat it as non-visible for extraction compositing,
         // the lane qtalk's scale=0 fastscroller decor painted through.
@@ -11419,8 +11437,14 @@ pub(crate) fn call(
             // AOSP View.setVisibility short-circuits when the visibility
             // bits are unchanged; re-invalidating on every call feeds a
             // measure-invalidate loop in dex code that defensively
-            // re-asserts visibility each pass.
-            let changed = pseudo_get(vm, this, P_VIS) != Some(nv);
+            // re-asserts visibility each pass. Compare against the
+            // effective constructor/XML visibility too — otherwise a
+            // style-gone view re-setting GONE is misread as a change.
+            let new_visibility = match nv {
+                V::I32(n) => view_visibility_constant(n),
+                _ => 0,
+            };
+            let changed = effective_visibility(vm, this) != new_visibility;
             if crate::hotflags().visdbg {
                 if let V::I32(v) = nv {
                     eprintln!("[visdbg] h{this} {} -> {v}", class_of(vm, V::Ref(this)));
@@ -11432,7 +11456,7 @@ pub(crate) fn call(
             }
             Some(None)
         }
-        "getVisibility" => Some(Some(pseudo_get(vm, this, P_VIS).unwrap_or(V::I32(0)))),
+        "getVisibility" => Some(Some(V::I32(effective_visibility(vm, this)))),
         // Census-driven (cont.522): these hit the fallthrough in Material
         // Files' boot — getOrientation 14x hardcoded HORIZONTAL,
         // isLaidOut 7x hardcoded false. Both have faithful sources.
@@ -14115,7 +14139,7 @@ pub(crate) fn call(
                         scan.into_iter().find(|v| {
                             matches!(v, V::Ref(h) if *h != 0
                                 && pseudo_get(vm, *h, P_IS_VIEW).is_some()
-                                && pseudo_get(vm, *h, P_VIS).map(i32v).unwrap_or(0) == 0
+                                && effective_visibility(vm, *h) == 0
                                 && view_focusable(vm, *h))
                         })
                     })
@@ -19532,7 +19556,7 @@ fn measure_child(
     // host-side fallback path funnels through here without it, so a
     // GONE end-icon/start-icon layout (TextInputLayout's 88px toggle)
     // was measured into the budget and collapsed the field to padding.
-    if matches!(pseudo_get(vm, child, P_VIS), Some(V::I32(8))) {
+    if effective_visibility(vm, child) == 8 {
         return;
     }
     let (mut lp_w, mut lp_h) = (None, None);
@@ -19906,10 +19930,7 @@ fn measure_child(
 }
 
 fn view_is_gone(vm: &mut Vm, h: u32) -> bool {
-    if let Some(v) = pseudo_get(vm, h, P_VIS) {
-        return matches!(v, V::I32(8) | V::I32(2));
-    }
-    matches!(attr_find(vm, h, "visibility"), Some(V::I32(2)))
+    effective_visibility(vm, h) == 8
 }
 
 /// Rough proportional-text advance in em units. The runtime cannot use
@@ -23840,7 +23861,7 @@ fn collect_window_sysui_visibility(vm: &Vm, h: u32, ancestor_hidden: bool, depth
     // View.performCollectViewAttributes only contributes while the view
     // chain is VISIBLE. Invisible/gone ancestors suppress the whole
     // subtree's requests from the window-wide aggregate.
-    let hidden = ancestor_hidden || pint(vm, h, P_VIS) != 0;
+    let hidden = ancestor_hidden || effective_visibility(vm, h) != 0;
     let mut bits = if hidden { 0 } else { pint(vm, h, P_SYSUI_VIS) };
     for child in children(vm, h) {
         if let V::Ref(ch) = child {
@@ -23924,7 +23945,7 @@ pub(crate) fn dispatch_scroll(
     }
 
     fn collect(vm: &Vm, h: u32, x: i32, y: i32, ox: i32, oy: i32, out: &mut Vec<u32>) {
-        if pint(vm, h, P_VIS) != 0 {
+        if effective_visibility(vm, h) != 0 {
             return;
         }
         let tx = f64v(pseudo_get(vm, h, P_TRANSX).unwrap_or(V::F32(0.0))) as i32;
@@ -24473,12 +24494,12 @@ fn dispatch_touch_inner(
     // ancestor's absolute origin down the recursion.
     fn collect_hits(vm: &Vm, h: u32, x: i32, y: i32, ox: i32, oy: i32, out: &mut Vec<u32>) {
         // AOSP: INVISIBLE/GONE views can't receive touches.
-        if pint(vm, h, P_VIS) != 0 {
+        if effective_visibility(vm, h) != 0 {
             if crate::hotflags().touchdbg {
                 eprintln!(
                     "[touchdbg]   reject h{h} {} vis={}",
                     vm.dbg_class_of(h),
-                    pint(vm, h, P_VIS)
+                    effective_visibility(vm, h)
                 );
             }
             return;
@@ -26647,7 +26668,7 @@ pub(crate) fn view_debug_dump(vm: &mut Vm) {
             pint(vm, h, P_TOP),
             pint(vm, h, P_RIGHT),
             pint(vm, h, P_BOTTOM),
-            pint(vm, h, P_VIS),
+            effective_visibility(vm, h),
             kids.len(),
             interactive as u8,
             id,
@@ -26683,7 +26704,7 @@ fn text_value_string(vm: &Vm, v: V) -> Option<String> {
 }
 
 fn focused_edit_text(vm: &Vm, h: u32, depth: usize) -> Option<u32> {
-    if depth > 40 || pint(vm, h, P_VIS) != 0 {
+    if depth > 40 || effective_visibility(vm, h) != 0 {
         return None;
     }
     if pint(vm, h, P_FOCUSED) != 0 && is_edit_text(vm, h) {
@@ -26702,7 +26723,7 @@ fn focused_edit_text(vm: &Vm, h: u32, depth: usize) -> Option<u32> {
 }
 
 fn first_edit_text(vm: &Vm, h: u32, depth: usize) -> Option<u32> {
-    if depth > 40 || pint(vm, h, P_VIS) != 0 {
+    if depth > 40 || effective_visibility(vm, h) != 0 {
         return None;
     }
     if is_edit_text(vm, h) {
@@ -27018,7 +27039,7 @@ fn dispatch_key_inner(
                     return (0, 0);
                 }
                 let mut total = if is_edit_text(vm, h) { 1 } else { 0 };
-                let mut invis = if is_edit_text(vm, h) && pint(vm, h, P_VIS) != 0 { 1 } else { 0 };
+                let mut invis = if is_edit_text(vm, h) && effective_visibility(vm, h) != 0 { 1 } else { 0 };
                 for c in children(vm, h) {
                     if let V::Ref(ch) = c {
                         if ch != 0 && ch != h {
@@ -37502,6 +37523,101 @@ mod tests {
         assert!(
             matches!(align, Ok(Some(Some(V::I32(5))))),
             "style=\"?attr/viewStateStyle\" must resolve to the referenced style"
+        );
+    }
+
+    #[test]
+    fn xml_style_visibility_gone_applies_to_view_state() {
+        let mut vm = test_vm();
+        let (res, base, _overlay) = crate::res::ApkResources::test_view_state_theme_fixture();
+        vm.apk_res = Some(Box::new(res));
+        crate::reset_theme_layers(&mut vm, base);
+        let view = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        pseudo_set(&mut vm, view, P_IS_VIEW, V::I32(1));
+        let key = jstr(&mut vm, "style");
+        let map = vm.alloc_host(
+            "Ljava/util/HashMap;",
+            HostState::Map(vec![(key, V::I32(0x7f10_0108))]),
+        );
+        pseudo_set(&mut vm, view, P_ATTRS, V::Ref(map));
+        let vis = crate::jdk::call(
+            &mut vm,
+            "Landroid/view/View;",
+            "getVisibility",
+            "()I",
+            &[V::Ref(view)],
+        );
+        assert!(
+            matches!(vis, Ok(Some(Some(V::I32(8))))),
+            "style visibility=gone must map to View.GONE"
+        );
+        assert!(
+            view_is_gone(&mut vm, view),
+            "style-gone views must not consume measure/layout space"
+        );
+        let info = dex_view_info(&vm, view).expect("view info");
+        assert!(!info.visible, "style-gone views must not render");
+
+        let plain = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        let key = jstr(&mut vm, "visibility");
+        let gone = jstr(&mut vm, "gone");
+        let map = vm.alloc_host(
+            "Ljava/util/HashMap;",
+            HostState::Map(vec![(key, gone)]),
+        );
+        pseudo_set(&mut vm, plain, P_ATTRS, V::Ref(map));
+        assert_eq!(
+            effective_visibility(&vm, plain),
+            8,
+            "string-form visibility=gone must keep its legacy mapping"
+        );
+    }
+
+    #[test]
+    fn style_gone_divider_does_not_starve_weighted_horizontal_child() {
+        let mut vm = test_vm();
+        let (res, base, _overlay) = crate::res::ApkResources::test_view_state_theme_fixture();
+        vm.apk_res = Some(Box::new(res));
+        crate::reset_theme_layers(&mut vm, base);
+        let parent = vm.alloc_host("Landroid/widget/LinearLayout;", HostState::Empty);
+        pseudo_set(&mut vm, parent, P_IS_VIEW, V::I32(1));
+        pseudo_set(&mut vm, parent, P_IS_GROUP, V::I32(1));
+        pseudo_set(&mut vm, parent, P_ORIENTATION, V::I32(0));
+
+        let weighted = vm.alloc_host("Landroid/widget/FrameLayout;", HostState::Empty);
+        pseudo_set(&mut vm, weighted, P_IS_VIEW, V::I32(1));
+        pseudo_set(&mut vm, weighted, P_IS_GROUP, V::I32(1));
+        let weighted_lp = vm.alloc_host("Landroid/widget/LinearLayout$LayoutParams;", HostState::Empty);
+        pseudo_set(&mut vm, weighted_lp, P_LP_WIDTH, V::I32(0));
+        pseudo_set(&mut vm, weighted_lp, P_LP_HEIGHT, V::I32(-1));
+        pseudo_set(&mut vm, weighted_lp, P_LP_WEIGHT, V::F32(100.0));
+        pseudo_set(&mut vm, weighted, P_LP, V::Ref(weighted_lp));
+
+        let divider = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        pseudo_set(&mut vm, divider, P_IS_VIEW, V::I32(1));
+        let key = jstr(&mut vm, "style");
+        let map = vm.alloc_host(
+            "Ljava/util/HashMap;",
+            HostState::Map(vec![(key, V::I32(0x7f10_0108))]),
+        );
+        pseudo_set(&mut vm, divider, P_ATTRS, V::Ref(map));
+        let divider_lp = vm.alloc_host("Landroid/widget/LinearLayout$LayoutParams;", HostState::Empty);
+        pseudo_set(&mut vm, divider_lp, P_LP_WIDTH, V::I32(360));
+        pseudo_set(&mut vm, divider_lp, P_LP_HEIGHT, V::I32(-1));
+        pseudo_set(&mut vm, divider, P_LP, V::Ref(divider_lp));
+
+        attach(&mut vm, parent, V::Ref(weighted));
+        attach(&mut vm, parent, V::Ref(divider));
+        const EXACTLY: i32 = 1 << 30;
+        let _ = vm.call_virtual(
+            parent,
+            "measure",
+            &[V::I32(EXACTLY | 360), V::I32(EXACTLY | 716)],
+        );
+        assert_eq!(
+            pint(&vm, weighted, P_MEAS_W) & 0x00FF_FFFF,
+            360,
+            "a style-gone divider must leave the whole exact width to the weighted child"
         );
     }
 
