@@ -20503,7 +20503,21 @@ fn context_call(
             };
             Some(Some(context_resources(vm, cx)))
         }
-        "obtainStyledAttributes" | "obtainAttributes" => Some(Some(view::typed_array(vm, args))),
+        "obtainStyledAttributes" | "obtainAttributes" => {
+            if crate::hotflags().tadbg {
+                let keys: Vec<String> = args.iter().filter_map(|a| {
+                    if let V::Ref(h) = a {
+                        if let Some(Obj::Host { state: crate::jdk::HostState::Map(m), .. }) = vm.heap.get(*h) {
+                            return Some(m.iter().filter_map(|(k, _)| crate::jdk::sv(vm, *k)).collect::<Vec<_>>().join(","));
+                        }
+                    }
+                    None
+                }).collect();
+                let frames: Vec<String> = vm.describe_stack().into_iter().rev().take(2).collect();
+                eprintln!("[tadbg] obtainStyled keys={keys:?} {}", frames.join(" <- "));
+            }
+            Some(Some(view::typed_array(vm, args)))
+        }
         "getTheme" => {
             // AOSP hands out the same Theme object per context — attribute
             // resolution caches and identity comparisons rely on it.

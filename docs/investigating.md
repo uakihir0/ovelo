@@ -73843,3 +73843,12 @@ obtainStyledAttributes インターセプトで AttributeSet の実体(Map keys)
 - AttributeSet(Map)の生成は attrset_of(全 attrs コピー)ただ1箇所 — なのに欠損 set が存在する。466ヒットの完全 keys を持つ set も共存しており、要素/経路によって AttributeSet が違う
 - 完全な keys を持つ set は正しく解決される — **LP コンストラクタに欠損 set が届く経路だけを潰せばよい**
 - 次回の一手: obtainStyledAttributes インターセプトに AttributeSet keys のダンプを追加し、LP コンストラクタからの呼び出し時の keys を直接観測 → 欠損なら生成経路(インフレータの attrs 渡し方、P_ATTRS 経由か直接か)を辿る。インストルメント方針は確定済み、あとは実行のみ
+
+## cont.10268 — 大転換: AttributeSet は完全、widget フィールドも populate されている
+
+### 実測(インストルメント成果)
+- obtainStyled keys ダンプ: LP コンストラクタに届く AttributeSet は**完全**(layout_constraintEnd_toEndOf/Start_toStartOf/Top_toTopOf 等を含む)— 欠損仮説否定
+- viewdbg の lp フィールドダンプ: `4853=Ref(1020)` — **widget フィールドに solver widget が入っている**(h1020 は setFrame が呼ばれた widget)。`3947=I32(346)` 等の値も存在
+- つまり LP 連鎖はほぼ健全: 属性は届き、コンストラクタは回り、widget はある。`4811=F32(0.5)` は bias デフォルトだが指定の無い子なら正しい
+- 残る断点はごく一部: 制約フィールド(4786/4801/4806 等の -1 群)が本当に unset なのか、正しい値が書かれた上で solver 側の接続ゲートが失敗しているのか — **フィールド index → 制約名のマッピングを dex のフィールドテーブルから作り、実値を名前付きでダンプする**のが次の一手。接続ゲート(getTargetWidget 3回)の直上でどのフィールドが -1 と読まれるかを特定する
+- 副次疑惑: 最初の LP コンストラクタ呼び出しの keys が LinearLayout 系要素(src/onClick)なのに ConstraintLayout$LayoutParams を構築している — activity_main の LinearLayout 要素にまで CL lp が作られる inflate 連鎖の歪みがあるかもしれない(別レーン)
