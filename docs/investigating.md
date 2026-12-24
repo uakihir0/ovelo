@@ -73049,3 +73049,19 @@ x 34-98 — estimated absolute logical ~(66, 170+56)=uncertain; better:
 dumpview AFTER opening the editor, compute exact chain, then a second
 probe for the tap. Genuine zero-dump intermittency beyond the timeout
 artifact remains unproven either way.
+
+## cont.10220 — alarmclock near-miss: editor loop works, persistence/list lane blocks
+
+Verified working end-to-end: + FAB tap opens the time editor dialog
+(separate window root), time display live (4:29/4:36 current time),
+hour/minute arrow taps increment values (4:29→5:30 with interval label
+change "1 day"→"1 hour" — arrows adjust alarm parameters), AM/PM
+toggle present. NOT working: after key back the list shows "No Alarms"
+still — the alarm never materializes in the adapter ListView (vis=8
+throughout). Either the creation write-path (sqlite/prefs) fails or
+the adapter-insert lane strikes again — same family as the count
+bottleneck. Probe methodology notes: input scripts need timeout >=
+boot+last-event+10s; frames in this app run ~500-800ms apart (heavy
+per-frame dex work — performance lane candidate); key is `key back`
+not `back`. Screenshots: /tmp/al-dialog-crop.png shows oracle-plausible
+editor rendering with correct toolbar title post-fix.
