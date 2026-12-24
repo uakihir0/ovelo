@@ -73650,3 +73650,45 @@ applies. Honest caveats: cosmetic purple overlay/backspace artifacts remain on
 the calculator keypad, scientific functions and history detail interaction are
 unverified, and the editable object is the runtime's host-backed approximation
 rather than AOSP's real mutable TextView buffer.
+
+## cont.10240 — MaterialButton background ripples no longer become fake icons
+
+OpenCalculator's remaining purple rounded-square keypad overlays are closed.
+They were not the backspace vector itself and were not a live ripple paint. The
+runtime's icon fallback reused the broad ActionMenuItemView object-graph scan
+for MaterialButton. On iconless digit/operator keys that scan reached the
+view's own `RippleDrawable` background; once any small raster inside that
+ripple graph became available, `image_pixels` adopted it as button "icon"
+content and the host composed it beside the key label. `OVELO_IMGDBG2` showed
+exactly that binding (`scan hit ... class=Landroid/graphics/drawable/RippleDrawable;`) on the affected MaterialButtons. Raster availability varied
+by boot/frame, explaining why only some keys carried the purple fragments.
+
+Static dex evidence pinned the real contract. OpenCalculator's R8 output
+renames MaterialButton instance fields to single letters, but exactly one
+direct field remains typed `Landroid/graphics/drawable/Drawable;` (`i`), and
+`getIcon`/`setIcon` are simple `iget`/`iput` accesses to the same field index
+(`0x0aaf`). `setIconResource` resolves the resource to a Drawable before
+calling `setIcon`; no resource-id scan is needed for this class.
+
+The extraction lane now matches that contract: MaterialButton uses only a
+deterministic scan of direct fields whose declared type is exactly Drawable,
+explicitly rejecting the view's background and foreground decorations; the
+legacy broad graph scan is limited to ActionMenuItemView, and the explicit
+XML `icon` attr fallback remains after it. Regression coverage pins both
+sides: a RippleDrawable stored in a Drawable-typed field but registered as
+the view background must yield no icon, while a non-decoration direct typed
+Drawable still yields the real icon.
+
+Live evidence: the timestamp-verified production binary boots OpenCalculator
+with zero legacy scan hits for the keypad handles, and the deterministic
+`7 + 5 =` probe still computes `12`. The final surface capture
+`docs/app-screenshots/app-opencalc-7plus5-12-no-key-overlay.png` shows the
+result with clean digit/operator keys and the correct backspace vector.
+`cargo test -q -p ovelo-dexrt` is green at 3718 passed / 0 failed / 33
+ignored plus the integration test, and strict workspace clippy
+(`--lib --bins -- -D warnings`) is green. One first full-suite attempt parked
+in the unrelated parallel `nio_channels_end_to_end_roundtrip` accept flake;
+that test passed immediately in isolation and the rerun full suite was green.
+Honest remaining caveat: scientific-row/keypad symbol ordering still needs a
+separate oracle-checked investigation (`%`/`^` placement appears swapped
+against the reference capture).

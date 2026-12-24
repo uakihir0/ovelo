@@ -2309,11 +2309,50 @@ pub fn xfer_probe(vm: &Vm, h: u32) -> Option<(u32, u32, std::rc::Rc<Vec<u8>>)> {
     view_content_image(vm, h, true)
 }
 
+/// MaterialButton's icon is one direct instance field declared exactly
+/// Drawable. R8 renames the field but not its type, and setIconResource
+/// resolves to a Drawable before setIcon stores it. The view's own
+/// background/foreground are drawable-typed as well and are explicitly
+/// excluded: iconless calculator keys otherwise adopt fragments of their
+/// ripple background as fake icons.
+fn material_button_icon_scan(vm: &Vm, h: u32) -> Option<(u32, u32, std::rc::Rc<Vec<u8>>)> {
+    let decoration = |fh: u32| {
+        matches!(pseudo_get(vm, h, P_BACKGROUND_DRAWABLE), Some(V::Ref(bh)) if bh == fh)
+            || matches!(pseudo_get(vm, h, P_FOREGROUND_DRAWABLE), Some(V::Ref(fh2)) if fh2 == fh)
+    };
+    let mut entries: Vec<(crate::GIdx, V)> = match vm.heap.get(h) {
+        Some(Obj::Instance { fields, .. }) => fields.iter().map(|(g, v)| (*g, *v)).collect(),
+        _ => Vec::new(),
+    };
+    entries.sort_unstable_by_key(|(g, _)| *g);
+    let hit = entries.iter().find_map(|(g, v)| {
+        let V::Ref(fh) = v else { return None };
+        if *fh == 0 || decoration(*fh) {
+            return None;
+        }
+        if vm.field_type_desc(*g).as_deref() != Some("Landroid/graphics/drawable/Drawable;") {
+            return None;
+        }
+        let px = image_pixels(vm, *v);
+        if px.is_some() && crate::hotflags().imgdbg2 {
+            eprintln!("[micon] h{h} direct-icon hit field={g:x} via {v:?}");
+        }
+        px
+    });
+    if hit.is_none() && crate::hotflags().imgdbg2 {
+        eprintln!("[micon] h{h} direct-icon miss fields={}", entries.len());
+    }
+    hit
+}
+
 pub(crate) fn view_content_image(
     vm: &Vm,
     h: u32,
     icon_only: bool,
 ) -> Option<(u32, u32, std::rc::Rc<Vec<u8>>)> {
+    let cd_scan = class_of(vm, V::Ref(h));
+    let material_button = cd_scan.contains("MaterialButton")
+        || vm.extends_named(&cd_scan, "MaterialButton");
     let raw_image = pseudo_get(vm, h, P_IMAGE);
     if crate::hotflags().imgdbg {
         let raw_desc = match raw_image {
@@ -2352,10 +2391,11 @@ pub(crate) fn view_content_image(
                 // whole appcompat TextView family and the compound lane
                 // above reads empty forever (cont.1349: zero hook fires
                 // across every menu item while dex setIcon provably runs).
-                let cd_scan = class_of(vm, V::Ref(h));
-                let amiv = cd_scan.contains("ActionMenuItemView")
-                    || cd_scan.contains("MaterialButton")
-                    || vm.extends_named(&cd_scan, "MaterialButton");
+                // MaterialButton uses the precise typed-field lane below;
+                // the broad ActionMenuItemView graph scan is far too noisy
+                // for it (the view's own ripple background is a direct
+                // drawable candidate).
+                let amiv = cd_scan.contains("ActionMenuItemView") && !material_button;
                 if crate::hotflags().imgdbg2 {
                     eprintln!("[micon] h{h} scan-gate amiv={amiv} icon_only={icon_only}");
                 }
@@ -2411,7 +2451,11 @@ pub(crate) fn view_content_image(
                     iter.filter_map(|c| {
                         let px = image_pixels(vm, *c);
                         if px.is_some() && crate::hotflags().imgdbg2 {
-                            eprintln!("[micon] h{h} scan hit via {c:?}");
+                            let cd = match c {
+                                V::Ref(rh) if *rh != 0 => class_of(vm, V::Ref(*rh)),
+                                _ => "value".into(),
+                            };
+                            eprintln!("[micon] h{h} scan hit via {c:?} class={cd}");
                         }
                         px
                     })
@@ -2435,6 +2479,13 @@ pub(crate) fn view_content_image(
                     eprintln!("[micon] h{h} scan miss fields={}", candidates.len());
                 }
                 hit
+            })
+            .or_else(|| {
+                if material_button {
+                    material_button_icon_scan(vm, h)
+                } else {
+                    None
+                }
             })
             .or_else(|| attr_find(vm, h, "icon").and_then(|v| image_pixels(vm, v)))
     })
@@ -35406,6 +35457,100 @@ mod tests {
     // negative reintroduces the multi-second dialog render delay).
     fn bare_view(vm: &mut Vm) -> u32 {
         vm.alloc_instance_raw("Landroid/view/View;").unwrap()
+    }
+
+    fn bitmap_host(vm: &mut Vm, class: &str, w: u32, h: u32) -> u32 {
+        vm.alloc_host(
+            class,
+            HostState::Bitmap {
+                w,
+                h,
+                rgba: std::rc::Rc::new(vec![0xffu8; (w * h * 4) as usize]),
+            },
+        )
+    }
+
+    fn material_button_fixture() -> (Vm, u32, crate::GIdx, crate::GIdx) {
+        let (bytes, _ix) = build(&[
+            C {
+                ext: true,
+                class: "Landroid/graphics/drawable/Drawable;",
+                sup: Some("Ljava/lang/Object;"),
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+            C {
+                ext: false,
+                class: "Landroid/view/View;",
+                sup: Some("Ljava/lang/Object;"),
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[("Landroid/graphics/drawable/Drawable;", "mBackground")],
+                methods: vec![],
+            },
+            C {
+                ext: false,
+                class: "Lcom/google/android/material/button/MaterialButton;",
+                sup: Some("Landroid/view/View;"),
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[("Landroid/graphics/drawable/Drawable;", "icon")],
+                methods: vec![],
+            },
+        ]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let button = vm
+            .alloc_instance_raw("Lcom/google/android/material/button/MaterialButton;")
+            .unwrap();
+        let icon_field = vm
+            .find_field_by_type(
+                "Lcom/google/android/material/button/MaterialButton;",
+                "Landroid/graphics/drawable/Drawable;",
+                false,
+            )
+            .expect("MaterialButton icon field by Drawable type");
+        let background_field = vm
+            .field_index_of("Landroid/view/View;", "mBackground")
+            .expect("inherited View background field");
+        (vm, button, icon_field, background_field)
+    }
+
+    // Regression for OpenCalculator's purple key overlays: an iconless
+    // MaterialButton carries its RippleDrawable background in the same
+    // instance-object field scan that formerly searched for mIcon. The scan
+    // then adopted a tiny fragment of that background as an icon on every
+    // digit key. View decoration drawables are never button icons.
+    #[test]
+    fn material_button_background_is_not_an_icon() {
+        let (mut vm, button, _, background_field) = material_button_fixture();
+        let background = bitmap_host(&mut vm, "Landroid/graphics/drawable/RippleDrawable;", 12, 3);
+        pseudo_set(&mut vm, button, P_BACKGROUND_DRAWABLE, V::Ref(background));
+        if let Some(Obj::Instance { fields, .. }) = vm.heap.get_mut(button) {
+            fields.insert(background_field, V::Ref(background));
+        }
+        assert!(
+            view_content_image(&vm, button, false).is_none(),
+            "the view's own background ripple must not be adopted as a MaterialButton icon"
+        );
+    }
+
+    // The narrowing must not throw away real icons: R8 renames the field but
+    // keeps its declared Drawable type, and setIconResource resolves to a
+    // Drawable before storing it directly on the MaterialButton.
+    #[test]
+    fn material_button_typed_direct_drawable_field_is_the_icon() {
+        let (mut vm, button, icon_field, background_field) = material_button_fixture();
+        let background = bitmap_host(&mut vm, "Landroid/graphics/drawable/RippleDrawable;", 12, 3);
+        let icon = bitmap_host(&mut vm, "Landroid/graphics/drawable/Drawable;", 24, 24);
+        pseudo_set(&mut vm, button, P_BACKGROUND_DRAWABLE, V::Ref(background));
+        if let Some(Obj::Instance { fields, .. }) = vm.heap.get_mut(button) {
+            fields.insert(background_field, V::Ref(background));
+            fields.insert(icon_field, V::Ref(icon));
+        }
+        let (w, h, _) = view_content_image(&vm, button, false).expect("direct icon content");
+        assert_eq!((w, h), (24, 24), "typed Drawable field must win over decoration noise");
     }
 
     /// Regression for the welcome-screen black slabs (cont.1010): a
