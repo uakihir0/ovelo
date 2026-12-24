@@ -73688,3 +73688,14 @@ LinearSystem の solver variable ルックアップが object-keyed(IdentityHash
 - `createObjectVariable` は addToSolver から呼ばれ変数を anchor に install — addToSolver は 40 回実行されているので変数自体は存在する可能性が高い
 - 残る嫌疑: **(a) minimize が SolverVariable.computedValue に値を書き戻していない**(線形ソルバの行解決が interpreter 上で正しく動いていない)、または **(b) 値は正しいが onLayout→child.layout の位置適用がホスト側で失敗**
 - 切り分けの決め手: updateFromSolver が実際に返す setFrame 引数値。次回は OVELO_MTRACEDUMP 系で引数値をダンプするか、getObjectVariableValue の戻り値を観測する仕掛けが必要
+
+## cont.10251 — ConstraintLayout: 静的解析の限界点と次回の方針
+
+### 数値证据
+- createObjectVariable 229/addEquality 130/addConstraint 94 — 制約は正しく登録されている
+- computeValues は 4 回のみ(updateChildrenFromSolver 8 回に対し) — 値の確定パスの呼ばれ方が薄い可能性
+- updateFromSolver 24回(ConstraintWidget)に対し setFrame 8回 — dex bytecode 上 updateFromSolver に早期 return は無い(必ず終端で setFrame する)ので、**16回は途中で死んでいる or Container 経由の分岐**。例外ログは無し — interpreter が静かに打ち切るパターン(既往の subclass-dispatch 系と同族)の疑い
+- increaseErrorId が createRow から多発 — error 変数の生成自体は正常動作だが頻度が手がかりになる可能性
+
+### 次回の方針(決定)
+実機プローブでの静的解析は限界 — **最小再現 fixture を作り red-green デバッグに移行する**: dex テストアセット(or 既存 fixture)で 2-3 子の単純な ConstraintLayout(parent 両端 anchor + 数 dp margin)を構成し、solver 通過後の子位置をアサートする dexrt テスト。再現すれば interpreter 内部ステップ実行で updateFromSolver が途中死する正確な insn を特定できる。再現しなければ grocerymanager 固有の条件(obfuscation/バージョン)に絞れる。
