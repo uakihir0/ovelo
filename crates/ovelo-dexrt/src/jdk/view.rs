@@ -13868,7 +13868,16 @@ pub(crate) fn call(
         // requestLayout must be observable: ConstraintLayout re-arms
         // mDirtyHierarchy only when a child reports isLayoutRequested,
         // so a permanent 0 leaves adapter-driven re-layouts impossible.
-        "isLayoutRequested" => Some(Some(V::I32(pint(vm, this, P_LAYOUT_REQ)))),
+        "isLayoutRequested" => {
+            let v = pint(vm, this, P_LAYOUT_REQ);
+            if crate::hotflags().viewdbg {
+                let caller = vm.stack.last().map(|m| vm.describe_method(*m).to_string()).unwrap_or_else(|| "host".into());
+                if caller.contains("updateHierarchy") || caller.contains("setChildrenConstraints") || caller.contains("onMeasure") {
+                    eprintln!("[viewdbg] isLayoutRequested h{this} -> {v} <- {caller}");
+                }
+            }
+            Some(Some(V::I32(v)))
+        }
         "requestLayout" | "forceLayout" => {
             if crate::hotflags().measdbg {
                 static RLQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
