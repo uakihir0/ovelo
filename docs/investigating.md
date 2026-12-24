@@ -73816,3 +73816,12 @@ obtainStyledAttributes の styleable index 解決を調査: ConstraintLayout_Lay
 - つまりコンストラクタは正しい位置でループし正しい属性を引いているはず — なのに接続されない
 - 残る未検証リンクは getter の実測戻り値のみ: (a) getResourceId/getInt がコンストラクタ内で呼ばれた時に何を返すか、(b) そもそも if 連鎖の比較定数が一致しているか。getIndexCount 合計11回は measure pass 数に対して少なすぎる点も未説明 — LP コンストラクタ自体の呼ばれ方が少ない(inflate 時にキャッシュ/再利用?)
 - 次回: getter 戻り値のインストルメント追加(同じ tadbg 経路に getInt/getResourceId を足す)で最終リンクを潰す。その先はもう unknown が無い
+
+## cont.10265 — 最終矛盾: getInt/getResourceId がインターセプトレーンに**一切**到達しない
+
+### 実測(インストルメント済み)
+- getColor の tadbg ログは出るが、**getInt/getResourceId のログがゼロ** — 同一インターセプトアーム(matches! に追加済み)なので、呼ばれていれば必ずログが出るはず
+- つまり LP コンストラクタは getIndexCount/getIndex(別アーム、これらはログ/計測に出る)は呼ぶのに、値 getter に到達していない
+- 矛盾構造: 同一レシーバ・同一クラスのメソッド群で、一部(getIndexCount/getIndex)は host インターセプトに届き、一部(getInt/getResourceId/getColor)は届かない
+- 仮説: (a) コンストラクタの if 連鎖で比較が全て失敗し getter 呼び出しに到らない — しかし getIndex は正しい位置(15/40/43)を返していたので連鎖はマッチするはず… **待って、重要な気づき: コンストラクタは getIndex(i) で位置を得て `attr` と比較するが、ovelo の getIndex は lookup 解決できる位置しか数えない実装 — XML に存在するが解決しない属性があると系列がずれ、連鎖は外れる**。(b) あるいは getter 呼び出しが別ディスパッチ経路(dex 化/stub)に落ちる
+- 次回: getIndex の系列ずれ検証 — XML に存在する属性集合と「解決できる」集合の差分を出す。または constructor 内の getXxx 呼び出しを mtrace filter ではなくインターセプト手前の統一ログで捕捉する仕組みが必要
