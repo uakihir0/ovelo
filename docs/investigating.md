@@ -73411,3 +73411,18 @@ This primitive affects every app doing era-aware date math.
 Remaining tempusromanum deviations (NOT yet counted): spurious appbar
 back arrow (broccoli family), input row left-aligned instead of centered,
 field underlines invisible, radios green vs oracle blue (accent color).
+
+cont.10235 verification addendum: after the ERA fix BOTH era modes
+produce byte-identical conversion output to the oracle — AD 24/12/2026:
+"ante diem nonum kalendas ianuarias MMXXVII A.D."; BC selected:
+"ante diem nonum kalendas ianuarias MMXXV A.C.N." (MMXXV correct: the
+year following 2026 BC is 2025 BC). Editing the year field recomputes
+live; radios toggle. tempusromanum is FUNCTIONALLY complete. Still not
+counted on strict visual grounds: input row compressed left vs oracle
+centered (horizontal measure lane), EditText underline geometry wrong
+(full box outline vs bottom-only), radios green vs oracle accent blue,
+spurious appbar back arrow + icon (appcompat toolbar nav-button lane —
+h1034 AppCompatImageButton cd="Navigate up" visible in dex tree when it
+should be GONE; affects focal/broccoli too — systematic, input-unknown).
+simplecleanup oracle capture unusable: the reference emulator itself
+shows "NO SPACE LEFT" — environment-anomalous, excluded as a candidate.
