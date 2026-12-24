@@ -73529,3 +73529,14 @@ PrintWriter/PrintStream チェーンの終端が dex Writer インスタンス�
 - observer 通知連鎖は健全: ExpressionContext.notifyObservers → updateObservers が繰り返し発火し、observer(ContextDialogFragment)の update に到達。ただしこの observer はダイアログ表示用で、主出力表示の経路ではない
 - writeOutput は依然一度も発火せず(mtrace)。verbose 中間出力は writer に届くのに最終結果出力に到達しない → 評価が完了前に分岐/中断している可能性(バックグラウンドスレッドの完了経路、または評価パイプライン途中の未実装プリミティブ)
 - 次回の検証手順: (1) InteractiveExpressionContext の評価完了パス bytecode 精査(methdump で writeOutput の呼び出し元を逆引き)、(2) h563 蓄積内容の全文取得で verbose 出力が途中で途切れているか確認 — 途切れ位置が interpreter 乖離点を指す
+
+## cont.10239 — PrintWriter autoflush 根治 (出力チェーン完全貫通) + expreval 残は描画レーンのみ
+
+### 根治: autoflush セマンティクス (commit 済み)
+expreval の連鎖全体が解明: `setOutputWriter(writer, true)` → `new PrintWriter(writer, autoflush=true)` — 評価ループは一切 flush を呼ばず、**println 毎の autoflush に依存**する設計だった。ovelo には (1) autoflush フラグの捕捉、(2) println 時の flush 発動、(3) PrintWriter.flush → ラップされた dex Writer への仮想 flush 委譲、の全てが欠けていた。3点実装で TextView の P_TEXT に完全な評価出力(エコー+verbose+最終結果「14.0」)が到達。PrintWriter(writer,true) は java イディオムとして広く、波及期待大。テスト3693件全緑。
+
+### expreval 残レーン: 描画のみ(データパイプライン完全)
+- dumpview: h327 frame=16,168,344,916、text 完全、vis=0(visible)
+- しかし描画ゼロ — 出力領域のピクセル走査で色は背景 (48,48,48) 一色のみ、テキスト色問題ではなく描画自体が走っていない
+- 仮説: frame bottom=916 が window(780) を超えるオーバーシュート + ScrollView 内孫ビューのコンポジット経路(bridge scroll container レーン #157 系)でカリング/クリップされている可能性。マルチライン描画自体は他アプリで動作確認済みなので ScrollView 内配置が本命
+- 次回: ScrollView 内の子孫 compositing のクリップ計算を frame オーバーシュートと絡めて検証
