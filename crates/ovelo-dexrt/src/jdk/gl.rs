@@ -645,6 +645,7 @@ fn to_ops(st: &GlState) -> Vec<CanvasOp> {
             stroke_w: st.line_w,
             fake_bold: false,
             blend_mode: 0,
+            bitmap_shader: None,
         };
         let line = |ops: &mut Vec<CanvasOp>, a: usize, b: usize| {
             ops.push(CanvasOp::Line {

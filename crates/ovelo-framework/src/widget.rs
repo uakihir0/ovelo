@@ -1835,6 +1835,7 @@ mod tests {
             stroke_w: 1.0,
             fake_bold: false,
             blend_mode: 0,
+            bitmap_shader: None,
         };
         let ops = vec![
             CanvasOp::Save,
@@ -1880,6 +1881,7 @@ mod tests {
             stroke_w: 1.0,
             fake_bold: false,
             blend_mode: 0,
+            bitmap_shader: None,
         };
         let ops = vec![
             CanvasOp::Path {
@@ -1975,6 +1977,7 @@ mod stroke_probe_tests {
                     stroke_w: 1.0,
                     fake_bold: false,
                     blend_mode: 0,
+                    bitmap_shader: None,
                 },
             },
         ];

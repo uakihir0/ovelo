@@ -8,7 +8,7 @@ use super::{
     android, f64v, fields_mut, host, i32v, jstr, params, pseudo_get, pseudo_remove, pseudo_set, s,
     sv, P_BITMAP_SLOT, P_BOUNDS, P_DATA, P_RECTF_B, P_RECTF_L, P_RECTF_R, P_RECTF_T,
 };
-use crate::value::{CanvasOp, HostState, Obj, PaintState, PathCmd, V};
+use crate::value::{BitmapShaderRef, CanvasOp, HostState, Obj, PaintState, PathCmd, V};
 use crate::{Rt, Vm};
 
 // Pseudo keys (0xFFFD_FFxx block — the menu/ta keys stop at 0xFFFD_FFE0).
@@ -82,6 +82,9 @@ const PK_PATHDATA: u32 = 0xFFFD_FF40;
 /// PathMeasure → source Path handle.
 const PK_PM_PATH: u32 = 0xFFFD_FF41;
 const PK_FONTVARIATION: u32 = 0xFFFD_FF43;
+/// BitmapShader tile modes (0 clamp, 1 repeat, 2 mirror).
+const PK_SHADER_TILEX: u32 = 0xFFFD_FF44;
+const PK_SHADER_TILEY: u32 = 0xFFFD_FF45;
 
 fn flt(v: V) -> f32 {
     f64v(v) as f32
@@ -130,6 +133,26 @@ pub(crate) fn paint_state(vm: &Vm, v: V) -> PaintState {
         Some(V::Ref(cf)) if cf != 0 => pseudo_get(vm, cf, PK_CFCOLOR).map(i32v),
         _ => None,
     };
+    let bitmap_shader = match pseudo_get(vm, h, PK_SHADER) {
+        Some(V::Ref(sh)) if sh != 0 => {
+            let bitmap = match pseudo_get(vm, sh, P_BITMAP_SLOT) {
+                Some(V::Ref(bh)) if bh != 0 => bh,
+                _ => 0,
+            };
+            if bitmap == 0 {
+                None
+            } else {
+                Some(BitmapShaderRef {
+                    bitmap,
+                    tile_x: i32v(pseudo_get(vm, sh, PK_SHADER_TILEX).unwrap_or(V::I32(0)))
+                        .clamp(0, 2) as u8,
+                    tile_y: i32v(pseudo_get(vm, sh, PK_SHADER_TILEY).unwrap_or(V::I32(0)))
+                        .clamp(0, 2) as u8,
+                })
+            }
+        }
+        _ => None,
+    };
     let blend_mode = {
         let b = match pseudo_get(vm, h, PK_BLEND) {
             Some(v) if enum_name(vm, v).as_deref() == Some("CLEAR") => 1,
@@ -167,6 +190,7 @@ pub(crate) fn paint_state(vm: &Vm, v: V) -> PaintState {
         stroke_w: gf(PK_SW, 1.0),
         fake_bold: gi(PK_BOLD, 0) != 0,
         blend_mode,
+        bitmap_shader,
     }
 }
 
@@ -488,6 +512,92 @@ pub(crate) fn bitmap_commit(vm: &mut Vm, dst_h: u32, out: Vec<u8>) {
 }
 
 fn blend_paint_px(out: &mut [u8], i: usize, paint: PaintState) {
+    blend_paint_px_at(out, i, paint, 0.0, 0.0, None);
+}
+
+/// Bitmap pixels referenced by a paint's shader, resolved at the start
+/// of one rasterization pass. Cloning the `Rc` keeps the borrow of the
+/// heap strictly before the destination bitmap's mutable pass.
+struct ShaderPixels {
+    w: u32,
+    h: u32,
+    rgba: std::rc::Rc<Vec<u8>>,
+    tile_x: u8,
+    tile_y: u8,
+}
+
+fn shader_pixels(vm: &Vm, paint: PaintState) -> Option<ShaderPixels> {
+    let shader = paint.bitmap_shader?;
+    match vm.heap.get(shader.bitmap) {
+        Some(Obj::Host {
+            state: HostState::Bitmap { w, h, rgba },
+            ..
+        }) if *w != 0 && *h != 0 => Some(ShaderPixels {
+            w: *w,
+            h: *h,
+            rgba: rgba.clone(),
+            tile_x: shader.tile_x,
+            tile_y: shader.tile_y,
+        }),
+        _ => None,
+    }
+}
+
+fn shader_coord(v: f32, extent: u32, mode: u8) -> u32 {
+    let n = extent as i32;
+    if n <= 1 {
+        return 0;
+    }
+    let x = v.floor() as i32;
+    match mode {
+        // REPEAT: wrap every bitmap extent.
+        1 => x.rem_euclid(n) as u32,
+        // MIRROR: alternate forward and backward copies.
+        2 => {
+            let period = n * 2;
+            let m = x.rem_euclid(period);
+            (if m >= n { period - 1 - m } else { m }) as u32
+        }
+        // CLAMP is the zero/default tile mode.
+        _ => x.clamp(0, n - 1) as u32,
+    }
+}
+
+fn paint_argb_at(
+    paint: PaintState,
+    x: f32,
+    y: f32,
+    shader: Option<&ShaderPixels>,
+) -> i32 {
+    let Some(shader) = shader else {
+        return paint.draw_argb();
+    };
+    let sx = shader_coord(x, shader.w, shader.tile_x);
+    let sy = shader_coord(y, shader.h, shader.tile_y);
+    let si = ((sy * shader.w + sx) * 4) as usize;
+    if si + 3 >= shader.rgba.len() {
+        return 0;
+    }
+    // Shader pixels replace the paint color; the paint alpha still
+    // scales the fill (AOSP color-filter behavior is intentionally out
+    // of scope for this first-order bitmap-shader model).
+    let paint_a = (paint.draw_argb() as u32) >> 24;
+    let a = shader.rgba[si + 3] as u32 * paint_a / 255;
+    ((a << 24)
+        | ((shader.rgba[si] as u32) << 16)
+        | ((shader.rgba[si + 1] as u32) << 8)
+        | shader.rgba[si + 2] as u32) as i32
+}
+
+fn blend_paint_px_at(
+    out: &mut [u8],
+    i: usize,
+    paint: PaintState,
+    x: f32,
+    y: f32,
+    shader: Option<&ShaderPixels>,
+) {
+    let argb = paint_argb_at(paint, x, y, shader);
     if paint.blend_mode == 1 {
         out[i..i + 4].fill(0);
     } else if paint.blend_mode == 2 {
@@ -497,7 +607,6 @@ fn blend_paint_px(out: &mut [u8], i: usize, paint: PaintState) {
         // returns to transparent (cont.1084: without this the tint flood
         // survived as a solid silhouette box).
         let da = out[i + 3] as u32;
-        let argb = paint.draw_argb();
         let sa = ((argb >> 24) & 0xff) as u32;
         let scale = da * sa / 255;
         out[i] = ((((argb >> 16) & 0xff) as u32) * da / 255) as u8;
@@ -508,15 +617,15 @@ fn blend_paint_px(out: &mut [u8], i: usize, paint: PaintState) {
             out[i..i + 3].fill(0);
         }
     } else {
-        blend_px(out, i, paint.draw_argb());
+        blend_px(out, i, argb);
     }
 }
 
 fn blend_paint_px_coverage(out: &mut [u8], i: usize, paint: PaintState, num: u32, den: u32) {
+    let argb = paint_argb_at(paint, 0.0, 0.0, None);
     if paint.blend_mode == 2 {
         // SRC_IN with partial coverage: alpha scales by coverage too.
         let da = out[i + 3] as u32;
-        let argb = paint.draw_argb();
         let sa = ((argb >> 24) & 0xff) as u32;
         let cov = (num * 255 + den / 2) / den;
         let scale = da * sa * cov / (255 * 255);
@@ -541,7 +650,7 @@ fn blend_paint_px_coverage(out: &mut [u8], i: usize, paint: PaintState, num: u32
             }
         }
     } else {
-        blend_px_coverage(out, i, paint.draw_argb(), num, den);
+        blend_px_coverage(out, i, argb, num, den);
     }
 }
 
@@ -902,8 +1011,30 @@ fn mat_bbox(m: [f32; 6], l: f32, t: f32, r: f32, b: f32) -> (f32, f32, f32, f32)
 }
 
 fn raster_shape_to_bitmap(vm: &mut Vm, dst_h: u32, op: &CanvasOp, m: [f32; 6]) {
-    let px = |out: &mut [u8], bw: u32, x: i32, y: i32, paint: PaintState| {
-        blend_paint_px(out, ((y as u32 * bw + x as u32) * 4) as usize, paint);
+    let shader = match op {
+        CanvasOp::Rect { paint, .. }
+        | CanvasOp::RoundRect { paint, .. }
+        | CanvasOp::Circle { paint, .. }
+        | CanvasOp::Line { paint, .. }
+        | CanvasOp::Oval { paint, .. } => shader_pixels(vm, *paint),
+        _ => None,
+    };
+    let px = |out: &mut [u8],
+              bw: u32,
+              xx: i32,
+              yy: i32,
+              x: f32,
+              y: f32,
+              paint: PaintState,
+              shader: Option<&ShaderPixels>| {
+        blend_paint_px_at(
+            out,
+            ((yy as u32 * bw + xx as u32) * 4) as usize,
+            paint,
+            x,
+            y,
+            shader,
+        );
     };
     match op {
         CanvasOp::Color {
@@ -977,7 +1108,7 @@ fn raster_shape_to_bitmap(vm: &mut Vm, dst_h: u32, op: &CanvasOp, m: [f32; 6]) {
                         x >= *l && x <= *r && y >= *t && y <= *b
                     };
                     if inside {
-                        px(out, bw, xx, yy, *paint);
+                        px(out, bw, xx, yy, x, y, *paint, shader.as_ref());
                     }
                 }
             }
@@ -1011,7 +1142,7 @@ fn raster_shape_to_bitmap(vm: &mut Vm, dst_h: u32, op: &CanvasOp, m: [f32; 6]) {
                         d <= *r
                     };
                     if inside {
-                        px(out, bw, xx, yy, *paint);
+                        px(out, bw, xx, yy, lx, ly, *paint, shader.as_ref());
                     }
                 }
             }
@@ -1091,7 +1222,7 @@ fn raster_shape_to_bitmap(vm: &mut Vm, dst_h: u32, op: &CanvasOp, m: [f32; 6]) {
                         outer
                     };
                     if draw {
-                        px(out, bw, xx, yy, *paint);
+                        px(out, bw, xx, yy, x, y, *paint, shader.as_ref());
                     }
                 }
             }
@@ -1132,7 +1263,7 @@ fn raster_shape_to_bitmap(vm: &mut Vm, dst_h: u32, op: &CanvasOp, m: [f32; 6]) {
                     let ddx = x - px0;
                     let ddy = y - py0;
                     if ddx * ddx + ddy * ddy <= half * half {
-                        px(out, bw, xx, yy, *paint);
+                        px(out, bw, xx, yy, x, y, *paint, shader.as_ref());
                     }
                 }
             }
@@ -1170,7 +1301,7 @@ fn raster_shape_to_bitmap(vm: &mut Vm, dst_h: u32, op: &CanvasOp, m: [f32; 6]) {
                         odx * odx + ody * ody <= 1.0
                     };
                     if inside {
-                        px(out, bw, xx, yy, *paint);
+                        px(out, bw, xx, yy, x, y, *paint, shader.as_ref());
                     }
                 }
             }
@@ -5667,6 +5798,38 @@ fn rectf_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     })
 }
 
+fn shader_tile_mode(vm: &Vm, v: V) -> i32 {
+    match enum_name(vm, v).as_deref() {
+        Some("REPEAT") => 1,
+        Some("MIRROR") => 2,
+        _ => 0,
+    }
+}
+
+/// `BitmapShader(bitmap, tileX, tileY)` — retain the bitmap reference
+/// and tiling modes as pseudo state for `Paint.setShader` consumers.
+/// Sampling itself happens in the bitmap rasterizer, where destination
+/// coordinates are available.
+fn bitmapshader_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    Ok(match name {
+        "<init>" => {
+            if let Some(V::Ref(this)) = args.first().copied() {
+                if this != 0 {
+                    if let Some(bitmap) = args.get(1).copied() {
+                        pseudo_set(vm, this, P_BITMAP_SLOT, bitmap);
+                    }
+                    let tx = shader_tile_mode(vm, args.get(2).copied().unwrap_or(V::I32(0)));
+                    let ty = shader_tile_mode(vm, args.get(3).copied().unwrap_or(V::I32(0)));
+                    pseudo_set(vm, this, PK_SHADER_TILEX, V::I32(tx));
+                    pseudo_set(vm, this, PK_SHADER_TILEY, V::I32(ty));
+                }
+            }
+            Some(None)
+        }
+        _ => None,
+    })
+}
+
 /// `Landroid/graphics/*` methods we model.
 pub(crate) fn call(
     vm: &mut Vm,
@@ -5720,6 +5883,9 @@ pub(crate) fn call(
         }),
         "Landroid/graphics/RenderNode;" | "Landroid/view/RenderNode;" => {
             rendernode_call(vm, name, args)
+        }
+        "Landroid/graphics/BitmapShader;" | "Landroid/graphics/Shader;" => {
+            bitmapshader_call(vm, name, args)
         }
         "Landroid/graphics/Paint;" | "Landroid/text/TextPaint;" => paint_call(vm, name, sig, args),
         "Landroid/graphics/Xfermode;" | "Landroid/graphics/PorterDuffXfermode;" => {
@@ -6771,6 +6937,7 @@ impl Default for PaintState {
             stroke_w: 1.0,
             fake_bold: false,
             blend_mode: 0,
+            bitmap_shader: None,
         }
     }
 }
@@ -6866,6 +7033,95 @@ mod tests {
         } else {
             panic!("board bitmap lost");
         }
+    }
+
+    // Glide's RoundedCorners transformation fills a round rect with a
+    // BitmapShader. The shader — not the paint's default black color —
+    // must supply the pixels inside the shape, or every rounded cover
+    // bitmap is born as a black silhouette.
+    #[test]
+    fn bitmap_shader_round_rect_paints_bitmap_pixels() {
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Lx;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let mut src_px = vec![0u8; 4 * 4 * 4];
+        for y in 0..4usize {
+            for x in 0..4usize {
+                let o = (y * 4 + x) * 4;
+                src_px[o] = (10 + x * 40) as u8;
+                src_px[o + 1] = (20 + y * 40) as u8;
+                src_px[o + 2] = 30;
+                src_px[o + 3] = 255;
+            }
+        }
+        let src = vm.alloc_host(
+            "Landroid/graphics/Bitmap;",
+            HostState::Bitmap { w: 4, h: 4, rgba: std::rc::Rc::new(src_px) },
+        );
+        let shader = vm.alloc_host("Landroid/graphics/BitmapShader;", HostState::Empty);
+        let clamp = host_enum_const(&mut vm, "Landroid/graphics/Shader$TileMode;", "CLAMP");
+        let r = call(
+            &mut vm,
+            "Landroid/graphics/BitmapShader;",
+            "<init>",
+            "(Landroid/graphics/Bitmap;Landroid/graphics/Shader$TileMode;Landroid/graphics/Shader$TileMode;)V",
+            &[V::Ref(shader), V::Ref(src), clamp, clamp],
+        );
+        assert!(r.is_ok(), "BitmapShader constructor dispatch must not throw");
+        let paint = vm.alloc_host("Landroid/graphics/Paint;", HostState::Empty);
+        let r = call(
+            &mut vm,
+            "Landroid/graphics/Paint;",
+            "setShader",
+            "(Landroid/graphics/Shader;)Landroid/graphics/Shader;",
+            &[V::Ref(paint), V::Ref(shader)],
+        );
+        assert!(r.is_ok(), "Paint.setShader dispatch must not throw");
+        let dst = vm.alloc_host(
+            "Landroid/graphics/Bitmap;",
+            HostState::Bitmap { w: 4, h: 4, rgba: std::rc::Rc::new(vec![0u8; 4 * 4 * 4]) },
+        );
+        let canvas = vm.alloc_host("Landroid/graphics/Canvas;", HostState::CanvasOps(Vec::new()));
+        let _ = call(
+            &mut vm,
+            "Landroid/graphics/Canvas;",
+            "<init>",
+            "(Landroid/graphics/Bitmap;)V",
+            &[V::Ref(canvas), V::Ref(dst)],
+        );
+        let r = call(
+            &mut vm,
+            "Landroid/graphics/Canvas;",
+            "drawRoundRect",
+            "(FFFFFFLandroid/graphics/Paint;)V",
+            &[
+                V::Ref(canvas),
+                V::F32(0.0),
+                V::F32(0.0),
+                V::F32(4.0),
+                V::F32(4.0),
+                V::F32(1.0),
+                V::F32(1.0),
+                V::Ref(paint),
+            ],
+        );
+        assert!(r.is_ok(), "drawRoundRect dispatch must not throw");
+        let Some(Obj::Host { state: HostState::Bitmap { rgba, .. }, .. }) = vm.heap.get(dst) else {
+            panic!("destination bitmap missing");
+        };
+        let center = ((2 * 4 + 2) * 4) as usize;
+        assert_eq!(
+            &rgba[center..center + 4],
+            &[90, 100, 30, 255],
+            "BitmapShader must supply the round-rect fill pixels"
+        );
     }
 
     // Regression test for the framework-image ops synthesis (cont.1187):
@@ -7355,6 +7611,7 @@ mod tests {
             stroke_w: 1.0,
             fake_bold: false,
             blend_mode: 0,
+            bitmap_shader: None,
         };
         bitmap_blit(&mut vm, dst, (0.0, 0.0, 2.0, 2.0), (2, 2), &src, paint);
         let Some(Obj::Host { state: HostState::Bitmap { rgba, .. }, .. }) = vm.heap.get(dst) else {
@@ -7405,6 +7662,7 @@ mod tests {
             stroke_w: 1.0,
             fake_bold: false,
             blend_mode: 0,
+            bitmap_shader: None,
         };
         let m = [5.5625, 0.0, 0.0, 0.0, 5.5625, 0.0];
         bitmap_blit_affine(&mut vm, dst, m, (32, 32), &src, paint);
@@ -7424,7 +7682,7 @@ mod tests {
             HostState::Bitmap { w: 178, h: 178, rgba: vec![0u8; 178 * 178 * 4].into() },
         );
         let blank = vec![0u8; 32 * 32 * 4];
-        let paint2 = PaintState { argb: 0, tint_argb: None, text_size: 12.0, text_scale_x: 1.0, align: 0, style: 0, stroke_w: 1.0, fake_bold: false, blend_mode: 0 };
+        let paint2 = PaintState { argb: 0, tint_argb: None, text_size: 12.0, text_scale_x: 1.0, align: 0, style: 0, stroke_w: 1.0, fake_bold: false, blend_mode: 0, bitmap_shader: None };
         bitmap_blit_affine(&mut vm, dst2, m, (32, 32), &blank, paint2);
         let Some(Obj::Host { state: HostState::Bitmap { rgba: r2, .. }, .. }) = vm.heap.get(dst2) else {
             panic!("dst2 bitmap missing");
