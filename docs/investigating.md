@@ -73426,3 +73426,46 @@ h1034 AppCompatImageButton cd="Navigate up" visible in dex tree when it
 should be GONE; affects focal/broccoli too — systematic, input-unknown).
 simplecleanup oracle capture unusable: the reference emulator itself
 shows "NO SPACE LEFT" — environment-anomalous, excluded as a candidate.
+
+## cont.6373 — yaacc UPnP introspection render
+
+- de.yaacc: UPnP/DLNA controller renders Servers/Receivers sections — "this device" receiver row with play/pause/stop transport + 47% volume slider, correct empty state "No other receivers found yet", UPnP server toggle bar. Media-server introspection UI end-to-end.
+- one.zagura.IonLauncher: home renders with correct date but clock digits are giant pixelated fragments (typeface/raster corruption — same family as large-glyph scaling defects).
+- io.gitlab.pycpim.marxist: shell. com.oF2pks.chairlock, anupam.acrylic: probed.
+
+## cont.10236 — appcompat nav-arrow lane: evidence chain + open paradox
+
+Systematic artifact: nearly every appcompat toolbar shows a back-arrow
+nav button the oracle does not (tempusromanum, focal, broccoli).
+Evidence chain established (tempusromanum vehicle):
+- MainActivity.onCreate NEVER calls setDisplayHomeAsUpEnabled — pure
+  runtime divergence, no app intent involved.
+- mtrace: Toolbar.setNavigationIcon h1000 entered from the 3-arg XML
+  constructor; bytecode 318-326: getDrawable(navigationIcon index) must
+  have returned non-null for the if-eqz to fall through.
+- TintTypedArray.getDrawable bytecode: hasValue gate, then resourceId
+  gate, then FALLBACK to framework TypedArray.getDrawable(index) when
+  absent — so the framework interception is implicated either way.
+- viewdbg evidence: the toolbar's XML AttributeSet map keys are exactly
+  [id, background, layout_width, layout_height, popupTheme] — NO
+  navigationIcon — and the theme chain misses (themedbg miss,
+  ta_theme=0x7f12000c the AppBarLayout overlay, layers=[0x7f12000d]).
+- axml_dump: main layout is res/v9.xml — AppBarLayout theme=@0x7f12000c
+  wrapping androidx.appcompat.widget.Toolbar id=@0x7f0901fa with attrs
+  background=?attr/0x7f040128, popupTheme=@0x7f12000e. NO navigationIcon
+  anywhere. (Two OTHER toolbars live in iZ.xml: one visibility=2 GONE
+  with navigationIcon=@0x0 explicit-null, one plain.)
+PARADOX: every resolution path reads Absent yet the icon materializes.
+Open hypotheses, cheapest first: (1) XML-typed @null/reference-zero
+values surfacing as V::I32 values through cur_attr_value and confusing
+the numeric getter family (hasValue true for explicit @null — the
+TaLookup::Null distinction exists for STYLE items but the XML-set path
+may not implement it); (2) MaterialToolbar constructor logic untraced —
+the receiver class chain is MaterialToolbar extends Toolbar and its own
+constructor code runs after super(); (3) theme overlay 0x7f12000c may
+bind navigationIcon in a way the miss-log path doesn't consult (the
+layers/activity-theme fallback split). Next step: instrument the
+getResourceId/getDrawable returns for navigationIcon-index lookups and
+the XML cur_attr_value typing of reference-zero; methdump
+MaterialToolbar.<init>. Evidence bundle in /tmp/tr-*.txt (probe
+artifacts) — regenerate with the tr5.txt probe script.
