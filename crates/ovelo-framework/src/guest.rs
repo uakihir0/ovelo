@@ -2416,7 +2416,19 @@ impl GuestUi {
                 }
             }
             for overlay_root in overlay_roots {
-                if overlay_root == root {
+                // Unlike the normal branch, the host-backed content
+                // replacement never materializes the dex root as content
+                // — the bridged custom view takes the content slot
+                // wholesale. Skipping the decor here because it resolved
+                // as `root` therefore means the decor (legacy action bar,
+                // toolbar, and the content frame around the custom view)
+                // composites NOWHERE: the window stays blank white until
+                // an unrelated invalidation composites a transient popup
+                // generation (acrylic's invisible-toolbar boot state,
+                // cont.10224). The double-draw concern the skip guards
+                // against does not apply in this branch — there is no
+                // dex-content mount for the overlay to duplicate.
+                if overlay_root == root && vm.legacy_actionbar_decor(activity) != Some(overlay_root) {
                     continue;
                 }
                 if viewdbg() {

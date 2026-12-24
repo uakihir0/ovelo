@@ -73117,3 +73117,54 @@ repaint — a z-order/invalidation lane symptom shared with the
 minesweeper/HashDroid z-order family, (2) action icons render as text
 labels instead of image icons (icon lane). App is otherwise remarkably
 functional: drawing strokes, full menu, correct frames.
+
+## cont.10224 — guest_content_set decor-compositing lane ROOTED AND FIXED (acrylic blank-window boot)
+
+The acrylic "toolbar white at startup" symptom turned out to be far
+broader than the toolbar: a 14s-idle surface `shot` showed the ENTIRE
+window blank white — nothing ever composited at all until the first
+input event. Evidence chain:
+
+1. dex-side state is correct throughout: treedump at t=9s (pre-menu)
+   shows the Toolbar h66 with bg=0xff222222 and correct frames; the
+   full tree (title text, action buttons, content frame) is present.
+2. perform_traversals DOES draw — but only 4 times total during boot,
+   then silence. pixdbg shows the final frame is pure white
+   (nonwhite=0/280800): the last draw painted an empty mirror and the
+   settled tree never re-drew.
+3. acrylic is a `guest_content_set` app: EasyPaint$MyView is
+   host-bridged via `new`, so the setContentView interception installs
+   the bridged custom view as the root content wholesale.
+4. In the guest_content_set branch of refresh_dex_tree, independent
+   roots composite as overlays — popup roots plus the legacy-actionbar
+   decor. BUT the loop skipped `overlay_root == root`, and root
+   resolution prioritizes `legacy_actionbar_decor` — so the decor
+   (toolbar + content frame) composited NOWHERE. viewdbg confirms:
+   across a full boot+menu+back run the only overlay-root ever
+   materialized was h194 (the menu popup); the decor never.
+5. The "correct after interaction" behavior was incidental: menu
+   popup compositing/re-generation side effects produced frames that
+   happened to paint after state settled.
+
+FIX (guest.rs): in the guest_content_set overlay loop, no longer skip
+the legacy-actionbar decor when it resolved as `root` — the skip's
+double-draw rationale does not apply in this branch because there is
+no dex-content mount for the overlay to duplicate (the bridged view
+holds the content slot). Non-decor roots keep the skip.
+
+Verified: boot-to-12s-idle surface shot with ZERO input now shows the
+dark toolbar WITH action icons at startup (previously pure white
+forever); swipe draws green strokes at correct positions with the
+toolbar correct from the very first frame. 3691 lib tests green.
+
+Blast radius: every guest_content_set app with a legacy actionbar or
+decor chrome — the whole blank-boot/white-toolbar family (minesweeper
+and HashDroid z-order symptoms may share this root; re-probe). The
+fix is additive compositing in gcs mode only; non-gcs apps cannot be
+affected.
+
+Residual acrylic deviations (unchanged, separate lanes): title text
+not visible in the actionbar (icons occupy the row — legacy actionbar
+title/layout lane), canvas white backing covers full window height
+behind the toolbar. acrylic remains uncounted pending oracle
+comparison of the menu/drawing flow.
