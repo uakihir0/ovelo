@@ -73289,3 +73289,11 @@ further weakened — no genuine wedge reproduced today.
 
 Oracle/apksim note: `key dpad_center` (not `key 23` — numeric unknown)
 is the drive.py syntax; ovelo input script takes numeric keycodes.
+
+## cont.10229 — PhotoEditor filter GL-compositing lane; pxerstudio/balance verdicts
+
+**pxerstudio**: drawing never renders. Zigzag swipes + pencil-FAB-then-swipe both produce uniform grey canvas; edit registers (title asterisk, undo activates) but zero pixels. Bottom-right FAB is a clans FloatingActionMenu "Tools" (cd confirmed in dumpview). Verdict: near-miss, NOT counted — custom pixel-canvas rendering lane. Oracle comparison impossible (apksim stuck on splash).
+
+**balance (com.ashkanrafiee.balance)**: bottom-nav tabs (Report/Data/Display/About — plain TextViews, int=1) do NOT switch content; tapping shows a transient label popup mid-screen but Report content persists (3 probes incl. tapview). Even if fixed, core flow needs SMS access (offline manual account creation path not visible). Dropped — no row.
+
+**Photo Editor (com.burhanrashid52.photoediting)**: row 433 caveat RESOLVED + NEW BLOCKER. Filter strip opens correctly with live butterfly thumbnails (NONE/AUTO FIX/BRIGHTNESS/CONTRAST). Tapping AUTO FIX produces a MASSIVE visual change — filter application DOES trigger (caveat retired). BUT the rendered result is catastrophically wrong: photo renders vertically FLIPPED (tower upside-down) with sepia/inverted-ish colors, and a mirrored copy of the toolbar band appears mid-screen — evidence [glflip shot](docs/app-screenshots/app-photoeditor-glflip-2e7de5cfa.png) vs [correct strip](docs/app-screenshots/app-photoeditor-filters-2e7de5cfa.png). Lane: **GL filter rendering compositing** — PhotoEditorView filters go through a GL surface; y-flip + possible channel-swap + overlay duplication. Hypothesis: guest GL output composited without y-flip correction, and the filter FBO pass leaves a stale mirrored region. This GL-compositing family likely affects all GLSurfaceView/TextureView filter/camera apps. Next step: minimal repro — any GL surface app, check orientation; inspect gl surface composite path in ovelo-host.
