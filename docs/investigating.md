@@ -72789,3 +72789,23 @@ radio visual update across the store. Next probe: check whether
 invalidate_view_drawable_state schedules a real repaint (draw gen
 bump → window redraw), then whether the material switch's dex onDraw
 re-reads isChecked or the cached drawable state.
+
+## cont.10206 — state-visual lane mechanism analysis (nitterizeme switch)
+
+Plumbing verified in source: host onCreateDrawableState arm exists and
+view_drawable_state_base appends state_checked for compound classes;
+extends_named walks the dex→framework boundary so MaterialSwitch →
+SwitchCompat → Landroid/widget/CompoundButton; should match. The
+dex-override path (has_dex_virtual) delegates entirely to dex — state
+propagation then depends on the dex super chain executing correctly.
+Despite the toggle state flipping (dc7aaa527), the visual changes NOT
+AT ALL — neither track color (state-list driven) nor thumb position
+(animator-driven in material3). Since even the state-list track color
+is static, suspect ordering: (1) the dex onCreateDrawableState chain
+loses or corrupts the merged array, (2) the redraw does not re-run
+the material switch's dex draw with fresh state, or (3) thumb+track
+are both animator/level-driven in m3 (not pure state-list). Next
+decisive probe: instrument view_drawable_state_base to log when it
+runs for a MaterialSwitch receiver and what bits it emits; compare
+before/after toggle. If bits correct → redraw lane; if missing →
+dex chain lane.
