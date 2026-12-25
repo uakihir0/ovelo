@@ -74558,3 +74558,14 @@ clipped at the right edge — the dialog-width lane (already catalogued).
 nfcalarmclock centering deviation linked to the residual ConstraintLayout
 writeback lane (cont.10244-10304 family) — counting blocked on that
 shared root.
+
+## cont.10363 — chmupocasi: real weather text matches oracle; bitmap lane 3rd instance
+
+chmupocasi (Czech weather): full forecast paragraphs match oracle
+content exactly — live network data, correct Czech diacritics. Two
+deviations: (a) the per-section weather bitmaps render as dark circles
+bleeding over text instead of the square cloud icons — THIRD instance
+of the bundled/local bitmap non-transfer pattern (babyphone photo,
+possin cat, now this) — the shared bitmap lane is now the most
+corroborated open visual lane; (b) appbar title shows the generic
+label instead of the selected region. Not counted.
