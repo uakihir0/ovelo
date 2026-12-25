@@ -75103,3 +75103,12 @@ selection). This is THE highest-value fidelity lane now: it silently
 corrupts every localized app. Where: entry_values construction in
 arsc.rs/res.rs — keep per-config entries instead of flattening, or
 select-at-read with a locale parameter threaded from the VM config.
+
+## cont.10405 — locale lane corroboration: runtime IS en-US everywhere except resources
+
+Confirmed: android.rs already models the device locale as en-US
+(lines 6425/6566/6581/6621 — Locale/Configuration interception). So dex
+code reading Locale.getDefault sees en-US while resource resolution
+silently uses default-config — the exact mismatch producing activeTan's
+German-on-English-device. No ambiguity left: implement per-config
+best-match selection keyed on en/en-US in the arsc layer (cont.10404).
