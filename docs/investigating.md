@@ -76777,3 +76777,29 @@ rendering lane (cont.10459 sketch) as the wrap family's true root fix:
 the earlier refutation assumed linear scaling and ignored hinting
 non-linearity, which paddbg evidence now isolates as the only
 remaining explanation.
+
+cont.10494 — breadth adjudication round 4 (idx 1450-1630 sweep segment)
+=======================================================================
+Oracle-verified with side-by-side evidence at oracle geometry:
+- hpl.apps.android.math (1519): NEAR-MISS, closest of the round —
+  keypad grid/pills/display/copy icon/bottom nav all pixel-matching;
+  sole deviation is the two function rows' fill color (oracle
+  #E3CAFA vs ovelo #FDD7FA — a single color-resolution gap on those
+  buttons; the blue row matches exactly, so the resolution failure is
+  specific to one color source, candidate lane: colorstatelist/
+  theme-attr variant selection). Not counted (strict visual).
+- info.aario.killcamera (1535): near-miss — layout identical, sole
+  defects are the appbar title truncation (ovelo 'Kill Cam…' vs
+  oracle 'Kill Camera' — measure-family) and the KILL IT button
+  resting a few px low. Measure family blocker.
+- io.github.deweyreed.clipboardcleaner (1574): near-miss — sections
+  and copy all render; ADD-* buttons wrap to two lines and overlap
+  (measure family), section header text small. Measure family blocker.
+- fr.jnda.android.ipcalc (1480): near-miss — IP value/slider/result
+  text all match; missing outlined-text-field border+label, rounded
+  detail card (CardView lane), BottomNavigationView styling/selected
+  state (bottomnav lane, 4th app corroborating). Known lanes only.
+Fresh unverified candidates queued for oracle round 5: dev.tagmacro,
+de.taymaerz.cubit, de.spoolmaker.android, eu.veldsoft.dice.overflow,
+dk.rpix.noter; scan-round candidates: blockpuzzle (1270),
+opus1musicplayer (1237), ftpclient (1286), wadoku (1258).
