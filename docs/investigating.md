@@ -75865,3 +75865,30 @@ Regression risk accepted knowingly: spinners whose custom background
 includes its own caret but which materialize no background drawable would
 double-draw — no such case observed in the sweep; the guard covers any
 spinner with a materialized background.
+
+## cont.10453 — switch measure lane evidence (intentintercept) + cardview lane evidence
+
+Switch lane root cause narrowed: intentintercept's SwitchCompat measures
+**28x28 px** where a Material switch is ~52x32dp — the "small white circle"
+artifact is the correctly-captured dex onDraw (4 ops, err=false) painting
+inside a collapsed box, not a painting defect. SwitchCompat.onMeasure
+derives width from the track/thumb drawables' intrinsic extents; the
+drawables DO exist in the apk (resource-obfuscated flat names res/-A.png
+style — 190 png + 209 xml present) so the intrinsic-size resolution chain
+through obfuscated arsc entries is the suspect link. Next step: trace
+intrinsic width resolution for the obfuscated abc_switch_track entries.
+
+CardView lane evidence: notificationlog's androidx CardView — the
+RoundRectDrawableWithShadow dex draw() IS invoked through the canvas
+bridge (bgdraw h3740 err=false) yet paints nothing visible. Analysis:
+the content round-rect is solid white on a white window (invisible
+either way); the visible shadow uses RadialGradient corner + LinearGradient
+edge shaders — the paint/shader bridge has no gradient shader support,
+which is the gap. Also the card measured full-width 360px where the
+oracle shows margins — a separate layout-params (margin) lane. The
+non-approximate fix is gradient shader support in the paint bridge
+(SwitchCompat/material shadows share it); host-chrome approximations
+are banned per user directive.
+
+tinyweatherforecastgermany: oracle itself crashes (FATAL EXCEPTION in
+apksim) — unverifiable, recorded as oracle-gap not ovelo defect.
