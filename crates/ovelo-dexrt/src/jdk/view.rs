@@ -20184,12 +20184,101 @@ pub(crate) fn view_padding(vm: &Vm, h: u32) -> (i32, i32, i32, i32) {
         component("paddingRight", Some("paddingEnd"), &[0x0101_00d8, 0x0101_03b7]),
         component("paddingBottom", None, &[0x0101_00d9]),
     );
-    (
-        pseudo_get(vm, h, P_PAD_L).map(i32v).unwrap_or(xml.0),
-        pseudo_get(vm, h, P_PAD_T).map(i32v).unwrap_or(xml.1),
-        pseudo_get(vm, h, P_PAD_R).map(i32v).unwrap_or(xml.2),
-        pseudo_get(vm, h, P_PAD_B).map(i32v).unwrap_or(xml.3),
-    )
+    let runtime = (
+        pseudo_get(vm, h, P_PAD_L).map(i32v),
+        pseudo_get(vm, h, P_PAD_T).map(i32v),
+        pseudo_get(vm, h, P_PAD_R).map(i32v),
+        pseudo_get(vm, h, P_PAD_B).map(i32v),
+    );
+    let mut out = (
+        runtime.0.unwrap_or(xml.0),
+        runtime.1.unwrap_or(xml.1),
+        runtime.2.unwrap_or(xml.2),
+        runtime.3.unwrap_or(xml.3),
+    );
+    // AOSP `View.resolvePadding`: when the view declares no explicit
+    // padding on an edge — neither XML, style, nor a runtime setPadding —
+    // the background drawable's optical padding is adopted instead.
+    // aapt compiles that content inset into the npTc chunk of every
+    // `.9.png`, and legacy holo buttons are unmeasurable without it
+    // (openchaoschess's pill family measured ~30-40px narrow, the whole
+    // wrap family of cont.10486). Edges with ANY declared source keep
+    // their declared value even when it is zero, matching AOSP's
+    // user-padding flags.
+    if crate::dbg_flag("OVELO_PADDBG") && vm.extends_named(&desc, "Button") {
+        let bg = attr_find(vm, h, "background").and_then(|v| drawable_res_id(vm, v));
+        let st = themed_widget_style_in(vm, &desc, view_theme(vm, h));
+        eprintln!(
+            "[paddbg] {desc} pad={out:?} xml={xml:?} rt={runtime:?} bg=#{bg:08x?} style={st:?} stylepad={:?}",
+            styled_padding(vm, h, &desc, &[0x0101_00d6, 0x0101_03b6]),
+            bg = bg.unwrap_or(0),
+        );
+    }
+    let np = ninepatch_background_padding(vm, h);
+    if let Some(npp) = np {
+        let base_declared = attr_find(vm, h, "padding").is_some()
+            || styled_padding(vm, h, &desc, &[0x0101_00d5]).is_some();
+        let edge_declared = [
+            runtime.0.is_some()
+                || attr_find(vm, h, "paddingLeft").is_some()
+                || attr_find(vm, h, "paddingStart").is_some()
+                || styled_padding(vm, h, &desc, &[0x0101_00d6, 0x0101_03b6]).is_some()
+                || base_declared,
+            runtime.1.is_some()
+                || attr_find(vm, h, "paddingTop").is_some()
+                || styled_padding(vm, h, &desc, &[0x0101_00d7]).is_some()
+                || base_declared,
+            runtime.2.is_some()
+                || attr_find(vm, h, "paddingRight").is_some()
+                || attr_find(vm, h, "paddingEnd").is_some()
+                || styled_padding(vm, h, &desc, &[0x0101_00d8, 0x0101_03b7]).is_some()
+                || base_declared,
+            runtime.3.is_some()
+                || attr_find(vm, h, "paddingBottom").is_some()
+                || styled_padding(vm, h, &desc, &[0x0101_00d9]).is_some()
+                || base_declared,
+        ];
+        if !edge_declared[0] {
+            out.0 = npp.0;
+        }
+        if !edge_declared[1] {
+            out.1 = npp.1;
+        }
+        if !edge_declared[2] {
+            out.2 = npp.2;
+        }
+        if !edge_declared[3] {
+            out.3 = npp.3;
+        }
+    }
+    out
+}
+
+/// Optical nine-patch padding of the view's resolved background, or None
+/// when the background is not nine-patch-derived. Resolution order
+/// mirrors how the background got there: a runtime `setBackgroundResource`
+/// id, the live drawable object's own source-resource stamp, then the
+/// static XML `android:background` attribute.
+fn ninepatch_background_padding(vm: &Vm, h: u32) -> Option<(i32, i32, i32, i32)> {
+    let rid = if let Some(V::I32(r)) = pseudo_get(vm, h, P_BGRES) {
+        (r > 0).then_some(r as u32)
+    } else {
+        None
+    }
+    .or_else(|| {
+        if let Some(V::Ref(dh)) = pseudo_get(vm, h, P_BACKGROUND_DRAWABLE) {
+            if let Some(V::I32(r)) = pseudo_get(vm, dh, crate::jdk::P_DRAWABLE_RESID) {
+                return (r > 0).then_some(r as u32);
+            }
+        }
+        None
+    })
+    .or_else(|| attr_find(vm, h, "background").and_then(|v| drawable_res_id(vm, v)))?;
+    let p = super::vector::ninepatch_padding_for_resid(vm, rid, 0);
+    if crate::dbg_flag("OVELO_NPDBG") {
+        eprintln!("[npdbg] view={} rid=#{rid:08x} pad={p:?}", class_of(vm, V::Ref(h)));
+    }
+    p
 }
 
 /// Shared `measureChild(WithMargins)` core: reads the child's

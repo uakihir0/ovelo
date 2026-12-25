@@ -28748,6 +28748,9 @@ fn graphics_call(
                             }
                         }
                     }
+                    if crate::dbg_flag("OVELO_NPDBG") {
+                        eprintln!("[npdbg] getPadding h={h} pad={pad:?} any={any}");
+                    }
                     if let Some(&V::Ref(dst)) = args.get(1) {
                         rect_write(vm, dst, pad.0, pad.1, pad.2, pad.3);
                     }

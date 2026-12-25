@@ -76750,3 +76750,30 @@ inspect the menu layout XML for the actual button background references.
 The lane itself remains correct-by-construction for true nine-patch
 backed views; legacy holo buttons (eu.veldsoft family!) are the most
 likely beneficiaries — klondike/blackjack/vitoshadm all use them.
+
+cont.10493 — openchaoschess exonerated from nine-patch lane; runtime-padding density evidence
+==============================================================================================
+Decisive paddbg trace on the menu buttons (`Lb/b/h/f;`, obfuscated
+appcompat button): pad=(10,0,10,0) arrives through RUNTIME setPadding —
+the dex code itself computes padding, so the edges are explicit and
+AOSP resolvePadding could never adopt background padding for them even
+on a real device. The nine-patch adoption lane (cont.10492 wiring in
+view_padding) is correct-by-construction and still benefits legacy holo
+apps, but it cannot move this app — honest negative for the wrap family
+here. The background resolves to NO resid (bg=#0 — tinted appcompat
+shape, not a .9.png), independently confirming these are not nine-patch
+buttons despite the apk shipping 110 nine-patch files (mostly legacy
+framework copies inside appcompat).
+New decisive evidence: the runtime-set 10px is the dp-computation
+signature — apps compute paddingPx = dp × density themselves. ovelo
+reports density 1.0, the oracle device 2.0. In dp units the padding is
+identical (10dp both sides), so the residual width gap is NOT padding:
+it is text measurement. Roboto glyph advances at 14 physical px
+(density 1.0) do not scale perfectly linearly from 28 physical px
+(density 2.0) because of hinting/advance quantization at small sizes —
+ovelo measures text slightly too wide in dp units, the button wraps,
+and wrap_content then shrinks. This REVIVES the density-2.0-internal-
+rendering lane (cont.10459 sketch) as the wrap family's true root fix:
+the earlier refutation assumed linear scaling and ignored hinting
+non-linearity, which paddbg evidence now isolates as the only
+remaining explanation.

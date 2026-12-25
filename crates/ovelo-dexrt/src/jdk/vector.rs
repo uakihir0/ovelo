@@ -815,6 +815,81 @@ pub(crate) fn xml_intrinsic_size(rv: RCtx<'_>, res_id: u32) -> Option<(u32, u32)
     out
 }
 
+/// Optical content padding of a resource used as a view background, in
+/// mdpi-scaled px, following the AOSP `View.resolvePadding` semantics:
+/// aapt compiles the content-inset box of every `.9.png` into the npTc
+/// chunk, and when a view declares no explicit padding the background's
+/// padding becomes the view's own (the dominant legacy-button measure
+/// input — cont.10486). Selector/animated-selector resources resolve to
+/// their resting-state item exactly like the raster lane; `<bitmap>` and
+/// `<nine-patch>` XML wrappers forward through `android:src`.
+pub(crate) fn ninepatch_padding_for_resid(vm: &Vm, res_id: u32, depth: u32) -> Option<(i32, i32, i32, i32)> {
+    if depth > 4 || res_id == 0 {
+        return None;
+    }
+    let res = vm.apk_res.as_ref()?;
+    if let Some(path) = res.file_path(res_id) {
+        if path.ends_with(".9.png") {
+            if let Some(bytes) = res.read(path) {
+                if let Some(np) = ovelo_apk::ninepatch::ninepatch_padding(&bytes) {
+                    let bucket_dpi = path.split('/').find_map(|part| {
+                        let rest = part
+                            .strip_prefix("drawable-")
+                            .or_else(|| part.strip_prefix("mipmap-"))?;
+                        rest.split('-').find_map(|piece| {
+                            piece.strip_suffix("dpi").and_then(|n| match n {
+                                "xxxh" => Some(640u32),
+                                "xxh" => Some(480),
+                                "xh" => Some(320),
+                                "h" => Some(240),
+                                "m" => Some(160),
+                                "l" => Some(120),
+                                _ => None,
+                            })
+                        })
+                    });
+                    let scale = match bucket_dpi.filter(|dpi| *dpi > 160) {
+                        Some(dpi) => 160.0 / dpi as f32,
+                        None => 1.0,
+                    };
+                    return Some((
+                        (np.0 as f32 * scale).round() as i32,
+                        (np.1 as f32 * scale).round() as i32,
+                        (np.2 as f32 * scale).round() as i32,
+                        (np.3 as f32 * scale).round() as i32,
+                    ));
+                }
+            }
+        }
+    }
+    let els = res.document(res_id)?;
+    for e in els.iter() {
+        if e.depth <= 1 && (e.name == "item" || e.name == "bitmap" || e.name == "nine-patch") {
+            let matches_resting = e.name != "item"
+                || e.attrs.iter().all(|a| {
+                    if !a.name.starts_with("state_") {
+                        return true;
+                    }
+                    match a.value {
+                        Value::Bool(true) | Value::Int(1) => a.name == "state_enabled",
+                        Value::Bool(false) | Value::Int(0) => true,
+                        _ => false,
+                    }
+                });
+            if matches_resting {
+                for aname in ["drawable", "src"] {
+                    if let Some(&Value::Reference(child)) = e.android(aname) {
+                        if let Some(p) = ninepatch_padding_for_resid(vm, child, depth + 1) {
+                            return Some(p);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
 pub(crate) fn drawable_for_res(vm: &mut Vm, res_id: u32) -> V {
     drawable_for_res_pkg(vm, res_id, None)
 }
