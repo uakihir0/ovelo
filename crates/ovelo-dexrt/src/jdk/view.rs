@@ -2179,6 +2179,23 @@ fn view_drawable_state_changed_base(vm: &mut Vm, view: u32) -> Rt<()> {
             }
         }
     }
+    // Text colors are ColorStateLists too: re-resolve against the new
+    // state exactly as AOSP TextView.drawableStateChanged does (nav item
+    // labels duplicate the parent's checked state — checked purple vs
+    // resting gray).
+    if let V::Ref(state_h) = state {
+        if let Some(V::Ref(csl)) = pseudo_get(vm, view, u32::MAX - 5173) {
+            if csl != 0 {
+                if let Some(v) = super::android::color_state_list_color_for_state(vm, csl, Some(state_h)) {
+                    let c = i32v(v);
+                    if c != pseudo_get(vm, view, P_TCOLOR).map(i32v).unwrap_or(0) {
+                        pseudo_set(vm, view, P_TCOLOR, V::I32(c));
+                        bump_invalid_seq(vm, view);
+                    }
+                }
+            }
+        }
+    }
     // AOSP ViewGroup propagates refreshDrawableState to children whose
     // duplicateParentState is set (navigation item layouts declare it,
     // which is how the parent's checked state ever reaches the icon) —

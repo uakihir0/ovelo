@@ -77571,3 +77571,14 @@ glyphs, bluetoothlespam/ipcalc/ftpclient/math nav icons state colors,
 learndigits cassettecat family. Note the item text color (itemTextColor
 CSL on the labels) is a SEPARATE lane — sensorkraken labels still render
 uniform gray where the oracle shows the checked label purple.
+
+## cont.10532 — text ColorStateList liveness infrastructure (labels lane, partial)
+
+setTextColor now keeps the live CSL object (pseudo u32::MAX-5173) and
+view_drawable_state_changed_base re-resolves it state-aware, mirroring
+the icon lane. Verified the CSL IS applied to nav labels dex-side
+(h2112, same object as the icon tint), but the checked purple still does
+not reach the rendered label in sensorkraken — residual gap is either
+state propagation timing into the label TextViews or re-resolution
+ordering. Journaled as the open remainder; the infrastructure is correct
+AOSP semantics regardless.
