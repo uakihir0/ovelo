@@ -75003,3 +75003,13 @@ the control port on two tries — FOURTH oracle-unverifiable app
 increasingly looks like the oracle emulator failing on heavier apps
 rather than app-specific issues. Catalogued unverifiable; the visible
 defects are counting blockers regardless.
+
+## cont.10399 — easy_xkcd catalog: network-image lane
+
+easy_xkcd: appbar (back/title/comic-number 3341/search/heart/overflow)
+and bottom nav all structurally correct and clean — but the comic image
+itself missing, only a dot mid-screen. Network-image loading lane:
+comic bitmaps come over HTTPS; either the download/decode chain or the
+bitmap-bridge lane (cont.10364 family — transfer vs leaf-draw). Worth
+an IMGDRAW probe: if transfer shows the comic bitmap, it's the bridge
+lane; if not, network/decode. Counting blocker self-evident.
