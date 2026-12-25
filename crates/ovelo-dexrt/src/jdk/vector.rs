@@ -60,6 +60,8 @@ thread_local! {
     /// (res_id, theme_id, package, exif-orientation) → rendered pixels (None = not an
     /// image we can make). Colors resolve through the current theme and
     /// res-ids repeat across packages, so both must be in the key.
+    static NP_DIVS: std::cell::RefCell<std::collections::HashMap<u32, (Vec<(i32, i32)>, Vec<(i32, i32)>)>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
     static DRAW_CACHE: std::cell::RefCell<
         hashbrown::HashMap<(u32, u32, String, bool), CachedDrawable>,
     > = std::cell::RefCell::new(hashbrown::HashMap::new());
@@ -101,6 +103,15 @@ fn decode_image_rgba8_impl(
 #[cfg(test)]
 pub(crate) fn rctx_standalone<'a>(res: &'a ApkResources, theme: u32) -> RCtx<'a> {
     RCtx { res, theme, depth: 0 }
+}
+
+/// Stretch-region divs of a nine-patch resource in file pixels, when
+/// the resource is a `.9.png` decoded through the bitmap lane.
+/// Consumed by the 9-slice fill lane; until that lands the accessor
+/// is part of the verified decode contract.
+#[allow(dead_code)]
+pub(crate) fn ninepatch_divs(res_id: u32) -> Option<(Vec<(i32, i32)>, Vec<(i32, i32)>)> {
+    NP_DIVS.with(|c| c.borrow().get(&res_id).cloned())
 }
 
 pub(crate) fn drawable_bitmap(rv: RCtx<'_>, res_id: u32) -> Option<(u32, u32, Rc<Vec<u8>>)> {
@@ -155,6 +166,30 @@ fn drawable_bitmap_impl(
                 decode_image_rgba8(&bytes)?
             };
             let mut pixels = (*pixels_rc).clone();
+            // Nine-patch frame strip: aapt leaves the 1px marker border
+            // in the PNG payload, but the markers are compile-time
+            // metadata — AOSP's decoded bitmap never contains them, and
+            // the intrinsic extent is the content box (w-2, h-2). Without
+            // the strip every scaled fill renders the marker lines as
+            // visible artifact borders (the legacy-game double-border
+            // inset look, cont.10495). The stretch divs ride a side
+            // cache keyed by res id for the 9-slice fill lane.
+            if path.ends_with(".9.png") && w > 2 && h > 2 {
+                if let Some(np) = ovelo_apk::ninepatch::ninepatch_full(&bytes) {
+                    NP_DIVS.with(|c| {
+                        c.borrow_mut().insert(res_id, (np.x_divs.clone(), np.y_divs.clone()))
+                    });
+                }
+                let (cw, ch) = (w - 2, h - 2);
+                let mut cropped = Vec::with_capacity((cw * ch * 4) as usize);
+                for row in 1..(h - 1) {
+                    let start = ((row * w + 1) * 4) as usize;
+                    cropped.extend_from_slice(&pixels[start..start + (cw * 4) as usize]);
+                }
+                w = cw;
+                h = ch;
+                pixels = cropped;
+            }
             // The runtime reports mdpi (density=1). APK resource buckets
             // are authored for higher screen densities, so their pixel
             // dimensions must be normalized before being used as logical

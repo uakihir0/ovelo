@@ -84,3 +84,58 @@ mod tests {
         assert_eq!(ninepatch_padding(b"\x89PNG\r\n\x1a\n"), None);
     }
 }
+
+
+/// Decoded nine-patch geometry: optical padding plus the stretch
+/// segments. All values in file pixels, markers included in the
+/// coordinate space (aapt measures divs over the un-cropped bitmap).
+pub struct NinePatch {
+    /// Optical padding left/top/right/bottom in file pixels.
+    pub padding: (i32, i32, i32, i32),
+    /// Horizontal stretch segments as (start,end) pairs.
+    pub x_divs: Vec<(i32, i32)>,
+    /// Vertical stretch segments as (start,end) pairs.
+    pub y_divs: Vec<(i32, i32)>,
+}
+
+/// Full npTc decode: optical padding plus the stretch-region divs,
+/// same byte-exact layout as `ninepatch_padding` (cont.10491).
+pub fn ninepatch_full(bytes: &[u8]) -> Option<NinePatch> {
+    if bytes.len() < 8 || &bytes[..8] != b"\x89PNG\r\n\x1a\n" {
+        return None;
+    }
+    let mut p = 8usize;
+    while p + 12 <= bytes.len() {
+        let len = u32::from_be_bytes(bytes[p..p + 4].try_into().ok()?) as usize;
+        let kind = &bytes[p + 4..p + 8];
+        if kind == b"npTc" {
+            let data = &bytes[p + 8..(p + 8 + len).min(bytes.len())];
+            return parse_nptc_full(data);
+        }
+        p += 12 + len;
+    }
+    None
+}
+
+fn parse_nptc_full(d: &[u8]) -> Option<NinePatch> {
+    if d.len() < 32 {
+        return None;
+    }
+    let be32 = |o: usize| -> Option<i32> {
+        Some(i32::from_be_bytes(d.get(o..o + 4)?.try_into().ok()?))
+    };
+    // struct int8 layout: wasDeserialized/numXDivs/numYDivs/numColors.
+    let num_x = *d.get(1)? as usize;
+    let num_y = *d.get(2)? as usize;
+    let padding = (be32(12)?, be32(20)?, be32(16)?, be32(24)?);
+    let mut x_divs = Vec::new();
+    for i in 0..num_x / 2 {
+        x_divs.push((be32(32 + i * 8)?, be32(32 + i * 8 + 4)?));
+    }
+    let ybase = 32 + num_x * 4;
+    let mut y_divs = Vec::new();
+    for i in 0..num_y / 2 {
+        y_divs.push((be32(ybase + i * 8)?, be32(ybase + i * 8 + 4)?));
+    }
+    Some(NinePatch { padding, x_divs, y_divs })
+}

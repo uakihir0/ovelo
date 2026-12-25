@@ -76855,3 +76855,24 @@ every naive-stretch fill renders the markers as visible border lines
 implementation order: (1) strip markers + parse/store x/y divs at
 decode for .9.png, (2) 9-slice fill in the host background/ImageView
 fill paths, (3) drawPatch proper for dex-side draws.
+
+cont.10497 — nine-patch draw lane: overflow EXONERATED, strip landed as correctness
+====================================================================================
+Decisive resource scan: the dice-overflow apk ships ZERO `.9.png`
+files — the cell graphics are plain PNGs. The double-border inset look
+is therefore NOT a nine-patch artifact; the real overflow lane is the
+scale/fill one (oracle cells scale to fill their bounds, ovelo renders
+the plain PNG at intrinsic size centered — the intrinsic-fill family,
+same root shape as the FIT_XY lane landed earlier but for ImageView
+src/bitmap backgrounds). Honest retraction of the cont.10495 overflow
+attribution.
+Landed anyway as independent correctness (AOSP-accurate, no behavior
+risk for non-nine-patch resources): decode of `.9.png` through the
+drawable bitmap lane now strips the 1px marker frame (markers are
+compile-time metadata, never content — AOSP's decoded bitmap never
+contains them) and the npTc x/y stretch divs are parsed into a side
+cache keyed by res id for the 9-slice fill lane. `ninepatch_full`
+joins `ninepatch_padding` in ovelo-apk with the byte-exact layout.
+Remaining for the draw lane: 9-slice fill in host background/ImageView
+paths and drawPatch proper. The padding adoption lane (cont.10492-3)
+is unaffected and correct.
