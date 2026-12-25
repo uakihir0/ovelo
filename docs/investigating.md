@@ -77181,3 +77181,34 @@ cont.10512 (★★★ HOST FONTSET ROOT CAUSE — the wrap/measure family root-f
 cont.10512-erratum: memento was ALREADY counted (compat.md row 454, interactive pipeline verified in an earlier era) — the "COUNTED (594)" line in cont.10512 is void; the true count remains 593. The cont.10512 root fix stands as a fidelity repair for already-counted memento plus the wrap-family breadth advances (openchaoschess/syncmemories/math render dramatically closer to oracle). Count discipline note: always grep compat.md before incrementing.
 
 cont.10513 (post-Roboto-fix breadth re-adjudication round): vibrato now near-pixel-perfect (purple toolbar/FAB/icons all match — remaining: toolbar title weight lighter than oracle's bold, Schedules headline smaller) — closest uncounted app this round. easydiary close (bottom card + teal buttons match; remaining: 4 teal squares empty of icons — icon-in-button lane — plus missing hand illustration). cassettecat close (headline/body/button match; remaining: red span on "Cat" — span-color lane — black box artifact behind logo, PRIVATE BY DEFAULT still wraps in a narrow column). chess layout much improved (cards/labels correct; remaining: icon scaling — bitmaps nearest-neighbor-upscaled overflowing badges vs small centered vectors, rounded card corners). chess/ftpclient: BottomNavigationView bg RESOLVES correctly to light lavender 0xFFF3EDF7 (bgdbg) yet renders BLACK — draw-lane loss after correct resolution, not a resolution failure; the propagation or dex-draw suppression eats it — lane redefined as bottomnav bg draw-loss. ipcalc same black band. myhackerspace rows: decisive size evidence — oracle fits "Chemin du Closel 3, 1020 Renens, Switzerland" in 284 logical px ink (≈ size 13-14 by measureprobe) while ovelo renders at posdbg size 16 (the chain FALLBACK) and truncates/wraps — the size-resolution chain resolves NOTHING for these rows and falls to 16. Note AOSP's true unspecified-size default is not 16: legacy rows resolve textAppearanceSmall=14 or explicit dimens. NEXT: trace why the chain misses (attr extraction vs theme-attr indirection) on h2824-style rows; candidate cheap fix: framework-default 14 instead of 16 IF evidence shows these rows truly undeclared — needs AOSP source confirmation first, no guessing.
+
+## cont.10514 — post-fontfix sweep adjudication round 9 (idx 1819-1826)
+
+Oracle batch adjudication of the first post-Roboto-fontset sweep shots
+(git 020e39690 host fontset fix):
+
+- **net.sf.times** (Halachic Times): row layout, all zmanim values, and
+  structure match oracle closely. NOT counted: (1) oracle rows carry a
+  beige-to-blue time-of-day background gradient and past rows are grayed
+  (custom row background/paint lane); (2) oracle header shows date +
+  lat/lng/elevation lines ovelo lacks; (3) toolbar action icons differ.
+- **org.ligi.materialteatimer**: extremely close — tea image, timer text,
+  Green Tea info, orange FAB all present. NOT counted: (1) tea image
+  renders much larger/overflowing vs oracle small-centered (scaleType/
+  intrinsic-size lane); (2) timer state icon differs (ovelo pause-bars vs
+  oracle play-triangle — app state, possibly auto-start difference);
+  (3) toolbar info icon missing; (4) header divider line missing.
+- **org.ligi.passandroid**: very close — toolbar, hamburger, help icon,
+  all text lines positioned correctly. NOT counted: (1) **FAB entirely
+  missing** in ovelo (oracle pink + FAB); (2) headline bold-weight +
+  secondary gray color missing (text appearance lane).
+- **org.mattvchandler.progressbars**: state difference not rendering —
+  oracle shows main screen with demo timer (auto-created), ovelo shows
+  Edit timer form. Input-script territory, not adjudicated.
+- **org.ligi.survivalmanual**: introduction text matches oracle almost
+  line-for-line. Oracle capture shows the navigation drawer auto-opened
+  (first-run behavior); ovelo shows no drawer — possible drawer
+  auto-open functional deviation, uncertain, parked.
+
+Near-miss lanes reaffirmed: FAB materialization breadth (passandroid),
+image scaleType sizing (teatimer), custom row backgrounds (times).
