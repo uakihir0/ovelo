@@ -74447,3 +74447,22 @@ classic-views appbars (acardemulator verified) but not this one:
 salmontracker's header is a Compose surface, confirming the remaining
 lane is Compose surface/background color resolution, distinct from the
 classic lane. Still a near-miss, not counted.
+
+## cont.10354 — ROOT FIX: framework-attr dead-end in typed_array_color — the black card lane
+
+share-to-clipboard/simple_random_stock cards painted opaque black.
+Chain: the stock androidx `CardView` style binds
+`cardBackgroundColor` = `?android:attr/colorBackgroundFloating` — a
+TYPE_ATTRIBUTE reference to a FRAMEWORK attr. `typed_array_color`'s
+theme chase dead-ended there (framework attrs are never in the app
+arsc) and returned nothing; the androidx constructor's
+`getColorStateList` then yielded null/zero, the RoundRectDrawable
+fill paint kept its AOSP default color — which is opaque BLACK.
+Two-part fix, both AOSP-exact: (1) the chase now falls back to
+`framework_attr_color` at a framework-attr dead-end, mirroring the
+resolveAttribute dead-end repair; (2) added the missing
+`colorBackgroundFloating` light-theme value (flat white per AOSP
+`background_floating_material_light`). Verified: sharetoclipboard
+cards render white with correct text; oracle diff remaining is the
+missing settings checkboxes + bold headers (separate lanes). Tests
+3693 green.

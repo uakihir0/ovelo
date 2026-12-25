@@ -1211,6 +1211,10 @@ pub fn framework_attr_color(attr_id: u32) -> Option<u32> {
         0x0101042c => Some(0x1f00_0000), // colorControlHighlight
         0x0101042a => Some(0xde00_0000), // colorControlNormal (light)
         0x0101042b => Some(0xff96_968f), // colorControlActivated fallback
+        // AOSP light material theme: floating surfaces (dialogs, cards)
+        // paint over `@android:color/background_floating_material_light`
+        // which is flat white.
+        0x010104e2 => Some(0xffff_ffff), // colorBackgroundFloating (light)
         _ => None,
     }
 }

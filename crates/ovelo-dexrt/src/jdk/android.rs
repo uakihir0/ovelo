@@ -19160,6 +19160,15 @@ fn typed_array_color(vm: &mut Vm, h: u32, index: i32) -> Option<i32> {
             if ev.data_type != 0x02 {
                 return typed_entry_color(vm, &ev);
             }
+            // Dead-end at a framework attr (`?android:attr/x` the app's
+            // own theme never rebinds): AOSP resolves it through the
+            // framework theme — `cardBackgroundColor` in the stock
+            // CardView style is exactly `?android:colorBackgroundFloating`,
+            // and without this arm every unstyled card fell back to the
+            // paint-default opaque black.
+            if let Some(c) = crate::res::framework_attr_color(ev.data) {
+                return Some(c as i32);
+            }
         }};
     }
     if let Some(V::I32(style)) = pseudo_get(vm, h, view::P_TA_STYLE) {
