@@ -2810,6 +2810,65 @@ pub(crate) fn resolve_xml_style(vm: &Vm, sid: u32) -> u32 {
     }
 }
 
+/// AOSP TextView.setTextAppearance application: textAllCaps, textSize
+/// and textColor out of the appearance style chain onto the view's
+/// pseudo-state. Attr lookup tries the framework id first, then the
+/// app-namespace mirror — appcompat TextAppearances declare either
+/// depending on the library generation.
+fn apply_text_appearance(vm: &mut Vm, this: u32, sid: u32) {
+    const TEXT_ALL_CAPS_FW: u32 = 0x0101_038c;
+    const TEXT_SIZE_FW: u32 = 0x0101_0095;
+    const TEXT_COLOR_FW: u32 = 0x0101_0098;
+    let (caps, tsize) = {
+        let Some(res) = vm.apk_res.as_ref() else { return };
+        let item = |fw: u32, name: &str| {
+            res.style_item(sid, fw).or_else(|| {
+                res.attr_id_named(name).and_then(|aid| res.style_item(sid, aid))
+            })
+        };
+        let caps = item(TEXT_ALL_CAPS_FW, "textAllCaps").map(|ev| {
+            if ev.data_type == 0x01 {
+                res.integer_of(ev.data).map(|v| v != 0).unwrap_or(false)
+            } else {
+                ev.data != 0
+            }
+        });
+        // textSize is usually a reference to a dimen resource — typed_px
+        // on the bare reference type yields the resource id itself as a
+        // gigantic pixel count (usbgadget overflow panic, cont.10448), so
+        // dereference references through the dimen table first.
+        let tsize = item(TEXT_SIZE_FW, "textSize").and_then(|ev| {
+            if ev.data_type == 0x01 && ev.data != 0 {
+                res.dimen(ev.data)
+            } else if ev.data_type == 0x05 {
+                Some(crate::res::typed_px(ev))
+            } else {
+                None
+            }
+        }).filter(|px| (0.5..512.0).contains(px));
+        (caps, tsize)
+    };
+    if let Some(on) = caps {
+        pseudo_set(vm, this, P_ALL_CAPS, V::I32(on as i32));
+        if let Some(cur) = pseudo_get(vm, this, P_TEXT) {
+            set_text_value(vm, this, cur);
+        }
+    }
+    if let Some(px) = tsize {
+        if px > 0.0 {
+            pseudo_set(vm, this, P_TSIZE, V::F32(px));
+        }
+    }
+    if let Some(c) = style_attr_color(vm, sid, TEXT_COLOR_FW).or_else(|| {
+        let aid = vm.apk_res.as_ref()?.attr_id_named("textColor")?;
+        style_attr_color(vm, sid, aid)
+    }) {
+        pseudo_set(vm, this, P_TCOLOR, V::I32(c));
+        bump_invalid_seq(vm, this);
+    }
+    mark_layout_requested(vm, this);
+}
+
 fn style_attr_color(vm: &Vm, style: u32, attr_id: u32) -> Option<i32> {
     let fabdbg = crate::hotflags().fabdbg2;
     if fabdbg {
@@ -11157,6 +11216,19 @@ pub(crate) fn call(
             };
             pseudo_set(vm, this, P_TSIZE, V::F32(size * scale));
             mark_layout_requested(vm, this);
+            Some(None)
+        }
+        "setTextAppearance" => {
+            // AOSP TextView.setTextAppearance: pull textAllCaps/textSize/
+            // textColor out of the appearance style and apply them to the
+            // view. Without this the design library's programmatic tab /
+            // collapsing-title appearances were silent no-ops — TabLayout
+            // tabs never received their textAllCaps (usbgadget inverse-
+            // caps lane, cont.10448).
+            let sid = args.get(1).copied().map(i32v).unwrap_or(0);
+            if sid > 0 {
+                apply_text_appearance(vm, this, sid as u32);
+            }
             Some(None)
         }
         "setImageBitmap" | "setImageDrawable" | "setImageURI" | "setImageIcon"
@@ -21328,7 +21400,10 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
             let lines = if frame_w > 0 {
                 widths
                     .iter()
-                    .map(|w| ((*w + frame_w - 1) / frame_w).max(1))
+                    // i64 math: a pathological width near i32::MAX (bogus
+                    // dimension decode upstream) must not panic the whole
+                    // measure pass in debug builds.
+                    .map(|w| (((*w as i64) + (frame_w as i64) - 1) / (frame_w as i64)).max(1) as i32)
                     .sum()
             } else {
                 paragraphs.len() as i32
