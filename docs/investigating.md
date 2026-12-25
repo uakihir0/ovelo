@@ -75395,3 +75395,27 @@ journaled in-code: non-matching foreign-language buckets stay
 fallback-only rather than being eliminated outright (AOSP eliminates)
 so a string missing from default still resolves. Applies to ALL
 resource types uniformly (strings/layouts/drawables/styles/plurals).
+
+## cont.10429 — textAllCaps style-chain resolution landed (M3 mixed-case fixed)
+
+caps_from_style_chain in view.rs resolves AOSP precedence: XML style
+resource → constructor defStyleAttr theme binding (reusing
+themed_widget_style_in incl. the materialButtonStyle shadow), with the
+crucial textAppearance hop — the caps bit lives on the TEXT APPEARANCE,
+never the widget style (capsscan evidence: zero button widget styles
+declare it directly in either M2 or M3 apps;
+Base.TextAppearance.MaterialComponents.Button = true, the M3 typescale
+appearances declare explicit false). TYPE_ATTRIBUTE references
+(?attr/textAppearanceLabelLarge) resolve through the theme, and the
+framework TextAppearance.Material.Button (0x01030063) hardcoded true —
+the canonical appcompat all-caps source. VERIFIED: convertisseur
+'Convert' and osmosis 'Save logs'/'Rescan' now mixed-case matching
+oracle. Tests 3693 green. HONEST REMAINDERS: (1) Holo-era apps whose
+chains resolve nothing still fall back to the buttonish-caps default —
+childmonitor (theme parent framework 0x01030119) renders caps where
+the oracle renders mixed case; fixing faithfully needs the framework
+style table (Theme.Holo family semantics), not an approximation;
+(2) possible spinner-selected-item caps artifact in convertisseur
+needs verification; (3) Theme.Material-based framework apps with no
+library — silent chain — keep the caps default, which IS the correct
+framework behavior for those.
