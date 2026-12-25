@@ -74606,3 +74606,22 @@ load path is a remaining variant (candidates: cached ResourcesCompat
 overload with FontCallback, or the font key lost in a textAppearance
 restyle). Appbar title black-vs-white is a separate small lane.
 Tests 3693 green.
+
+## cont.10367 — paperlaunch catalog
+
+paperlaunch: permission dialog + toast render but the dialog body text
+overlaps itself heavily (multi-line collision family) and layout spilling
+— catalogued, not oracle-verified.
+
+## cont.10368 — window state checkpoint
+
+Sweep alive at idx ~654/1428. Count 592. Open priority lanes in order of
+corroboration: (1) bitmap bridge lane — transfer captures image data but
+leaf-draw sees image=false (chmupocasi cont.10364 evidence, affects
+babyphone/possin too); (2) gradient lane — setColors/setOrientation/
+setGradientType swallowed, needs transfer+render pipeline work sized
+multi-hour (cont.10357 analysis banked); (3) Compose surface background
+(salmontracker); (4) ConstraintLayout residual writeback (nfcalarmclock
+centering — one lane from counting); (5) bikalo font variant;
+(6) switch rendering/placement; (7) outlined-card stroke lane;
+(8) dialog width. Resources.getFont landed this window (cont.10366).
