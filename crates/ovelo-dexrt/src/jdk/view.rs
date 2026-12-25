@@ -2583,6 +2583,93 @@ pub(crate) fn view_theme(vm: &Vm, h: u32) -> u32 {
     vm.theme_id
 }
 
+/// textAllCaps resolution through the style chain, AOSP precedence:
+/// the XML `style` resource first, then the constructor defStyleAttr
+/// theme binding (materialButtonStyle & friends). Returns None when no
+/// source binds the attr — the caller's class-name default is the last
+/// resort. This is what keeps Material3 buttons mixed-case (M3 styles
+/// never declare textAllCaps, so the chain decides by what IS bound)
+/// while MaterialComponents buttons stay uppercase — the blanket
+/// button-class default rendered every M3/Holo button wrong
+/// (cont.10402/10408: osmosis, childmonitor, convertisseur).
+fn caps_from_style_chain(vm: &mut Vm, h: u32, desc: &str, attrs: V) -> Option<bool> {
+    const TEXT_ALL_CAPS: u32 = 0x0101_038c;
+    let style_attr = attrset_value(vm, attrs, "style");
+    let mut styles: Vec<u32> = Vec::with_capacity(2);
+    if let Some(V::I32(sid)) = style_attr {
+        let sid = sid as u32;
+        if sid >= 0x7f00_0000 {
+            styles.push(sid);
+        } else if (0x0101_0000..0x0102_0000).contains(&sid) {
+            // `style="@android:attr/buttonStyleSmall"` compiles to the
+            // bare framework attr id — chase it through the theme.
+            if let Some(ev) = theme_attr_entry(vm, sid) {
+                if ev.data_type == 0x01 && ev.data >= 0x7f00_0000 {
+                    styles.push(ev.data);
+                }
+            }
+        }
+    }
+    let theme = view_theme(vm, h);
+    if let Some(themed) = themed_widget_style_in(vm, desc, theme) {
+        if !styles.contains(&themed) {
+            styles.push(themed);
+        }
+    }
+    let res = vm.apk_res.as_ref()?;
+    for &style in &styles {
+        if let Some(ev) = res.style_item(style, TEXT_ALL_CAPS) {
+            // TYPE_INT_BOOLEAN payload: zero is false, anything else
+            // (usually 0xffffffff) is true.
+            return Some(ev.data != 0);
+        }
+    }
+    // The caps bit rarely sits on the widget style itself — button
+    // styles carry it in their textAppearance instead
+    // (Base.TextAppearance.MaterialComponents.Button declares it true,
+    // the M3 typescale appearances declare it false; neither widget
+    // style family declares it directly — capsscan evidence,
+    // cont.10429). Chase the appearance reference one hop.
+    const TEXT_APPEARANCE: u32 = 0x0101_0034;
+    for &style in &styles {
+        let mut cur = res.style_item(style, TEXT_APPEARANCE).cloned();
+        for _ in 0..4 {
+            let Some(ev) = cur.clone() else { break };
+            match ev.data_type {
+                // `?attr/textAppearanceLabelLarge` — a TYPE_ATTRIBUTE
+                // reference resolves against the THEME, never against
+                // the style carrying it (the naive same-style chase
+                // misses every M3 button, capsscan evidence cont.10429).
+                0x02 => {
+                    // The theme binds the appearance style id directly.
+                    if let Some(sid) = theme_style_ref(res, theme, ev.data) {
+                        if let Some(caps) = res.style_item(sid, TEXT_ALL_CAPS) {
+                            return Some(caps.data != 0);
+                        }
+                    }
+                    break;
+                }
+                0x01 if ev.data != 0 => {
+                    // Framework text appearances never sit in the app
+                    // arsc — the one that matters is AOSP
+                    // TextAppearance.Material.Button (0x01030063), the
+                    // canonical all-caps source every appcompat button
+                    // inherits.
+                    if ev.data == 0x0103_0063 {
+                        return Some(true);
+                    }
+                    if let Some(caps) = res.style_item(ev.data, TEXT_ALL_CAPS) {
+                        return Some(caps.data != 0);
+                    }
+                    break;
+                }
+                _ => break,
+            }
+        }
+    }
+    None
+}
+
 fn themed_widget_style_in(vm: &Vm, desc: &str, theme: u32) -> Option<u32> {
     let attr = if vm.extends_named(desc, "CheckBox") {
         0x0101_006c
@@ -16035,7 +16122,10 @@ fn factory_create_view(vm: &mut Vm, tag: &str, attrs: V, ctx: V, parent: u32) ->
             let is_buttonish = fdesc.contains("Button")
                 || vm.assignable_desc(&fdesc, "Landroid/widget/Button;");
             let attr_caps = attrset_value(vm, attrs, "textAllCaps").map(|v2| i32v(v2) != 0);
-            if attr_caps.unwrap_or(is_buttonish) {
+            let caps = attr_caps
+                .or_else(|| caps_from_style_chain(vm, h, &fdesc, attrs))
+                .unwrap_or(is_buttonish);
+            if caps {
                 pseudo_set(vm, h, P_ALL_CAPS, V::I32(1));
             }
         }
@@ -16131,7 +16221,9 @@ fn make_view_named(vm: &mut Vm, tag: &str, attrs: V, ctx: V) -> V {
         let is_buttonish = desc.contains("Button")
             || vm.assignable_desc(&desc, "Landroid/widget/Button;");
         let attr_caps = attrset_value(vm, attrs, "textAllCaps").map(|v| i32v(v) != 0);
-        let caps = attr_caps.unwrap_or(is_buttonish);
+        let caps = attr_caps
+            .or_else(|| caps_from_style_chain(vm, h, &desc, attrs))
+            .unwrap_or(is_buttonish);
         if caps {
             pseudo_set(vm, h, P_ALL_CAPS, V::I32(1));
             if let Some(cur) = pseudo_get(vm, h, P_TEXT) {
