@@ -76148,3 +76148,36 @@ measure in early generations that never re-measure, (c) static-layout text
 measurement inside dex onMeasure diverging from final draw widths at the
 sub-pixel level. Lane documented for the next deep window; breadth-first
 count hunting continues in parallel.
+
+## cont.10466 — easyxkcd toolbar-overflow lane: androidx source-level analysis (measure ruled OUT)
+
+Decisive evidence chain, easyxkcd toolbar (oracle: search/heart/share/help
+visible; ovelo: search/heart/overflow):
+
+1. Toolbar measures EXACTLY 411 — correct. ActionMenuView offered AT_MOST
+   395 — correct.
+2. ActionMenuItemView measured widths: 40px and 52px — SMALL and correct;
+   item-width inflation RULED OUT as the collapse cause.
+3. ActionMenuView padding reads (padL/padR): 0 — ruled out.
+4. androidx ActionMenuPresenter.flagActionItems (source verified):
+   requiresActionButton (showAsAction=always) items are flagged as action
+   buttons UNCONDITIONALLY — width and count limits do not apply.
+   requestsActionButton (ifRoom) items fit within mMaxItems and
+   mActionItemWidthLimit.
+5. ActionBarPolicy: maxActionButtons at widthDp 411 = 3; embedded width
+   limit = widthPixels/2 = 205 (ovelo density-1.0 pixels); overflow
+   reservation consumes one slot -> 2 ifRoom items + overflow EXACTLY
+   matches ovelo's rendering.
+6. CONCLUSION: ovelo's output is correct FOR ifRoom items. Oracle showing
+   FOUR icons implies some items are showAsAction=always. Therefore either
+   (a) the always flags never reach the dex MenuItemImpl fields (the
+   setShowAsAction interception forwards via virtual call — needs runtime
+   verification), or (b) the action item views are created but dropped in
+   ActionMenuView layout/view-creation. Next diagnostic: dump
+   P_MENU_SHOW_AS per item + count created ActionMenuItemViews vs laid-out
+   positions — one instrumented probe run.
+
+Bonus finding: getEmbeddedMenuWidthLimit uses PHYSICAL widthPixels — under
+a density-2.0 internal rendering lane this limit would DOUBLE in dp terms
+and change fitting behavior; the lane interacts with menu fitting and must
+be validated together.
