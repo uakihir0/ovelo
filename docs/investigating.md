@@ -75296,3 +75296,18 @@ decor path diverges). NEXT: BGDBG probe on lincal filtering LinearLayout
 panels — capture what bg value the panel carries and whether any fill
 paint executes. Also the dual-dialog overlap in lincal is a separate
 modality lane (only the topmost dialog should be visible).
+
+## cont.10422 — dialog-surface narrowing: panel HAS opaque bg (0xfffafafa)
+
+BGDBG on lincal (pkg felixwiemuth.lincal — always use pkg2apk field 1):
+the dialog panel h1121 LinearLayout carries P_BGCOLOR 0xfffafafa —
+opaque near-white. Hypothesis (b) transparent-resolution is DEAD. So
+either the panel fill never paints in the dialog compositing path, or
+the visible floating text is NOT inside the panel (content attached to
+the wrong parent / panel zero-sized or off-frame). NEXT: read the
+dialog_show tail — where the panel attaches to the dialog window/decor
+and how its frame is set; check whether the scan-content attaches inside
+the panel or directly to the decor. The overlap of title vs body within
+each dialog suggests the panel children ARE laid out but the panel fill
+draw is missing — most likely the compositing path skips bg fill for
+dialog-window roots or the panel isn't in the frame tree at all.
