@@ -74846,3 +74846,20 @@ change touched only the synthetic legacy actionbar buttons, but the
 bottom-nav black blobs and card boundary loss need a re-probe. NEXT
 SESSION: re-probe simple_random_stock; if confirmed, bisect cont.10382.
 Prior verified state: cont.10355 (cards white on grey, correct).
+
+## cont.10387 — simple_random_stock imgdraw evidence (regression investigation mid-flight)
+
+imgdraw on simple_random_stock: (a) a 350x350-src image blits at
+(0,45) scaled to 360x360 measured=360x430 — huge image overlapping the
+appbar/card region explains the top fragments; center transparent,
+nzalpha=38623/122500. Identity unknown — likely a header/hero or a
+mis-scaled icon; check which view h353 is and why it measures 360x430.
+(b) bottom-nav icons TRANSFER fine as 24x24 on AppCompatImageViews
+(incl. OverflowMenuButton 96x96) — the black-blob rendering is
+downstream: either leaf-draw image=false (bridge lane cont.10364) with
+a fallback blob, or tint/alpha misapplied. Regression window since
+cont.10355 verification: Resources.getFont (10366) or legacy-actionbar
+lane (10382) — but srs is appcompat not legacy so 10382 is unlikely;
+another possibility: this state EXISTED at 10355 and the verification
+was lenient. NEXT: re-read cont.10355 notes, probe h353 identity via
+BGDBG/IMGDRAW class filter, consider git-bisect with the probe harness.
