@@ -76478,3 +76478,20 @@ entirely (Amarok text?) — capture-state artifact, recapture needed.
 Count unchanged 593. Dominant shared blockers in priority order:
 measure/draw consistency (5+ apps), BottomNavigationView (3+ apps),
 span decoration, image transparency/corners.
+
+cont.10482 — adjudication round 2: measure family confirmed dominant
+====================================================================
+locationMapViewer: OSM tiles load over network on BOTH sides — but
+camera zoom/center differ, red pin missing in ovelo, minimap renders as
+a gray box (oracle: world overview inset). osmdroid camera/tile lanes —
+deep, cataloged. Not count.
+openchaoschess: logo renders perfectly on both sides (checkerboard +
+arrows + pawn vector!). All six red menu buttons present in order.
+Blocking gap is textbook measure family: buttons measure narrower than
+their text needs, so "SOLO PLAY"/"HOST GAME"/"JOIN GAME" wrap to two
+lines where oracle shows wide single-line pills. Bottom icon row also
+misplaces pieces. This is the CLEANEST measure-family reproduction yet —
+simple static menu, no dialogs, no async. Chosen as the investigation
+vehicle: button measured width vs rendered text width.
+peertubelive/packageexplorer: state-divergent or blank, deprioritized.
+Count unchanged 593.
