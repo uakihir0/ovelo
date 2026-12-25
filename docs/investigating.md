@@ -74166,3 +74166,21 @@ fall through. Verified: hertz's input and result fields now right-align
 matching the oracle. One mid-build test run showed 2 failures that did
 not reproduce in 4 consecutive clean runs — recorded as build-artifact
 flakiness, worth watching.
+
+## cont.10333 — breadth catalogue: flashcard/hsl/keytab/aurdroid lanes
+
+- **flashcard (quchen)**: structure correct (folder list + FAB) but theme
+  colors wrong: oracle light-blue rounded buttons with centered dark
+  text vs ovelo dark-slate rectangular buttons with left white text;
+  FAB red vs navy with missing "+" glyph. Shared lanes: button theme
+  fill resolution, button text gravity (center default), FAB tint/icon.
+- **hsl.main**: wizard renders near-oracle (title bar, dots, NEXT
+  navigation verified working across 3 pages) BUT (a) subtle noise
+  texture in background where oracle is clean white — background
+  drawable scaling/opacity lane, (b) core function blocked at database
+  download (possibly dead upstream server — oracle comparison needed
+  to attribute), (c) NEXT button arrow position. Not countable.
+- **keytab**: settings render but glyphs missing (emoji/symbols as
+  overlapping blobs) + toggle/text overlap family.
+- **aurdroid**: form renders but chips are black boxes — chip content
+  or text-on-chip color lane.
