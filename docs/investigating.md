@@ -76004,3 +76004,41 @@ artifact, caps button wrapping (density width). Corroborates the
 cardview/gradient lane as the dominant modern-app visual gap and adds
 the segmented-button lane (M3 SegmentedButtonGroup selection state
 missing) to the catalog. Evidence: sw3-1278 vs sa-oracle.
+
+## cont.10461 — density-quantization hypothesis FALSIFIED; real-Android Roboto provisioned
+
+The cont.10459/10460 density-2.0 root-cause claim does not survive scrutiny:
+wrap decisions are density-INVARIANT under exact scaling — text width and
+view width both scale by the density factor, so the ratio (and therefore
+the wrap) is unchanged. Width quantization is also absent in practice:
+`char_advances` accumulates f32 advances with a single final ceil (Minikin
+behavior), so there is no per-char integer quantization for density to
+relieve. Direct measurement with fontTools confirms the direction is wrong
+as well: the REAL Android Roboto (shipped inside apksim's runtime fonts
+directory, Apache-2.0) measures "Create a new category to start" at 13px as
+175.01px — WIDER than the googlefonts-repo Roboto ovelo had (173.54px) —
+yet the oracle does not wrap it. The text is not too wide; the effective
+container width / measure-vs-draw wrap consistency is the real lane.
+
+What was done instead (verified):
+- ~/.ovelo/fonts now carries the real Android Roboto family extracted from
+  apksim's runtime (Regular/Medium/Bold/Light; old googlefonts copies in
+  fonts/old-googlefonts). hhea metrics of real Roboto: ascent 1900 descent
+  -500 upm 2048 (line height ratio ~1.17em, tighter than the googlefonts
+  build's 1.32em) — this matches on-device Android line spacing more
+  closely AND slightly widens text toward oracle truth.
+- Regression check after the swap: blitzmail dark settings unchanged and
+  correct (orange accent headers, dark surface); hertz unchanged with both
+  spinner carets intact. memento still wraps — expected, since font width
+  was never the cause.
+
+Open lane redefinition (replaces the density-2.0 implementation plan):
+the line-overlap family (memento/metronome/monocles) is a measure-vs-draw
+or measure-vs-layout consistency defect — memento posdbg evidence: view
+measured h=34 (two lines at 13px) while draw-time wrap produces 3 lines,
+i.e. the wrap width at measure time was looser than the final layout width,
+or measure ran before the final text/width existed. Correct fix: make
+measure use the same effective width the layout pass will produce, and
+re-measure when text or width changes. The density-2.0 internal-rendering
+lane survives ONLY as a glyph-sharpness improvement, deprioritized behind
+correctness lanes.
