@@ -21086,6 +21086,49 @@ fn view_text_layout(vm: &mut Vm, this: u32) -> V {
     layout
 }
 
+/// Widget-style-chain textSize resolution, mirroring caps_from_style_chain:
+/// the button-family widget styles almost never declare textSize directly —
+/// it sits on their textAppearance (Material textSize is 14sp there) — so
+/// the hop goes style → textAppearance reference → appearance's textSize,
+/// with TYPE_ATTRIBUTE appearance references resolved against the theme.
+fn tsize_from_widget_style(vm: &mut Vm, this: u32, desc: &str) -> Option<f32> {
+    const TEXT_SIZE_FW: u32 = 0x0101_0095;
+    const TEXT_APPEARANCE: u32 = 0x0101_0034;
+    let theme = view_theme(vm, this);
+    let style = themed_widget_style_in(vm, desc, theme)?;
+    let res = vm.apk_res.as_ref()?;
+    fn dimen_of(res: &crate::res::ApkResources, ev: &ovelo_apk::arsc::EntryValue) -> Option<f32> {
+        match ev.data_type {
+            0x01 if ev.data != 0 => res.dimen(ev.data),
+            0x05 => Some(crate::res::typed_px(ev)),
+            _ => None,
+        }
+    }
+    let size_item = |res: &crate::res::ApkResources, sid: u32| -> Option<f32> {
+        res.style_item(sid, TEXT_SIZE_FW)
+            .and_then(|ev| dimen_of(res, ev))
+            .or_else(|| {
+                let aid = res.attr_id_named("textSize")?;
+                res.style_item(sid, aid).and_then(|ev| dimen_of(res, ev))
+            })
+            .filter(|px| (0.5..512.0).contains(px))
+    };
+    if let Some(px) = size_item(res, style) {
+        return Some(px);
+    }
+    let ev = res.style_item(style, TEXT_APPEARANCE)?.clone();
+    match ev.data_type {
+        // `?attr/textAppearanceButton` — theme-resolved, mirroring the
+        // caps chain (M3 buttons wire their appearances this way).
+        0x02 => {
+            let sid = theme_style_ref(res, theme, ev.data)?;
+            size_item(res, sid)
+        }
+        0x01 if ev.data != 0 => size_item(res, ev.data),
+        _ => None,
+    }
+}
+
 fn view_text_size(vm: &mut Vm, this: u32) -> f32 {
     match pseudo_get(vm, this, P_TSIZE) {
         Some(V::F32(f)) => Some(f),
@@ -21113,6 +21156,28 @@ fn view_text_size(vm: &mut Vm, this: u32) -> f32 {
                 .and_then(|r| r.style_item(id as u32, 0x0101_0095))
                 .and_then(|ev| style_dimen_px(vm, ev)),
             _ => None,
+        }
+    })
+    .or_else(|| {
+        // Widget style chain: the material button family carries textSize
+        // on its textAppearance (14sp) rather than as a view attribute —
+        // unresolved it fell through to the 16px default and every
+        // material button rendered oversized text that wrapped inside its
+        // own width (mobileledger CREATE PROFILE/RESTORE, openchaoschess
+        // menu buttons, cont.10463).
+        let desc = class_of(vm, V::Ref(this));
+        let textish = desc.contains("Button")
+            || desc.contains("TextView")
+            || desc.contains("EditText")
+            || vm.assignable_desc(&desc, "Landroid/widget/TextView;");
+        if textish {
+            let px = tsize_from_widget_style(vm, this, &desc);
+            if let Some(px) = px {
+                pseudo_set(vm, this, P_TSIZE, V::F32(px));
+            }
+            px
+        } else {
+            None
         }
     })
     .unwrap_or(16.0)
