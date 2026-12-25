@@ -76947,3 +76947,23 @@ resolution (bottomnav 5 + tonal buttons 2 + math rows 1 = 8 apps),
 (2) measure family / density-linked text metrics (6+ apps),
 (3) toolbar icon row + activity label (4+), (4) CardView rounded card
 surfaces (3+), (5) enabled-state rendering (2+).
+
+cont.10501 — tonal surface lane: mechanism analysis
+====================================================
+Material component backgrounds do NOT flow through XML attributes or
+host styled-background lookup: the library dex constructors themselves
+run obtainStyledAttributes(attrs, R.styleable.X, defStyleAttr, defStyleRes)
+and call setBackground/setSupportBackground with what they mine — for
+BottomNavigationView the chain is bottomNavigationStyle (theme attr) →
+Widget.MaterialComponents.BottomNavigationView → android:background =
+?attr/colorSurface. The black-strip evidence therefore localizes the
+failure inside the dex-executed style resolution chain: either (1) the
+theme's bottomNavigationStyle binding is never found (library-attr
+resolution gap — material attrs live in the APP package 0x7f since the
+library merges into the apk), (2) the style lookup succeeds but the
+?attr/colorSurface reference inside it is not dereferenced through the
+theme, or (3) the mined color reaches a setBackground variant that is a
+silent no-op for these host views. All three are independently testable
+with OVELO_THEMEDBG on ftpclient — next investigation step. This lane
+now carries 8+ adjudicated near-miss apps, making it the highest-value
+single measurement-fidelity target ahead of density-2.0.
