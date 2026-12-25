@@ -74241,3 +74241,13 @@ Verified: bus art renders large; tasks.org onboarding intact.
 Residual lanes: the bus view measures 100x100 vs oracle ~240dp
 (measurement lane), and upscaled 24px rasters pixelate — the crisp
 fix is re-rasterizing vectors at target size (deep).
+
+## cont.10338 — babyphone near-miss: photo/font/theme lanes
+
+babyphone renders a rich screen (purple bg, tiles with icons, live
+timer, red phone button) but vs oracle: (a) the baby's PHOTO inside
+the yellow frame is missing — bundled image-asset loading lane;
+(b) "Baby" should be a handwritten script font — custom asset-font
+lane; (c) app bar renders green vs oracle purple — theme color lane;
+(d) phone button square vs circle FAB. Not counted. The tiles, icons,
+timer and layout all match.
