@@ -74644,3 +74644,24 @@ library styles do). The bar color must be applied programmatically —
 yet nothing paints. Next probe: trace setBackgroundColor/setBackground
 calls on those handles (bgwrite flag) to see whether the write happens
 and what color resolution yields. Open.
+
+## cont.10371 — futharkboard headers: no programmatic setBackground either
+
+bgwrite trace: zero setBackground/setBackgroundColor calls reach the
+header TextViews — only window/appbar/tabs/buttons. The dark bars are
+neither XML attrs nor styles nor runtime writes on the text views
+themselves; they must be separate container/divider views or the
+section layout structure itself. Next step: locate the section layout
+(static scan filtered on literal text missed it — headers use @string
+refs; scan by string-resource id instead). Open, probe infra committed.
+
+## cont.10372 — session checkpoint for continuation
+
+Count 592. Sweep alive idx ~658. All committed/pushed through
+cont.10371. Active lane queue (priority): bitmap bridge lane
+(cont.10364 evidence — highest corroboration), gradient lane
+(cont.10357 analysis), Compose surface (salmontracker), ConstraintLayout
+writeback residual (nfcalarmclock — closest near-miss), futharkboard
+header structure (cont.10370-71), bikalo font variant, switch
+rendering, outlined-card stroke, dialog width. Resources.getFont +
+ColorDrawable + framework-attr dead-end lanes landed this window.
