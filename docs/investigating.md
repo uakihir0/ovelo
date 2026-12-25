@@ -74718,3 +74718,17 @@ MaterialCardView lane but this card's bg color IS present, so the
 missing piece is corner radius + elevation shadow specifically);
 (b) vertical spacing metrics differ slightly. Not counted. This is one
 of the closest near-misses — card corners+elevation is the blocker.
+
+## cont.10378 — intentintercept near-miss: switch + nav-icon lanes deepen
+
+intentintercept: rows/version/subtitles all present and correct content.
+Deviations vs oracle: (a) switches render as tiny white circles at the
+right edge vs oracle's teal switch pills — switch rendering lane
+confirmed again (shape+color+track); (b) oracle's appbar has a CLOSE X
+nav icon at top-right which ovelo LACKS — compare cont.10374 where
+forro_lyrics HAS a nav icon oracle lacks: the nav-icon visibility lane
+is inconsistent in both directions — investigate the single chain that
+decides nav-icon presence; (c) appbar title centered vs oracle's
+start-aligned (gravity lane per toolbar type); (d) subtitles should be
+smaller grey (textAppearance lane). Not counted. The switch lane is now
+corroborated across volumescroll/intentintercept/keytab — high value.
