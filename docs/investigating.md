@@ -76211,3 +76211,29 @@ configuration pipeline (Robolectric) reports metrics inconsistent with its
 visual geometry — density/widthDp-sensitive logic (menu fitting,
 measure-spec math) must be validated against SOURCE-LEVEL math, not just
 oracle pixels.
+
+## cont.10468 — gradient shader lane LANDED (math unit-tested; end-to-end validation pending a suitable app)
+
+Implementation (commit dadfde7bc): LinearGradient/RadialGradient
+constructors captured (geometry, color/position stops, tile mode),
+resolved into copyable PaintState snapshots, evaluated per-pixel.
+CRITICAL path-fill fix: raster_path_to_bitmap previously filled flat
+with zero shader evaluation — the exact shape RoundRectDrawableWithShadow
+shadows take (drawPath with Radial/LinearGradient paints). Path fills
+now inverse-map device pixels into user space for shader sampling.
+Unit tests: clamp/repeat/mirror tiling, per-channel interpolation with
+rounding, even spacing — all green (3729 lib tests).
+
+HONEST validation status: end-to-end UNVERIFIED. scorehub constructs
+ZERO gradients (measdbg-confirmed) — its cards are MaterialShapeDrawable
+(material library), a DIFFERENT lane: rounded corners ride solid path
+fills, elevation shadows use Paint shadow-layer blur — unimplemented.
+notificationlog shows no cards on the permission/empty screens, so its
+RoundRectDrawableWithShadow path never fires either. The lane is
+correct-by-construction but needs an app that visibly constructs these
+gradients for validation.
+
+NEW LANE (dominant in modern apps): MaterialShapeDrawable — scorehub
+cards flush white-on-white because the shadow layer is the only visible
+delimiter and shadow blur is unimplemented. Rounded corners may already
+render via solid path fills but are invisible without the shadow.
