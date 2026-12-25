@@ -2290,7 +2290,7 @@ fn filter_list_len(vm: &Vm, h: u32, key: u32) -> usize {
     }
 }
 
-fn insets_obj(vm: &mut Vm, l: i32, t: i32, r: i32, b: i32) -> V {
+pub(crate) fn insets_obj(vm: &mut Vm, l: i32, t: i32, r: i32, b: i32) -> V {
     let v = host(vm, "Landroid/graphics/Insets;", HostState::Empty);
     if let V::Ref(h) = v {
         pseudo_set(vm, h, P_RECT_L, V::I32(l));
@@ -2333,6 +2333,14 @@ pub(crate) fn insets_none(vm: &mut Vm) -> V {
         vm.fw_singletons.insert(KEY.to_string(), h);
     }
     v
+}
+
+/// Real device system-bar insets: Android 15 enforces edge-to-edge, so
+/// apps lay out full-screen with the status bar (24dp) and gesture nav
+/// bar (24dp, measured against apksim oracles) delivered as insets —
+/// cont.10534. Density here is 1.0, so dp == px.
+pub(crate) fn system_bar_insets(vm: &mut Vm) -> V {
+    insets_obj(vm, 0, 24, 0, 24)
 }
 
 fn insets_of(vm: &mut Vm, args: &[V]) -> V {

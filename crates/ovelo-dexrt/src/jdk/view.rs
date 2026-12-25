@@ -13186,6 +13186,22 @@ pub(crate) fn call(
             Some(None)
         }
         "measure" => {
+            // Static system-window insets (Android 15 edge-to-edge truth,
+            // cont.10534): a fitsSystemWindows view gains the insets as
+            // padding exactly once — AOSP applies them at every traversal
+            // but ovelo's insets never change, so the steady state is
+            // identical. This is what lifts material appbars the 24px the
+            // oracle shows behind the status bar.
+            if view_fits_system_windows(vm, this)
+                && pseudo_get(vm, this, u32::MAX - 5174).is_none()
+            {
+                pseudo_set(vm, this, u32::MAX - 5174, V::I32(1));
+                let pl = pint(vm, this, P_PAD_L) + 0;
+                let pt = pint(vm, this, P_PAD_T) + 24;
+                let pr = pint(vm, this, P_PAD_R) + 0;
+                let pb = pint(vm, this, P_PAD_B) + 24;
+                set_padding_state(vm, this, pl, pt, pr, pb);
+            }
             // DIAGNOSTIC (cont.10154): rewrite AT_MOST-0 height spec to
             // UNSPECIFIED at the interception point so every measure path
             // (including dex behavior dispatches) is covered. Env-gated.
@@ -15735,15 +15751,29 @@ pub(crate) fn call(
         // Legacy Insets-returning getters (pre-API30 androidx still uses
         // them) — uniformly zero insets, same truth as the Type-based
         // getInsets arm.
-        "getSystemWindowInsets" | "getStableInsets" | "getSystemGestureInsets"
-        | "getMandatorySystemGestureInsets" | "getTappableElementInsets"
+        "getSystemWindowInsets" | "getStableInsets"
+            if class == "Landroid/view/WindowInsets;" =>
+        {
+            Some(Some(super::android::system_bar_insets(vm)))
+        }
+        "getSystemGestureInsets" | "getMandatorySystemGestureInsets"
+        | "getTappableElementInsets"
             if class == "Landroid/view/WindowInsets;" =>
         {
             Some(Some(super::android::insets_none(vm)))
         }
-        "getSystemWindowInsetLeft" | "getSystemWindowInsetTop" | "getSystemWindowInsetRight"
-        | "getSystemWindowInsetBottom" | "getStableInsetLeft" | "getStableInsetTop"
-        | "getStableInsetRight" | "getStableInsetBottom"
+        "getSystemWindowInsetTop" | "getStableInsetTop"
+            if class == "Landroid/view/WindowInsets;" =>
+        {
+            Some(Some(V::I32(24)))
+        }
+        "getSystemWindowInsetBottom" | "getStableInsetBottom"
+            if class == "Landroid/view/WindowInsets;" =>
+        {
+            Some(Some(V::I32(24)))
+        }
+        "getSystemWindowInsetLeft" | "getSystemWindowInsetRight"
+        | "getStableInsetLeft" | "getStableInsetRight"
             if class == "Landroid/view/WindowInsets;" =>
         {
             Some(Some(V::I32(0)))
@@ -15778,11 +15808,17 @@ pub(crate) fn call(
         "getInsets" | "getInsetsIgnoringVisibility" | "isVisible"
             if class == "Landroid/view/WindowInsets;" =>
         {
-            // Zero insets: no system bars are carved out of our window.
+            let mask = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+            let t = if mask & 1 != 0 { 24 } else { 0 };
+            let b = if mask & 2 != 0 { 24 } else { 0 };
             Some(Some(match ret(sig) {
-                "Z" => V::I32(0),
+                "Z" => V::I32(if mask & 3 != 0 { 1 } else { 0 }),
                 "Landroid/graphics/Insets;" => {
-                    super::android::insets_none(vm)
+                    if t == 0 && b == 0 {
+                        super::android::insets_none(vm)
+                    } else {
+                        super::android::insets_obj(vm, 0, t, 0, b)
+                    }
                 }
                 _ => V::I32(0),
             }))
