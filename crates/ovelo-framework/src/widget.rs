@@ -1883,6 +1883,7 @@ mod tests {
             stroke_w: 1.0,
             fake_bold: false,
             blend_mode: 0,
+            bitmap_shader: None,
             font_key: 0,
         };
         let ops = vec![
@@ -1929,6 +1930,7 @@ mod tests {
             stroke_w: 1.0,
             fake_bold: false,
             blend_mode: 0,
+            bitmap_shader: None,
             font_key: 0,
         };
         let ops = vec![
@@ -2025,7 +2027,8 @@ mod stroke_probe_tests {
                     stroke_w: 1.0,
                     fake_bold: false,
                     blend_mode: 0,
-                font_key: 0,
+                    bitmap_shader: None,
+                    font_key: 0,
                 },
             },
         ];

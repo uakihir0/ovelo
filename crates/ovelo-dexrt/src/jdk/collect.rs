@@ -3598,6 +3598,40 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
             || rdesc.contains("EmptySet;")
             || rdesc.contains("Unmodifiable");
         if structural && (rdesc == "Ljava/util/Arrays$ArrayList;" || fully_immutable) {
+            // OpenJDK does not treat every inherited structural call as an
+            // unconditional throw: on an EMPTY backing the operation never
+            // reaches the mutating iterator/remove path and is a no-op.
+            // jsoup depends on this exact edge — leaf Elements start with
+            // Collections.EMPTY_LIST and text() clears it before replacing
+            // it with a mutable NodeList. Unmodifiable wrappers are the
+            // exception: they override these methods and throw eagerly.
+            let empty_inherited_noop = rdesc == "Ljava/util/Arrays$ArrayList;"
+                || rdesc.contains("EmptyList;")
+                || rdesc.contains("EmptySet;");
+            if empty_inherited_noop && list_len(vm, h) == Some(0) {
+                match name {
+                    "clear" => return Ok(Some(None)),
+                    "removeAll" | "retainAll" | "removeIf" => {
+                        return Ok(Some(Some(V::I32(0))))
+                    }
+                    "remove" if params(sig).first() != Some(&"I") => {
+                        return Ok(Some(Some(V::I32(0))))
+                    }
+                    "removeObject" => return Ok(Some(Some(V::I32(0)))),
+                    "addAll"
+                        if args
+                            .get(if params(sig).len() == 2 { 2 } else { 1 })
+                            .and_then(|v| match v {
+                                V::Ref(sh) => list_len(vm, *sh),
+                                _ => None,
+                            })
+                            == Some(0) =>
+                    {
+                        return Ok(Some(Some(V::I32(0))))
+                    }
+                    _ => {}
+                }
+            }
             return Err(vm.throw_builtin(
                 "Ljava/lang/UnsupportedOperationException;",
                 "fixed-size or immutable collection",
@@ -4072,7 +4106,18 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
             // the sorted, duplicate-free invariant instead of copying in
             // source order.
             if let Some(V::Ref(sh)) = args.get(1).copied() {
-                let src = list_snapshot(vm, sh);
+                // Custom guest collections (androidx ArrayMap's values/keySet
+                // views, kotlin collection builders, app-defined types) keep
+                // their element store in dex-shaped fields, so no host backing
+                // snapshot exists. Java still observes their elements because
+                // ArrayList(Collection) drains the collection's own
+                // iteration contract; do the same instead of minting an empty
+                // copy (media3 never saw its sessions through values()).
+                let src = match list_snapshot(vm, sh) {
+                    Some(items) => Some(items),
+                    None if sh != 0 => collection_elements_rt(vm, sh)?,
+                    None => None,
+                };
                 if crate::hotflags().cctordbg {
                     eprintln!(
                         "[cctordbg] <init> {} sig={sig} srcclass={} srclen={:?} dstbacked={}",
@@ -11409,6 +11454,157 @@ mod set_tests {
         .is_ok());
         assert_eq!(list_get(&vm, copy, 0), Some(high));
         assert_eq!(list_get(&vm, copy, 1), Some(low));
+    }
+
+    #[test]
+    fn collection_copy_constructor_drains_a_guest_iterator() {
+        use ovelo_dex::testdex::{build, c4, C, M};
+
+        fn patch(bytes: &mut [u8], needle: u16, value: u16) {
+            let mut hits = 0;
+            for i in (0..bytes.len().saturating_sub(1)).step_by(2) {
+                if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == needle {
+                    bytes[i..i + 2].copy_from_slice(&value.to_le_bytes());
+                    hits += 1;
+                }
+            }
+            assert_eq!(hits, 1, "placeholder {needle:#x}");
+        }
+
+        let collection_iface = C {
+            ext: true,
+            class: "Ljava/util/Collection;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let iterator_iface = C {
+            ext: true,
+            class: "Ljava/util/Iterator;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        };
+        let iter = C {
+            ext: false,
+            class: "LOneShotIter;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &["Ljava/util/Iterator;"],
+            sfields: &[],
+            ifields: &[("I", "i")],
+            methods: vec![
+                M {
+                    name: "<init>",
+                    lits: &[],
+                    ret: "V",
+                    params: &[],
+                    is_virtual: false,
+                    regs: 1,
+                    ins: 1,
+                    outs: 0,
+                    insns: vec![0x000e],
+                    tries: vec![],
+                },
+                M {
+                    name: "hasNext",
+                    lits: &[],
+                    ret: "Z",
+                    params: &[],
+                    is_virtual: true,
+                    regs: 2,
+                    ins: 1,
+                    outs: 0,
+                    insns: vec![
+                        0x1052, 0x9993, // iget v0,v1,i
+                        0x0038, 0x0004, // if-eqz v0,+4
+                        c4(0, 0),
+                        0x000f,
+                        c4(0, 1),
+                        0x000f,
+                    ],
+                    tries: vec![],
+                },
+                M {
+                    name: "next",
+                    lits: &["guest-item"],
+                    ret: "Ljava/lang/Object;",
+                    params: &[],
+                    is_virtual: true,
+                    regs: 2,
+                    ins: 1,
+                    outs: 0,
+                    insns: vec![
+                        c4(0, 1),
+                        0x1059, 0x9994, // iput v0,v1,i
+                        0x001a, 0x9995, // const-string v0,"guest-item"
+                        0x0011,
+                    ],
+                    tries: vec![],
+                },
+            ],
+        };
+        let collection = C {
+            ext: false,
+            class: "LOneShotCollection;",
+            sup: Some("Ljava/lang/Object;"),
+            ifaces: &["Ljava/util/Collection;"],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![
+                M {
+                    name: "<init>",
+                    lits: &[],
+                    ret: "V",
+                    params: &[],
+                    is_virtual: false,
+                    regs: 1,
+                    ins: 1,
+                    outs: 0,
+                    insns: vec![0x000e],
+                    tries: vec![],
+                },
+                M {
+                    name: "iterator",
+                    lits: &[],
+                    ret: "Ljava/util/Iterator;",
+                    params: &[],
+                    is_virtual: true,
+                    regs: 2,
+                    ins: 1,
+                    outs: 1,
+                    insns: vec![
+                        0x0022, 0x9991, // new-instance v0,LOneShotIter;
+                        0x1070, 0x9992, 0x0000, // invoke-direct {v0},<init>
+                        0x0011,
+                    ],
+                    tries: vec![],
+                },
+            ],
+        };
+        let (mut bytes, ix) = build(&[collection_iface, iterator_iface, iter, collection]);
+        patch(&mut bytes, 0x9991, ix.t("LOneShotIter;") as u16);
+        patch(&mut bytes, 0x9992, ix.m("LOneShotIter;", "<init>") as u16);
+        patch(&mut bytes, 0x9993, ix.f("LOneShotIter;", "i") as u16);
+        patch(&mut bytes, 0x9994, ix.f("LOneShotIter;", "i") as u16);
+        patch(&mut bytes, 0x9995, ix.s_idx("guest-item") as u16);
+        let mut vm = Vm::new(DexFile::open(bytes).unwrap()).unwrap();
+        let src = vm.alloc_instance_raw("LOneShotCollection;").unwrap();
+        let dst_v = host(&mut vm, "Ljava/util/ArrayList;", HostState::Empty);
+        let V::Ref(dst) = dst_v else { panic!("arraylist host") };
+        assert!(list_call(
+            &mut vm,
+            "<init>",
+            "(Ljava/util/Collection;)V",
+            &[V::Ref(dst), V::Ref(src)]
+        )
+        .is_ok());
+        let items = list_snapshot(&vm, dst).unwrap_or_default();
+        assert_eq!(items.len(), 1, "guest iterator elements must seed the copy");
+        assert_eq!(sv(&vm, items[0]).as_deref(), Some("guest-item"));
     }
 
     #[test]
@@ -24197,6 +24393,41 @@ mod arrays_aslist_probe_tests {
         };
         let add = crate::jdk::call(&mut vm, "Ljava/util/Collections$EmptyList;", "add", "(Ljava/lang/Object;)Z", &[l, V::I32(1)]);
         assert!(add.is_err(), "emptyList mutation must throw UOE");
+    }
+
+    /// OpenJDK's empty immutable/fixed lists inherit AbstractList.clear,
+    /// which performs no iterator removal when size is zero. jsoup relies
+    /// on that edge: Element.text() unconditionally clears a child list
+    /// that is still Collections.EMPTY_LIST for leaf elements, then
+    /// replaces it with a mutable NodeList. Throwing here leaves episode
+    /// shownotes stuck behind their loading spinner.
+    #[test]
+    fn empty_fixed_lists_clear_is_a_no_op() {
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let empty = crate::jdk::call(&mut vm, "Ljava/util/Collections;", "emptyList", "", &[])
+            .ok().flatten().flatten().expect("emptyList result");
+        let clear = crate::jdk::call(&mut vm, "Ljava/util/Collections$EmptyList;", "clear", "", &[empty]);
+        assert!(clear.is_ok(), "emptyList.clear() is a no-op on the empty list");
+
+        let arr = vm.alloc_array("Ljava/lang/Object;", vec![]);
+        let aslist = crate::jdk::call(&mut vm, "Ljava/util/Arrays;", "asList", "", &[arr])
+            .ok().flatten().flatten().expect("asList result");
+        let clear = crate::jdk::call(&mut vm, "Ljava/util/Arrays$ArrayList;", "clear", "", &[aslist]);
+        assert!(clear.is_ok(), "empty Arrays.asList().clear() is a no-op");
+
+        let singleton = crate::jdk::call(&mut vm, "Ljava/util/Collections;", "singletonList", "", &[V::I32(1)])
+            .ok().flatten().flatten().expect("singletonList result");
+        let clear = crate::jdk::call(&mut vm, "Ljava/util/Collections$SingletonList;", "clear", "", &[singleton]);
+        assert!(clear.is_err(), "clearing a non-empty immutable list still throws");
     }
 }
 

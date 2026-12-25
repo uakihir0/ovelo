@@ -68,8 +68,10 @@ update it when a leaf closes.
 
 - **OpenKeychain**: the intermittent fastadapter startup crash was closed by
   correct host SparseArray ascending-key order and bitwise-complement
-  `indexOfKey` miss semantics (0/6 crashes in verification). A useful
-  key-management UI flow still needs verification.
+  `indexOfKey` miss semantics (0/6 crashes in verification). Creation
+  onboarding now drives end-to-end through typed name/email into the final
+  identity-confirmation screen after the LinearLayout used-extent fix; actual
+  key generation and broader key-management UI still need verification.
 - **Census surface**: the census-driven defect-mining campaign is saturated for
   currently probed dimensions: boot across eight apps plus tap, type, swipe,
   fling, long-press, and DPAD focus navigation. High-frequency interaction
@@ -73493,6 +73495,249 @@ unmasked (inputType password rendering lane), eye-toggle icon missing,
 KAŜI-button outcome unverified (probe tap x=180 missed the x16-88
 button — retest x≈50). Oracle KAŜI flow captured at sk-oracle-kasi.png.
 
+## cont.10237 — AntennaPod live podcast workflow: search → subscribe → streaming
+
+AntennaPod is now a deep major-app positive rather than a boot/navigation
+shell. The verified live chain is: online search for `noagenda` returns real
+Apple/Podcast Index results with decoded cover art; selecting No Agenda and
+subscribing downloads/parses the real RSS feed (`FeedDbWriter` adds it as a
+new feed); episode detail renders real metadata and jsoup-cleaned shownotes;
+`Stream` reaches media3/ExoPlayer preparation and playback. In two final
+probes `AudioPlayerFragment.currentPosition` advanced continuously
+(00:20:38→00:20:44 and 00:21:10→00:21:23), the playback tree exposed Pause
+controls and a real position/duration pair, and there were no Playback
+error/Source error, BundleableByteArray, BufferOverflowException, or
+divide-by-zero failures. Evidence:
+`docs/app-screenshots/app-antennapod-streaming-7f9e53880.png` and
+`docs/app-screenshots/app-antennapod-player-9e47e68d8.png`.
+
+Root-fix chain across the branch:
+
+- okhttp `ResponseBody` construction is structural rather than positional
+  (3976e9884): R8's synthetic constructor permutation no longer nulls the
+  source capture, so Podcast Index JSON parsing and image loading complete.
+- Glide rounded covers rasterize BitmapShader-backed round-rect fills
+  (67c74b9b9) instead of black silhouettes; BitmapFactory decode options
+  supply bounds/sampling/density/inBitmap semantics (763e47925).
+- jsoup shownotes survive empty immutable collection mutation no-ops
+  (7c28484a2); media3 startup sees the single enabled media-button receiver
+  (2349bf193) and the dense immutable-set backing array rather than hash
+  holes (725625d67).
+- Collection copy constructors now drain guest iterators when no host
+  backing snapshot exists. androidx/media3 collection views otherwise copied
+  as empty and session/controller state disappeared.
+- Filter stream inherited `in`/`out` fields are coherent for both reads and
+  guest writes. media3's ReusableBufferedOutputStream resets the delegate
+  field per cache segment; mirroring only constructor state kept writing to
+  the first closed file.
+- SharedMemory.create uses the requested byte size rather than mistaking the
+  string-name handle for a size, and IBinder.getSuggestedMaxIpcSizeBytes
+  reports AOSP's 64KiB budget. This closes the media3 BundleableByteArray
+  artwork/position-sync BufferOverflowException/ArithmeticException chain.
+- ConnectivityManager.getNetworkInfo now reports the single host network as
+  connected Wi-Fi for Network/TYPE_WIFI lookups and does not fabricate a
+  mobile network, so AntennaPod does not take the cellular fallback path.
+- Service teardown is a FIFO main-queue lifecycle task instead of jumping
+  ahead of already queued application work. The service registry entry stays
+  alive until that task runs; a start/rebind that wins the queue race cancels
+  the teardown envelope and reuses the same service object. This matches the
+  media3 race where the short-lived controller unbinds while the queued
+  player update is what starts the foreground playback service.
+
+Regression evidence: focused service-ordering/cancellation, guest-collection,
+filter-stream, SharedMemory/IPC, and NetworkInfo tests; full `cargo test -q
+-p ovelo-dexrt` 3712 passed/0 failed; strict workspace clippy
+(`--lib --bins -- -D warnings`) and all-target clippy both green. A tasks.org
+creation smoke probe using semantic `clickview Create new task` also persisted
+its sqlite row and was cleaned up. Honest remaining caveats: MediaCodec is
+still a pass-through/timing emulation and AudioTrack a consumption model
+rather than decoded-PCM/host-speaker audition, the post-start RedirectChecker
+`interrupted` line is nonfatal, and player visual fidelity has not been
+oracle-compared.
+
+## cont.10238 — Tasks.org creation/list workflow: style-only GONE visibility
+
+Tasks.org now verifies beyond editor input: a real visual-center FAB tap opens
+the task editor, typed text back-saves into sqlite, and a fresh main-list boot
+renders the donation card, the `No due date` group header, and multiple task
+rows in correct positions. Evidence:
+`docs/app-screenshots/app-tasks-list-f0347544b.png`.
+
+Root-caused list-collapse lane: `res/yy.xml`'s horizontal content row contains
+a `0dp`/`layout_weight=100` FrameLayout followed by a plain divider View whose
+only visibility binding lives in `@style/vertical_divider`
+(`android:visibility=gone`). The runtime's visibility reads honored explicit
+`setVisibility` state and direct XML attributes, but not the constructor style
+chain. The divider therefore stayed visible and consumed the exact 360px row
+width in the probe, leaving no distributable horizontal space for the weighted
+content frame. RecyclerView children and even the empty state existed in the
+tree, but the host frames collapsed to width zero.
+
+Runtime fix: visibility resolution is centralized as effective View state.
+Explicit pseudo-state still wins, then direct XML and the constructor style
+chain (`style`, defStyleAttr, defStyleRes) resolve through the resource table,
+with XML enum values (`1`/`2`) normalized to View constants (`4`/`8`). The same
+effective value now drives `getVisibility`, render extraction, gone-child
+measurement skipping, focus/scroll/touch filtering, and the `setVisibility`
+unchanged short-circuit. String-form `gone`/`invisible` compatibility is
+preserved.
+
+Regression evidence: `xml_style_visibility_gone_applies_to_view_state` and
+`style_gone_divider_does_not_starve_weighted_horizontal_child` unit tests;
+full `cargo test -q -p ovelo-dexrt` 3714 passed/0 failed/33 ignored plus the
+integration test; strict workspace clippy (`--lib --bins -- -D warnings`)
+green. `tools/tasks-create-verify.sh` now passes end-to-end after correcting
+its stale FAB coordinate from (164,689), which hit empty content, to the
+visual FAB center (315,740): `PASS: created task persisted to sqlite`. The
+same stale coordinate was corrected in `tools/tasks-firstboot-verify.sh` but
+that longer gate was not rerun here. `--all-targets` clippy currently stops in
+pre-existing unrelated `ovelo-ui` test code on two manual-range-contains
+lints; the strict production workspace gate is green.
+
+Honest remaining caveats: immediately after insertion, recycled rows can carry
+unanimated negative translations and overlap the donation/header rows until a
+reload (the systemic framework-animator lane, not sqlite or list measurement);
+fresh boot layout is correct. Style-supplied `layout_width`/`layout_height`
+still are not generally merged into generated LayoutParams, a separate lane
+masked here because the divider is GONE. Task editing, reminders, CalDAV sync,
+and settings remain unverified.
+
+## cont.10239 — Programmatic TextView.setText fires TextWatchers; OpenCalculator evaluates
+
+OpenCalculator's keypad-to-evaluation chain is now live end-to-end. The
+deterministic probe taps `7`, `+`, `5`, `=`; digit writes echo in the input,
+the result display is rewritten through its watcher-driven live evaluation,
+and equals commits the correct result. The final capture shows `12`, and the
+freshly appended history row is `7+5`/`12`. Evidence:
+`docs/app-screenshots/app-opencalc-7plus5-12-textwatcher.png`.
+Older persisted `7+5`/`0` rows in the same history are pre-fix data, not a
+current evaluation failure.
+
+This was not the initially suspected generic coroutine/compose wedge. The app
+is classic View/XML, keypad taps reached the right MaterialButtons, the XML
+`onClick` handlers ran, `lifecycleScope`/`Dispatchers.Main` round trips ran,
+and programmatic `setText` itself wrote text (digits could echo). The missing
+contract was narrower: `setText` did not notify registered `TextWatcher`s, so
+OpenCalculator's `onTextChanged -> updateResultDisplay()` evaluator never ran.
+AOSP programmatic whole-text replacement is not silent: it emits
+`beforeTextChanged(old, 0, oldlen, newlen)`, then
+`onTextChanged(new, 0, oldlen, newlen)`, then `afterTextChanged`.
+
+The dispatch shape explains why an earlier builtin-only fix could not affect
+production: `ovelo-framework`'s guest bridge registers exact host
+implementations of `TextView/EditText/Button.setText`, and those call
+`Vm::set_view_text` directly rather than the hardcoded `jdk::view::call`
+builtin. Watcher notification therefore belongs in the shared low-level text
+writer. It is now centralized there: before/change callbacks use the
+whole-replacement lengths, suppression is nesting-safe for input commits that
+already emit precise incremental callbacks, and `afterTextChanged` receives
+the view-backed editable object so editable mutations can write back through
+the existing editable-target lane. Direct input-connection commits are
+explicitly suppressed from the generic full-replacement pair to avoid double
+notification.
+
+Regression evidence: `programmatic_set_text_notifies_text_watchers` exercises
+the shared `Vm::set_view_text` lane used by the guest bridge and checks the
+whole-replacement callback arguments plus editable materialization;
+`input_connection_commit_does_not_double_notify_text_watchers` checks that an
+input commit retains precise `(start=3, removed=0, added=1)` notification
+arguments rather than being overwritten by a duplicate full replacement. Full
+`cargo test -q -p ovelo-dexrt` is 3716 passed/0 failed/33 ignored plus the
+integration test; strict workspace clippy (`--lib --bins -- -D warnings`) is
+green. The final production binary was timestamp-verified before the live
+probe. A fossify Notes typing smoke also visibly appended `hello world` after
+the pre-existing `Census note` text; the pixel gate itself false-failed because
+that seeded fixture content means the placeholder-tail heuristic no longer
+applies. Honest caveats: cosmetic purple overlay/backspace artifacts remain on
+the calculator keypad, scientific functions and history detail interaction are
+unverified, and the editable object is the runtime's host-backed approximation
+rather than AOSP's real mutable TextView buffer.
+
+## cont.10240 — MaterialButton background ripples no longer become fake icons
+
+OpenCalculator's remaining purple rounded-square keypad overlays are closed.
+They were not the backspace vector itself and were not a live ripple paint. The
+runtime's icon fallback reused the broad ActionMenuItemView object-graph scan
+for MaterialButton. On iconless digit/operator keys that scan reached the
+view's own `RippleDrawable` background; once any small raster inside that
+ripple graph became available, `image_pixels` adopted it as button "icon"
+content and the host composed it beside the key label. `OVELO_IMGDBG2` showed
+exactly that binding (`scan hit ... class=Landroid/graphics/drawable/RippleDrawable;`) on the affected MaterialButtons. Raster availability varied
+by boot/frame, explaining why only some keys carried the purple fragments.
+
+Static dex evidence pinned the real contract. OpenCalculator's R8 output
+renames MaterialButton instance fields to single letters, but exactly one
+direct field remains typed `Landroid/graphics/drawable/Drawable;` (`i`), and
+`getIcon`/`setIcon` are simple `iget`/`iput` accesses to the same field index
+(`0x0aaf`). `setIconResource` resolves the resource to a Drawable before
+calling `setIcon`; no resource-id scan is needed for this class.
+
+The extraction lane now matches that contract: MaterialButton uses only a
+deterministic scan of direct fields whose declared type is exactly Drawable,
+explicitly rejecting the view's background and foreground decorations; the
+legacy broad graph scan is limited to ActionMenuItemView, and the explicit
+XML `icon` attr fallback remains after it. Regression coverage pins both
+sides: a RippleDrawable stored in a Drawable-typed field but registered as
+the view background must yield no icon, while a non-decoration direct typed
+Drawable still yields the real icon.
+
+Live evidence: the timestamp-verified production binary boots OpenCalculator
+with zero legacy scan hits for the keypad handles, and the deterministic
+`7 + 5 =` probe still computes `12`. The final surface capture
+`docs/app-screenshots/app-opencalc-7plus5-12-no-key-overlay.png` shows the
+result with clean digit/operator keys and the correct backspace vector.
+`cargo test -q -p ovelo-dexrt` is green at 3718 passed / 0 failed / 33
+ignored plus the integration test, and strict workspace clippy
+(`--lib --bins -- -D warnings`) is green. One first full-suite attempt parked
+in the unrelated parallel `nio_channels_end_to_end_roundtrip` accept flake;
+that test passed immediately in isolation and the rerun full suite was green.
+Honest remaining caveat: scientific-row/keypad symbol ordering still needs a
+separate oracle-checked investigation (`%`/`^` placement appears swapped
+against the reference capture).
+
+## cont.10241 — LinearLayout consumed extents; OpenKeychain wizard reaches CREATE KEY
+
+OpenKeychain's reported email-step stall was not fragment logic, email
+validation, focus, or click-listener delivery. A deterministic probe booted
+the wizard, typed `Alice`, and tapped the visible-name `Next` control. Before
+the fix the bottom action row did not rasterize at all and `tapview` resolved
+`Next` at logical y=864 — outside the 360x780 surface — while `clickview`
+(bypassing hit-testing) advanced immediately. That split isolated the defect
+to measure/layout rather than the wizard's dex behavior.
+
+The frame chain showed the exact measurement error: the activity's vertical
+LinearLayout contains a 56px Toolbar followed by a match_parent fragment
+FrameLayout. The FrameLayout measured 780px instead of the remaining 724px,
+so the fragment RelativeLayout extended past the surface and its
+alignParentBottom button row was pushed below the hit-testable/rasterable
+window. The existing implementation passed zero `heightUsed`/`widthUsed` for
+every LinearLayout child, citing cont.10140/10141. That earlier reading was
+too broad: AOSP `measureVertical` really computes
+`usedHeight = totalWeight == 0 ? mTotalLength : 0`, and `measureHorizontal`
+has the symmetric `usedWidth` rule. The zero-used behavior applies only once
+a layout weight has joined the pass, not to ordinary fixed + match_parent
+stacks.
+
+The host fallback now tracks first-pass total weight in child order and
+forwards the consumed running extent on the orientation axis while that total
+is zero. The cross axis remains unused, matching
+`measureChildBeforeLayout`; weighted-child deferral/distribution is unchanged.
+Regression coverage pins both axes: the vertical Toolbar + match_parent case
+measures 724px after a 56px fixed sibling (red before the fix: 780), and the
+horizontal mirror measures 304px after a 56px fixed sibling.
+
+Live evidence with a timestamp-verified production binary: `tapview Next` now
+resolves inside the surface at logical `(270,768)`, the name step advances,
+typing `alice@example.com` advances again, and the final confirmation renders
+Name `Alice`, Email `alice@example.com`, and the `CREATE KEY` action.
+Evidence: `docs/app-screenshots/app-openkeychain-createkey-final-d00306d3d.png`. Full `cargo test -q -p ovelo-dexrt` is green at 3720
+passed / 0 failed / 33 ignored plus the integration test; strict workspace
+clippy (`--lib --bins -- -D warnings`) is green. A follow-on CREATE KEY tap
+was delivered, but key generation did not settle within the first 10-second
+idle window, so actual crypto completion remains an open separate lane. The
+wizard bottom row is also still visually compressed (about 23px rather than a
+full list-preferred-item height); that is a fidelity lane, not the navigation
+blocker fixed here.
 ## cont.10237 — Writer コンビニエンスメソッド仮想委譲根治 (869f7f3da) + expreval 分析
 
 expreval (com.github.gianlucanitti.expreval、非難読化小型) の調査で **java.io.Writer の仮想委譲セマンティクス欠陥**を根治:

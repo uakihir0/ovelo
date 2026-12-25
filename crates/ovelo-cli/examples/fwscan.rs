@@ -14,7 +14,7 @@ fn main() {
             for e in &t.entries {
                 names.insert(e.res_id, format!("{}:{}", t.name, e.key));
                 if t.name == "style" {
-                    if let Some(_v) = &e.value { } 
+                    if let Some(_v) = &e.value { }
                     styles.insert(e.res_id, (e.key.clone(), e.parent, e.items.clone()));
                 }
                 if t.name == "attr" {

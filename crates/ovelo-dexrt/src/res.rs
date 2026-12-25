@@ -1158,6 +1158,13 @@ impl ApkResources {
             },
         );
         res.styles.insert(
+            0x7f10_0108,
+            StyleDef {
+                parent: 0,
+                items: vec![(0x0101_00dc, int(2))], // android:visibility=gone
+            },
+        );
+        res.styles.insert(
             0x7f10_0105,
             StyleDef {
                 parent: 0,

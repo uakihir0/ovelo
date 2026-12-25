@@ -765,6 +765,20 @@ pub struct JsonReaderState {
     pub root_used: bool,
 }
 
+/// Reference to the bitmap backing a `BitmapShader`, together with its
+/// tiling behavior. The heap handle is enough here because Android's
+/// shader itself is a live reference to the bitmap, not a copy of its
+/// pixels.
+#[derive(Debug, Clone, Copy)]
+pub struct BitmapShaderRef {
+    /// Bitmap heap handle sampled by the shader.
+    pub bitmap: u32,
+    /// Horizontal tile mode: 0 clamp, 1 repeat, 2 mirror.
+    pub tile_x: u8,
+    /// Vertical tile mode: 0 clamp, 1 repeat, 2 mirror.
+    pub tile_y: u8,
+}
+
 /// Snapshot of a `Paint` object's state at draw time.
 #[derive(Debug, Clone, Copy)]
 pub struct PaintState {
@@ -786,6 +800,8 @@ pub struct PaintState {
     pub fake_bold: bool,
     /// `setBlendMode`: 0 = SRC_OVER/default, 1 = CLEAR.
     pub blend_mode: u8,
+    /// `setShader(new BitmapShader(...))`, when one is installed.
+    pub bitmap_shader: Option<BitmapShaderRef>,
     /// Custom-font registry key from the paint's typeface; 0 = platform.
     pub font_key: u32,
 }
@@ -1385,6 +1401,7 @@ mod tests {
             stroke_w: 0.0,
             fake_bold: false,
             blend_mode: 0,
+            bitmap_shader: None,
             font_key: 0,
         };
         assert_eq!(p.draw_argb(), 0xFF112233u32 as i32, "untinted verbatim");
@@ -1399,6 +1416,7 @@ mod tests {
             stroke_w: 0.0,
             fake_bold: false,
             blend_mode: 0,
+            bitmap_shader: None,
             font_key: 0,
         } };
         assert_eq!(tinted.draw_argb(), 0xFF00FF00u32 as i32, "full-alpha tint");
@@ -1413,6 +1431,7 @@ mod tests {
             stroke_w: 0.0,
             fake_bold: false,
             blend_mode: 0,
+            bitmap_shader: None,
             font_key: 0,
         } };
         let got = half.draw_argb() as u32;

@@ -566,6 +566,10 @@ pub struct ManifestInfo {
 pub struct IntentFilterEntry {
     /// Qualified activity class name.
     pub activity: String,
+    /// Whether the owning component is enabled (`android:enabled=false`
+    /// components still appear in PackageInfo but never resolve through
+    /// PackageManager intent queries).
+    pub enabled: bool,
     /// Declared action names.
     pub actions: Vec<String>,
     /// Declared category names.
@@ -605,6 +609,7 @@ pub fn parse_manifest(b: &[u8]) -> Result<ManifestInfo> {
     let mut filter_launcher = false;
     let mut in_filter = false;
     let mut filter_owner: Option<String> = None;
+    let mut filter_owner_enabled = true;
     let mut filter_actions: Vec<String> = Vec::new();
     let mut filter_categories: Vec<String> = Vec::new();
     let mut filter_mime_types: Vec<String> = Vec::new();
@@ -612,6 +617,7 @@ pub fn parse_manifest(b: &[u8]) -> Result<ManifestInfo> {
     let mut component_is_activity = false;
     let mut component_is_receiver = false;
     let mut component_is_service = false;
+    let mut component_enabled = true;
     let mut filter_owner_is_receiver = false;
     let mut filter_owner_is_service = false;
     // Name of the provider element currently open, if any — meta-data
@@ -637,6 +643,7 @@ pub fn parse_manifest(b: &[u8]) -> Result<ManifestInfo> {
                 if let Some(act) = filter_owner.take() {
                     let entry = IntentFilterEntry {
                         activity: act,
+                        enabled: filter_owner_enabled,
                         actions: std::mem::take(&mut filter_actions),
                         categories: std::mem::take(&mut filter_categories),
                         mime_types: std::mem::take(&mut filter_mime_types),
@@ -666,6 +673,7 @@ pub fn parse_manifest(b: &[u8]) -> Result<ManifestInfo> {
                 component_is_activity = false;
                 component_is_receiver = false;
                 component_is_service = false;
+                component_enabled = true;
             }
             if popped == "provider" {
                 cur_provider = None;
@@ -789,6 +797,7 @@ pub fn parse_manifest(b: &[u8]) -> Result<ManifestInfo> {
                     });
                     component_is_activity = true;
                     component_is_receiver = false;
+                    component_enabled = !matches!(el.android("enabled"), Some(Value::Bool(false)));
                     if std::env::var("OVELO_MANIFESTDBG").is_ok() {
                         eprintln!("[manifestdbg] activity {q} theme-lookup={:?} attrs={}", el.android("theme"), el.attrs.iter().map(|a| a.name.clone()).collect::<Vec<_>>().join(","));
                     }
@@ -804,6 +813,7 @@ pub fn parse_manifest(b: &[u8]) -> Result<ManifestInfo> {
                 component_is_activity = false;
                 component_is_receiver = false;
                 component_is_service = true;
+                component_enabled = !matches!(el.android("enabled"), Some(Value::Bool(false)));
                 if let Some(n) = el.android_str("name") {
                     let q = qualify(&info.package, n);
                     cur_service_for_filter = Some(q.clone());
@@ -816,6 +826,7 @@ pub fn parse_manifest(b: &[u8]) -> Result<ManifestInfo> {
                 component_is_activity = false;
                 component_is_service = false;
                 component_is_receiver = true;
+                component_enabled = !matches!(el.android("enabled"), Some(Value::Bool(false)));
                 if let Some(n) = el.android_str("name") {
                     let q = qualify(&info.package, n);
                     cur_receiver_for_filter = Some(q.clone());
@@ -884,6 +895,7 @@ pub fn parse_manifest(b: &[u8]) -> Result<ManifestInfo> {
                 filter_launcher = false;
                 filter_owner_is_receiver = component_is_receiver;
                 filter_owner_is_service = component_is_service;
+                filter_owner_enabled = component_enabled;
                 filter_owner = if component_is_receiver {
                     cur_receiver_for_filter.clone()
                 } else if component_is_service {
@@ -935,6 +947,7 @@ pub fn parse_manifest(b: &[u8]) -> Result<ManifestInfo> {
             if let Some(act) = filter_owner.take() {
                 let entry = IntentFilterEntry {
                     activity: act,
+                    enabled: filter_owner_enabled,
                     actions: std::mem::take(&mut filter_actions),
                     categories: std::mem::take(&mut filter_categories),
                     mime_types: std::mem::take(&mut filter_mime_types),
@@ -1153,6 +1166,58 @@ mod tests {
         assert_eq!(filter.categories, ["android.intent.category.DEFAULT"]);
         assert_eq!(filter.mime_types, ["text/*"]);
         assert_eq!(filter.schemes, ["content"]);
+    }
+
+    #[test]
+    fn receiver_intent_filters_carry_component_enabled_state() {
+        let strings = [
+            "manifest",     // 0
+            "package",      // 1
+            "com.test.app", // 2
+            "application",  // 3
+            "receiver",     // 4
+            "name",         // 5
+            ".LegacyReceiver", // 6
+            "enabled",      // 7
+            "intent-filter",// 8
+            "action",       // 9
+            "android.intent.action.MEDIA_BUTTON", // 10
+            ".Media3Receiver", // 11
+        ];
+        let mut doc = Vec::new();
+        doc.extend(RES_XML_TYPE.to_le_bytes());
+        doc.extend(8u16.to_le_bytes());
+        doc.extend(8u32.to_le_bytes());
+        doc.extend(str_pool_utf8(&strings));
+        doc.extend(start_elem(0, &[(0xffff_ffff, 1, 2, TYPE_STRING, 2)]));
+        doc.extend(start_elem(3, &[]));
+        for (name_idx, enabled) in [(6u32, 0u32), (11u32, 1u32)] {
+            doc.extend(start_elem(
+                4,
+                &[
+                    (0xffff_ffff, 5, name_idx, TYPE_STRING, name_idx),
+                    (0xffff_ffff, 7, 0xffff_ffff, TYPE_INT_BOOLEAN, enabled),
+                ],
+            ));
+            doc.extend(start_elem(8, &[]));
+            doc.extend(start_elem(9, &[(0xffff_ffff, 5, 10, TYPE_STRING, 10)]));
+            doc.extend(end_elem(9));
+            doc.extend(end_elem(8));
+            doc.extend(end_elem(4));
+        }
+        doc.extend(end_elem(3));
+        doc.extend(end_elem(0));
+
+        let info = parse_manifest(&doc).unwrap();
+        assert_eq!(info.receiver_intent_filters.len(), 2);
+        assert!(
+            !info.receiver_intent_filters[0].enabled,
+            "legacy media-button receiver is disabled"
+        );
+        assert!(
+            info.receiver_intent_filters[1].enabled,
+            "media3 media-button receiver is enabled"
+        );
     }
 
     #[test]

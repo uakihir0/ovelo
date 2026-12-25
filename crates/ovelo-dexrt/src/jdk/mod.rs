@@ -57,7 +57,7 @@ pub(crate) const P_MIN_DAYS: u32 = u32::MAX - 6;
 /// The `P_TYPE` pseudo key (Intent MIME type).
 pub(crate) const P_TYPE: u32 = u32::MAX - 75;
 /// The `P_PACKAGE` pseudo key (Intent package restriction).
-pub(crate) const P_PACKAGE: u32 = u32::MAX - 76;
+pub const P_PACKAGE: u32 = u32::MAX - 76;
 pub(crate) const P_BINDER_INTERFACE: u32 = u32::MAX - 77;
 pub(crate) const P_BINDER_DESCRIPTOR: u32 = u32::MAX - 78;
 /// The `P_COMPONENT` pseudo key (Intent component, `*Info` package).
@@ -438,6 +438,9 @@ pub(crate) const P_THREAD_TID: u64 = 0xFFFD_FE34;
 pub(crate) const P_TC_START: u64 = 0xFFFD_FE35;
 pub(crate) const P_TC_END: u64 = 0xFFFD_FE36;
 pub(crate) const P_TC_TEXT: u64 = 0xFFFD_FE37;
+/// Pseudo-runnable payload: service handle whose ordered destruction the
+/// queued task performs.
+pub(crate) const P_SERVICE_DESTROY: u64 = 0xFFFD_FE38;
 
 pub(crate) fn now_ms() -> i64 {
     std::time::SystemTime::now()
@@ -1551,6 +1554,18 @@ fn rt_out<T>(vm: &mut Vm, r: Rt<T>) -> std::result::Result<T, ovelo_error::Ovelo
 }
 
 fn dispatch_task(vm: &mut Vm, r: u32) -> std::result::Result<Option<V>, ovelo_error::OveloError> {
+    if let Some(V::Ref(service)) = pseudo_get(vm, r, P_SERVICE_DESTROY) {
+        // A start/rebind that wins the main-queue race removes the pending
+        // entry; the already queued teardown envelope then becomes a no-op,
+        // matching ActivityManager's service-state arbitration.
+        if let Some(pos) = vm.pending_destroy.iter().position(|h| *h == service) {
+            vm.pending_destroy.remove(pos);
+            vm.services.retain(|_, live| *live != service);
+            let out = vm.call_virtual_rt(service, "onDestroy", &[]);
+            rt_out(vm, out)?;
+        }
+        return Ok(None);
+    }
     if let Some(V::Ref(task)) = pseudo_get(vm, r, P_ASYNC_PROGRESS_TASK) {
         let params = pseudo_get(vm, r, P_ASYNC_PARAMS).unwrap_or(V::Ref(0));
         let out = vm.call_virtual_rt(task, "onProgressUpdate", &[params]);
@@ -3463,6 +3478,47 @@ pub(crate) fn guest_list_backing(
         // Arrays sort before host delegates so a guest collection's own
         // element store always beats a wrapped delegate object.
         cands.sort_by_key(|x| usize::from(!matches!(vm.heap.get(*x), Some(Obj::Array { .. }))));
+    }
+    // Immutable hash collections keep both the dense element array and
+    // a sparse hash-table array in sibling fields. Obfuscation can hide
+    // every window-int name (Guava's RegularImmutableSet carries size,
+    // mask and hash as one-letter ints), so the size-based scorer below
+    // never engages. Density itself still separates the candidates:
+    // the iteration array is full while the open-addressed hash table
+    // is mostly null. Order multiple array candidates by that density
+    // before falling back to capacity — otherwise HashMap field order
+    // randomly picks the sparse table and copy constructors import its
+    // holes as null elements (AntennaPod/Media3 SessionCommands).
+    if size_field.is_none() && off_field == 0 && !ring {
+        let array_count = cands
+            .iter()
+            .filter(|x| matches!(vm.heap.get(**x), Some(Obj::Array { .. })))
+            .count();
+        if array_count > 1 {
+            let density_key = |x: u32| -> (usize, usize) {
+                let (len, non_null) = match vm.heap.get(x) {
+                    Some(Obj::Array { data, .. }) => (
+                        data.len(),
+                        data.iter()
+                            .filter(|v| !matches!(v, V::Ref(0) | V::I32(0)))
+                            .count(),
+                    ),
+                    Some(Obj::Host {
+                        state: HostState::List(l),
+                        ..
+                    }) => (
+                        l.len(),
+                        l.iter()
+                            .filter(|v| !matches!(v, V::Ref(0) | V::I32(0)))
+                            .count(),
+                    ),
+                    _ => (0, 0),
+                };
+                let density = (non_null * 1000).checked_div(len).unwrap_or(0);
+                (usize::MAX - density, len)
+            };
+            cands.sort_by_key(|&x| density_key(x));
+        }
     }
     // Immutable hash collections keep both the dense element array and
     // a sparse hash-table array in sibling fields. HashMap iteration order
@@ -6609,6 +6665,25 @@ fn context_service_name(n: &str) -> &'static str {
 /// fields the guest reads before writing (`PackageInfo.versionCode`,
 /// `DisplayMetrics.density`, `Point.x`…).
 pub(crate) fn ifield(vm: &Vm, h: u32, owner: &str, name: &str) -> Option<V> {
+    // Filter stream constructors store their delegate in P_DATA, while
+    // guest subclasses read the inherited protected field through refs
+    // rebound to intermediate framework owners (`BufferedOutputStream.out`
+    // rather than the declaring `FilterOutputStream.out`). Host framework
+    // classes have no dex field declarations to canonicalize through, so
+    // answer the inherited field from that constructor state instead of
+    // fabricating null (media3 ReusableBufferedOutputStream.close).
+    if name == "out"
+        && (owner == "Ljava/io/FilterOutputStream;"
+            || host_supers(owner).contains(&"Ljava/io/FilterOutputStream;"))
+    {
+        return Some(pseudo_get(vm, h, P_DATA).unwrap_or(V::Ref(0)));
+    }
+    if name == "in"
+        && (owner == "Ljava/io/FilterInputStream;"
+            || host_supers(owner).contains(&"Ljava/io/FilterInputStream;"))
+    {
+        return Some(pseudo_get(vm, h, P_DATA).unwrap_or(V::Ref(0)));
+    }
     // android.system.StructStat public final fields — the object carries
     // the AOSP field order in a HostState::List (minted by Os.stat/lstat).
     if owner == "Landroid/system/StructStat;" {

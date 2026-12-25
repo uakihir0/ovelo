@@ -1484,6 +1484,45 @@ fn styled_int_attr(vm: &Vm, h: u32, name: &str, attr_id: u32, theme_default: boo
     None
 }
 
+/// XML/style visibility enum (0=visible, 1=invisible, 2=gone) mapped to
+/// the `View` constants (0/4/8). Some legacy pseudo-state paths stored
+/// the enum directly, so normalize those encodings as well.
+fn view_visibility_constant(n: i32) -> i32 {
+    match n {
+        1 | 4 => 4,
+        2 | 8 => 8,
+        _ => 0,
+    }
+}
+
+/// Effective visibility with the same precedence as the framework View
+/// constructor: an explicit `setVisibility` pseudo-state wins, then the
+/// XML attribute and the constructor style chain (`style`, defStyleAttr,
+/// defStyleRes). Tasks.org's pane divider carries `visibility=gone` only
+/// in `@style/vertical_divider`; treating it as visible starves the
+/// `0dp`-width weighted task list of all horizontal space.
+fn effective_visibility(vm: &Vm, h: u32) -> i32 {
+    if let Some(V::I32(v)) = pseudo_get(vm, h, P_VIS) {
+        return view_visibility_constant(v);
+    }
+    match attr_find(vm, h, "visibility") {
+        Some(V::I32(n)) => return view_visibility_constant(n),
+        Some(V::Ref(r)) => {
+            if let Some(text) = s(vm, r) {
+                return match text.as_str() {
+                    "invisible" | "1" => 4,
+                    "gone" | "2" => 8,
+                    _ => 0,
+                };
+            }
+        }
+        _ => {}
+    }
+    styled_int_attr(vm, h, "visibility", 0x0101_00dc, false)
+        .map(view_visibility_constant)
+        .unwrap_or(0)
+}
+
 fn resource_entry_res_id(
     vm: &Vm,
     ev: &ovelo_apk::arsc::EntryValue,
@@ -2304,11 +2343,50 @@ pub fn xfer_probe(vm: &Vm, h: u32) -> Option<(u32, u32, std::rc::Rc<Vec<u8>>)> {
     view_content_image(vm, h, true)
 }
 
+/// MaterialButton's icon is one direct instance field declared exactly
+/// Drawable. R8 renames the field but not its type, and setIconResource
+/// resolves to a Drawable before setIcon stores it. The view's own
+/// background/foreground are drawable-typed as well and are explicitly
+/// excluded: iconless calculator keys otherwise adopt fragments of their
+/// ripple background as fake icons.
+fn material_button_icon_scan(vm: &Vm, h: u32) -> Option<(u32, u32, std::rc::Rc<Vec<u8>>)> {
+    let decoration = |fh: u32| {
+        matches!(pseudo_get(vm, h, P_BACKGROUND_DRAWABLE), Some(V::Ref(bh)) if bh == fh)
+            || matches!(pseudo_get(vm, h, P_FOREGROUND_DRAWABLE), Some(V::Ref(fh2)) if fh2 == fh)
+    };
+    let mut entries: Vec<(crate::GIdx, V)> = match vm.heap.get(h) {
+        Some(Obj::Instance { fields, .. }) => fields.iter().map(|(g, v)| (*g, *v)).collect(),
+        _ => Vec::new(),
+    };
+    entries.sort_unstable_by_key(|(g, _)| *g);
+    let hit = entries.iter().find_map(|(g, v)| {
+        let V::Ref(fh) = v else { return None };
+        if *fh == 0 || decoration(*fh) {
+            return None;
+        }
+        if vm.field_type_desc(*g).as_deref() != Some("Landroid/graphics/drawable/Drawable;") {
+            return None;
+        }
+        let px = image_pixels(vm, *v);
+        if px.is_some() && crate::hotflags().imgdbg2 {
+            eprintln!("[micon] h{h} direct-icon hit field={g:x} via {v:?}");
+        }
+        px
+    });
+    if hit.is_none() && crate::hotflags().imgdbg2 {
+        eprintln!("[micon] h{h} direct-icon miss fields={}", entries.len());
+    }
+    hit
+}
+
 pub(crate) fn view_content_image(
     vm: &Vm,
     h: u32,
     icon_only: bool,
 ) -> Option<(u32, u32, std::rc::Rc<Vec<u8>>)> {
+    let cd_scan = class_of(vm, V::Ref(h));
+    let material_button = cd_scan.contains("MaterialButton")
+        || vm.extends_named(&cd_scan, "MaterialButton");
     let raw_image = pseudo_get(vm, h, P_IMAGE);
     if crate::hotflags().imgdbg {
         let raw_desc = match raw_image {
@@ -2347,10 +2425,11 @@ pub(crate) fn view_content_image(
                 // whole appcompat TextView family and the compound lane
                 // above reads empty forever (cont.1349: zero hook fires
                 // across every menu item while dex setIcon provably runs).
-                let cd_scan = class_of(vm, V::Ref(h));
-                let amiv = cd_scan.contains("ActionMenuItemView")
-                    || cd_scan.contains("MaterialButton")
-                    || vm.extends_named(&cd_scan, "MaterialButton");
+                // MaterialButton uses the precise typed-field lane below;
+                // the broad ActionMenuItemView graph scan is far too noisy
+                // for it (the view's own ripple background is a direct
+                // drawable candidate).
+                let amiv = cd_scan.contains("ActionMenuItemView") && !material_button;
                 if crate::hotflags().imgdbg2 {
                     eprintln!("[micon] h{h} scan-gate amiv={amiv} icon_only={icon_only}");
                 }
@@ -2445,6 +2524,13 @@ pub(crate) fn view_content_image(
                     eprintln!("[micon] h{h} scan miss fields={}", candidates.len());
                 }
                 hit
+            })
+            .or_else(|| {
+                if material_button {
+                    material_button_icon_scan(vm, h)
+                } else {
+                    None
+                }
             })
             .or_else(|| attr_find(vm, h, "icon").and_then(|v| image_pixels(vm, v)))
     })
@@ -2568,39 +2654,36 @@ fn caps_from_style_chain(vm: &mut Vm, h: u32, desc: &str, attrs: V) -> Option<bo
     // cont.10429). Chase the appearance reference one hop.
     const TEXT_APPEARANCE: u32 = 0x0101_0034;
     for &style in &styles {
-        let mut cur = res.style_item(style, TEXT_APPEARANCE).cloned();
-        for _ in 0..4 {
-            let Some(ev) = cur.clone() else { break };
-            match ev.data_type {
-                // `?attr/textAppearanceLabelLarge` — a TYPE_ATTRIBUTE
-                // reference resolves against the THEME, never against
-                // the style carrying it (the naive same-style chase
-                // misses every M3 button, capsscan evidence cont.10429).
-                0x02 => {
-                    // The theme binds the appearance style id directly.
-                    if let Some(sid) = theme_style_ref(res, theme, ev.data) {
-                        if let Some(caps) = res.style_item(sid, TEXT_ALL_CAPS) {
-                            let t = caps_truth(caps);
-                            if capsdbg {
-                                eprintln!("[capsdbg] h{h} {desc} themeattr style={style:#x} appearance={sid:#x} -> {}", t);
-                            }
-                            return Some(t);
-                        }
-                    }
-                    break;
-                }
-                0x01 if ev.data != 0 => {
-                    if let Some(caps) = res.style_item(ev.data, TEXT_ALL_CAPS) {
+        let Some(ev) = res.style_item(style, TEXT_APPEARANCE).cloned() else {
+            continue;
+        };
+        match ev.data_type {
+            // `?attr/textAppearanceLabelLarge` — a TYPE_ATTRIBUTE
+            // reference resolves against the THEME, never against
+            // the style carrying it (the naive same-style chase
+            // misses every M3 button, capsscan evidence cont.10429).
+            0x02 => {
+                // The theme binds the appearance style id directly.
+                if let Some(sid) = theme_style_ref(res, theme, ev.data) {
+                    if let Some(caps) = res.style_item(sid, TEXT_ALL_CAPS) {
                         let t = caps_truth(caps);
                         if capsdbg {
-                            eprintln!("[capsdbg] h{h} {desc} appearance-ref style={style:#x} appearance={:#x} -> {}", ev.data, t);
+                            eprintln!("[capsdbg] h{h} {desc} themeattr style={style:#x} appearance={sid:#x} -> {}", t);
                         }
                         return Some(t);
                     }
-                    break;
                 }
-                _ => break,
             }
+            0x01 if ev.data != 0 => {
+                if let Some(caps) = res.style_item(ev.data, TEXT_ALL_CAPS) {
+                    let t = caps_truth(caps);
+                    if capsdbg {
+                        eprintln!("[capsdbg] h{h} {desc} appearance-ref style={style:#x} appearance={:#x} -> {}", ev.data, t);
+                    }
+                    return Some(t);
+                }
+            }
+            _ => {}
         }
     }
     None
@@ -3527,7 +3610,8 @@ fn frame_set_write(vm: &mut Vm, h: u32, l: i32, t: i32, r: i32, b: i32) -> bool 
         if std::env::var_os("OVELO_FRAMEBT").is_some() {
             use std::sync::Mutex;
             use std::collections::HashMap;
-            static HIST: Mutex<Option<HashMap<u32, ((i32,i32,i32,i32),(i32,i32,i32,i32), u64)>>> = Mutex::new(None);
+            type FrameHist = HashMap<u32, ((i32, i32, i32, i32), (i32, i32, i32, i32), u64)>;
+            static HIST: Mutex<Option<FrameHist>> = Mutex::new(None);
             let now = (l, t, r, b);
             let mut g = HIST.lock().unwrap();
             let m = g.get_or_insert_with(HashMap::new);
@@ -3695,7 +3779,10 @@ pub(crate) fn web_click_text(vm: &mut Vm, needle: &str) -> bool {
     if wvs.is_empty() {
         return false;
     }
-    let needle_lc = needle.to_ascii_lowercase().replace('\'', "").replace('\n', " ").replace('\r', " ");
+    let needle_lc = needle
+        .to_ascii_lowercase()
+        .replace('\'', "")
+        .replace(['\n', '\r'], " ");
     let mut js = String::from("javascript-eval:(function(){var needle='");
     js.push_str(&needle_lc);
     js.push_str("';var sel='a,button,[role=button],input,li,span,div,h1,h2,h3,h4,p,ion-button,ion-item,ion-label,ion-tab-button,ion-icon';function walk(root,out){var els=root.querySelectorAll('*');for(var i=0;i<els.length;i++){var e=els[i];if(e.matches&&e.matches(sel))out.push(e);if(e.shadowRoot)walk(e.shadowRoot,out)}}var all=[];walk(document,all);var best=null;var bestlen=1e9;for(var i=0;i<all.length;i++){var el=all[i];var t=(el.innerText||el.textContent||'').trim().toLowerCase();if(t&&t.indexOf(needle)>=0){var r=el.getBoundingClientRect();if(r.width>0&&r.height>0&&t.length<bestlen){bestlen=t.length;best=el}}}if(best){best.scrollIntoView();var r=best.getBoundingClientRect();var cx=r.left+r.width/2,cy=r.top+r.height/2;var tgt=document.elementFromPoint(cx,cy)||best;function pe(t){try{tgt.dispatchEvent(new PointerEvent(t,{clientX:cx,clientY:cy,bubbles:true,composed:true,pointerType:'touch'}))}catch(e){}}function me(t){tgt.dispatchEvent(new MouseEvent(t,{clientX:cx,clientY:cy,bubbles:true,composed:true}))}function te(t){try{var tt=new Touch({identifier:1,target:tgt,clientX:cx,clientY:cy});tgt.dispatchEvent(new TouchEvent(t,{touches:t=='touchend'?[]:[tt],targetTouches:t=='touchend'?[]:[tt],changedTouches:[tt],bubbles:true,cancelable:true,composed:true}))}catch(e){}}te('touchstart');pe('pointerdown');me('mousedown');te('touchend');pe('pointerup');me('mouseup');tgt.click()}void 0})()");
@@ -4669,20 +4756,6 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         lp_gravity,
         attr_find(vm, h, "layout_anchorGravity").map(i32v).unwrap_or(0),
     );
-    // `android:visibility` is an XML enum: 0=visible, 1=invisible,
-    // 2=gone — map to the View constants (0/4/8) the rest of the
-    // runtime uses.
-    let vis_attr = attr_find(vm, h, "visibility").and_then(|v| match v {
-        V::I32(2) => Some(8),
-        V::I32(1) => Some(4),
-        V::I32(_) => Some(0),
-        V::Ref(r) => match s(vm, r).as_deref() {
-            Some("invisible") => Some(4),
-            Some("gone") => Some(8),
-            _ => Some(0),
-        },
-        _ => None,
-    });
     let alpha_attr = attr_find(vm, h, "alpha").map(|v| match v {
         V::F32(f) => f,
         V::F64(f) => f as f32,
@@ -4707,10 +4780,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
     }
     let scale = view_effective_scale(vm, h);
     let visible = alpha != 0.0
-        && !matches!(
-            pseudo_get(vm, h, P_VIS).or(vis_attr.map(V::I32)),
-            Some(V::I32(4) | V::I32(8))
-        )
+        && !matches!(effective_visibility(vm, h), 4 | 8)
         // Zero-scale paints nothing in real Android (the canvas matrix
         // collapses) — treat it as non-visible for extraction compositing,
         // the lane qtalk's scale=0 fastscroller decor painted through.
@@ -4810,7 +4880,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         let progress = seekbar_progress(vm, h, max);
         let accent = crate::theme_color_named(vm, "colorControlActivated")
             .or_else(|| crate::theme_color_named(vm, "colorAccent"))
-            .unwrap_or(0xff3f9a_ff);
+            .unwrap_or(0xff3f_9aff);
         Some((progress, max, accent))
     } else {
         None
@@ -11341,6 +11411,10 @@ pub(crate) fn call(
                         data.push(w);
                     }
                 }
+                if crate::hotflags().keydbg {
+                    let count = text_watchers(vm, this).len();
+                    eprintln!("[keydbg] addTextChangedListener view h{this} watcher {w:?} count={count}");
+                }
             }
             Some(None)
         }
@@ -11818,8 +11892,14 @@ pub(crate) fn call(
             // AOSP View.setVisibility short-circuits when the visibility
             // bits are unchanged; re-invalidating on every call feeds a
             // measure-invalidate loop in dex code that defensively
-            // re-asserts visibility each pass.
-            let changed = pseudo_get(vm, this, P_VIS) != Some(nv);
+            // re-asserts visibility each pass. Compare against the
+            // effective constructor/XML visibility too — otherwise a
+            // style-gone view re-setting GONE is misread as a change.
+            let new_visibility = match nv {
+                V::I32(n) => view_visibility_constant(n),
+                _ => 0,
+            };
+            let changed = effective_visibility(vm, this) != new_visibility;
             if crate::hotflags().visdbg {
                 if let V::I32(v) = nv {
                     eprintln!("[visdbg] h{this} {} -> {v}", class_of(vm, V::Ref(this)));
@@ -11831,7 +11911,7 @@ pub(crate) fn call(
             }
             Some(None)
         }
-        "getVisibility" => Some(Some(pseudo_get(vm, this, P_VIS).unwrap_or(V::I32(0)))),
+        "getVisibility" => Some(Some(V::I32(effective_visibility(vm, this)))),
         // Census-driven (cont.522): these hit the fallthrough in Material
         // Files' boot — getOrientation 14x hardcoded HORIZONTAL,
         // isLaidOut 7x hardcoded false. Both have faithful sources.
@@ -14523,7 +14603,7 @@ pub(crate) fn call(
                         scan.into_iter().find(|v| {
                             matches!(v, V::Ref(h) if *h != 0
                                 && pseudo_get(vm, *h, P_IS_VIEW).is_some()
-                                && pseudo_get(vm, *h, P_VIS).map(i32v).unwrap_or(0) == 0
+                                && effective_visibility(vm, *h) == 0
                                 && view_focusable(vm, *h))
                         })
                     })
@@ -18086,13 +18166,13 @@ pub(crate) fn typed_array(vm: &mut Vm, args: &[V]) -> V {
                     break;
                 }
                 if let Some(overlays) = vm.context_apply_layers.get(&c) {
-                    if let Some(t) = overlays.iter().rev().next() {
+                    if let Some(t) = overlays.iter().next_back() {
                         found = Some(*t);
                         break;
                     }
                 }
                 if let Some(layers) = vm.activity_theme_layers.get(&c) {
-                    if let Some(t) = layers.iter().rev().next() {
+                    if let Some(t) = layers.iter().next_back() {
                         found = Some(*t);
                         break;
                     }
@@ -19082,10 +19162,7 @@ fn linear_vertical(vm: &Vm, this: u32) -> bool {
     // desc.contains("TableLayout") misses subclasses and the container is
     // laid out horizontally: rows cascade sideways off-screen with zero
     // height (cont.10136).
-    if vm.extends_named(&desc, "TableLayout") || desc.contains("TableLayout") {
-        return true;
-    }
-    false
+    vm.extends_named(&desc, "TableLayout") || desc.contains("TableLayout")
 }
 
 /// `getMinimum*`/`getSuggestedMinimum*`: explicit `setMinimum*` wins,
@@ -20027,7 +20104,7 @@ fn measure_child(
     // host-side fallback path funnels through here without it, so a
     // GONE end-icon/start-icon layout (TextInputLayout's 88px toggle)
     // was measured into the budget and collapsed the field to padding.
-    if matches!(pseudo_get(vm, child, P_VIS), Some(V::I32(8))) {
+    if effective_visibility(vm, child) == 8 {
         return;
     }
     let (mut lp_w, mut lp_h) = (None, None);
@@ -20401,10 +20478,7 @@ fn measure_child(
 }
 
 fn view_is_gone(vm: &mut Vm, h: u32) -> bool {
-    if let Some(v) = pseudo_get(vm, h, P_VIS) {
-        return matches!(v, V::I32(8) | V::I32(2));
-    }
-    matches!(attr_find(vm, h, "visibility"), Some(V::I32(2)))
+    effective_visibility(vm, h) == 8
 }
 
 /// Rough proportional-text advance in em units. The runtime cannot use
@@ -21466,7 +21540,8 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
         }
         // AOSP accumulates totalWeight while iterating — once any child
         // carries weight the used-extent subtraction stops applying.
-        weight_seen += child_layout_weight(vm, ch);
+        let child_weight = child_layout_weight(vm, ch);
+        weight_seen += child_weight;
         // AOSP LinearLayout defers weighted children when the parent
         // itself has an exact axis size: fixed children are measured
         // first, then the weight pass distributes only what remains.
@@ -21479,7 +21554,7 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
         // deferring it there leaves it unmeasured forever, collapsing
         // its layout rect to a zero-area point (chess-clock's digits).
         let parent_exact = ((if linear_v { ph } else { pw }) >> 30) == 1;
-        if (linear_v || linear_h) && parent_exact && child_layout_weight(vm, ch) > 0.0 {
+        if (linear_v || linear_h) && parent_exact && child_weight > 0.0 {
             // Even when measurement is deferred, the weighted child's
             // axis margins consume part of the exact parent extent.
             let lp_obj = match pseudo_get(vm, ch, P_LP) {
@@ -24435,6 +24510,9 @@ fn notify_text_changed_watchers(
     if crate::hotflags().keydbg {
         eprintln!("[keydbg] notify watchers view h{view} count={}", watchers.len());
     }
+    if watchers.is_empty() {
+        return;
+    }
     for w in watchers.iter().copied() {
         let V::Ref(watcher) = w else { continue };
         if watcher != 0 {
@@ -24448,10 +24526,15 @@ fn notify_text_changed_watchers(
             }
         }
     }
+    // afterTextChanged is the editable-specific callback. Hand watchers the
+    // view-backed SpannableStringBuilder rather than the replacement
+    // CharSequence so mutations through `s` write back to the view through
+    // the editable-target lane, as they do on Android.
+    let after_text = input_editable_object(vm, view);
     for w in watchers {
         let V::Ref(watcher) = w else { continue };
         if watcher != 0 {
-            let r = vm.call_virtual(watcher, "afterTextChanged", &[new_text]);
+            let r = vm.call_virtual(watcher, "afterTextChanged", &[after_text]);
             if crate::hotflags().keydbg {
                 eprintln!("[keydbg] afterTextChanged h{watcher} -> {}", if r.is_ok() { "ok".into() } else { format!("ERR {r:?}") });
             }
@@ -24486,7 +24569,7 @@ fn collect_window_sysui_visibility(vm: &Vm, h: u32, ancestor_hidden: bool, depth
     // View.performCollectViewAttributes only contributes while the view
     // chain is VISIBLE. Invisible/gone ancestors suppress the whole
     // subtree's requests from the window-wide aggregate.
-    let hidden = ancestor_hidden || pint(vm, h, P_VIS) != 0;
+    let hidden = ancestor_hidden || effective_visibility(vm, h) != 0;
     let mut bits = if hidden { 0 } else { pint(vm, h, P_SYSUI_VIS) };
     for child in children(vm, h) {
         if let V::Ref(ch) = child {
@@ -24570,7 +24653,7 @@ pub(crate) fn dispatch_scroll(
     }
 
     fn collect(vm: &Vm, h: u32, x: i32, y: i32, ox: i32, oy: i32, out: &mut Vec<u32>) {
-        if pint(vm, h, P_VIS) != 0 {
+        if effective_visibility(vm, h) != 0 {
             return;
         }
         let tx = f64v(pseudo_get(vm, h, P_TRANSX).unwrap_or(V::F32(0.0))) as i32;
@@ -25120,12 +25203,12 @@ fn dispatch_touch_inner(
     // ancestor's absolute origin down the recursion.
     fn collect_hits(vm: &Vm, h: u32, x: i32, y: i32, ox: i32, oy: i32, out: &mut Vec<u32>) {
         // AOSP: INVISIBLE/GONE views can't receive touches.
-        if pint(vm, h, P_VIS) != 0 {
+        if effective_visibility(vm, h) != 0 {
             if crate::hotflags().touchdbg {
                 eprintln!(
                     "[touchdbg]   reject h{h} {} vis={}",
                     vm.dbg_class_of(h),
-                    pint(vm, h, P_VIS)
+                    effective_visibility(vm, h)
                 );
             }
             return;
@@ -25887,7 +25970,7 @@ fn dispatch_touch_inner(
         // claim the gesture — no focus, no input connection, keys lost.
         // AOSP editable text views are clickable: consume the gesture and
         // take focus on ACTION_DOWN.
-        if {
+        let editable_text = {
             let vc = class_of(vm, V::Ref(v));
             // Substring matching misses EditText subclasses whose simple
             // names lack the suffix verbatim — MaterialAutoCompleteTextView
@@ -25895,7 +25978,8 @@ fn dispatch_touch_inner(
             // AutoCompleteTextView without ever containing it, so the
             // field never claimed the gesture: no focus, keys lost.
             vc.contains("EditText") || vm.extends_named(&vc, "EditText")
-        } {
+        };
+        if editable_text {
             // A NumberPicker ancestor intercepts wheel gestures ahead of
             // its internal input field (AOSP onInterceptTouchEvent) —
             // the field's greedy claim must yield or the picker is dead.
@@ -26283,7 +26367,7 @@ fn dispatch_touch_inner(
             if up {
                 js.push_str("tgt=window.__oveloTgt||tgt;touch('touchend');tgt.dispatchEvent(new PointerEvent('pointerup',{clientX:x,clientY:y,bubbles:true,composed:true,pointerType:'touch'}));tgt.dispatchEvent(new MouseEvent('mouseup',{clientX:x,clientY:y,bubbles:true,composed:true}));tgt.dispatchEvent(new MouseEvent('click',{clientX:x,clientY:y,bubbles:true,composed:true}));try{var inp=tgt.closest?tgt.closest('input,textarea,[contenteditable]'):null;if(inp&&inp.focus)inp.focus()}catch(_){}window.__oveloTgt=null;");
             }
-            js.push_str("}");
+            js.push('}');
             if dbg {
                 eprintln!("[touchdbg] h{target} webview tap forward rel={rx},{ry}");
             }
@@ -26519,7 +26603,10 @@ fn commit_input_units(
     let old_v = jdynstr(vm, &old_text);
     notify_before_text_watchers(vm, view, old_v, start, removed, added);
     let new_v = jdynstr(vm, &new_text);
+    let suppression = pint(vm, view, P_TEXT_WATCH_GUARD);
+    pseudo_set(vm, view, P_TEXT_WATCH_GUARD, V::I32(suppression + 1));
     set_text_value(vm, view, new_v);
+    pseudo_set(vm, view, P_TEXT_WATCH_GUARD, V::I32(suppression));
     let _ = input_editable_object(vm, view);
     let len = utf16_len(&new_text);
     let cursor = cursor.clamp(0, len);
@@ -27293,7 +27380,7 @@ pub(crate) fn view_debug_dump(vm: &mut Vm) {
             pint(vm, h, P_TOP),
             pint(vm, h, P_RIGHT),
             pint(vm, h, P_BOTTOM),
-            pint(vm, h, P_VIS),
+            effective_visibility(vm, h),
             kids.len(),
             interactive as u8,
             id,
@@ -27329,7 +27416,7 @@ fn text_value_string(vm: &Vm, v: V) -> Option<String> {
 }
 
 fn focused_edit_text(vm: &Vm, h: u32, depth: usize) -> Option<u32> {
-    if depth > 40 || pint(vm, h, P_VIS) != 0 {
+    if depth > 40 || effective_visibility(vm, h) != 0 {
         return None;
     }
     if pint(vm, h, P_FOCUSED) != 0 && is_edit_text(vm, h) {
@@ -27348,7 +27435,7 @@ fn focused_edit_text(vm: &Vm, h: u32, depth: usize) -> Option<u32> {
 }
 
 fn first_edit_text(vm: &Vm, h: u32, depth: usize) -> Option<u32> {
-    if depth > 40 || pint(vm, h, P_VIS) != 0 {
+    if depth > 40 || effective_visibility(vm, h) != 0 {
         return None;
     }
     if is_edit_text(vm, h) {
@@ -27664,7 +27751,7 @@ fn dispatch_key_inner(
                     return (0, 0);
                 }
                 let mut total = if is_edit_text(vm, h) { 1 } else { 0 };
-                let mut invis = if is_edit_text(vm, h) && pint(vm, h, P_VIS) != 0 { 1 } else { 0 };
+                let mut invis = if is_edit_text(vm, h) && effective_visibility(vm, h) != 0 { 1 } else { 0 };
                 for c in children(vm, h) {
                     if let V::Ref(ch) = c {
                         if ch != 0 && ch != h {
@@ -27985,7 +28072,8 @@ fn dispatch_key_inner(
                 // while `getText` still exposes the old value; the
                 // change notifications below run after the commit.
                 let desc = class_of(vm, V::Ref(view));
-                pseudo_set(vm, view, P_TEXT_WATCH_GUARD, V::I32(1));
+                let suppression = pint(vm, view, P_TEXT_WATCH_GUARD);
+                pseudo_set(vm, view, P_TEXT_WATCH_GUARD, V::I32(suppression + 1));
                 let routed = vm
                     .named_host(&desc, "setText", "(Ljava/lang/CharSequence;)V")
                     .and_then(|f| {
@@ -27993,7 +28081,6 @@ fn dispatch_key_inner(
                             .ok()
                             .map(|mut g| g(vm, &[V::Ref(view), new_v]))
                     });
-                pseudo_set(vm, view, P_TEXT_WATCH_GUARD, V::I32(0));
                 if routed.is_none() {
                     let _ = vm.call_virtual_sig(
                         view,
@@ -28002,6 +28089,7 @@ fn dispatch_key_inner(
                         &[new_v],
                     );
                 }
+                pseudo_set(vm, view, P_TEXT_WATCH_GUARD, V::I32(suppression));
                 // A plain host-materialized EditText has neither a
                 // registered host setText nor a dex virtual — both routes
                 // above are no-ops and the edit would vanish (caught by
@@ -28166,7 +28254,7 @@ fn dispatch_key_inner(
             return Ok(true);
         }
     }
-    if vm.cur_activity != 0
+    Ok(vm.cur_activity != 0
         && vm
             .call_virtual_sig(
                 vm.cur_activity,
@@ -28175,11 +28263,7 @@ fn dispatch_key_inner(
                 &[V::Ref(evt)],
             )?
             .map(|v| i32v(v) != 0)
-            .unwrap_or(false)
-    {
-        return Ok(true);
-    }
-    Ok(false)
+            .unwrap_or(false))
 }
 
 /// Queue the DOM KeyboardEvent synthesis for one webview handle.
@@ -29249,14 +29333,21 @@ fn is_progress_bar_desc(vm: &Vm, desc: &str) -> bool {
 /// host leaf which re-renders the arc per frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RingSpec {
+    /// Current progress value, clamped to `max` by the host renderer.
     pub progress: i32,
+    /// Maximum progress represented by a full ring sweep.
     pub max: i32,
     /// Solid color of the ring shape, argb.
     pub color: u32,
+    /// Inner radius as a fraction of the outer radius, when XML used a ratio.
     pub inner_ratio: Option<f32>,
+    /// Inner radius in pixels, when XML used an absolute dimension.
     pub inner_px: Option<f32>,
+    /// Ring thickness as a fraction of the outer radius, when XML used a ratio.
     pub thickness_ratio: Option<f32>,
+    /// Ring thickness in pixels, when XML used an absolute dimension.
     pub thickness_px: Option<f32>,
+    /// Whether the drawable's level selects the partial sweep angle.
     pub use_level: bool,
 }
 
@@ -33547,9 +33638,7 @@ pub(crate) fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
         // Wrap-content windows measure against the FULL window — the
         // content decides how much it occupies (bottom sheets span the
         // width by design). MATCH_PARENT dimensions fill outright.
-        let mw = if declared_w == -1 { ww } else { ww };
-        let mh = if declared_h == -1 { wh } else { wh };
-        (mw, mh)
+        (ww, wh)
     } else {
         (
             (ww * 4 / 5).clamp(240, 680).min(ww),
@@ -35822,6 +35911,174 @@ mod tests {
 
     use ovelo_dex::testdex::*;
 
+    const TEXT_WATCHER_CLASS: &str = "Ltest/ProgrammaticTextWatcher;";
+
+    fn text_watcher_fixture() -> (Vm, u32) {
+        const BEFORE_HOLE: u16 = 0x7101;
+        const ON_HOLE: u16 = 0x7102;
+        const AFTER_HOLE: u16 = 0x7103;
+        let (mut bytes, ix) = build(&[
+            C {
+                ext: true,
+                class: "Landroid/text/TextWatcher;",
+                sup: Some("Ljava/lang/Object;"),
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+            C {
+                ext: false,
+                class: TEXT_WATCHER_CLASS,
+                sup: Some("Ljava/lang/Object;"),
+                ifaces: &["Landroid/text/TextWatcher;"],
+                sfields: &[],
+                ifields: &[("I", "before_after_len"), ("I", "on_old_len"), ("I", "after_called")],
+                methods: vec![
+                    // p0=v0; before(CharSequence,start,count,after) stores
+                    // the after-length parameter (v4) into before_after_len.
+                    M {
+                        name: "beforeTextChanged",
+                        ret: "V",
+                        params: &["Ljava/lang/CharSequence;", "I", "I", "I"],
+                        is_virtual: true,
+                        regs: 5,
+                        ins: 5,
+                        outs: 0,
+                        insns: vec![0x0459, BEFORE_HOLE, 0x000e],
+                        tries: vec![],
+                        lits: &[],
+                    },
+                    // onTextChanged stores the replaced-count parameter (v3).
+                    M {
+                        name: "onTextChanged",
+                        ret: "V",
+                        params: &["Ljava/lang/CharSequence;", "I", "I", "I"],
+                        is_virtual: true,
+                        regs: 5,
+                        ins: 5,
+                        outs: 0,
+                        insns: vec![0x0359, ON_HOLE, 0x000e],
+                        tries: vec![],
+                        lits: &[],
+                    },
+                    // afterTextChanged has one local v0; p0 is v1. Store
+                    // constant 3 as a simple invocation marker.
+                    M {
+                        name: "afterTextChanged",
+                        ret: "V",
+                        params: &["Landroid/text/Editable;"],
+                        is_virtual: true,
+                        regs: 3,
+                        ins: 2,
+                        outs: 0,
+                        insns: vec![0x3012, 0x1059, AFTER_HOLE, 0x000e],
+                        tries: vec![],
+                        lits: &[],
+                    },
+                ],
+            },
+        ]);
+        for (hole, field) in [
+            (BEFORE_HOLE, "before_after_len"),
+            (ON_HOLE, "on_old_len"),
+            (AFTER_HOLE, "after_called"),
+        ] {
+            let field = ix.f(TEXT_WATCHER_CLASS, field) as u16;
+            let mut patched = false;
+            for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+                let hole_at = u16::from_le_bytes([bytes[i + 2], bytes[i + 3]]);
+                if hole_at == hole {
+                    bytes[i + 2..i + 4].copy_from_slice(&field.to_le_bytes());
+                    patched = true;
+                }
+            }
+            assert!(patched, "watcher fixture field patch applied");
+        }
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let watcher = vm.alloc_instance_raw(TEXT_WATCHER_CLASS).unwrap();
+        (vm, watcher)
+    }
+
+    fn watcher_field(vm: &Vm, watcher: u32, field: &str) -> i32 {
+        vm.get_object_field(watcher, TEXT_WATCHER_CLASS, field)
+            .map(i32v)
+            .unwrap_or(-1)
+    }
+
+    fn text_view_with_watcher(vm: &mut Vm, watcher: u32) -> u32 {
+        let tv = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
+        pseudo_set(vm, tv, P_IS_VIEW, V::I32(1));
+        let old = jstr(vm, "abc");
+        set_text_value(vm, tv, old);
+        let _ = call(
+            vm,
+            "Landroid/widget/TextView;",
+            "addTextChangedListener",
+            "(Landroid/text/TextWatcher;)V",
+            &[V::Ref(tv), V::Ref(watcher)],
+        );
+        tv
+    }
+
+    // Regression for the calculator-evaluate lane: AOSP TextView.setText
+    // runs TextWatcher callbacks for programmatic writes, not only IME edits.
+    // OpenCalc's evaluator is launched from such a watcher; without the
+    // callbacks keypad input renders but no result coroutine ever starts.
+    // The guest-ui bridge shadows the public setter, so exercise the shared
+    // Vm::set_view_text lane that both public implementations use.
+    #[test]
+    fn programmatic_set_text_notifies_text_watchers() {
+        let (mut vm, watcher) = text_watcher_fixture();
+        let tv = text_view_with_watcher(&mut vm, watcher);
+        let new = jstr(&mut vm, "12345");
+        vm.set_view_text(tv, new);
+        for (field, want) in [
+            ("before_after_len", 5),
+            ("on_old_len", 3),
+            ("after_called", 3),
+        ] {
+            assert_eq!(
+                watcher_field(&vm, watcher, field),
+                want,
+                "programmatic setText must notify {field}"
+            );
+        }
+        let Some(V::Ref(editable)) = pseudo_get(&vm, tv, P_EDIT_TEXT_OBJ) else {
+            panic!("afterTextChanged must use the view-backed editable")
+        };
+        match vm.heap.get(editable) {
+            Some(Obj::Host {
+                state: HostState::StrBuf(buf),
+                ..
+            }) => assert_eq!(buf, "12345"),
+            other => panic!("unexpected editable state: {other:?}"),
+        }
+    }
+
+    // InputConnection edits emit precise incremental watcher callbacks around
+    // the commit. The shared writer must suppress its whole-text pair there or
+    // every keystroke reports a second, incorrect full replacement.
+    #[test]
+    fn input_connection_commit_does_not_double_notify_text_watchers() {
+        let (mut vm, watcher) = text_watcher_fixture();
+        let tv = text_view_with_watcher(&mut vm, watcher);
+        let units: Vec<u16> = "abcx".encode_utf16().collect();
+        commit_input_units(&mut vm, tv, &units, 3, 0, 1, 4);
+        assert_eq!(input_text_string(&vm, tv), "abcx");
+        for (field, want) in [
+            ("before_after_len", 1),
+            ("on_old_len", 0),
+            ("after_called", 3),
+        ] {
+            assert_eq!(
+                watcher_field(&vm, watcher, field),
+                want,
+                "input commit must keep precise watcher arguments for {field}"
+            );
+        }
+    }
+
     // Regression test for the popup frame sweep gen-signaling fix (#485):
     // the sweep must frame a never-laid-out single child from its measured
     // dimensions, report the change exactly once, and idempotently no-op
@@ -35830,6 +36087,100 @@ mod tests {
     // negative reintroduces the multi-second dialog render delay).
     fn bare_view(vm: &mut Vm) -> u32 {
         vm.alloc_instance_raw("Landroid/view/View;").unwrap()
+    }
+
+    fn bitmap_host(vm: &mut Vm, class: &str, w: u32, h: u32) -> u32 {
+        vm.alloc_host(
+            class,
+            HostState::Bitmap {
+                w,
+                h,
+                rgba: std::rc::Rc::new(vec![0xffu8; (w * h * 4) as usize]),
+            },
+        )
+    }
+
+    fn material_button_fixture() -> (Vm, u32, crate::GIdx, crate::GIdx) {
+        let (bytes, _ix) = build(&[
+            C {
+                ext: true,
+                class: "Landroid/graphics/drawable/Drawable;",
+                sup: Some("Ljava/lang/Object;"),
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+            C {
+                ext: false,
+                class: "Landroid/view/View;",
+                sup: Some("Ljava/lang/Object;"),
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[("Landroid/graphics/drawable/Drawable;", "mBackground")],
+                methods: vec![],
+            },
+            C {
+                ext: false,
+                class: "Lcom/google/android/material/button/MaterialButton;",
+                sup: Some("Landroid/view/View;"),
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[("Landroid/graphics/drawable/Drawable;", "icon")],
+                methods: vec![],
+            },
+        ]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let button = vm
+            .alloc_instance_raw("Lcom/google/android/material/button/MaterialButton;")
+            .unwrap();
+        let icon_field = vm
+            .find_field_by_type(
+                "Lcom/google/android/material/button/MaterialButton;",
+                "Landroid/graphics/drawable/Drawable;",
+                false,
+            )
+            .expect("MaterialButton icon field by Drawable type");
+        let background_field = vm
+            .field_index_of("Landroid/view/View;", "mBackground")
+            .expect("inherited View background field");
+        (vm, button, icon_field, background_field)
+    }
+
+    // Regression for OpenCalculator's purple key overlays: an iconless
+    // MaterialButton carries its RippleDrawable background in the same
+    // instance-object field scan that formerly searched for mIcon. The scan
+    // then adopted a tiny fragment of that background as an icon on every
+    // digit key. View decoration drawables are never button icons.
+    #[test]
+    fn material_button_background_is_not_an_icon() {
+        let (mut vm, button, _, background_field) = material_button_fixture();
+        let background = bitmap_host(&mut vm, "Landroid/graphics/drawable/RippleDrawable;", 12, 3);
+        pseudo_set(&mut vm, button, P_BACKGROUND_DRAWABLE, V::Ref(background));
+        if let Some(Obj::Instance { fields, .. }) = vm.heap.get_mut(button) {
+            fields.insert(background_field, V::Ref(background));
+        }
+        assert!(
+            view_content_image(&vm, button, false).is_none(),
+            "the view's own background ripple must not be adopted as a MaterialButton icon"
+        );
+    }
+
+    // The narrowing must not throw away real icons: R8 renames the field but
+    // keeps its declared Drawable type, and setIconResource resolves to a
+    // Drawable before storing it directly on the MaterialButton.
+    #[test]
+    fn material_button_typed_direct_drawable_field_is_the_icon() {
+        let (mut vm, button, icon_field, background_field) = material_button_fixture();
+        let background = bitmap_host(&mut vm, "Landroid/graphics/drawable/RippleDrawable;", 12, 3);
+        let icon = bitmap_host(&mut vm, "Landroid/graphics/drawable/Drawable;", 24, 24);
+        pseudo_set(&mut vm, button, P_BACKGROUND_DRAWABLE, V::Ref(background));
+        if let Some(Obj::Instance { fields, .. }) = vm.heap.get_mut(button) {
+            fields.insert(background_field, V::Ref(background));
+            fields.insert(icon_field, V::Ref(icon));
+        }
+        let (w, h, _) = view_content_image(&vm, button, false).expect("direct icon content");
+        assert_eq!((w, h), (24, 24), "typed Drawable field must win over decoration noise");
     }
 
     /// Regression for the welcome-screen black slabs (cont.1010): a
@@ -38185,6 +38536,196 @@ mod tests {
         assert!(
             matches!(align, Ok(Some(Some(V::I32(5))))),
             "style=\"?attr/viewStateStyle\" must resolve to the referenced style"
+        );
+    }
+
+    #[test]
+    fn xml_style_visibility_gone_applies_to_view_state() {
+        let mut vm = test_vm();
+        let (res, base, _overlay) = crate::res::ApkResources::test_view_state_theme_fixture();
+        vm.apk_res = Some(Box::new(res));
+        crate::reset_theme_layers(&mut vm, base);
+        let view = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        pseudo_set(&mut vm, view, P_IS_VIEW, V::I32(1));
+        let key = jstr(&mut vm, "style");
+        let map = vm.alloc_host(
+            "Ljava/util/HashMap;",
+            HostState::Map(vec![(key, V::I32(0x7f10_0108))]),
+        );
+        pseudo_set(&mut vm, view, P_ATTRS, V::Ref(map));
+        let vis = crate::jdk::call(
+            &mut vm,
+            "Landroid/view/View;",
+            "getVisibility",
+            "()I",
+            &[V::Ref(view)],
+        );
+        assert!(
+            matches!(vis, Ok(Some(Some(V::I32(8))))),
+            "style visibility=gone must map to View.GONE"
+        );
+        assert!(
+            view_is_gone(&mut vm, view),
+            "style-gone views must not consume measure/layout space"
+        );
+        let info = dex_view_info(&vm, view).expect("view info");
+        assert!(!info.visible, "style-gone views must not render");
+
+        let plain = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        let key = jstr(&mut vm, "visibility");
+        let gone = jstr(&mut vm, "gone");
+        let map = vm.alloc_host(
+            "Ljava/util/HashMap;",
+            HostState::Map(vec![(key, gone)]),
+        );
+        pseudo_set(&mut vm, plain, P_ATTRS, V::Ref(map));
+        assert_eq!(
+            effective_visibility(&vm, plain),
+            8,
+            "string-form visibility=gone must keep its legacy mapping"
+        );
+
+        let intbacked = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        let key = jstr(&mut vm, "visibility");
+        let map = vm.alloc_host(
+            "Ljava/util/HashMap;",
+            HostState::Map(vec![(key, V::I32(2))]),
+        );
+        pseudo_set(&mut vm, intbacked, P_ATTRS, V::Ref(map));
+        assert_eq!(
+            effective_visibility(&vm, intbacked),
+            8,
+            "integer XML visibility enum must map to View.GONE"
+        );
+    }
+
+    // OpenKeychain's wizard is the canonical Toolbar + match_parent content
+    // LinearLayout shape. AOSP measureVertical passes the consumed sibling
+    // height as heightUsed while totalWeight is zero, so the content must
+    // receive the remaining 724px rather than the full 780px parent extent.
+    #[test]
+    fn vertical_linear_match_parent_child_gets_remaining_height_after_fixed_sibling() {
+        let mut vm = test_vm();
+        let parent = vm.alloc_host("Landroid/widget/LinearLayout;", HostState::Empty);
+        pseudo_set(&mut vm, parent, P_IS_VIEW, V::I32(1));
+        pseudo_set(&mut vm, parent, P_IS_GROUP, V::I32(1));
+        pseudo_set(&mut vm, parent, P_ORIENTATION, V::I32(1));
+
+        let toolbar = vm.alloc_host("Landroid/widget/FrameLayout;", HostState::Empty);
+        pseudo_set(&mut vm, toolbar, P_IS_VIEW, V::I32(1));
+        pseudo_set(&mut vm, toolbar, P_IS_GROUP, V::I32(1));
+        let toolbar_lp = vm.alloc_host("Landroid/widget/LinearLayout$LayoutParams;", HostState::Empty);
+        pseudo_set(&mut vm, toolbar_lp, P_LP_WIDTH, V::I32(-1));
+        pseudo_set(&mut vm, toolbar_lp, P_LP_HEIGHT, V::I32(56));
+        pseudo_set(&mut vm, toolbar, P_LP, V::Ref(toolbar_lp));
+
+        let content = vm.alloc_host("Landroid/widget/FrameLayout;", HostState::Empty);
+        pseudo_set(&mut vm, content, P_IS_VIEW, V::I32(1));
+        pseudo_set(&mut vm, content, P_IS_GROUP, V::I32(1));
+        let content_lp = vm.alloc_host("Landroid/widget/LinearLayout$LayoutParams;", HostState::Empty);
+        pseudo_set(&mut vm, content_lp, P_LP_WIDTH, V::I32(-1));
+        pseudo_set(&mut vm, content_lp, P_LP_HEIGHT, V::I32(-1));
+        pseudo_set(&mut vm, content, P_LP, V::Ref(content_lp));
+
+        attach(&mut vm, parent, V::Ref(toolbar));
+        attach(&mut vm, parent, V::Ref(content));
+        const EXACTLY: i32 = 1 << 30;
+        let _ = vm.call_virtual(
+            parent,
+            "measure",
+            &[V::I32(EXACTLY | 360), V::I32(EXACTLY | 780)],
+        );
+        assert_eq!(
+            pint(&vm, content, P_MEAS_H) & 0x00FF_FFFF,
+            724,
+            "match_parent content must measure the height remaining after the fixed toolbar"
+        );
+    }
+
+    #[test]
+    fn horizontal_linear_match_parent_child_gets_remaining_width_after_fixed_sibling() {
+        let mut vm = test_vm();
+        let parent = vm.alloc_host("Landroid/widget/LinearLayout;", HostState::Empty);
+        pseudo_set(&mut vm, parent, P_IS_VIEW, V::I32(1));
+        pseudo_set(&mut vm, parent, P_IS_GROUP, V::I32(1));
+        pseudo_set(&mut vm, parent, P_ORIENTATION, V::I32(0));
+
+        let fixed = vm.alloc_host("Landroid/widget/FrameLayout;", HostState::Empty);
+        pseudo_set(&mut vm, fixed, P_IS_VIEW, V::I32(1));
+        pseudo_set(&mut vm, fixed, P_IS_GROUP, V::I32(1));
+        let fixed_lp = vm.alloc_host("Landroid/widget/LinearLayout$LayoutParams;", HostState::Empty);
+        pseudo_set(&mut vm, fixed_lp, P_LP_WIDTH, V::I32(56));
+        pseudo_set(&mut vm, fixed_lp, P_LP_HEIGHT, V::I32(-1));
+        pseudo_set(&mut vm, fixed, P_LP, V::Ref(fixed_lp));
+
+        let content = vm.alloc_host("Landroid/widget/FrameLayout;", HostState::Empty);
+        pseudo_set(&mut vm, content, P_IS_VIEW, V::I32(1));
+        pseudo_set(&mut vm, content, P_IS_GROUP, V::I32(1));
+        let content_lp = vm.alloc_host("Landroid/widget/LinearLayout$LayoutParams;", HostState::Empty);
+        pseudo_set(&mut vm, content_lp, P_LP_WIDTH, V::I32(-1));
+        pseudo_set(&mut vm, content_lp, P_LP_HEIGHT, V::I32(-1));
+        pseudo_set(&mut vm, content, P_LP, V::Ref(content_lp));
+
+        attach(&mut vm, parent, V::Ref(fixed));
+        attach(&mut vm, parent, V::Ref(content));
+        const EXACTLY: i32 = 1 << 30;
+        let _ = vm.call_virtual(
+            parent,
+            "measure",
+            &[V::I32(EXACTLY | 360), V::I32(EXACTLY | 100)],
+        );
+        assert_eq!(
+            pint(&vm, content, P_MEAS_W) & 0x00FF_FFFF,
+            304,
+            "match_parent content must measure the width remaining after the fixed sibling"
+        );
+    }
+
+    #[test]
+    fn style_gone_divider_does_not_starve_weighted_horizontal_child() {
+        let mut vm = test_vm();
+        let (res, base, _overlay) = crate::res::ApkResources::test_view_state_theme_fixture();
+        vm.apk_res = Some(Box::new(res));
+        crate::reset_theme_layers(&mut vm, base);
+        let parent = vm.alloc_host("Landroid/widget/LinearLayout;", HostState::Empty);
+        pseudo_set(&mut vm, parent, P_IS_VIEW, V::I32(1));
+        pseudo_set(&mut vm, parent, P_IS_GROUP, V::I32(1));
+        pseudo_set(&mut vm, parent, P_ORIENTATION, V::I32(0));
+
+        let weighted = vm.alloc_host("Landroid/widget/FrameLayout;", HostState::Empty);
+        pseudo_set(&mut vm, weighted, P_IS_VIEW, V::I32(1));
+        pseudo_set(&mut vm, weighted, P_IS_GROUP, V::I32(1));
+        let weighted_lp = vm.alloc_host("Landroid/widget/LinearLayout$LayoutParams;", HostState::Empty);
+        pseudo_set(&mut vm, weighted_lp, P_LP_WIDTH, V::I32(0));
+        pseudo_set(&mut vm, weighted_lp, P_LP_HEIGHT, V::I32(-1));
+        pseudo_set(&mut vm, weighted_lp, P_LP_WEIGHT, V::F32(100.0));
+        pseudo_set(&mut vm, weighted, P_LP, V::Ref(weighted_lp));
+
+        let divider = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        pseudo_set(&mut vm, divider, P_IS_VIEW, V::I32(1));
+        let key = jstr(&mut vm, "style");
+        let map = vm.alloc_host(
+            "Ljava/util/HashMap;",
+            HostState::Map(vec![(key, V::I32(0x7f10_0108))]),
+        );
+        pseudo_set(&mut vm, divider, P_ATTRS, V::Ref(map));
+        let divider_lp = vm.alloc_host("Landroid/widget/LinearLayout$LayoutParams;", HostState::Empty);
+        pseudo_set(&mut vm, divider_lp, P_LP_WIDTH, V::I32(360));
+        pseudo_set(&mut vm, divider_lp, P_LP_HEIGHT, V::I32(-1));
+        pseudo_set(&mut vm, divider, P_LP, V::Ref(divider_lp));
+
+        attach(&mut vm, parent, V::Ref(weighted));
+        attach(&mut vm, parent, V::Ref(divider));
+        const EXACTLY: i32 = 1 << 30;
+        let _ = vm.call_virtual(
+            parent,
+            "measure",
+            &[V::I32(EXACTLY | 360), V::I32(EXACTLY | 716)],
+        );
+        assert_eq!(
+            pint(&vm, weighted, P_MEAS_W) & 0x00FF_FFFF,
+            360,
+            "a style-gone divider must leave the whole exact width to the weighted child"
         );
     }
 

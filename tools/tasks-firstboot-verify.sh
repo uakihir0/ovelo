@@ -23,7 +23,7 @@ restore() {
   [ -d "$STORE/data-firstboot-held" ] && mv "$STORE/data-firstboot-held" "$STORE/data"
 }
 trap restore EXIT
-printf '15000 tapview Continue without sync\n20000 tap 164 689\n5000 type FBVERIFY\n2000 tap 24 42\n' > /tmp/tasks-firstboot-input.txt
+printf '15000 tapview Continue without sync\n20000 tap 315 740\n5000 type FBVERIFY\n2000 tap 24 42\n' > /tmp/tasks-firstboot-input.txt
 (OVELO_PICKER_CANCEL=1 OVELO_INPUT_SCRIPT=/tmp/tasks-firstboot-input.txt ./target/debug/ovelo run org.tasks > "$LOG" 2>&1 &)
 sleep 75
 pkill -f "ovelo run" 2>/dev/null || true

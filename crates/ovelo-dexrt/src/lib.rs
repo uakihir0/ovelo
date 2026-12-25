@@ -27,7 +27,7 @@ pub use jdk::view::{
 };
 pub use jdk::{
     mine_dex_fill_color, pseudo_get, pseudo_remove, pseudo_set, P_ACTION, P_APPINFO, P_COMPONENT, P_DATA, P_DRAW_COLOR,
-    P_META, P_TARGET,
+    P_META, P_PACKAGE, P_TARGET,
 };
 pub use jdk::android::bitmap_pixels as dbg_bitmap_pixels;
 pub use jdk::view::xfer_probe as dbg_xfer_probe;
@@ -4887,8 +4887,8 @@ pub struct Vm {
     /// registering them (self-stop inside `onCreate`) — the starter
     /// must not insert or start them.
     pub(crate) service_stop_pending: hashbrown::HashSet<u32>,
-    /// Services whose `onDestroy` is owed on the next drain — deferred
-    /// so `onStartCommand`/`startService` finish before teardown runs.
+    /// Services with a queued `onDestroy` lifecycle task — the list
+    /// dedupes and roots them until that task consumes the entry.
     pub(crate) pending_destroy: Vec<u32>,
     /// Accepted JobScheduler jobs `(JobInfo, ComponentName, due_ms)`
     /// waiting for a between-callback service dispatch.
@@ -4971,6 +4971,10 @@ pub struct Vm {
     /// `field GIdx` → canonical `field GIdx` — `canon_field` rebuilt the
     /// `(owner,name,type)` sig strings for every iget/iput.
     canon_field_cache: std::cell::RefCell<hashbrown::HashMap<GIdx, GIdx>>,
+    /// canonical field → whether it is the FilterInput/OutputStream
+    /// delegate (`in`/`out`). `write_instance_field` is far too hot to
+    /// format `dbg_field_name` for every guest store.
+    filter_delegate_field_cache: std::cell::RefCell<hashbrown::HashMap<GIdx, bool>>,
     /// canon class `GIdx` → ordered canon instance-field ids in memory
     /// layout order (superclass prefix first, then declared order) —
     /// the backing for byte-faithful `Unsafe.objectFieldOffset`.
@@ -6416,6 +6420,7 @@ impl Vm {
             resolve_cache: std::cell::RefCell::new(HashMap::new()),
             fp_exact_cache: std::cell::RefCell::new(hashbrown::HashMap::new()),
             canon_field_cache: std::cell::RefCell::new(HashMap::new()),
+            filter_delegate_field_cache: std::cell::RefCell::new(hashbrown::HashMap::new()),
             field_layout_cache: std::cell::RefCell::new(HashMap::new()),
             field_slot_cache: std::cell::RefCell::new(hashbrown::HashMap::new()),
             iget_pos_cache: std::cell::RefCell::new(hashbrown::HashMap::new()),
@@ -6499,6 +6504,7 @@ impl Vm {
         self.resolve_cache.borrow_mut().clear();
         self.fp_exact_cache.borrow_mut().clear();
         self.canon_field_cache.borrow_mut().clear();
+        self.filter_delegate_field_cache.borrow_mut().clear();
         self.host_named_cache.borrow_mut().clear();
         self.named_chain_cache.borrow_mut().clear();
         self.chain_cache_num.borrow_mut().clear();
@@ -6703,6 +6709,36 @@ impl Vm {
         // Centralized writers must tolerate either a raw reference or an
         // already-canonical index; canon_field is idempotent and cached.
         let canon_f = self.canon_field(canon_f);
+        // Filter streams expose their delegate twice in this host-model:
+        // once as the inherited java field guests read/write, and once as
+        // P_DATA for the builtin forwarding lanes. Framework field refs
+        // are frequently rebound to intermediate owners
+        // (`BufferedOutputStream.out`) and host classes have no dex field
+        // declarations to canonicalize through, so mirror every such
+        // assignment explicitly. media3's ReusableBufferedOutputStream
+        // resets the field for each cache segment; without this mirror the
+        // write lane kept feeding the first, already-closed file.
+        let filter_stream_delegate = if let Some(hit) = self
+            .filter_delegate_field_cache
+            .borrow()
+            .get(&canon_f)
+            .copied()
+        {
+            hit
+        } else {
+            let fname = self.dbg_field_name(canon_f);
+            let inherited = |suffix: &str, base: &str| {
+                fname
+                    .strip_suffix(suffix)
+                    .is_some_and(|owner| owner == base || jdk::host_supers(owner).contains(&base))
+            };
+            let hit = inherited(".out", "Ljava/io/FilterOutputStream;")
+                || inherited(".in", "Ljava/io/FilterInputStream;");
+            if let Ok(mut cache) = self.filter_delegate_field_cache.try_borrow_mut() {
+                cache.insert(canon_f, hit);
+            }
+            hit
+        };
         let obj_class = if dense_layout_enabled() {
             if let Some(Obj::Instance { class_idx, .. }) = self.heap.get(h) {
                 Some(*class_idx)
@@ -6760,6 +6796,9 @@ impl Vm {
             fields.insert(canon_f, v);
         } else {
             return false;
+        }
+        if filter_stream_delegate {
+            jdk::pseudo_set(self, h, jdk::P_DATA, v);
         }
         true
     }
@@ -7788,15 +7827,15 @@ impl Vm {
             class_idx: self.canon(ty),
             fields: hashbrown::HashMap::new(),
         });
-        if std::env::var_os("OVELO_LPDBG").is_some() {
-            if class_desc.ends_with("LayoutParams;") || class_desc.contains("LayoutParams") {
-                let caller = self
-                    .stack
-                    .last()
-                    .map(|m| self.describe_method(*m).to_string())
-                    .unwrap_or_else(|| "host".into());
-                eprintln!("[lpdbg] alloc h{h} {class_desc} <- {caller}");
-            }
+        if std::env::var_os("OVELO_LPDBG").is_some()
+            && (class_desc.ends_with("LayoutParams;") || class_desc.contains("LayoutParams"))
+        {
+            let caller = self
+                .stack
+                .last()
+                .map(|m| self.describe_method(*m).to_string())
+                .unwrap_or_else(|| "host".into());
+            eprintln!("[lpdbg] alloc h{h} {class_desc} <- {caller}");
         }
         self.mark_view_alloc(h, ty);
         // A real guest Application subclass IS the app object —
@@ -10460,10 +10499,8 @@ impl Vm {
         let mut due_frame_cbs: Vec<(u32, u64)> = Vec::new();
         if !workers_only {
             // Host-side async deliveries before guest work: finished coil
-            // image fetches become drawables, and services that stopped
-            // since the last pass get their onDestroy here — not inline
-            // inside their own callback. Runs AFTER the draining flag is
-            // set so a nested drain from a delivered callback early-returns
+            // image fetches become drawables. Runs AFTER the draining flag
+            // is set so a nested drain from a delivered callback early-returns
             // instead of running an unbounded inner pass.
             jdk::http::drain_coil(self);
             jdk::android::drain_jobs(self);
@@ -10559,9 +10596,6 @@ impl Vm {
                     );
                 }
                 self.surface_cbs.push((holder, cb));
-            }
-            for h in std::mem::take(&mut self.pending_destroy) {
-                let _ = self.call_virtual(h, "onDestroy", &[]);
             }
             jdk::view::deliver_attach_callbacks(self);
             // Choreographer frame callbacks — `drain_runnables` runs once
@@ -16723,7 +16757,7 @@ impl Vm {
         // the read-side visibility probe: what a state read actually returns.
         if let Some(f) = if crate::invoke_probes_enabled() { crate::dbg_value("OVELO_MTRACERET") } else { None } {
             if let Ok(ms) = self.method_sig(midx) {
-                let td = format!("{};.{}", ms.0, ms.1);
+                let td = format!("{}.{}", ms.0, ms.1);
                 if f.split(',').any(|p| !p.is_empty() && td.contains(p)) {
                     let rs = match &out {
                         Ok(Some(V::Ref(h))) if *h != 0 => {
@@ -17721,10 +17755,10 @@ impl Vm {
                                         }
                                         _ => format!("{v:?}"),
                                     };
-                                    let d1s = args.get(1).map(&dec).unwrap_or_default();
-                                    let d2 = args.get(2).map(&dec).unwrap_or_default();
-                                    let d3 = args.get(3).map(&dec).unwrap_or_default();
-                                    let d4 = args.get(4).map(&dec).unwrap_or_default();
+                                    let d1s = args.get(1).map(dec).unwrap_or_default();
+                                    let d2 = args.get(2).map(dec).unwrap_or_default();
+                                    let d3 = args.get(3).map(dec).unwrap_or_default();
+                                    let d4 = args.get(4).map(dec).unwrap_or_default();
                                     let d5 = args.get(5).map(dec).unwrap_or_default();
                                     eprintln!(
                                         "[methdbg] {}.{} recv={} a1={} a1s={} a2={} a3={} a4={} a5={}",
@@ -22801,7 +22835,7 @@ impl Vm {
                     static TFRAMES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
                     static TNEXT: std::cell::Cell<u64> = const { std::cell::Cell::new(50_000) };
                     static TNAMES: std::cell::RefCell<std::collections::HashMap<GIdx, String>> = std::cell::RefCell::new(std::collections::HashMap::new());
-                    static TLAST: std::cell::RefCell<Option<std::time::Instant>> = std::cell::RefCell::new(None);
+                    static TLAST: std::cell::RefCell<Option<std::time::Instant>> = const { std::cell::RefCell::new(None) };
                 }
                 let midx = self.midx;
                 let dump = TNS.with(|m| {
@@ -26309,6 +26343,71 @@ mod tests {
     }
 
     #[test]
+    fn guest_list_backing_prefers_dense_elements_over_sparse_hash_table() {
+        // Guava RegularImmutableSet's R8-renamed shape: the dense
+        // iteration array and the open-addressed hash table sit in
+        // sibling Object[] fields, while size/mask/hash are anonymous
+        // one-letter ints. Media3 SessionCommands copies that shape into
+        // a HashSet; picking the sparse table imports its holes as null
+        // elements and Guava then rejects the copy at index 0.
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "LTestImmutableSet;",
+            sup: None,
+            ifaces: &["Ljava/util/Collection;"],
+            sfields: &[],
+            ifields: &[
+                ("[Ljava/lang/Object;", "k"),
+                ("[Ljava/lang/Object;", "m"),
+                ("I", "l"),
+                ("I", "n"),
+                ("I", "o"),
+            ],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let h = vm.instantiate("LTestImmutableSet;").expect("instance");
+        let elems: Vec<V> = (0..8)
+            .map(|i| crate::jdk::jstr(&mut vm, &format!("cmd{i}")))
+            .collect();
+        let dense = vm.heap.alloc(Obj::Array {
+            elem: "Ljava/lang/Object;".into(),
+            data: elems.clone(),
+        });
+        let mut table_data = vec![V::Ref(0); 16];
+        for (slot, elem) in elems.iter().enumerate() {
+            table_data[slot * 2] = *elem;
+        }
+        let table = vm.heap.alloc(Obj::Array {
+            elem: "Ljava/lang/Object;".into(),
+            data: table_data,
+        });
+        let put = |vm: &mut Vm, name: &str, ty: &str, value: V| {
+            let keys = vm.field_keys_named(name, ty);
+            assert_eq!(keys.len(), 1, "fixture field {name} resolves");
+            if let Some(Obj::Instance { fields, .. }) = vm.heap.get_mut(h) {
+                fields.insert(keys[0].1, value);
+            } else {
+                panic!("instance object");
+            }
+        };
+        put(&mut vm, "k", "[Ljava/lang/Object;", V::Ref(dense));
+        put(&mut vm, "m", "[Ljava/lang/Object;", V::Ref(table));
+        put(&mut vm, "l", "I", V::I32(397719));
+        put(&mut vm, "n", "I", V::I32(15));
+        put(&mut vm, "o", "I", V::I32(8));
+
+        let backing = crate::jdk::guest_list_backing(&vm, h, 8).expect("backing");
+        assert_eq!(backing.0, dense, "dense iteration array wins over sparse table");
+        let snapshot = crate::jdk::list_snapshot(&vm, h).expect("snapshot");
+        assert_eq!(snapshot.len(), 8, "no hash-table holes enter the collection copy");
+        assert!(
+            snapshot.iter().all(|v| !matches!(v, V::Ref(0) | V::I32(0))),
+            "snapshot contains no null holes"
+        );
+    }
+
+    #[test]
     fn theme_overlay_layers_fall_through_to_base_theme() {
         let (bytes, _ix) = build(&[C {
             ext: false,
@@ -28403,6 +28502,123 @@ mod tests {
             .expect("size dispatch")
             .unwrap_or(V::I32(-1));
         assert_eq!(crate::jdk::i64v(sz), 3, "size must reflect positional adds");
+    }
+
+    #[test]
+    fn service_destroy_waits_for_already_queued_work() {
+        // An unbind can queue service destruction while playback/state
+        // messages are already pending. The teardown must not jump that
+        // queue: media3's short-lived controller unbinds immediately
+        // after play(), and the queued player update is what starts the
+        // foreground service that keeps playback alive.
+        let marker = C {
+            ext: false,
+            class: "Ltest/QueuedMarker;",
+            sup: None,
+            ifaces: &["Ljava/lang/Runnable;"],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![M {
+                name: "run",
+                ret: "V",
+                params: &[],
+                is_virtual: true,
+                regs: 2,
+                ins: 1,
+                outs: 0,
+                insns: vec![
+                    c4(0, 1),
+                    0x0069, 0x0000, // sput v0, Ltest/QueuedService;.ran
+                    0x000e,
+                ],
+                tries: vec![],
+                lits: &[],
+            }],
+        };
+        let service = C {
+            ext: false,
+            class: "Ltest/QueuedService;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[("I", "ran"), ("I", "destroy_saw_ran")],
+            ifields: &[],
+            methods: vec![
+                M {
+                    name: "onDestroy",
+                    ret: "V",
+                    params: &[],
+                    is_virtual: true,
+                    regs: 2,
+                    ins: 1,
+                    outs: 0,
+                    insns: vec![
+                        0x0060, 0x0000, // sget v0, ran
+                        0x0069, 0x0001, // sput v0, destroy_saw_ran
+                        0x000e,
+                    ],
+                    tries: vec![],
+                    lits: &[],
+                },
+                M {
+                    name: "destroySawRan",
+                    ret: "I",
+                    params: &[],
+                    is_virtual: false,
+                    regs: 1,
+                    ins: 0,
+                    outs: 0,
+                    insns: vec![
+                        0x0060, 0x0001, // sget v0, destroy_saw_ran
+                        0x000f,
+                    ],
+                    tries: vec![],
+                    lits: &[],
+                },
+                M {
+                    name: "resetDestroySawRan",
+                    ret: "V",
+                    params: &[],
+                    is_virtual: false,
+                    regs: 1,
+                    ins: 0,
+                    outs: 0,
+                    insns: vec![
+                        c4(0, 0),
+                        0x0069, 0x0001, // sput v0, destroy_saw_ran
+                        0x000e,
+                    ],
+                    tries: vec![],
+                    lits: &[],
+                },
+            ],
+        };
+        let (b, _ix) = build(&[marker, service]);
+        let mut v = vm(b);
+        let service_h = v.instantiate("Ltest/QueuedService;").expect("service");
+        let marker_h = v.instantiate("Ltest/QueuedMarker;").expect("marker");
+        v.enqueue_runnable(marker_h, true);
+        crate::jdk::android::queue_service_destroy(&mut v, service_h);
+        v.drain_runnables(8);
+        assert_eq!(
+            v.run("Ltest/QueuedService;", "destroySawRan", &[]).unwrap(),
+            Some(V::I32(1)),
+            "queued work must observe the service before deferred teardown"
+        );
+
+        // A start/rebind that reaches the runtime before the queued
+        // teardown envelope wins the service lifetime race. The envelope
+        // itself remains in FIFO order but must become a no-op.
+        v.run("Ltest/QueuedService;", "resetDestroySawRan", &[])
+            .unwrap();
+        let restarted = v.instantiate("Ltest/QueuedService;").expect("restarted service");
+        crate::jdk::android::queue_service_destroy(&mut v, restarted);
+        crate::jdk::android::cancel_service_destroy(&mut v, restarted);
+        v.drain_runnables(8);
+        assert_eq!(
+            v.run("Ltest/QueuedService;", "destroySawRan", &[]).unwrap(),
+            Some(V::I32(0)),
+            "cancelled teardown must not destroy a restarted service"
+        );
     }
 
     #[test]

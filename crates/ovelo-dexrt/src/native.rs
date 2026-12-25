@@ -3605,6 +3605,9 @@ extern "C" fn sh_system_property_read(_pi: usize, serial: *mut u32, value: *mut 
 /// observed as the silent SIGKILL inside `GodotLib_setup`). Keyed
 /// guest-side once instead, like the mutex/cond/rwlock shims.
 #[cfg(target_os = "macos")]
+// extern "C" fn pointers do not implement the Rust-ABI FnOnce bound
+// with_guest_tls_at asks for; the closure is the required ABI bridge.
+#[allow(clippy::redundant_closure)]
 extern "C" fn sh_pthread_once(ctrl: *mut i32, init: extern "C" fn()) -> i32 {
     if ctrl.is_null() || (init as usize) == 0 {
         return -1;
@@ -5504,8 +5507,10 @@ extern "C" fn sh_mremap(
 /// address with their length — munmap must route these to the real
 /// munmap instead of the zone free used for anonymous allocations.
 type FileMmapEntry = (usize, i32, i64, i32, i32);
+#[cfg(target_os = "macos")]
 static FILE_MMAPS: Mutex<Option<HashMap<usize, FileMmapEntry>>> = Mutex::new(None);
 
+#[cfg(target_os = "macos")]
 extern "C" fn sh_guest_mmap(
     _addr: *mut c_void,
     len: usize,
@@ -11183,6 +11188,8 @@ fn finish_so(m: MappedLib, name: &str) -> Result<(NativeLib, Vec<usize>)> {
 }
 
 /// DT_INIT then DT_INIT_ARRAY, each under the guest TLS window.
+// Same extern-ABI bridge as pthread_once above.
+#[allow(clippy::redundant_closure)]
 fn run_ctors(inits: &[usize]) {
     for &a in inits {
         if crate::dbg_flag("OVELO_ZONECHECK") {
