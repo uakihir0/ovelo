@@ -75903,3 +75903,19 @@ measure lane) and (2) the artifact circle. Switch lane deprioritized;
 the correct behavior when track/thumb intrinsic resolution fails is
 closer to painting nothing than painting the thumb alone — recorded as
 a minor artifact family.
+
+## cont.10455 — breadth near-misses: same (idx 1259), metronome, monocles mail
+
+same (de.mlex.same): custom-font title renders matching the oracle, 3x3
+piece grid paints, stats rows and icons present. Two deviations: (1) the
+purple appbar band is missing entirely in ovelo (appbar lane family),
+(2) ovelo's pieces are uniformly medium-purple where the oracle shows a
+light-purple field with scattered dark-navy pieces — either per-piece
+color state not binding or a random-seed difference; needs a repeated
+sample to disambiguate. Near-miss, evidence in sw3-1259 + oracle shot.
+
+metronome (idx 1260): gauge arc, note icons, bpm readout and transport
+buttons all render — substantial custom-draw pipeline working — but
+overlapping text lines in the description block (measure/line-height
+lane family). monocles mail: dense welcome text renders but line spacing
+collapses lines into each other — same line-height lane corroboration.
