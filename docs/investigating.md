@@ -74466,3 +74466,11 @@ resolveAttribute dead-end repair; (2) added the missing
 cards render white with correct text; oracle diff remaining is the
 missing settings checkboxes + bold headers (separate lanes). Tests
 3693 green.
+
+## cont.10355 — verification: simple_random_stock cards white post-fix
+
+simple_random_stock cards now paint white (were opaque black) —
+the framework-attr dead-end fix generalizes as predicted. Remaining
+deviations there: tab row misplaced to bottom (TabLayout-in-coordinator
+lane), card rounded corners/elevation absent, title clip. Not counted;
+the lanes are catalogued.
