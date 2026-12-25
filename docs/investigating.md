@@ -75447,3 +75447,17 @@ to mixed-case. Appcompat/M2 buttons unaffected in practice — a silent
 chain falls back to the buttonish-caps default which was already their
 outcome. Tests 3693 green. Debug flag added: OVELO_CAPSDBG dumps the
 resolution source per view.
+
+## cont.10432 — glucowatch near-miss: one unexplained structural divergence
+
+GlucoWatch vs oracle (two oracle captures 30s apart): chart, delta
+line, IOB/COB chips, event log, Demo data label, and all six buttons
+match — one of the closest candidates yet. ONE unexplained structural
+divergence: ovelo renders the large green current-reading text
+('8.5↑↑') above the delta line; the oracle NEVER shows it (verified
+across two captures; reading-area pixel scan confirms absence). The
+extra view pushes all ovelo content down by exactly the reading
+height. Either a visibility/binding lane (a view that should collapse
+renders) or a data-semantics difference in demo mode. Data values
+themselves (IOB/COB numbers, mmol delta) differ but tick live in both
+— noise, not deviation. Not counted under strict standard.
