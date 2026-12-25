@@ -14216,7 +14216,16 @@ pub(crate) fn call(
             }
             Some(Some(V::I32(hv)))
         }
-        "getMeasuredWidth" => Some(Some(V::I32(pint(vm, this, P_MEAS_W) & 0x00FF_FFFF))),
+        "getMeasuredWidth" => {
+            if crate::hotflags().measdbg {
+                eprintln!(
+                    "[measdbg] getMeasuredWidth h{this} {} -> {}",
+                    class_of(vm, V::Ref(this)),
+                    pint(vm, this, P_MEAS_W) & 0x00FF_FFFF
+                );
+            }
+            Some(Some(V::I32(pint(vm, this, P_MEAS_W) & 0x00FF_FFFF)))
+        }
         "getMeasuredHeight" => {
             if crate::hotflags().measdbg {
                 eprintln!(
@@ -14254,9 +14263,21 @@ pub(crate) fn call(
         }
         "getMeasuredWidthAndState" => Some(Some(V::I32(pint(vm, this, P_MEAS_W)))),
         "getMeasuredHeightAndState" => Some(Some(V::I32(pint(vm, this, P_MEAS_H)))),
-        "getPaddingLeft" | "getPaddingStart" => Some(Some(V::I32(view_padding(vm, this).0))),
+        "getPaddingLeft" | "getPaddingStart" => {
+            let pv = view_padding(vm, this).0;
+            if crate::hotflags().measdbg && class_of(vm, V::Ref(this)).contains("ActionMenu") {
+                eprintln!("[measdbg] padL h{this} {} -> {pv}", class_of(vm, V::Ref(this)));
+            }
+            Some(Some(V::I32(pv)))
+        }
         "getPaddingTop" => Some(Some(V::I32(view_padding(vm, this).1))),
-        "getPaddingRight" | "getPaddingEnd" => Some(Some(V::I32(view_padding(vm, this).2))),
+        "getPaddingRight" | "getPaddingEnd" => {
+            let pv = view_padding(vm, this).2;
+            if crate::hotflags().measdbg && class_of(vm, V::Ref(this)).contains("ActionMenu") {
+                eprintln!("[measdbg] padR h{this} {} -> {pv}", class_of(vm, V::Ref(this)));
+            }
+            Some(Some(V::I32(pv)))
+        }
         "getPaddingBottom" => Some(Some(V::I32(view_padding(vm, this).3))),
         // No host-side compound drawable insets yet; until those exist
         // the compound padding is the view padding. Material's
