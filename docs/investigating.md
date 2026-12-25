@@ -76495,3 +76495,31 @@ simple static menu, no dialogs, no async. Chosen as the investigation
 vehicle: button measured width vs rendered text width.
 peertubelive/packageexplorer: state-divergent or blank, deprioritized.
 Count unchanged 593.
+
+cont.10483 — adjudication round 3 + measure-lane forensic state
+================================================================
+rbv: toolbar icons + hero photo render both sides. Blocking gaps:
+(1) welcome text inline icons missing — oracle shows (＋)/(↓) glyphs
+    inside the parentheses, ovelo renders empty parens. ImageSpan lane —
+    cleanly isolated specimen;
+(2) hero image ends ~78% height leaving a gray band vs oracle full-bleed
+    — image height measure/scaleType;
+(3) title truncation. Not count.
+slot: casino machine renders both sides incl. reels/panel/bet row;
+reel scaling/position deviates. Not count.
+soothingloop: full noise list renders — all six+ row icons correct,
+sliders present; capture includes the privacy dialog rendering well
+(OK/Details/Solution tonal buttons). Oracle had dialog dismissed —
+state-unfair comparison, recapture needed after dismissal. Close.
+MEASURE-LANE forensic state (openchaoschess vehicle): buttons measure
+narrow inside generous AT_MOST 379 spec — text wraps "SOLO PLAY" to two
+lines in render. measdbg shows host measure pass receives correct specs,
+so compression happens downstream of spec generation (either in the
+widget's own width resolution or layout pass). text_multiline_upfloor
+fires lines=2 — it computes wrap from P_MEAS_W padding-adjusted width
+with estimated_text_width; whether the estimate inflates or the width
+itself is wrong remains the fork. Next probe: capture P_MEAS_W values
+for the button handles and compare against oracle-expected widths.
+Count unchanged 593. Sweep resumed idx 1530; oracle pipeline batch now
+operational at ~/ovelo-work/oraclebatch2.sh (shots to /tmp then copies —
+apksim java sandbox cannot write home dirs).
