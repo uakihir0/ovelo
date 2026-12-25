@@ -74403,3 +74403,15 @@ voltagedrop: engineering form renders populated (input fields, units,
 wire constants) but with label crowding/overlap artifacts — the
 form-layout overlap family, visibly deviating without needing oracle.
 Catalogued.
+
+## cont.10351 — acardemulator near-miss: colored appbar surface lane
+
+acardemulator: oracle shows the indigo appbar with title and the FAB
+anchored to its bottom edge; ovelo renders the FAB and the text body
+well but the colored appbar surface is entirely absent (title drawn
+white-on-white). This is the same missing-colored-surface lane as
+salmontracker's teal header — now confirmed on a classic-views app,
+so it is NOT Compose-specific: collapsing-toolbar/appbar backgrounds
+in general. High-value shared lane; investigate the appbar
+background drawable resolution path (collapsing toolbar layout uses
+a plain color background that should transfer as a solid fill).
