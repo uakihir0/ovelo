@@ -75202,3 +75202,17 @@ NewPipe/Aegisub — clickable-span/HTML-link lane corroborated yet again
 lanes); (b) FAB renders faint white instead of teal with white + icon —
 FAB color+icon lane; (c) appbar title dark vs white; (d) circle artifact
 at appbar-left. Not counted. Link-span lane priority rising.
+
+## cont.10414 — ruammij near-miss: bottom-nav icon lane prominent
+
+ruammij vs oracle — strikingly close structurally: M3 cards, section
+headers, chips, refresh button all correct. Remaining deviations:
+(a) bottom-nav ICONS entirely missing (labels only — oracle shows
+grid/person/install/info icons): these are likely vector drawables —
+check whether this is the bitmap-bridge lane (transfer ok, leaf false)
+or vector resolution; HIGH VALUE since bottom-nav is ubiquitous;
+(b) section-header leading icons missing (</> shield cast);
+(c) row labels not bold; (d) Media Projection card not visible in
+ovelo's capture (possibly below fold or absent). Not counted — but
+this is the closest complex-M3-app near-miss yet; the icon lanes are
+the entire remaining gap.
