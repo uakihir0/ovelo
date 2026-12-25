@@ -75931,3 +75931,28 @@ chain), (2) the barcode logo renders tiny at the left edge instead of
 large centered (scale/intrinsic lane family), (3) vertical layout
 positions diverge. Near-miss; the surface-inversion evidence suggests
 the dark lane needs extension into app-namespace color resolution.
+
+## cont.10457 — deufeitage razor-close; density-1.0 measure quantization identified as the cross-lane root
+
+deufeitage vs oracle: flag ribbon, spinner WITH caret (the cont.10452
+lane visible in the wild), year selector with 2026 highlight, and EVERY
+table value (dates, holiday names, day-differences) match. The single
+remaining visual defect: region codes wrap their closing paren onto a
+second line ("(BW,BY,ST\n)") where the oracle fits one line — text
+measuring slightly too wide.
+
+Cross-lane analysis: this same wrap/truncation family blocks deufeitage,
+mooltifill, mobileledger, intentintercept. Root cause hypothesis now
+precise: at density 1.0 text sizes are small integers in px (14sp=14px
+vs oracle 28px at density 2.0); fractional advance widths quantize
+against a much smaller em, inflating measured widths proportionally —
+the same device-width analysis as cont.10444 but for METRICS rather than
+layout. The architectural fix is the deferred density-2.0 internal
+rendering lane (720x1560px backing, scale-to-window): measure accuracy
+AND glyph sharpness both improve 2x, and programmatic pixel constants
+match modern phones. This is now the highest-value single lane.
+
+binaryeye M3-dark evidence (cont.10456): theme is
+Theme.Material3.Dark.NoActionBar with all color items present in-app —
+buttons paint accent-green where oracle shows dark surface colors: the
+M3 tonal-button style chain resolution gap, not missing declarations.
