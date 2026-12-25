@@ -74289,3 +74289,19 @@ oracle clips the illustration to a CIRCLE (rounded-image clipping —
 ViewOutlineProvider/clipToOutline or a circular ImageView lane),
 ovelo renders it square. Minor vertical offsets otherwise. Not
 counted. Circle/rounded clipping of image content is the lane.
+
+## cont.10342 — breadth catalog batch (idx 504-541)
+
+- **batchuninstaller**: lists real installed apps with icons/sizes —
+  the package-manager query lane works end-to-end. Deviations: doubled
+  appbar title text, two overlapping green FABs, row checkbox lane.
+  Oracle comparison blocked: apksim never opens its control port for
+  this APK (two attempts) — possibly the package scan hangs the oracle
+  too. Parked as oracle-unverifiable for now.
+- **linkdroid**: settings + dialog render (server-bound app);
+  deviations: garbled/doubled appbar icons top-left, dialog title
+  overlapping its close icon, truncated buttons. Catalogued.
+- **wirelessdebuggingswitch**: permission onboarding renders with
+  rounded welcome card, pill buttons, sectioned descriptions;
+  deviation: card text clipped at the right edge. Root-access core
+  function is inherently unavailable — onboarding-only count potential.
