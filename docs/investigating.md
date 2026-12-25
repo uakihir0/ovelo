@@ -76116,3 +76116,35 @@ backgroundTint chains. Same visual family as binaryeye's inverted tonal
 buttons — corroborated high-value lane.
 
 quickdic oracle crashes itself (FATAL EXCEPTION) — unverifiable, oracle-gap.
+
+## cont.10465 — breadth oracle verifications: hometiles/nemi near-misses, lane catalog
+
+hometiles oracle comparison: onboarding VERY close (dark screen, bold title,
+body text, blue Get started) but three residual lanes: (1) content defect —
+"Step 1 of 4" in ovelo vs "Step 1 of 6" in oracle: the step count itself
+diverges (data/formatting lane, not rendering); (2) body wrap point differs
+by one word (measure-consistency family); (3) button corners — oracle M3
+button is distinctly rounded, ovelo near-square. Corner chain exists for
+classic views; if hometiles is Compose-rendered the corners come through
+the dex canvas lane instead — unverified which.
+
+nemi: card-based health screen structurally complete (cards, ring, labels)
+— ring interior empty (step count missing), needs oracle pass.
+
+antimine: menu list complete with icons; title truncates ("ANTIMI" for
+ANTIMINE) — marquee/ellipsize lane variant.
+
+uranophilelab: structure present, images broken (placeholder boxes) —
+bitmap lane instance.
+
+The measure-forensic conclusion this window (cont.10463-10465): the host
+measure cascade is almost IRRELEVANT to visible wrapping because AbsView
+measure stomps measured sizes with dex frames and draw-time re-wraps from
+the final width. The wrap family therefore lives entirely in the dex-frame
+width derivation: dex ConstraintLayout measure runs real bytecode, so the
+suspect set is (a) spec-mangling interception rewrites (matchexact/undead/
+compose_exact hotflags), (b) zero/degenerate specs handed to the root
+measure in early generations that never re-measure, (c) static-layout text
+measurement inside dex onMeasure diverging from final draw widths at the
+sub-pixel level. Lane documented for the next deep window; breadth-first
+count hunting continues in parallel.
