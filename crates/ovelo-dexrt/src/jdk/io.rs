@@ -8516,6 +8516,45 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         stream_call(vm, "write", &[args[0], nl])?;
         return Ok(Some(None));
     }
+    // OutputStream.write(byte[]) is concrete in java, not abstract: it
+    // delegates to the receiver's virtual write(byte[], off, len), and the
+    // default ranged implementation in turn feeds write(int). Because the
+    // base class is host-modeled, dex subclasses otherwise lose every body
+    // written through the convenience overload — BouncyCastle's
+    // BCPGOutputStream copies completed packet bodies exactly this way, so
+    // only packet headers reached the sink and OpenKeychain re-parsed a
+    // truncated secret key.
+    if name == "write" && args.len() == 2 {
+        let byte_array = matches!(
+            args.get(1),
+            Some(V::Ref(h)) if matches!(vm.heap.get(*h), Some(Obj::Array { elem, .. }) if elem == "B")
+        );
+        if byte_array && matches!(vm.heap.get(this), Some(Obj::Instance { .. })) {
+            if let Some(ci) = vm.heap.class_of(this) {
+                let arr = args[1];
+                let len = array_len(vm, arr) as i32;
+                if let Ok(Some(midx)) = vm.find_method_on_chain_sig(ci, "write", &["[B", "I", "I"]) {
+                    let r = vm.invoke_pub(
+                        midx,
+                        vec![args[0], arr, V::I32(0), V::I32(len)],
+                        crate::InvokeKind::Virtual,
+                    )?;
+                    return Ok(Some(r));
+                }
+                if let Ok(Some(midx)) = vm.find_method_on_chain_sig(ci, "write", &["I"]) {
+                    let bytes = array_bytes(vm, arr, 0, None);
+                    for b in bytes {
+                        vm.invoke_pub(
+                            midx,
+                            vec![args[0], V::I32(b as i8 as i32)],
+                            crate::InvokeKind::Virtual,
+                        )?;
+                    }
+                    return Ok(Some(None));
+                }
+            }
+        }
+    }
     // java 9 InputStream.transferTo / readNBytes / readAllBytes — the
     // copy idioms every modern app uses (resource extraction, cache
     // writes, http body capture). Re-dispatching reads through the
@@ -26503,12 +26542,12 @@ fn keypair_generator_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
                 let privkey = host(
                     vm,
                     "Ljava/security/PrivateKey;",
-                    HostState::Key { algorithm: "XDH".into(), bytes: pkcs8 },
+                    HostState::Key { algorithm: "X25519".into(), bytes: pkcs8 },
                 );
                 let pubkey = host(
                     vm,
                     "Ljava/security/PublicKey;",
-                    HostState::Key { algorithm: "XDH".into(), bytes: spki },
+                    HostState::Key { algorithm: "X25519".into(), bytes: spki },
                 );
                 let pair = host(vm, "Ljava/security/KeyPair;", HostState::List(vec![privkey, pubkey]));
                 return Ok(Some(Some(pair)));
@@ -26539,12 +26578,12 @@ fn keypair_generator_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
                 let privkey = host(
                     vm,
                     "Ljava/security/PrivateKey;",
-                    HostState::Key { algorithm: "EdDSA".into(), bytes: pkcs8 },
+                    HostState::Key { algorithm: "Ed25519".into(), bytes: pkcs8 },
                 );
                 let pubkey = host(
                     vm,
                     "Ljava/security/PublicKey;",
-                    HostState::Key { algorithm: "EdDSA".into(), bytes: spki },
+                    HostState::Key { algorithm: "Ed25519".into(), bytes: spki },
                 );
                 let pair = host(vm, "Ljava/security/KeyPair;", HostState::List(vec![privkey, pubkey]));
                 return Ok(Some(Some(pair)));
@@ -26789,14 +26828,14 @@ fn keyfactory_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>>
                 return Ok(Some(Some(host(
                     vm,
                     "Ljava/security/PublicKey;",
-                    HostState::Key { algorithm: "XDH".into(), bytes: der },
+                    HostState::Key { algorithm: "X25519".into(), bytes: der },
                 ))));
             }
             if der.len() == 44 && der[..12] == SPKI_ED25519 {
                 return Ok(Some(Some(host(
                     vm,
                     "Ljava/security/PublicKey;",
-                    HostState::Key { algorithm: "EdDSA".into(), bytes: der },
+                    HostState::Key { algorithm: "Ed25519".into(), bytes: der },
                 ))));
             }
             let parsed_alg = x509_parser::x509::SubjectPublicKeyInfo::from_der(&der)
@@ -26850,14 +26889,14 @@ fn keyfactory_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>>
                 return Ok(Some(Some(host(
                     vm,
                     "Ljava/security/PrivateKey;",
-                    HostState::Key { algorithm: "XDH".into(), bytes: der },
+                    HostState::Key { algorithm: "X25519".into(), bytes: der },
                 ))));
             }
             if der.len() == 48 && der[..16] == PKCS8_ED25519 {
                 return Ok(Some(Some(host(
                     vm,
                     "Ljava/security/PrivateKey;",
-                    HostState::Key { algorithm: "EdDSA".into(), bytes: der },
+                    HostState::Key { algorithm: "Ed25519".into(), bytes: der },
                 ))));
             }
             // EC P-256 private import (cont.7493 — defect #26, found by
@@ -40586,6 +40625,56 @@ mod datainput_tests {
             Ok(Some(Some(V::I32(x)))) => assert_eq!(x, 0x01020304, "big-endian assembly"),
             other => panic!("readInt failed: {:?}", other.is_ok()),
         }
+    }
+
+    /// java OutputStream.write(byte[]) is a concrete convenience overload:
+    /// it delegates to the receiver's virtual write(byte[], off, len).
+    /// BouncyCastle's BCPGOutputStream relies on exactly that dispatch when
+    /// copying finished packet bodies; without it only the packet header
+    /// reaches the sink and OpenKeychain re-parses a truncated secret key.
+    #[test]
+    fn outputstream_write_full_array_virtualizes_to_ranged_override() {
+        let cls = ovelo_dex::testdex::C {
+            ext: false,
+            class: "LMyOS;",
+            sup: Some("Ljava/io/OutputStream;"),
+            ifaces: &[],
+            sfields: &[("I", "seen")],
+            ifields: &[],
+            methods: vec![ovelo_dex::testdex::M {
+                name: "write",
+                lits: &[],
+                ret: "V",
+                params: &["[B", "I", "I"],
+                is_virtual: true,
+                regs: 4,
+                ins: 4,
+                outs: 0,
+                // this=v0, bytes=v1, off=v2, len=v3: seen = len
+                insns: vec![0x0369, 0x0000, 0x000e],
+                tries: vec![],
+            }],
+        };
+        let (mut bytes, ix) = ovelo_dex::testdex::build(&[cls]);
+        let field = ix.f("LMyOS;", "seen") as u16;
+        let mut patched = 0;
+        for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+            if u16::from_le_bytes([bytes[i], bytes[i + 1]]) == 0x0369 {
+                bytes[i + 2..i + 4].copy_from_slice(&field.to_le_bytes());
+                patched += 1;
+            }
+        }
+        assert_eq!(patched, 1, "sput site must be patched");
+        let mut vm = Vm::new(DexFile::open(bytes).unwrap()).unwrap();
+        let out = vm.alloc_instance_raw("LMyOS;").unwrap();
+        let payload = byte_arr(&mut vm, b"abc");
+        let r = stream_call(&mut vm, "write", &[V::Ref(out), payload]);
+        assert!(r.is_ok(), "inherited full-array write must dispatch");
+        assert_eq!(
+            vm.get_static_named("LMyOS;", "seen"),
+            Some(V::I32(3)),
+            "write(byte[]) must invoke the receiver's ranged override"
+        );
     }
 
     // Regression for the WorkManager input-blob truncation (#418):
@@ -58653,6 +58742,104 @@ mod aes_kat_tests {
         // pkcs8 extraction sanity: modulus matches the public key modulus
         let (n, _d) = super::pkcs8_rsa_private_key(&pkcs8).expect("parse");
         assert_eq!(n.len(), 256, "rsa-2048 modulus");
+    }
+
+    /// Bouncy Castle's OpenPGP converter recognizes Curve25519 keys by the
+    /// precise key algorithm names Ed25519/X25519 (not the JCA family names
+    /// EdDSA/XDH). OpenKeychain's first CREATE KEY operation depends on that
+    /// string when JcaPGPKeyConverter turns the generated JCA pair into PGP
+    /// key material.
+    #[test]
+    fn curve25519_generated_and_imported_keys_use_bc_curve_algorithm_names() {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+
+        let key_alg = |vm: &mut crate::Vm, key: crate::V| -> String {
+            match super::cert_call(vm, "Ljava/security/Key;", "getAlgorithm", &[key]) {
+                Some(Some(v)) => crate::jdk::sv(vm, v).unwrap_or_default(),
+                other => panic!("getAlgorithm unresolved: {}", matches!(other, Some(None) | None)),
+            }
+        };
+        let gen_pair = |vm: &mut crate::Vm, alg: &str| -> (crate::V, crate::V) {
+            let a = crate::jdk::jstr(vm, alg);
+            let gen = match super::keypair_generator_call(vm, "getInstance", &[a]) {
+                Ok(Some(Some(v))) => v,
+                other => panic!("getInstance {alg}: err={}", other.is_err()),
+            };
+            let pair = match super::keypair_generator_call(vm, "generateKeyPair", &[gen]) {
+                Ok(Some(Some(v))) => v,
+                other => panic!("generateKeyPair {alg}: err={}", other.is_err()),
+            };
+            let privk = match super::keypair_call(vm, "getPrivate", &[pair]) {
+                Ok(Some(Some(v))) => v,
+                _ => panic!("getPrivate"),
+            };
+            let pubk = match super::keypair_call(vm, "getPublic", &[pair]) {
+                Ok(Some(Some(v))) => v,
+                _ => panic!("getPublic"),
+            };
+            (privk, pubk)
+        };
+
+        let export_der = |vm: &mut crate::Vm, key: crate::V| -> Vec<u8> {
+            match super::cert_call(vm, "Ljava/security/Key;", "getEncoded", &[key]) {
+                Some(Some(crate::V::Ref(h))) => match vm.heap.get(h) {
+                    Some(crate::Obj::Array { data, .. }) => {
+                        data.iter().map(|v| crate::jdk::i32v(*v) as u8).collect()
+                    }
+                    _ => panic!("encoded key array"),
+                },
+                other => panic!("getEncoded unresolved: {}", matches!(other, Some(None) | None)),
+            }
+        };
+        let import_key = |vm: &mut crate::Vm, alg: &str, der: &[u8], private: bool| -> crate::V {
+            let arr = super::byte_arr(vm, der);
+            let spec_desc = if private {
+                "Ljava/security/spec/PKCS8EncodedKeySpec;"
+            } else {
+                "Ljava/security/spec/X509EncodedKeySpec;"
+            };
+            let spec = crate::jdk::host(vm, spec_desc, crate::HostState::Empty);
+            if super::encoded_keyspec_call(vm, "<init>", &[spec, arr]).is_err() {
+                panic!("key spec init");
+            }
+            let a = crate::jdk::jstr(vm, alg);
+            let kf = match super::keyfactory_call(vm, "getInstance", &[a]) {
+                Ok(Some(Some(v))) => v,
+                other => panic!("key factory {alg}: err={}", other.is_err()),
+            };
+            let method = if private { "generatePrivate" } else { "generatePublic" };
+            match super::keyfactory_call(vm, method, &[kf, spec]) {
+                Ok(Some(Some(v))) => v,
+                other => panic!("{method} {alg}: err={}", other.is_err()),
+            }
+        };
+
+        for (requested, expected) in [
+            ("Ed25519", "Ed25519"),
+            ("EDDSA", "Ed25519"),
+            ("X25519", "X25519"),
+            ("XDH", "X25519"),
+        ] {
+            let (privk, pubk) = gen_pair(&mut vm, requested);
+            assert_eq!(key_alg(&mut vm, privk), expected, "private key algorithm for {requested}");
+            assert_eq!(key_alg(&mut vm, pubk), expected, "public key algorithm for {requested}");
+
+            let priv_der = export_der(&mut vm, privk);
+            let pub_der = export_der(&mut vm, pubk);
+            let imported_priv = import_key(&mut vm, requested, &priv_der, true);
+            let imported_pub = import_key(&mut vm, requested, &pub_der, false);
+            assert_eq!(key_alg(&mut vm, imported_priv), expected, "imported private key algorithm for {requested}");
+            assert_eq!(key_alg(&mut vm, imported_pub), expected, "imported public key algorithm for {requested}");
+        }
     }
 
     /// X25519/Ed25519 keygen close-the-loop pins (cont.7492): the
