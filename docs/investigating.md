@@ -75050,3 +75050,19 @@ NEXT in priority order:
 8. Breadth sweep continuation + oracle-verify candidates. Oracle-port
    failures pattern: batchuninstaller/moviedb/mightyalarmclock/quickdic
    never open control — likely heavy-app emulator failure.
+
+## cont.10402 — textAllCaps implementation note (resolve_ta_id mechanics)
+
+For the continuation implementing the caps fix: resolve_ta_id
+(view.rs:18498) already handles TYPE_ATTRIBUTE framework-attr chasing
+(theme_attr_entry for 0x0101xxxx ids) with reference-following — the
+caps lane needs: (1) read the view's `style` attr from the attrset
+(attrset_value 'style'); (2) if TYPE_ATTRIBUTE, chase through theme to
+the style resource; if TYPE_REFERENCE use directly; (3) look up
+textAllCaps in that style's item chain incl. parents (style_item /
+styles_with_attr API on ApkResources — see appbarprobe.rs for the
+style-chain iteration pattern); (4) only if that yields nothing fall
+back to the is_buttonish guess. Mirror in BOTH sites: make_view_named
+(~16041) and the factory path (~15946). Verify with childmonitor
+(buttons should go mixed-case) + a Material3 app (buttons must STAY
+caps — regression check calculatorYou/nfcalarmclock).
