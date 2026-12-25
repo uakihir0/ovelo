@@ -75474,3 +75474,24 @@ but absent in oracle — nav-icon lane in the suppress direction;
 Not counted. This plus de1984 confirms the dialog-surface lane's
 pervasiveness (de1984's Start Firewall dialog renders bare text
 without panel/scrim).
+
+## cont.10434 — textAllCaps lane completed: consumer gating + AOSP-default fallback, framework hardcode falsified and removed
+
+The cont.10431 hardcode removal was partially correct in outcome but wrong in reasoning; this entry supersedes both cont.10429 and cont.10431 with the final, evidence-complete picture.
+
+**What device truth actually is** (oracle evidence across 5 apps):
+1. convertisseur spinner item text — mixed case (oracle).
+2. convertisseur MaterialButton "Convert" — mixed case (oracle), resolves through the M3 typescale textAppearance hop to explicit caps=false.
+3. haven M3Expressive button "Next" — mixed case (oracle).
+4. childmonitor Holo buttons — mixed case (oracle).
+5. de1984 — capsdbg showed the 0x01030063 hardcode firing ONLY on MaterialTextView/plain TextView instances (false positives), while its real MaterialButtons resolve caps=false through their own themeattr appearance chain. The hardcode contributed nothing positive anywhere.
+
+**Final model (all committed here)**:
+- `caps_from_style_chain` resolves XML style → themed defStyleAttr (incl. materialButtonStyle shadow) → direct scan → textAppearance hop (attr indirection through theme). This machinery was correct all along.
+- **TextView-family gate**: caps resolution only applies to textish views (Button/TextView/EditText or assignable). ViewGroups never receive it — caps is a TextView-constructor attribute, meaningless elsewhere. This fixed the TextInputLayout/spinner-container spurious caps without touching the chain itself.
+- **Fallback flipped to FALSE** — AOSP truth: textAllCaps defaults false in the TextView constructor; caps only enters through style declarations. The old `unwrap_or(is_buttonish)` fallback predated chain resolution. Verified: haven "Next" and childmonitor "Use as Child Device" now render mixed-case matching oracle. Accepted documented deviation: framework-Material apps with no support library (rare) lose caps because framework widget styles are unmodelled.
+- **0x01030063 hardcode REMOVED permanently**: capsscan+stylex showed 0x01030063 is referenced both as the base theme textAppearance AND by appcompat button chains — but de1984 evidence proved the hardcode only ever fired on non-button text views in practice, corrupting them. The original appcompat-caps hypothesis failed empirical validation: real caps on buttons must come through framework WIDGET styles (AOSP Widget.Material.Button declares textAllCaps directly), not the textAppearance — and framework widget styles are not yet modelled.
+
+**Known remaining fidelity gap** (recorded, not approximation): oracle-caps buttons in framework-Material-no-library and possibly some appcompat paths will render mixed-case until the framework widget style table (with real per-style items rather than cloned theme items) is modelled. The synthetic injection loop in res.rs (every missing framework style gets cloned theme items incl. textAppearance) is the root of chain contamination and the correct next lane for this area.
+
+Verification: convertisseur spinner+button both mixed-case (oracle match), haven/childmonitor mixed-case (oracle match), 3693 dexrt lib tests green. The spinner overlapping/doubled text visible in probes is a separate pre-existing lane (TIL overlap), unaffected by this work.
