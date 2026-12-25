@@ -76261,3 +76261,12 @@ the vector content both missing (bounded FAB lane — fabdbg exists);
 One of the closest breadth candidates yet.
 
 learndigits likewise confirmed bottom-nav + status-tint lanes only.
+
+## cont.10471 — gradient lane regression check: hertz clean
+
+hertz post-gradient probe: spinner carets, values, red Results banner,
+contact ellipse diagram all intact — no regression from the gradient /
+path-fill changes. batterycalibrate FAB followup: fabdbg produced ZERO
+lines — the white circle is not a FloatingActionButton at all but a
+custom wizard control; its missing icon/tint belongs to the generic
+vector+backgroundTint lanes, not the FAB lane.
