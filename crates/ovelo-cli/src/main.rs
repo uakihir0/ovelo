@@ -2467,6 +2467,18 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
     // into the VM. Registered BEFORE instantiate so a constructor that
     // builds views in <init>/onCreate hits live stubs.
     let mut fonts = ovelo_ui::FontSet::new();
+    // Android's system typeface is Roboto — pin the provisioned faces
+    // first so host-side measure AND draw agree with the dexrt canvas
+    // lane (bitmap_fonts) and with real devices. Before this, the host
+    // widget fontset fell back to Arial/Helvetica: narrower advances
+    // made wrap_content text measure narrower than a device's Roboto
+    // while the dex canvas lane measured wider — the memento wrap
+    // family (cont.10511).
+    if let Ok(home) = std::env::var("HOME") {
+        for w in ["Regular", "Medium", "Bold", "Light"] {
+            fonts.load_file(&format!("{home}/.ovelo/fonts/Roboto-{w}.ttf"));
+        }
+    }
     // macOS directory order starts with specialist faces (numeric,
     // Braille, symbols) that nevertheless claim Latin coverage. Pin
     // normal text faces first; the directory scan remains fallback.
