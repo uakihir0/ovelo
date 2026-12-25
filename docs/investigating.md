@@ -74745,3 +74745,19 @@ P_IMAGE/intrinsic flows for Switch vs CheckBox; scan whether
 switch_thumb/switch_track material XMLs exist in the framework res
 table; grep attrs 'track'/'thumb' in the tuple table. Corroborated
 across volumescroll/intentintercept/keytab — HIGH VALUE shared lane.
+
+## cont.10380 — feinstaubwidget: showAsAction lane evidence
+
+feinstaubwidget vs oracle (both render sky-photo bitmap bg correctly —
+another positive bitmap data point): (a) ovelo's appbar shows SIX icons
+each in dark square boxes (refresh/share/settings/help/info/copyright)
+while oracle shows only refresh+share+overflow — the showAsAction lane:
+menu items that belong in the overflow are being promoted to action
+icons, and each renders inside a dark square artifact (icon button
+background/ripple mis-render); title clipped as a result; (b) oracle's
+sensor table (column headers Sensor-id/Direction/Distance/Particles +
+dash rows) is ENTIRELY ABSENT in ovelo — list/table content lane;
+(c) 'Fpm. / °C' switch label missing, switch circle artifact again.
+HIGH VALUE: the showAsAction overflow lane explains BOTH the extra-icon
+problem here AND possibly missing-icon cases elsewhere — investigate
+how menu XML showAsAction=never/ifRoom/always is resolved.
