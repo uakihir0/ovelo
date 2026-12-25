@@ -75892,3 +75892,14 @@ are banned per user directive.
 
 tinyweatherforecastgermany: oracle itself crashes (FATAL EXCEPTION in
 apksim) — unverifiable, recorded as oracle-gap not ovelo defect.
+
+## cont.10454 — switch lane REPRIORITIZED: oracle paints no switch either
+
+Oracle truth for intentintercept: the SwitchCompat rows render NOTHING
+where the switch should be — the white-circle artifact in ovelo is a
+minor over-paint, not a missing-feature lane. The dominant remaining
+deviations are (1) summary text truncation/wrap differences (font
+measure lane) and (2) the artifact circle. Switch lane deprioritized;
+the correct behavior when track/thumb intrinsic resolution fails is
+closer to painting nothing than painting the thumb alone — recorded as
+a minor artifact family.
