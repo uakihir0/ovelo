@@ -74226,3 +74226,18 @@ fitCenter but keep the cap for centerInside/center, (c) fix the icon
 cases at the measurement layer so the cap can go entirely. Needs the
 NCBSinfo scaleType + drawable-type facts gathered first (xmldump on
 the layout/vector).
+
+## cont.10337 — scaleType upscale lane fixed (pushed)
+
+AOSP fitCenter/fitStart/fitEnd upscale drawable content to the view
+bounds; the host image lanes hard-capped the fit factor at 1.0
+(cont.1013's toolbar-icon guard), so small-intrinsic vector art in
+large ImageViews rendered as tiny miniatures (NCBSinfo's bus: 24x24
+in a 100x100 view). Fix: (a) non-ImageView compound-icon lanes pin
+scale_type to CENTER(5) at transfer — AOSP draws compound drawables
+at intrinsic size — while genuine ImageViews keep their real
+scaleType; (b) both host image lanes upscale for scaleType 2..=4.
+Verified: bus art renders large; tasks.org onboarding intact.
+Residual lanes: the bus view measures 100x100 vs oracle ~240dp
+(measurement lane), and upscaled 24px rasters pixelate — the crisp
+fix is re-rasterizing vectors at target size (deep).
