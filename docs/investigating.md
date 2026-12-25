@@ -74778,3 +74778,25 @@ materializes them and why each carries a dark square box artifact
 (icon-button background/ripple mis-render — second lane). NEXT: probe
 whether feinstaub uses legacy or appcompat toolbar (check theme in
 manifest), then trace placement logic.
+
+## cont.10382 — legacy actionbar fidelity fixes LANDED
+
+Three root fixes in the synthetic legacy action bar (feinstaubwidget
+evidence, tests 3693 green): (1) IF_ROOM placement math now subtracts
+the title view's right edge from the width available to actions —
+previously used the full bar width so every optional action fit even
+when the title occupied half the bar; (2) action/overflow buttons and
+chrome text no longer carry an opaque 0xff222222 background — AOSP
+action items sit on the bar transparent at rest (borderless ripple);
+the alpha-0 explicit P_BGCOLOR keeps the host button chrome suppressed
+(absent-bg lets the host paint its default white button surface);
+(3) icon-only action width 40 -> 48dp matching the AOSP touch target.
+Result: feinstaubwidget icons now sit clean on the purple bar with the
+title fully visible; overflow admission tightened. HONEST remainder:
+ovelo still admits 3 icons where the oracle admits 2 — the width model
+is self-consistent but the oracle (411dp) admits fewer than width math
+predicts, suggesting AOSP reserves more than the title frame (possibly
+the expanded-title measuring or content-inset behavior); refinement
+deferred as feinstaubwidget has larger gaps anyway (sensor table lane,
+switch label). Sensor table rows + 'Fpm. / °C' label still missing —
+separate lanes.

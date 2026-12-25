@@ -30011,7 +30011,7 @@ fn legacy_chrome_text_view(vm: &mut Vm, key: u32, ab: u32, size: f32, color: i32
     pseudo_set(vm, h, P_IS_VIEW, V::I32(1));
     pseudo_set(vm, h, P_TSIZE, V::F32(size));
     pseudo_set(vm, h, P_TCOLOR, V::I32(color));
-    pseudo_set(vm, h, P_BGCOLOR, V::I32(0xff22_2222u32 as i32));
+    pseudo_set(vm, h, P_BGCOLOR, V::I32(0x0000_0000));
     pseudo_set(vm, ab, key, V::Ref(h));
     attach(vm, ab, V::Ref(h));
     h
@@ -30294,7 +30294,7 @@ fn sync_legacy_action_bar_width(vm: &mut Vm, activity: u32, bar_width: i32) {
             .filter(|v| !matches!(v, V::Ref(0) | V::I32(0)))
             .filter(|v| image_pixels(vm, *v).is_some());
         let width = if icon.is_some() {
-            40
+            48
         } else {
             (gfx::measure_text(&title.to_uppercase(), 14.0).ceil() as i32 + 20).max(48)
         };
@@ -30322,9 +30322,27 @@ fn sync_legacy_action_bar_width(vm: &mut Vm, activity: u32, bar_width: i32) {
         };
     let base_overflow = entries.iter().any(|e| e.show_as & 0x3 == 0);
     let mut has_overflow = base_overflow;
+    // AOSP shares the bar between the left-aligned title and the
+    // right-aligned actions: the menu only gets what the title leaves.
+    // The chrome sync frames the title view first, so read its right
+    // edge back — without this the IF_ROOM math uses the full bar width
+    // and every optional action fits even when the title occupies half
+    // the bar (feinstaubwidget: all six ifRoom icons promoted where the
+    // oracle admits two).
+    let title_right = match pseudo_get(vm, ab, P_AB_TITLE_VIEW) {
+        Some(V::Ref(tv)) if tv != 0 => {
+            let r = pint(vm, tv, P_RIGHT) + 8;
+            if r > 8 {
+                r
+            } else {
+                action_left
+            }
+        }
+        _ => action_left,
+    };
     for _ in 0..2 {
         let reserve = if has_overflow { 40 } else { 0 };
-        let available = bar_width - action_left - 4 - reserve;
+        let available = bar_width - title_right.max(action_left) - 4 - reserve;
         let mut always_used = 0;
         let mut forced_overflow = false;
         for e in &mut entries {
@@ -30426,7 +30444,7 @@ fn sync_legacy_action_bar_width(vm: &mut Vm, activity: u32, bar_width: i32) {
             }),
         );
         pseudo_set(vm, b, P_TSIZE, V::F32(14.0));
-        pseudo_set(vm, b, P_BGCOLOR, V::I32(0xff22_2222u32 as i32));
+        pseudo_set(vm, b, P_BGCOLOR, V::I32(0x0000_0000));
         let lp = frame_layout_params(vm, e.width, -1, 0);
         pseudo_set(vm, b, P_LP, lp);
         frame_set(vm, b, e.x, 6, e.x + e.width, 50);
@@ -30443,7 +30461,7 @@ fn sync_legacy_action_bar_width(vm: &mut Vm, activity: u32, bar_width: i32) {
         pseudo_set(vm, b, P_TEXT_DISPLAY, text);
         pseudo_set(vm, b, P_TCOLOR, V::I32(0xffff_ffffu32 as i32));
         pseudo_set(vm, b, P_TSIZE, V::F32(18.0));
-        pseudo_set(vm, b, P_BGCOLOR, V::I32(0xff22_2222u32 as i32));
+        pseudo_set(vm, b, P_BGCOLOR, V::I32(0x0000_0000));
         let width = 36;
         let bx = bar_width - width - 4;
         let lp = frame_layout_params(vm, width, -1, 0);
