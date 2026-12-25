@@ -76577,3 +76577,42 @@ a separate small layout defect worth its own probe.
 Exact next step: log padding/inset/ts triple at measure time for one
 Lb/b/h/f button and compare against the AOSP MaterialButton measurement
 formula. Count unchanged 593.
+
+cont.10486 — 9-patch padding lane: theory CONFIRMED, implementation sketch
+==========================================================================
+openchaoschess buttons use .9.png backgrounds — the apk carries dozens of
+aapt-compiled nine-patch files (rb.9.png/Kp.9.png/... with npTc/npOl
+chunks present). ovelo has NO nine-patch padding resolution anywhere:
+grep finds no parser, and view_padding() only reads explicit
+android:padding attrs + styled variants.
+ROOT-CAUSE MECHANISM (AOSP View.setBackgroundDrawable/resolvePadding):
+when a view has no explicit padding, the background drawable's optical
+padding BECOMES the view's padding. Legacy/material buttons with
+nine-patch backgrounds gain ~10-20dp horizontal padding per side this
+way. Missing it measures every such button exactly the observed ~30-40px
+too narrow — the openchaoschess pills (143px vs oracle ~175), and the
+same mechanism plausibly sits under the whole measure/wrap family
+(memento/cprbeat/deufeitage/circletoshare/mobileledger/mifare button
+grids) since virtually all legacy buttons use nine-patch backgrounds.
+IMPLEMENTATION SKETCH:
+1. nine-patch metadata: aapt-compiled .9.png files carry the npTc chunk
+   (Res_png9patch serialized: xDivs/yDivs/color arrays + paddingLeft/
+   Right/Top/Bottom int32s after the chunk header) — parse it in the
+   bitmap decode lane; fallback: scan the 1px border black runs (right
+   column = vertical padding range, bottom row = horizontal padding
+   range) for non-compiled files.
+2. Store the 4-tuple on the bitmap/drawable pseudo state at decode time
+   (P_IMAGE or a new P_NINEPAD slot keyed on the bitmap handle).
+3. In the host background-attachment lane (where P_BG/background
+   drawables resolve onto views), when the view lacks explicit padding
+   attrs, copy the nine-patch padding into the view's padding slots —
+   mirroring AOSP resolvePadding including the explicit-padding-wins
+   precedence and the userPaddingInitial save/restore semantics.
+4. Verify: openchaoschess pills widen to oracle ~175px single-line;
+   regression-check reteclock/blitzmail/hertz/klondike shots; then
+   re-probe the measure family (memento/cprbeat/deufeitage/
+   circletoshare/mobileledger) — several may land in one fix.
+CAUTION: padding must merge ONLY when the view did not declare explicit
+padding (AOSP: explicit padding always wins, even partial per-side).
+Count unchanged 593. Sweep running idx 1530+, oracle batch pipeline
+operational, disk 3.3Gi.
