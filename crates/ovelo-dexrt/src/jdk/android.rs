@@ -28694,16 +28694,64 @@ fn graphics_call(
                     }
                 }
                 "getPadding" => {
-                    // BitmapDrawable without nine-patch chunk data reports
-                    // zero padding. The truthfulness ordering matters: an
-                    // unimplemented no-op leaves the caller's shared scratch
-                    // Rect holding whatever a previous consumer wrote —
-                    // SwitchCompat's mTempRect accumulates stale geometry,
-                    // corrupting thumbWidth = intrinsic - left - right.
-                    if let Some(&V::Ref(dst)) = args.get(1) {
-                        rect_write(vm, dst, 0, 0, 0, 0);
+                    // Nine-patch optical padding: aapt compiles the
+                    // content-inset into the npTc chunk, and AOSP's
+                    // View.resolvePadding adopts it whenever the view
+                    // declared no explicit padding — the dominant
+                    // measure-family root cause (cont.10486-10491:
+                    // legacy buttons measure ~30-40px narrow without
+                    // it). Resolved lazily from the drawable's source
+                    // resource and scaled by the density bucket exactly
+                    // like the pixel dimensions. Non-nine-patch drawables
+                    // keep the exact zero fallback — an unimplemented
+                    // no-op would leave the caller's shared scratch Rect
+                    // holding stale geometry (SwitchCompat thumbWidth).
+                    let mut pad = (0, 0, 0, 0);
+                    let mut any = false;
+                    if let Some(V::I32(res_id)) = crate::jdk::pseudo_get(vm, h, crate::jdk::P_DRAWABLE_RESID) {
+                        if res_id > 0 {
+                            let parsed = (|| {
+                                let res = vm.apk_res.as_ref()?;
+                                let path = res.file_path(res_id as u32)?;
+                                let bytes = res.read(path)?;
+                                let np = ovelo_apk::ninepatch::ninepatch_padding(&bytes)?;
+                                let bucket_dpi = path.split('/').find_map(|part| {
+                                    let rest = part
+                                        .strip_prefix("drawable-")
+                                        .or_else(|| part.strip_prefix("mipmap-"))?;
+                                    rest.split('-').find_map(|piece| {
+                                        piece.strip_suffix("dpi").and_then(|n| match n {
+                                            "xxxh" => Some(640u32),
+                                            "xxh" => Some(480),
+                                            "xh" => Some(320),
+                                            "h" => Some(240),
+                                            "m" => Some(160),
+                                            "l" => Some(120),
+                                            _ => None,
+                                        })
+                                    })
+                                });
+                                let scale = match bucket_dpi.filter(|dpi| *dpi > 160) {
+                                    Some(dpi) => 160.0 / dpi as f32,
+                                    None => 1.0,
+                                };
+                                Some((
+                                    (np.0 as f32 * scale).round() as i32,
+                                    (np.1 as f32 * scale).round() as i32,
+                                    (np.2 as f32 * scale).round() as i32,
+                                    (np.3 as f32 * scale).round() as i32,
+                                ))
+                            })();
+                            if let Some(p) = parsed {
+                                pad = p;
+                                any = p.0 != 0 || p.1 != 0 || p.2 != 0 || p.3 != 0;
+                            }
+                        }
                     }
-                    Some(Some(V::I32(0)))
+                    if let Some(&V::Ref(dst)) = args.get(1) {
+                        rect_write(vm, dst, pad.0, pad.1, pad.2, pad.3);
+                    }
+                    Some(Some(V::I32(any as i32)))
                 }
                 "setBounds" => {
                     // (l,t,r,b) or (Rect)

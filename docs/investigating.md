@@ -76724,3 +76724,29 @@ padding by density like the bitmap itself; with ovelo at density 1.0
 and these xhdpi assets the scaling factor question must be answered
 empirically on openchaoschess (do the oracle-consistent widths emerge
 with raw or scaled values?).
+
+cont.10492 — nine-patch lane wired but openchaoschess UNCHANGED (honest negative)
+================================================================================
+The full lane landed: verified npTc parser + density-scaled lazy
+resolution in the BitmapDrawable.getPadding interception keyed on
+P_DRAWABLE_RESID. Verification probe on openchaoschess: buttons render
+IDENTICALLY narrow with the same two-line wraps — the lane did not move
+this app. Fork of explanations, in probability order:
+(1) P_DRAWABLE_RESID is only stamped in the vector raster creation lane
+    — bitmap drawables materialized through other lanes (XML bitmap
+    inflation, dex BitmapFactory+BitmapDrawable construction, selector
+    children) never carry it, so the parse never fires;
+(2) these flat-red buttons may not use nine-patch backgrounds at all —
+    a shape/color or selector-of-shapes background gains nothing (the
+    theory was validated against the apk HAVING many .9.png files, not
+    against these specific buttons using them);
+(3) even when getPadding resolves, the AOSP padding adoption lives in
+    dex-side View code — if these obfuscated widgets measure through
+    host lanes that never consult the dex-resolved padding fields, the
+    padding never reaches measurement.
+Next fork-resolving step: stderr-trace whether getPadding fires at all
+in the openchaoschess probe (one-line log in the interception), and
+inspect the menu layout XML for the actual button background references.
+The lane itself remains correct-by-construction for true nine-patch
+backed views; legacy holo buttons (eu.veldsoft family!) are the most
+likely beneficiaries — klondike/blackjack/vitoshadm all use them.
