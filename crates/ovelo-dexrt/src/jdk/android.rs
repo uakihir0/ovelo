@@ -27690,6 +27690,38 @@ fn looper_call(vm: &mut Vm, name: &str, _args: &[V]) -> Rt<Option<Option<V>>> {
 // ---------------------------------------------------------------------
 // android.graphics — Rect/Point/Color/Bitmap stubs
 
+/// SRC_IN tint composition for the flattened fill model: a drawable
+/// tint replaces the color of the pixels the fill actually paints. When
+/// the drawable carries an opaque-ish mined fill AND a nonzero tint,
+/// the visible surface IS the tint color (material FAB: the circle
+/// shape is constructed with a literal-white fill and recolored by a
+/// `setTintList(colorSecondary)` write — without this composition the
+/// mining adopts the white base and the FAB renders unfilled, vibrato
+/// cont.10504). Order-independent by construction: tint arms call this
+/// after writing P_TINT_COLOR, fill arms consult the existing tint
+/// before writing P_DRAW_COLOR.
+fn tint_composited_color(fill: i32, tint: i32) -> i32 {
+    if tint != 0 && (fill as u32) >> 24 != 0 {
+        tint
+    } else {
+        fill
+    }
+}
+
+pub(crate) fn tint_over_fill(vm: &mut Vm, h: u32, fill: i32) -> i32 {
+    match pseudo_get(vm, h, P_TINT_COLOR) {
+        Some(V::I32(t)) => tint_composited_color(fill, t),
+        _ => fill,
+    }
+}
+
+fn drawable_tint(vm: &mut Vm, h: u32) -> Option<i32> {
+    match pseudo_get(vm, h, P_TINT_COLOR) {
+        Some(V::I32(c)) if c != 0 => Some(c),
+        _ => None,
+    }
+}
+
 fn invalidate_drawable(vm: &mut Vm, h: u32) -> Rt<()> {
     if let Some(V::Ref(cb)) = pseudo_get(vm, h, P_DRAWABLE_CALLBACK) {
         if cb != 0 {
@@ -28832,13 +28864,27 @@ fn graphics_call(
                         }
                         v => v,
                     };
-                    pseudo_set(vm, h, P_DRAW_COLOR, color);
+                    if let V::I32(fill) = color {
+                        let color = drawable_tint(vm, h)
+                            .map(|t| tint_composited_color(fill, t))
+                            .map(V::I32)
+                            .unwrap_or(color);
+                        pseudo_set(vm, h, P_DRAW_COLOR, color);
+                    } else {
+                        pseudo_set(vm, h, P_DRAW_COLOR, color);
+                    }
                     invalidate_drawable(vm, h)?;
                     Some(None)
                 }
                 "setTint" => {
                     let c = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
                     pseudo_set(vm, h, P_TINT_COLOR, V::I32(c));
+                    if let Some(V::I32(fill)) = pseudo_get(vm, h, P_DRAW_COLOR) {
+                        let eff = tint_composited_color(fill, c);
+                        if eff != fill {
+                            pseudo_set(vm, h, P_DRAW_COLOR, V::I32(eff));
+                        }
+                    }
                     invalidate_drawable(vm, h)?;
                     Some(None)
                 }
@@ -28855,6 +28901,12 @@ fn graphics_call(
                         eprintln!("[tintset] h{h} color={c:08x}");
                     }
                     pseudo_set(vm, h, P_TINT_COLOR, V::I32(c));
+                    if let Some(V::I32(fill)) = pseudo_get(vm, h, P_DRAW_COLOR) {
+                        let eff = tint_composited_color(fill, c);
+                        if eff != fill {
+                            pseudo_set(vm, h, P_DRAW_COLOR, V::I32(eff));
+                        }
+                    }
                     invalidate_drawable(vm, h)?;
                     Some(None)
                 }
@@ -28873,7 +28925,10 @@ fn graphics_call(
                         v => i32v(v),
                     };
                     if c != 0 {
-                        pseudo_set(vm, h, P_DRAW_COLOR, V::I32(c));
+                        let eff = drawable_tint(vm, h)
+                            .map(|t| tint_composited_color(c, t))
+                            .unwrap_or(c);
+                        pseudo_set(vm, h, P_DRAW_COLOR, V::I32(eff));
                     }
                     invalidate_drawable(vm, h)?;
                     Some(None)

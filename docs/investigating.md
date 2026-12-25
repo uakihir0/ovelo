@@ -77014,3 +77014,28 @@ colorPrimaryContainer resolves at all in this theme.
 Note: vibrato oracle FAB purple matches the appbar purple, suggesting
 the app may style the FAB explicitly or M3 tonal default — either way
 the color exists in the app's own resource table.
+
+cont.10504 — drawable SRC_IN tint composition: FAB family root-fixed
+====================================================================
+ROOT CAUSE (vibrato FAB, exact evidence chain): the material FAB's
+ripple content layer is a shape constructed with a literal-WHITE fill;
+the library recolors it via `setTintList(colorSecondary)` — tintset
+trace showed the CORRECT purple ff6200ea reaching the interception and
+landing in P_TINT_COLOR, but the fill-mining lane adopted the raw white
+fill and no lane ever composited the drawable-level tint at fill time.
+Real Android applies the tint SRC_IN at draw time: the tint color
+replaces the fill within the shape's painted alpha.
+FIX: tint_over_fill composition, order-independent in both directions —
+setTint/setTintList override an existing opaque-ish mined fill, and
+setColor/setFillColor/fillmine adoption consult a pre-existing tint.
+Guard: fill alpha must be nonzero (transparent fills stay transparent —
+the KeePassDX end-icon regression shape cannot recur through this lane
+because that lane was view-level, and here a solid fill must exist).
+VERIFIED: vibrato FAB now renders purple with the white '+' matching
+the oracle; hertz regression probe clean (spinners/carets/results/ellipse
+unchanged); 3729 dexrt tests green. vibrato remains a near-miss on
+strict standard: FAB elevation shadow absent, FAB size/margins smaller
+than oracle, text weight thin — but the tonal root defect is fixed.
+EXPECTED REACH: every material FAB / tinted-shape widget family
+(batterycalibrate wizard control, SkyTube, memento FABs) — re-adjudication
+candidates.

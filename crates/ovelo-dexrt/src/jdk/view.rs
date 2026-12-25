@@ -4702,7 +4702,15 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
             std::sync::LazyLock::new(|| std::sync::Mutex::new(std::collections::HashSet::new()));
         let mut g = BGDBG_LOGGED.lock().unwrap();
         if g.insert(h) {
-            eprintln!("[bgdbg] h{h} {desc} resolved bg_color={:?} attrs={attrs_desc}",
+            let tint_info = match pseudo_get(vm, h, P_BG_TINT_LIST) {
+                Some(V::Ref(csl)) if csl != 0 => match super::android::color_state_list_resting_color(vm, csl) {
+                    Some(V::I32(c)) => format!("tintlist resting={c:#x}"),
+                    other => format!("tintlist resting={other:?}"),
+                },
+                Some(v) => format!("tintlist raw={v:?}"),
+                None => "no-tintlist".into(),
+            };
+            eprintln!("[bgdbg] h{h} {desc} resolved bg_color={:?} {tint_info} attrs={attrs_desc}",
                 bg_color);
         }
         drop(g);
@@ -41451,6 +41459,7 @@ pub fn mine_dex_fill_color(vm: &mut Vm, dh: u32) {
                             Some(c) => {
                                 let argb = i32v(c);
                                 if argb != 0 {
+                                    let argb = super::android::tint_over_fill(vm, dh, argb);
                                     pseudo_set(vm, dh, P_DRAW_COLOR, V::I32(argb));
                                     if fm {
                                         eprintln!("[fillmine] h{dh} {name} -> {argb:08x}");
@@ -41480,6 +41489,7 @@ pub fn mine_dex_fill_color(vm: &mut Vm, dh: u32) {
                         // getColor on plain drawables returns the int directly.
                         if let Some(V::I32(raw)) = v {
                             if raw != 0 && name == "getColor" {
+                                let raw = super::android::tint_over_fill(vm, dh, raw);
                                 pseudo_set(vm, dh, P_DRAW_COLOR, V::I32(raw));
                                 if fm { eprintln!("[fillmine] h{dh} {name} direct -> {raw:08x}"); }
                                 return;
@@ -41527,6 +41537,10 @@ pub fn mine_dex_fill_color(vm: &mut Vm, dh: u32) {
         if let Some(content) = first.filter(|content| *content != dh) {
             mine_dex_fill_color(vm, content);
             if let Some(c) = pseudo_get(vm, content, P_DRAW_COLOR) {
+                let c = match c {
+                    V::I32(raw) => V::I32(super::android::tint_over_fill(vm, content, raw)),
+                    other => other,
+                };
                 pseudo_set(vm, dh, P_DRAW_COLOR, c);
                 if fm {
                     eprintln!("[fillmine] h{dh} via-layer h{content} -> {c:?}");
