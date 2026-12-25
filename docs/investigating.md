@@ -77350,3 +77350,30 @@ Diagnostics added this window (all env-gated, zero-cost when off):
 OVELO_BGSYNC (host bg sync), OVELO_FILLDBG lavenderfill trace,
 OVELO_ATTRDBG (theme_color None tracer), OVELO_CSLDUMP (black/transparent
 CSL provenance dump).
+
+## cont.10519 — adjudication round 11 (idx 1857-1882)
+
+- **org.quantumbadger.redreader**: very close — dark Reddit User
+  Agreement screen, Decline/Accept pills correct. NOT counted: the
+  "View Reddit User Agreement" button renders as a GRAY PILL in ovelo
+  vs oracle's borderless flat blue-text button — borderless-button
+  background lane (style resolution for borderless buttons yields an
+  opaque fallback instead of transparent+ripple).
+- **org.schabi.newpipe**: remarkably close — live feed rows match the
+  oracle row-for-row including network thumbnails, titles, channels,
+  viewer counts. NOT counted: the "Keep Android Open" notice dialog
+  renders INLINE OVER the feed text without its modal window background
+  or scrim (dialog window-background lane) — oracle shows no such
+  artifact. (NewPipe remains 🟡 in compat.md — video playback lane.)
+- **org.primftpd**: all settings sections render. NOT counted:
+  (1) network interface list empty in ovelo (oracle enumerates real
+  interfaces — network-interface enumeration lane); (2) radio tint
+  green vs oracle blue (color lane again); (3) icon toolbar row
+  missing; (4) permission states differ because ovelo auto-grants —
+  arguably correct behavior, noted honestly.
+- **org.privacyhelper**: onboarding renders with eye illustration, tabs,
+  START QUIZ, FAB. Parked pending detailed comparison.
+
+Round-11 reaffirms the color-resolution lane as dominant blocker, plus
+two newly cataloged lanes: borderless-button background and dialog
+modal-window background.
