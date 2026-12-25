@@ -76409,3 +76409,22 @@ matches closely. Honest remaining gaps blocking the count:
 All four are already-cataloged shared lanes (measure family + tab lane).
 The dialog itself renders well — the tonal-button lane visibly works here.
 Git hash at capture: db6979571.
+
+cont.10479 — voicemailplayer/stepandheightcounter/skewy10: rich near-misses
+============================================================================
+voicemailplayer (oracle pair vm-compare.png): title bar with home icon +
+overflow, play-button graphic with "No media read", speaker icon, full
+intro text with correct wrapping, OK button — all present. Honest gaps:
+(1) oracle shows a textured blue strip below the app bar that ovelo
+    misses (drawable lane);
+(2) oracle's text region is EMPTY in the capture — ovelo arguably
+    renders more; state/timing divergence, hard to adjudicate;
+(3) play-button graphic lacks rounded corners; speaker icon position
+    differs slightly; spurious white fade overlay at bottom.
+stepandheightcounter: green appbar, steps data table with right-aligned
+values, RESET button, chart axis, FAB, first-run reset dialog with
+STOP/CALIBRATE/HEIGHT buttons — all rendering; dialog blocks the base
+comparison.
+skewy10: dark theme, OPERATION/ALARMS/SOUND/FREQUENCY tabs, red warning
+text, toggle rows, explanatory paragraphs — rich; not yet oracle-checked.
+None counted under the strict visual standard. Hash db6979571.
