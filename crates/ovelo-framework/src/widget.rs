@@ -1114,7 +1114,7 @@ impl Drawable for TextView {
             };
             if dbg_flag("OVELO_POSDBG") && !shown.is_empty() {
                 eprintln!(
-                    "[posdbg] text {:?} view {},{} {:?} grav={:x} lines={} sl={} ml={:?} draw at {},{} size {} color={:08x} h{}",
+                    "[posdbg] text {:?} view {},{} {:?} grav={:x} lines={} sl={} ml={:?} draw at {},{} size {} color={:08x} h{} pad={:?} avail={}",
                     shown,
                     self.view.left,
                     self.view.top,
@@ -1130,7 +1130,9 @@ impl Drawable for TextView {
                         let (r, g, b, a) = self.color.straight();
                         ((a as u32) << 24) | ((r as u32) << 16) | ((g as u32) << 8) | b as u32
                     },
-                    self.view.dbgh
+                    self.view.dbgh,
+                    self.view.padding,
+                    avail
                 );
             }
             c.draw_text(
