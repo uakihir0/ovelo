@@ -74305,3 +74305,25 @@ counted. Circle/rounded clipping of image content is the lane.
   rounded welcome card, pill buttons, sectioned descriptions;
   deviation: card text clipped at the right edge. Root-access core
   function is inherently unavailable — onboarding-only count potential.
+
+## cont.10343 — custom-font lane LANDED (babyphone script face renders)
+
+End-to-end custom font support pushed: (1) Typeface.createFromAsset/
+File/Resources capture real bytes into a content-deduplicated
+ovelo-ui registry; (2) the androidx Font$Builder→Font→FontFamily→
+CustomFallbackBuilder chain threads the registry key through the
+object graph (the dominant lane — babyphone reaches it via
+TypefaceCompatBaseImpl.createFromResourcesFontFile); (3) XML
+fontFamily="@font/x" resolves lazily per view; (4) the key rides
+P_TYPEFACE_FONTKEY → PaintState/TextStyle/Paint into both text lanes
+with platform-chain glyph fallback. Verified: babyphone's "Baby" and
+timer render in the handwritten face like the oracle; hertz unchanged
+(3693+43+49 tests green). Honest residuals: (a) ByteBuffer-sourced
+Font.Builder bytes not yet extracted (the less common variant);
+(b) measurement lanes still use platform metrics for custom-face text
+(second-order width error); (c) babyphone top-left appbar icons render
+as boxes — possibly the script face now technically "covers" the PUA
+icon chars with empty glyphs; needs the coverage-vs-.notdef question
+answered (unclear whether regression or pre-existing instability, the
+icons varied across probes before this lane too). The photo asset,
+appbar color and circular-FAB lanes are still open for babyphone.
