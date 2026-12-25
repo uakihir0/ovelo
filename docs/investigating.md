@@ -77407,3 +77407,22 @@ Either fix is small and precise; both are root-cause. This is the
 best-conditioned entry point for the color lane. The same @null and
 defStyleCascade questions should be re-verified for zephyr's CONNECT
 red and redreader's borderless button after fixing — they likely share.
+
+## cont.10521 — @null fix LANDED (aeffe9412): bottomnav family verified, honest scope note
+
+Fix verified: ftpclient nav bar paints exact oracle lavender 0xFFF3EDF7
+edge-to-edge (was black); ipcalc nav likewise light surface (238,237,244)
+instead of black. 3729 dexrt tests green. The bottomnav-black-band lane
+(5+ apps) is closed at the root: material3's explicit @null backgroundTint
+now correctly yields no tint instead of a fabricated opaque-black one.
+
+Honest negative verification: zephyr CONNECT is still gray (not oracle
+red) and redreader's "View Reddit User Agreement" still renders as a
+gray pill (not borderless) — those are SEPARATE color-lane instances
+not sharing the @null mechanism. Candidates for their root: the
+borderless/text-button style resolution cascade, or colorControlActivated
+family resolution. Not conflated with this fix; still open.
+
+Nav item icons remain undrawn inside the (now correct) pill — the icon
+lane (vector bitmaps inside BottomNavigationItemView) is the next
+bottomnav fidelity item.
