@@ -76319,3 +76319,27 @@ photo in the corpus benefits. honest remaining vitoshadm gaps: appbar title colo
 Test compile gap fixed in passing: three PaintState literals in widget.rs tests were
 missing the gradient field from the gradient lane (dadfde7bc) — test-only, uncompiled
 until now. 49 framework tests green.
+
+cont.10475 — breadth verification round: easyxkcd exonerated on bleed, bottomnav lane is the shared gap
+=====================================================================================================
+easyxkcd oracle comparison (fresh, post-FIT_XY binary, sweep-path probe): the comic renders
+INSET WITH BORDER ON BOTH SIDES — the 'edge-to-edge bleed' gap was an oracle artifact of the
+older capture, not a defect; comic position/size near-match (oracle slightly wider — residual
+measure-family delta, not a lane). Real remaining gaps: (1) BottomNavigationView — oracle shows
+the full bottom bar with Overview/Browser/Favorites/What if? icon+label items and background,
+ovelo renders only bare icons without bar background or labels — SHARED with learndigits, the
+dominant missing piece in both; (2) toolbar share/help icons absent vs oracle — already
+adjudicated as oracle-side Configuration artifact (cont.10467), NOT a defect.
+
+blackjack oracle comparison: very close — green table/scores/chip panel/bottom buttons all
+present and positioned. Remaining gaps: button theming (oracle green-tinted state buttons vs
+ovelo gray — legacy button tint lane), title-bar icon missing, 'Deck:1' truncation vs
+'Deck:104/104' (measure family). Not count yet.
+
+MANUAL-PROBE FLAKINESS documented: easyxkcd+batterycalibrate manual probes stall after
+'dispatch done — opening window' while the batchsweep path probes them fine minutes apart.
+Even the Dec-24 msprobe binary stalls on easyxkcd — NOT a regression in today's commits
+(label lane exonerated by OVELO_NOLABEL, sweep path exonerates everything else). Sampled
+stacks differ per app: batterycalibrate idle-parked (wait deadlock), easyxkcd busy in dex
+invoke. Operational rule adopted: verification shots go through batchsweep single-app runs;
+manual probes only for stderr instrumentation capture.
