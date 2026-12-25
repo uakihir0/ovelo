@@ -2622,14 +2622,28 @@ fn caps_from_style_chain(vm: &mut Vm, h: u32, desc: &str, attrs: V) -> Option<bo
     }
     let res = vm.apk_res.as_ref()?;
     let capsdbg = std::env::var("OVELO_CAPSDBG").is_ok();
+    // The caps entry is not always a boolean literal: Material3 wires it
+    // as a reference to a bool resource (m3/mtrl indirection — the same
+    // reference resolves true in M2 and false in M3, which is the whole
+    // versioned-behaviour mechanism). Treating the resource id itself as
+    // truthy inverted every M3 button (serialpipe oracle evidence,
+    // cont.10436) — dereference references through the bool table.
+    let caps_truth = |ev: &ovelo_apk::arsc::EntryValue| -> bool {
+        if ev.data_type == 0x01 {
+            res.integer_of(ev.data).map(|v| v != 0).unwrap_or(false)
+        } else {
+            ev.data != 0
+        }
+    };
     for &style in &styles {
         if let Some(ev) = res.style_item(style, TEXT_ALL_CAPS) {
             // TYPE_INT_BOOLEAN payload: zero is false, anything else
             // (usually 0xffffffff) is true.
+            let t = caps_truth(ev);
             if capsdbg {
-                eprintln!("[capsdbg] h{h} {desc} direct style={style:#x} -> {}", ev.data != 0);
+                eprintln!("[capsdbg] h{h} {desc} direct style={style:#x} -> {}", t);
             }
-            return Some(ev.data != 0);
+            return Some(t);
         }
     }
     // The caps bit rarely sits on the widget style itself — button
@@ -2652,19 +2666,21 @@ fn caps_from_style_chain(vm: &mut Vm, h: u32, desc: &str, attrs: V) -> Option<bo
                 // The theme binds the appearance style id directly.
                 if let Some(sid) = theme_style_ref(res, theme, ev.data) {
                     if let Some(caps) = res.style_item(sid, TEXT_ALL_CAPS) {
+                        let t = caps_truth(caps);
                         if capsdbg {
-                            eprintln!("[capsdbg] h{h} {desc} themeattr style={style:#x} appearance={sid:#x} -> {}", caps.data != 0);
+                            eprintln!("[capsdbg] h{h} {desc} themeattr style={style:#x} appearance={sid:#x} -> {}", t);
                         }
-                        return Some(caps.data != 0);
+                        return Some(t);
                     }
                 }
             }
             0x01 if ev.data != 0 => {
                 if let Some(caps) = res.style_item(ev.data, TEXT_ALL_CAPS) {
+                    let t = caps_truth(caps);
                     if capsdbg {
-                        eprintln!("[capsdbg] h{h} {desc} appearance-ref style={style:#x} appearance={:#x} -> {}", ev.data, caps.data != 0);
+                        eprintln!("[capsdbg] h{h} {desc} appearance-ref style={style:#x} appearance={:#x} -> {}", ev.data, t);
                     }
-                    return Some(caps.data != 0);
+                    return Some(t);
                 }
             }
             _ => {}
