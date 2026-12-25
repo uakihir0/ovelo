@@ -76453,3 +76453,28 @@ text list — large structural gap, cataloged not pursued.
 oeffi: rows render with correct icons/subtitles but carry a spurious
 green tint on all rows (oracle rows are white) — list-row
 background/selector lane.
+
+cont.10481 — oracle batch adjudication round 1: 8 apps, all near-miss
+======================================================================
+Systematic oracle verification of breadth candidates (evidence cmp4-*).
+cassettecat CLOSEST of the round: dark onboarding renders title,
+subtitle, logo, privacy lines, tonal button. Blocking gaps, all shared
+lanes: (1) oracle title has a red span on "Cat" — html/color-span lane;
+(2) logo image carries an opaque black backdrop vs oracle transparency —
+image corner/transparency lane; (3) "PRIVATE BY DEFAULT" wraps to two
+lines vs oracle one — measure family.
+bluetoothlespam: card + requirements rows render; blocking gaps:
+BottomNavigationView missing (Info/Advertise/Detect row — third app
+confirmed after easyxkcd/learndigits) and Permissions row state color
+inverted (green vs red).
+boxbreathing: timer UI + tonal Reset/Start buttons nearly match;
+blocking: center rounded "Ready" box missing, HOLD labels misplaced.
+ashell: full content renders but line leading cramped/overlapping —
+measure/leading family.
+acrylicons: icon grid renders but wrong glyphs in cells — asset/icon
+binding lane.
+calculator: mostly blank in ovelo. foss: sweep shot shows wrong content
+entirely (Amarok text?) — capture-state artifact, recapture needed.
+Count unchanged 593. Dominant shared blockers in priority order:
+measure/draw consistency (5+ apps), BottomNavigationView (3+ apps),
+span decoration, image transparency/corners.
