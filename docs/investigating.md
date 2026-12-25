@@ -75431,3 +75431,19 @@ handling); (c) theming: oracle dark-grey bg + teal banner vs ovelo
 black. Not counted. The schedule-app family (bitsundbaeume/cccamp/
 divoc/rc3) renders but with duplicated overlapping blocks and clipped
 text — deep custom-layout lanes, not near-miss.
+
+## cont.10431 — caps hardcode falsified and removed; M3 fix retained
+
+capsdbg instrumentation on convertisseur exposed the artifact source:
+the framework-appearance hardcode (0x01030063 as TextAppearance.
+Material.Button = true) fired for plain item TextViews AND for
+TextInputLayout containers — both chained to that framework id yet the
+oracle renders their text mixed-case, so the id cannot be the caps
+source I assumed. Hardcode removed: framework appearances (0x0103xxxx)
+now fall through to the caller default rather than guessing. VERIFIED
+post-fix: 'Convert' stays mixed-case (M3 chain intact through the
+theme-attr appearance hop) AND the spinner/field overlap text returned
+to mixed-case. Appcompat/M2 buttons unaffected in practice — a silent
+chain falls back to the buttonish-caps default which was already their
+outcome. Tests 3693 green. Debug flag added: OVELO_CAPSDBG dumps the
+resolution source per view.
