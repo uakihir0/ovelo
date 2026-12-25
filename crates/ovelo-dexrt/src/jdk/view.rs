@@ -33720,9 +33720,11 @@ pub(crate) fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
     // content-narrow dialog (listmaker's Add-List-Item measured 157px,
     // cont.9844) would overlap them. Floor the width at the strip's
     // extent whenever the dialog carries synthesized buttons.
-    let has_synth_buttons = children(vm, root)
-        .iter()
-        .any(|c| matches!(c, V::Ref(h) if *h != 0 && pseudo_get(vm, *h, P_DIALOG_BUTTON_WHICH).is_some()));
+    let has_synth_buttons = children(vm, root).iter().any(|c| {
+        matches!(c, V::Ref(h) if *h != 0
+            && pseudo_get(vm, *h, P_DIALOG_BUTTON_WHICH).is_some()
+            && effective_visibility(vm, *h) != 8)
+    });
     let width = if has_synth_buttons {
         width.max((240i32).min(max_width))
     } else {
