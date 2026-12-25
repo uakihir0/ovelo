@@ -74933,3 +74933,14 @@ attr chain). The content views themselves render (text + OK button
 visible) but float transparent over the app. Likely a one-lane fix:
 seed the dialog decor bg from the theme when the content root carries
 no opaque background.
+
+## cont.10394 — childmonitor: dark-theme button color + textAllCaps lanes
+
+childmonitor vs oracle: structure correct (appbar, two buttons,
+descriptions) but (a) buttons render light-grey vs oracle's dark slate —
+dark-theme button background lane (theme colorButtonNormal/normal
+resolution in dark themes); (b) ovelo uppercases button labels,
+oracle title-case — textAllCaps lane inverted (the material style must
+be dropping textAllCaps=false or a legacy button defaulting caps);
+(c) appbar app-icon and teal divider missing. Not counted. Note the
+textAllCaps lane likely affects legacy/holo buttons broadly.
