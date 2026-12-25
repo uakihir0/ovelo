@@ -2632,39 +2632,36 @@ fn caps_from_style_chain(vm: &mut Vm, h: u32, desc: &str, attrs: V) -> Option<bo
     // cont.10429). Chase the appearance reference one hop.
     const TEXT_APPEARANCE: u32 = 0x0101_0034;
     for &style in &styles {
-        let mut cur = res.style_item(style, TEXT_APPEARANCE).cloned();
-        for _ in 0..4 {
-            let Some(ev) = cur.clone() else { break };
-            match ev.data_type {
-                // `?attr/textAppearanceLabelLarge` — a TYPE_ATTRIBUTE
-                // reference resolves against the THEME, never against
-                // the style carrying it (the naive same-style chase
-                // misses every M3 button, capsscan evidence cont.10429).
-                0x02 => {
-                    // The theme binds the appearance style id directly.
-                    if let Some(sid) = theme_style_ref(res, theme, ev.data) {
-                        if let Some(caps) = res.style_item(sid, TEXT_ALL_CAPS) {
-                            return Some(caps.data != 0);
-                        }
-                    }
-                    break;
-                }
-                0x01 if ev.data != 0 => {
-                    // Framework text appearances never sit in the app
-                    // arsc — the one that matters is AOSP
-                    // TextAppearance.Material.Button (0x01030063), the
-                    // canonical all-caps source every appcompat button
-                    // inherits.
-                    if ev.data == 0x0103_0063 {
-                        return Some(true);
-                    }
-                    if let Some(caps) = res.style_item(ev.data, TEXT_ALL_CAPS) {
+        let Some(ev) = res.style_item(style, TEXT_APPEARANCE).cloned() else {
+            continue;
+        };
+        match ev.data_type {
+            // `?attr/textAppearanceLabelLarge` — a TYPE_ATTRIBUTE
+            // reference resolves against the THEME, never against
+            // the style carrying it (the naive same-style chase
+            // misses every M3 button, capsscan evidence cont.10429).
+            0x02 => {
+                // The theme binds the appearance style id directly.
+                if let Some(sid) = theme_style_ref(res, theme, ev.data) {
+                    if let Some(caps) = res.style_item(sid, TEXT_ALL_CAPS) {
                         return Some(caps.data != 0);
                     }
-                    break;
                 }
-                _ => break,
             }
+            0x01 if ev.data != 0 => {
+                // Framework text appearances never sit in the app
+                // arsc — the one that matters is AOSP
+                // TextAppearance.Material.Button (0x01030063), the
+                // canonical all-caps source every appcompat button
+                // inherits.
+                if ev.data == 0x0103_0063 {
+                    return Some(true);
+                }
+                if let Some(caps) = res.style_item(ev.data, TEXT_ALL_CAPS) {
+                    return Some(caps.data != 0);
+                }
+            }
+            _ => {}
         }
     }
     None
