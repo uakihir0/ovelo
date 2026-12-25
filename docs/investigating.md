@@ -75084,3 +75084,22 @@ phone illustration hugely oversized/cropped (scaleType lane instance);
 (d) feature list layout differs. Not counted — user criticism validated.
 HIGH PRIORITY: locale lane first — it silently corrupts ALL localized
 apps' text fidelity.
+
+## cont.10404 — locale lane root architecture
+
+res.rs entry_value reads a FLATTENED entry_values map ('default config'
+per the doc comment) and arsc.rs line 5 admits: 'density/locale
+selection is layered on top later' — NEVER IMPLEMENTED. activeTan is a
+German banking app whose DEFAULT values/ are German with values-en for
+English — the oracle (en locale) correctly picks values-en, ovelo
+always takes the default config hence German. FIX SHAPE: implement
+AOSP best-config matching in the arsc parse/lookup: entries whose
+config locale matches the device locale (en / en-US) beat the default
+config; default beats non-matching locales. Applies to strings AND all
+other resources. The device locale itself: verify what Configuration
+reports (java.util.Locale.getDefault should be en-US — check the lang
+interception too since dex code reading Locale must agree with resource
+selection). This is THE highest-value fidelity lane now: it silently
+corrupts every localized app. Where: entry_values construction in
+arsc.rs/res.rs — keep per-config entries instead of flattening, or
+select-at-read with a locale parameter threaded from the VM config.
