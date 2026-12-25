@@ -74336,3 +74336,16 @@ exceptions in probe stderr. The photo load path is silent — either a
 resource-bitmap resolution failure or a path that never executes.
 Parked as single-app depth; the ovelo-side evidence is in
 /tmp/bperr7.txt imgdraw logs (16x16 icon only, no large bitmaps).
+
+## cont.10345 — salmontracker: live network data end-to-end, one surface lane from count
+
+salmontracker renders a rich live-data screen (real fish counts:
+8,227 daily passage, season total 1,111,781, trend pills, activity
+cards) after dismissing the notification-permission dialog — network
++ parsing + layout all work. ONE dominant visual deviation vs oracle:
+the header's dark-teal surface background is missing, so the white
+"Salmon Tracker" title/subtitle render white-on-white (invisible).
+The oracle header is a dark teal block spanning the full width above
+the content cards. This is the Compose-ish surface/background-color
+lane — likely shared across modern apps. Not counted. Evidence:
+/tmp/st-main.png vs /tmp/st-oracle-c.png.
