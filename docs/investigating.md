@@ -75495,3 +75495,18 @@ The cont.10431 hardcode removal was partially correct in outcome but wrong in re
 **Known remaining fidelity gap** (recorded, not approximation): oracle-caps buttons in framework-Material-no-library and possibly some appcompat paths will render mixed-case until the framework widget style table (with real per-style items rather than cloned theme items) is modelled. The synthetic injection loop in res.rs (every missing framework style gets cloned theme items incl. textAppearance) is the root of chain contamination and the correct next lane for this area.
 
 Verification: convertisseur spinner+button both mixed-case (oracle match), haven/childmonitor mixed-case (oracle match), 3693 dexrt lib tests green. The spinner overlapping/doubled text visible in probes is a separate pre-existing lane (TIL overlap), unaffected by this work.
+
+## cont.10435 — framework Material button caps lane: the real AOSP mechanism, modeled from source-verified truth
+
+jrbpsurvey exposed the inversion that completed the textAllCaps story: oracle buttons "START/RESUME/TEST" uppercase while labels "Resume route/Test mode" mixed — ovelo had exactly the inverse. Root-causing went all the way to AOSP source (android-10.0.0_r47 public.xml + styles_material.xml + themes_material.xml, fetched from the aosp-mirror; the Robolectric android-all jar in apksim's runtime confirmed the oracle runs real framework resources but ovelo's arsc parser cannot yet read the Android-17 table — parser gap recorded):
+
+**Verified AOSP facts** (all ids from public.xml):
+- Widget.Material.Button (0x01030258): textAppearance = ?attr/textAppearanceButton — a TYPE_ATTRIBUTE indirection, no caps of its own.
+- Theme.Material binds textAppearanceButton (0x01010207) → TextAppearance.Material.Widget.Button (0x01030215), an empty style whose parent TextAppearance.Material.Button (0x010301ee) carries the framework's one canonical textAllCaps=true.
+- Theme.Material binds buttonStyle → Widget.Material.Button; legacy/Holo themes bind buttonStyle → legacy Widget.Button — this theme-level fork is why material-era buttons are uppercase on device and Holo buttons (childmonitor oracle) are not.
+- appcompat never binds the framework buttonStyle key: Base.V21 aliases the APP-namespace buttonStyle attr to the framework attr, so on API21+ devices appcompat buttons resolve through the real framework material chain (Base.Widget.AppCompat.Button's parent IS android:Widget.Material.Button).
+- 0x01030063 is TextAppearance.SearchResult.Title — ovelo's old wiring of theme textAppearance to it was a misidentification; corrected to TextAppearance.Material (0x010301ed) and textAppearanceInverse to TextAppearance.Material.Inverse (0x010301f8).
+
+**Implementation**: seeded the three framework styles with source-verified items; the missing-framework-style injection now distinguishes the Material theme block (0x01030224..=0x01030257) and binds buttonStyle→Widget.Material.Button there only, preserving the legacy binding elsewhere. Ordering matters: seeds must land before the missing-fill loop or the clone-fill shadows them.
+
+**Verified**: jrbpsurvey buttons START/RESUME/TEST now uppercase matching oracle with labels correctly mixed; convertisseur/haven/childmonitor unchanged (their correct mixed-case resolutions unaffected); 3693 tests green. Remaining jrbpsurvey deviations recorded for the near-miss catalog: missing first section label, divider lines absent, RESUME disabled-state greying.

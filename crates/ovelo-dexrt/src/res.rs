@@ -1549,8 +1549,18 @@ fn seed_framework_styles(res: &mut ApkResources) {
     // conservative: only attrs the framework theme really defines, so
     // resolution never invents theme-level values real Android wouldn't find.
     let framework_items: Vec<(u32, EntryValue)> = vec![
-        (0x0101_0034, reference(0x0103_0063)), // textAppearance → @android:style/TextAppearance
-        (0x0101_0035, reference(0x0103_0064)), // textAppearanceInverse → TextAppearance.Inverse
+        // Ids verified against AOSP android-10.0.0_r47 public.xml +
+        // themes_material.xml (cont.10435): theme-level textAppearance
+        // binds TextAppearance.Material (0x010301ed) — the previous
+        // wiring pointed at 0x01030063 which is actually
+        // TextAppearance.SearchResult.Title, a misidentification.
+        (0x0101_0034, reference(0x0103_01ed)), // textAppearance → TextAppearance.Material
+        (0x0101_0035, reference(0x0103_01f8)), // textAppearanceInverse → TextAppearance.Material.Inverse
+        // textAppearanceButton → TextAppearance.Material.Widget.Button —
+        // Theme.Material binding; Widget.Material.Button's textAppearance
+        // is ?attr/textAppearanceButton, so this is the only path through
+        // which framework-era buttons reach their all-caps appearance.
+        (0x0101_0207, reference(0x0103_0215)),
         (0x0101_0057, boolean(0)),             // windowIsFloating → false
         // Touch-feedback drawables appcompat bridge themes map their compat
         // attrs onto — resolveOrThrow chains through these.
@@ -1585,15 +1595,63 @@ fn seed_framework_styles(res: &mut ApkResources) {
         .collect();
     missing.sort_unstable();
     missing.dedup();
+    // Framework widget/appearance chain — every id and item verified
+    // against AOSP android-10.0.0_r47 public.xml + styles_material.xml
+    // (cont.10435):
+    //   Widget.Material.Button (0x01030258): textAppearance is the theme
+    //     attribute textAppearanceButton — TYPE_ATTRIBUTE indirection the
+    //     consumer resolves through the theme into 0x01030215.
+    //   TextAppearance.Material.Widget.Button (0x01030215): empty style
+    //     whose parent TextAppearance.Material.Button carries the caps.
+    //   TextAppearance.Material.Button (0x010301ee): textAllCaps=true —
+    //     the one canonical framework caps declaration; appcompat buttons
+    //     inherit it through Base.Widget.AppCompat.Button's
+    //     android:Widget.Material.Button parent, which is why appcompat
+    //     buttons render uppercase on device with no caps anywhere in
+    //     appcompat's own resources.
+    res.styles.entry(0x0103_0258).or_insert(StyleDef {
+        parent: 0x0103_0014, // Widget.Button
+        items: vec![(
+            0x0101_0034,
+            EntryValue {
+                data_type: 0x02, // TYPE_ATTRIBUTE ?attr/textAppearanceButton
+                data: 0x0101_0207,
+                string: None,
+            },
+        )],
+    });
+    res.styles.entry(0x0103_0215).or_insert(StyleDef {
+        parent: 0x0103_01ee,
+        items: Vec::new(),
+    });
+    res.styles.entry(0x0103_01ee).or_insert(StyleDef {
+        parent: 0,
+        items: vec![(0x0101_038c, boolean(1))], // textAllCaps=true
+    });
+
     for id in missing {
-        res.styles.entry(id).or_insert(StyleDef {
-            parent: 0,
-            items: framework_items.clone(),
-        });
+        // Material-era framework themes (the API-21 Theme.Material block,
+        // 0x01030224..=0x01030257 per AOSP android-10.0.0_r47 public.xml)
+        // bind buttonStyle to Widget.Material.Button — not the legacy
+        // Widget.Button the base items carry. This distinction decides
+        // the all-caps lane: only the material button chain reaches
+        // TextAppearance.Material.Button's textAllCaps=true, which is why
+        // appcompat buttons (whose V21 themes alias through the framework
+        // attr into exactly this binding) are uppercase on device while
+        // Holo/legacy buttons are not (childmonitor oracle, cont.10435).
+        let mut items = framework_items.clone();
+        if (0x0103_0224..=0x0103_0257).contains(&id) {
+            for (k, v) in items.iter_mut() {
+                if *k == 0x0101_0048 {
+                    *v = reference(0x0103_0258); // buttonStyle → Widget.Material.Button
+                }
+            }
+        }
+        res.styles.entry(id).or_insert(StyleDef { parent: 0, items });
     }
-    // Seed the referenced appearance styles so downstream resolution of the
-    // textAppearance value itself doesn't hit a missing entry either.
-    for id in [0x0103_0063u32, 0x0103_0064] {
+    // Seed the referenced base appearance styles so downstream resolution
+    // of the textAppearance value itself doesn't hit a missing entry.
+    for id in [0x0103_01edu32, 0x0103_0063, 0x0103_0064] {
         res.styles.entry(id).or_insert(StyleDef {
             parent: 0,
             items: Vec::new(),
