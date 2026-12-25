@@ -75994,3 +75994,13 @@ densityDpi 420/440-class metrics or keep 160-with-scaled-dimension
 semantics per AOSP density contract, scale the final composite to the
 360x780 window. Blast radius: every px-comparison in measure/layout
 code, input coordinates inverse-scaling, bitmap intrinsic sizes.
+
+## cont.10460 — screenshotassistant near-miss: card-grouped settings + segmented control lanes
+
+Oracle shows M3 card-grouped settings (every section in outlined rounded
+cards) + a proper segmented JPG/PNG/WEBP control with selection state;
+ovelo renders all content but flat — no cards, no selection state, switch
+artifact, caps button wrapping (density width). Corroborates the
+cardview/gradient lane as the dominant modern-app visual gap and adds
+the segmented-button lane (M3 SegmentedButtonGroup selection state
+missing) to the catalog. Evidence: sw3-1278 vs sa-oracle.
