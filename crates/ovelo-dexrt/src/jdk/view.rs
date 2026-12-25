@@ -12997,11 +12997,25 @@ pub(crate) fn call(
             // UNSPECIFIED at the interception point so every measure path
             // (including dex behavior dispatches) is covered. Env-gated.
             let mut args_owned;
-            let args = if std::env::var("OVELO_ZEROH_UNSPEC").is_ok() {
+            let args = if std::env::var("OVELO_ZEROH_UNSPEC").is_ok()
+                || std::env::var("OVELO_ZEROW_UNSPEC").is_ok()
+            {
                 args_owned = args.to_vec();
-                if let Some(V::I32(h)) = args_owned.get_mut(2) {
-                    if (*h as u32 & 0xC000_0000) == 0x8000_0000 && (*h & 0x3FFF_FFFF) == 0 {
-                        *h = 0;
+                if std::env::var("OVELO_ZEROH_UNSPEC").is_ok() {
+                    if let Some(V::I32(h)) = args_owned.get_mut(2) {
+                        if (*h as u32 & 0xC000_0000) == 0x8000_0000 && (*h & 0x3FFF_FFFF) == 0 {
+                            *h = 0;
+                        }
+                    }
+                }
+                // Same diagnostic for the width lane (cont.10463): the
+                // wrap family measures text at AtMost(0) — rewrite to
+                // UNSPECIFIED so the natural width surfaces.
+                if std::env::var("OVELO_ZEROW_UNSPEC").is_ok() {
+                    if let Some(V::I32(w)) = args_owned.get_mut(1) {
+                        if (*w as u32 & 0xC000_0000) == 0x8000_0000 && (*w & 0x3FFF_FFFF) == 0 {
+                            *w = 0;
+                        }
                     }
                 }
                 &args_owned[..]
