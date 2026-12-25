@@ -75066,3 +75066,21 @@ back to the is_buttonish guess. Mirror in BOTH sites: make_view_named
 (~16041) and the factory path (~15946). Verify with childmonitor
 (buttons should go mixed-case) + a Material3 app (buttons must STAY
 caps — regression check calculatorYou/nfcalarmclock).
+
+## cont.10403 — CRITICAL: locale-resolution lane (activeTan renders German!)
+
+activeTan vs oracle — the user's past pixel-perfect criticism was right,
+and the biggest deviation is NEW evidence: oracle renders ENGLISH
+('Welcome to activeTAN', 'This app hasn't been initialized yet') but
+ovelo renders GERMAN ('Willkommen', 'Diese App wurde noch nicht
+aktiviert'). The device locale is en-US, so ovelo's resource resolution
+is picking values-de over the default/en — a LOCALE SELECTION lane
+affecting every localized app. Investigate: how configuration locale
+propagates into arsc best-match resolution — likely the locale list is
+empty/wrong so the matcher falls back in table order (de first?).
+Other activeTan lanes: (b) appbar entirely MISSING (hamburger floats
+bare, no title, no slate bar — drawer-layout appbar lane); (c) the
+phone illustration hugely oversized/cropped (scaleType lane instance);
+(d) feature list layout differs. Not counted — user criticism validated.
+HIGH PRIORITY: locale lane first — it silently corrupts ALL localized
+apps' text fidelity.
