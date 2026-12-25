@@ -100,6 +100,12 @@ pub const P_IMAGE: u32 = u32::MAX - 27;
 pub(crate) const P_POPUP_ROOT: u32 = u32::MAX - 5011;
 const P_POPUP_OWNER: u32 = u32::MAX - 5012;
 const P_POPUP_POS: u32 = u32::MAX - 5013;
+/// Platform PopupWindow state shared by PopupWindow itself and the
+/// appcompat ListPopupWindow materialization, whose real dex implementation
+/// delegates display and dismissal to its inner PopupWindow.
+const P_POPUP_CV: u32 = u32::MAX - 961;
+const P_POPUP_SHOWING: u32 = u32::MAX - 962;
+const P_POPUP_DISMISS_LISTENER: u32 = u32::MAX - 5158;
 /// Floating text-toolbar action mode: the rendered toolbar strip root
 /// and the dex callback, linked so `finish` tears the strip down.
 const P_ACTIONMODE_ROOT: u32 = u32::MAX - 5089;
@@ -8380,10 +8386,26 @@ pub(crate) fn call(
                 super::android::actionbar_select_tab(vm, popup, pos);
             } else if let V::Ref(listener) = lpw_field(vm, popup, "listener") {
                 if listener != 0 {
+                    // AdapterView.OnItemClick receives the DropDownListView
+                    // as parent, never the popup's synthetic container;
+                    // MenuPopup casts/reads the parent adapter through it.
+                    let parent = match lpw_field(vm, popup, "list") {
+                        V::Ref(h) if h != 0 => V::Ref(h),
+                        _ => root,
+                    };
+                    let item_id = match lpw_field(vm, popup, "adapter") {
+                        V::Ref(adapter) if adapter != 0 => vm
+                            .call_virtual(adapter, "getItemId", &[V::I32(pos)])
+                            .ok()
+                            .flatten()
+                            .map(i64v)
+                            .unwrap_or(pos as i64),
+                        _ => pos as i64,
+                    };
                     let _ = vm.call_virtual(
                         listener,
                         "onItemClick",
-                        &[root, row, V::I32(pos), V::I64(pos as i64)],
+                        &[parent, row, V::I32(pos), V::I64(item_id)],
                     );
                 }
             }
@@ -31111,8 +31133,6 @@ fn popup_menu_show(vm: &mut Vm, popup: u32) {
 /// `popup.getContentView().findViewById(id)` in `onCreate`). Returning
 /// null there — the old stub behaviour — NPEs the whole setup path.
 pub(crate) fn popup_window_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
-    const P_POPUP_CV: u32 = u32::MAX - 961;
-    const P_POPUP_SHOWING: u32 = u32::MAX - 962;
     let this = match args.first() {
         Some(V::Ref(h)) => *h,
         _ => 0,
@@ -31239,20 +31259,45 @@ pub(crate) fn popup_window_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<O
         "update" => Some(None),
         "dismiss" => {
             if this != 0 {
-                pseudo_set(vm, this, P_POPUP_SHOWING, V::I32(0));
-                // The window leaves the screen: AOSP removes the
-                // popup's window on dismiss, so the content root must
-                // leave view_roots or it keeps drawing forever.
-                if let Some(V::Ref(cv)) = pseudo_get(vm, this, P_POPUP_CV) {
-                    if cv != 0 {
-                        vm.view_roots.retain(|r| *r != cv);
-                        pseudo_set(vm, cv, P_POPUP_ROOT, V::Ref(0));
+                // AOSP PopupWindow.dismiss is a no-op unless the popup is
+                // actually showing; observers must not fire for repeated
+                // dismissal calls.
+                let was_showing = pseudo_get(vm, this, P_POPUP_SHOWING)
+                    .map(i32v)
+                    .unwrap_or(0)
+                    != 0;
+                if was_showing {
+                    pseudo_set(vm, this, P_POPUP_SHOWING, V::I32(0));
+                    // The window leaves the screen: AOSP removes the
+                    // popup's window on dismiss, so the content root must
+                    // leave view_roots or it keeps drawing forever.
+                    if let Some(V::Ref(cv)) = pseudo_get(vm, this, P_POPUP_CV) {
+                        if cv != 0 {
+                            vm.view_roots.retain(|r| *r != cv);
+                            pseudo_remove(vm, cv, P_POPUP_ROOT);
+                        }
+                    }
+                    if let Some(V::Ref(listener)) = pseudo_get(vm, this, P_POPUP_DISMISS_LISTENER) {
+                        if listener != 0 {
+                            let _ = vm.call_virtual(listener, "onDismiss", &[]);
+                        }
                     }
                 }
             }
             Some(None)
         }
-        "setOnDismissListener" | "setTouchInterceptor" => Some(None),
+        "setOnDismissListener" => {
+            if this != 0 {
+                pseudo_set(
+                    vm,
+                    this,
+                    P_POPUP_DISMISS_LISTENER,
+                    args.get(1).copied().unwrap_or(V::Ref(0)),
+                );
+            }
+            Some(None)
+        }
+        "setTouchInterceptor" => Some(None),
         _ => None,
     }
 }
@@ -32284,6 +32329,7 @@ fn lpw_field(vm: &Vm, popup: u32, logical: &str) -> V {
         "xoff" => &["m", "mDropDownHorizontalOffset"],
         "yoff" => &["n", "mDropDownVerticalOffset"],
         "listener" => &["w", "mItemClickListener"],
+        "list" => &["u", "mDropDownList"],
         _ => &[logical],
     };
     for name in names {
@@ -32299,6 +32345,79 @@ fn lpw_field(vm: &Vm, popup: u32, logical: &str) -> V {
     V::Ref(0)
 }
 
+/// The inner android.widget.PopupWindow held by a dex appcompat
+/// ListPopupWindow. Release builds minify the field name, so after the
+/// source-name lookup fall back to the object's shape: the popup field is
+/// the one reference assignable to PopupWindow. The receiver itself is
+/// dex code, but dismissal and isShowing are framework PopupWindow state
+/// and must round-trip through this object for MenuPopup's observer.
+fn list_popup_inner_window(vm: &Vm, popup: u32) -> u32 {
+    if let Some(V::Ref(h)) = field_get(
+        vm,
+        popup,
+        "Landroidx/appcompat/widget/ListPopupWindow;",
+        "mPopup",
+    ) {
+        if h != 0 {
+            return h;
+        }
+    }
+    let Some(Obj::Instance { fields, .. }) = vm.heap.get(popup) else {
+        return 0;
+    };
+    fields
+        .values()
+        .filter_map(|v| match v {
+            V::Ref(h)
+                if *h != 0
+                    && vm.assignable_desc(
+                        &class_of(vm, V::Ref(*h)),
+                        "Landroid/widget/PopupWindow;",
+                    ) =>
+            {
+                Some(*h)
+            }
+            _ => None,
+        })
+        .next()
+        .unwrap_or(0)
+}
+
+/// The DropDownListView AOSP ListPopupWindow creates in `show` before
+/// adapter installation. MenuPopup reads this field through `getListView`
+/// after calling show, even when the adapter is only installed later, so
+/// leaving it null crashes the first overflow-menu open.
+fn list_popup_list_view(vm: &mut Vm, popup: u32) -> u32 {
+    match lpw_field(vm, popup, "list") {
+        V::Ref(h) if h != 0 => return h,
+        _ => {}
+    }
+    let list = vm.alloc_host(
+        "Landroidx/appcompat/widget/DropDownListView;",
+        HostState::Empty,
+    );
+    pseudo_set(vm, list, P_IS_VIEW, V::I32(1));
+    pseudo_set(vm, list, P_IS_GROUP, V::I32(1));
+    if let V::Ref(ctx) = lpw_field(vm, popup, "context") {
+        pseudo_set(vm, list, P_CONTEXT, V::Ref(ctx));
+    }
+    if let V::Ref(adapter) = lpw_field(vm, popup, "adapter") {
+        if adapter != 0 {
+            pseudo_set(vm, list, P_ADAPTERVIEW_ADAPTER, V::Ref(adapter));
+        }
+    }
+    for name in ["u", "mDropDownList"] {
+        field_set(
+            vm,
+            popup,
+            "Landroidx/appcompat/widget/ListPopupWindow;",
+            name,
+            V::Ref(list),
+        );
+    }
+    list
+}
+
 /// Materialize an appcompat ListPopupWindow as a simple vertical popup
 /// built from its real adapter rows. The platform PopupWindow display
 /// path is host-window functionality the dex implementation cannot
@@ -32311,11 +32430,21 @@ fn list_popup_show(vm: &mut Vm, popup: u32) {
     if crate::hotflags().touchdbg {
         eprintln!("[touchdbg] listpopup enter h{popup}");
     }
-    list_popup_dismiss(vm, popup);
+    // Replacing the visible rows is not a logical dismiss: AOSP show()
+    // rebuilds the drop-down content without firing OnDismissListener.
+    // In particular MenuPopup.show calls show() before setAdapter, and
+    // firing the observer here would immediately flip mShown back false.
+    list_popup_visual_teardown(vm, popup);
+    let list_view = list_popup_list_view(vm, popup);
+    let inner = list_popup_inner_window(vm, popup);
+    if inner != 0 {
+        pseudo_set(vm, inner, P_POPUP_SHOWING, V::I32(1));
+    }
     let adapter = match lpw_field(vm, popup, "adapter") {
         V::Ref(h) if h != 0 => h,
         _ => return,
     };
+    pseudo_set(vm, list_view, P_ADAPTERVIEW_ADAPTER, V::Ref(adapter));
     let mut count = vm
         .call_virtual(adapter, "getCount", &[])
         .ok()
@@ -32531,7 +32660,7 @@ pub(crate) fn dismiss_popups_not_owned_by(vm: &mut Vm, activity: u32) {
     }
 }
 
-fn list_popup_dismiss(vm: &mut Vm, popup: u32) {
+fn list_popup_visual_teardown(vm: &mut Vm, popup: u32) {
     let Some(V::Ref(root)) = pseudo_get(vm, popup, P_POPUP_ROOT) else {
         if crate::hotflags().touchdbg {
             eprintln!("[touchdbg] popup_dismiss h{popup} no-root-link");
@@ -32558,6 +32687,41 @@ fn list_popup_dismiss(vm: &mut Vm, popup: u32) {
     }
 }
 
+/// Dismiss a materialized appcompat popup through the inner
+/// android.widget.PopupWindow whenever one exists. MenuPopup registers its
+/// cleanup observer on that object: only this path makes selection and
+/// outside-tap dismissal reset mShown, so the overflow button can reopen.
+fn list_popup_dismiss(vm: &mut Vm, popup: u32) {
+    list_popup_visual_teardown(vm, popup);
+    // This helper is also the spinner/menu visual teardown path. Only an
+    // actual appcompat ListPopupWindow has the inner PopupWindow and the
+    // DropDownListView fields; writing those keys onto a Spinner host
+    // object would be meaningless pseudo-state pollution.
+    if !vm.assignable_desc(
+        &class_of(vm, V::Ref(popup)),
+        "Landroidx/appcompat/widget/ListPopupWindow;",
+    ) {
+        return;
+    }
+    let inner = list_popup_inner_window(vm, popup);
+    if inner != 0 {
+        let _ = popup_window_call(vm, "dismiss", &[V::Ref(inner)]);
+    }
+    // The dex ListPopupWindow.dismiss body also drops its DropDownListView
+    // after forwarding to PopupWindow. The host override replaces that
+    // body, so reproduce the field-visible part or getListView keeps
+    // answering a stale list after the popup has closed.
+    for name in ["u", "mDropDownList"] {
+        field_set(
+            vm,
+            popup,
+            "Landroidx/appcompat/widget/ListPopupWindow;",
+            name,
+            V::Ref(0),
+        );
+    }
+}
+
 /// Open or close a platform Spinner's dropdown. The dropdown reuses the
 /// popup-root machinery (P_POPUP_ROOT on the spinner itself) so outside
 /// taps and row clicks dismiss it through the same path as appcompat
@@ -32576,7 +32740,7 @@ fn spinner_dropdown_toggle(vm: &mut Vm, spinner: u32) {
 /// carrying P_POPUP_OWNER = spinner and P_POPUP_POS; the dispatch arm in
 /// `call` delivers `onItemSelected` to the widget's registered listener.
 fn spinner_dropdown_show(vm: &mut Vm, spinner: u32) {
-    list_popup_dismiss(vm, spinner);
+    list_popup_visual_teardown(vm, spinner);
     let adapter = match pseudo_get(vm, spinner, P_ADAPTERVIEW_ADAPTER) {
         Some(V::Ref(h)) if h != 0 => h,
         _ => return,
@@ -38045,6 +38209,142 @@ mod tests {
         assert!(matches!(r, Ok(Some(Some(V::I32(0))))), "no nested scroll");
         let r = call(&mut vm, "Landroid/view/View;", "findOnBackInvokedDispatcher", "()Landroid/window/OnBackInvokedDispatcher;", &[V::Ref(view)]);
         assert!(matches!(r, Ok(Some(Some(V::Ref(0))))), "null dispatcher");
+    }
+
+    #[test]
+    fn list_popup_dismiss_runs_inner_popup_window_observer_once() {
+        const LPW: &str = "Landroidx/appcompat/widget/ListPopupWindow;";
+        const POPUP_WINDOW: &str = "Landroid/widget/PopupWindow;";
+        const LISTENER: &str = "Ltest/DismissListener;";
+        const COUNT_HOLE: u16 = 0x7201;
+        let (mut bytes, ix) = build(&[
+            C {
+                ext: true,
+                class: POPUP_WINDOW,
+                sup: Some("Ljava/lang/Object;"),
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+            C {
+                ext: true,
+                class: "Landroidx/appcompat/widget/DropDownListView;",
+                sup: Some("Landroid/widget/ListView;"),
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+            C {
+                ext: true,
+                class: "Landroid/widget/PopupWindow$OnDismissListener;",
+                sup: None,
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: vec![],
+            },
+            C {
+                ext: false,
+                class: LPW,
+                sup: Some("Ljava/lang/Object;"),
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[
+                    (POPUP_WINDOW, "mPopup"),
+                    ("Landroidx/appcompat/widget/DropDownListView;", "u"),
+                ],
+                methods: vec![],
+            },
+            C {
+                ext: false,
+                class: LISTENER,
+                sup: Some("Ljava/lang/Object;"),
+                ifaces: &["Landroid/widget/PopupWindow$OnDismissListener;"],
+                sfields: &[],
+                ifields: &[("I", "count")],
+                methods: vec![M {
+                    name: "onDismiss",
+                    ret: "V",
+                    params: &[],
+                    is_virtual: true,
+                    regs: 2,
+                    ins: 1,
+                    outs: 0,
+                    // count = 1: const/4 v0,1; iput v0,v1,count
+                    // (v1 is p0/this with regs=2,ins=1); return-void.
+                    insns: vec![c4(0, 1), 0x1059, COUNT_HOLE, 0x000e],
+                    tries: vec![],
+                    lits: &[],
+                }],
+            },
+        ]);
+        let count_field = ix.f(LISTENER, "count") as u16;
+        let mut patched = false;
+        for i in (0..bytes.len().saturating_sub(4)).step_by(2) {
+            if u16::from_le_bytes([bytes[i + 2], bytes[i + 3]]) == COUNT_HOLE {
+                bytes[i + 2..i + 4].copy_from_slice(&count_field.to_le_bytes());
+                patched = true;
+            }
+        }
+        assert!(patched, "count field hole must be patched");
+
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let popup = vm.alloc_instance_raw(LPW).unwrap();
+        let inner = vm.alloc_host(POPUP_WINDOW, HostState::Empty);
+        field_set(&mut vm, popup, LPW, "mPopup", V::Ref(inner));
+        let listener = vm.alloc_instance_raw(LISTENER).unwrap();
+        let _ = popup_window_call(
+            &mut vm,
+            "setOnDismissListener",
+            &[V::Ref(inner), V::Ref(listener)],
+        );
+
+        // Even the pre-adapter show call mints DropDownListView and marks
+        // the inner PopupWindow showing; it must not fire onDismiss.
+        list_popup_show(&mut vm, popup);
+        let minted_list = match lpw_field(&vm, popup, "list") {
+            V::Ref(h) if h != 0 => h,
+            other => panic!(
+                "show must mint the DropDownListView before adapter installation: {other:?}"
+            ),
+        };
+        assert_eq!(pint(&vm, inner, P_POPUP_SHOWING), 1);
+        // MenuPopup calls show once before installing the adapter and then
+        // again after setAdapter. Rebuilding the rows is not a logical
+        // dismissal, and the logical list object stays stable.
+        list_popup_show(&mut vm, popup);
+        assert_eq!(
+            lpw_field(&vm, popup, "list"),
+            V::Ref(minted_list),
+            "repeated show must reuse the DropDownListView"
+        );
+        assert_eq!(
+            field_get(&vm, listener, LISTENER, "count").unwrap_or(V::I32(0)),
+            V::I32(0),
+            "show must not be treated as a logical dismiss"
+        );
+
+        list_popup_dismiss(&mut vm, popup);
+        assert_eq!(pint(&vm, inner, P_POPUP_SHOWING), 0);
+        assert_eq!(
+            lpw_field(&vm, popup, "list"),
+            V::Ref(0),
+            "ListPopupWindow.dismiss clears its DropDownListView field"
+        );
+        assert_eq!(
+            field_get(&vm, listener, LISTENER, "count"),
+            Some(V::I32(1)),
+            "the first real dismiss must notify the PopupWindow observer"
+        );
+
+        list_popup_dismiss(&mut vm, popup);
+        assert_eq!(
+            field_get(&vm, listener, LISTENER, "count"),
+            Some(V::I32(1)),
+            "AOSP dismiss is a no-op once the popup is no longer showing"
+        );
     }
 
     #[test]
