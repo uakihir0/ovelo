@@ -77128,3 +77128,30 @@ density-2.0 internal rendering lane is the confirmed shared root fix;
 its implementation is now the top investment target.
 myhackerspace: rich detail render (logo/status/links) — oracle
 comparison pending closer look; recorded as candidate.
+
+cont.10509 — measure/draw width inconsistency: precise fork (syncmemories)
+=========================================================================
+density-2.0 remains FALSIFIED (cont.10461) — do not revive it. New
+decisive evidence on the REAL lane, measure/draw width consistency:
+syncmemories preference title viewdump: the view carries the FULL
+string text="Copy photos from (choose SD Card root)" and its measured
+wrap-content frame is 289px wide — approximately the oracle's drawn
+width for the same string (~283px logical). So measurement is roughly
+CORRECT. But the ovelo capture shows the string clipped at exactly the
+view's pixel bounds (~x317) mid-string, and the visible portion implies
+a full-string DRAW width of ~350px — the DRAW lane lays out glyphs ~20%
+wider than the MEASURE lane for the same string at the same nominal
+size. Oracle fits the whole string in one line precisely because its
+draw and measure widths agree. Fork: (a) the flattened renderer uses a
+larger effective em size than the measure lane (size extraction or
+scale divergence), or (b) the two lanes use different font instances
+with different advances. Next exact step: instrument one of these
+textviews with the measure-time width vs the P_TSIZE used at draw —
+a single number pair decides the fork. Affects every truncation/
+wrap/ellipsis near-miss (syncmemories, myhackerspace values, memento,
+title family once size resolution is correct).
+boxbreathing post-tap: main screen matches oracle closely EXCEPT the
+breathing-box custom view renders ~80x40 compressed instead of
+~330x330 — custom-view measurement lane (separate family).
+envoy: trophy/text/colors match; deviations: SETTINGS text action
+missing from appbar, bitmap upscale quality (nearest vs smooth).
