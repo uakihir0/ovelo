@@ -120,6 +120,9 @@ fn draw_view_background(c: &mut Canvas, view: &View) {
         }
     }
     if let Some(bg) = view.background {
+        if std::env::var_os("OVELO_FILLDBG").is_some() && bg.r == 243 && bg.g == 237 && bg.b == 247 {
+            eprintln!("[filldbg] lavenderfill at={},{} {}x{} measured={}x{}", rect.x, rect.y, s.w, s.h, view.measured.w, view.measured.h);
+        }
         if std::env::var_os("OVELO_FILLDBG").is_some() && s.w > 300 && s.h > 400 && bg.r < 120 {
             eprintln!("[filldbg] darkfill at={},{} {}x{} rgb={},{},{}", rect.x, rect.y, s.w, s.h, bg.r, bg.g, bg.b);
         }

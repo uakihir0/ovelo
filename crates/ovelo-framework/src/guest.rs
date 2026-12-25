@@ -719,6 +719,9 @@ fn update_dex_view(g: &mut GuestView, info: &ovelo_dexrt::DexViewInfo, dh: u32) 
         // already established — dex views that genuinely never have a
         // background keep their default None either way. `bg` itself
         // stays exact for the border/fallback logic below.
+        if std::env::var_os("OVELO_BGSYNC").is_some() && info.desc.contains("BottomNavigation") {
+            eprintln!("[bgsync] h{dh} {} info.bg_color={:?} host.bg={:?} specified={}", info.desc, info.bg_color, v.background, info.bg_specified);
+        }
         if let Some(c) = bg {
             if v.background != Some(c) {
                 v.background = Some(c);

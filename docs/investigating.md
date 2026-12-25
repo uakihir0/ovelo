@@ -77212,3 +77212,40 @@ Oracle batch adjudication of the first post-Roboto-fontset sweep shots
 
 Near-miss lanes reaffirmed: FAB materialization breadth (passandroid),
 image scaleType sizing (teatimer), custom row backgrounds (times).
+
+## cont.10515 — bottomnav black band ROOT CAUSE pinned to dex-replay paint
+
+Forensic chain (ftpclient, all evidence reproducible):
+1. Host-side resolution correct: `[bgsync] h8842 BottomNavigationView
+   info.bg_color=Some(-791049)` and the host group's background field IS
+   lavender (243,237,247).
+2. The host draw lane provably paints it: `[filldbg] lavenderfill at=0,811
+   411x80` fires — yet capture pixels are black.
+3. OVELO_REPLAYFULL: the nav group's custom_ops FIRST op is
+   `RoundRect raw(0,0,411,80) argb-16777216` — an opaque-black fill of the
+   exact nav bounds, replayed AFTER the host background, overpainting it.
+   Item pills/labels still show because they draw even later.
+4. OVELO_PAINTDBG full PaintState: `argb: -16777216, tint_argb:
+   Some(-16777216)` — both the MaterialShapeDrawable fill paint AND its
+   tint filter are black at dex draw time.
+5. OVELO_TCDBG: `getColorForState` inside
+   MaterialShapeDrawable.updateColorsForState/calculateTintColorTintFilter
+   returns `I32(0)` (transparent) or black for the nav-fill ColorStateList
+   — the dex-inflated CSL's colors array itself carries wrong values,
+   because CSL XML colors referencing theme attrs (colorSurface family)
+   are not resolved during inflation.
+
+Conclusion: the black band is NOT a host compositing bug — it is the
+dex-replayed MaterialShapeDrawable fill whose ColorStateList resolved
+black inside the dex runtime. The host bg lane is correct end-to-end.
+Root fix target: theme-attr color resolution in ColorStateList inflation
+(the dex-side resource lane). This is a shared root cause for every
+MaterialShapeDrawable fill — buttons, cards, nav bars, FABs across
+material apps. Diagnostics added (debug-only): OVELO_BGSYNC print in
+update_dex_view, OVELO_FILLDBG lavenderfill trace.
+
+Also this window: passandroid FAB absence = third-party
+net.i2p FloatingActionsMenu measuring to ZERO WIDTH (frame=395,856,395,875,
+children 0-wide) — custom ViewGroup measure lane; passandroid also shows
+an ACRA crash-report dialog in its view tree (something crashes in-app
+under ovelo — uninvestigated).
