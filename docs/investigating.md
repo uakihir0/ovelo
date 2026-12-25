@@ -76876,3 +76876,28 @@ joins `ninepatch_padding` in ovelo-apk with the byte-exact layout.
 Remaining for the draw lane: 9-slice fill in host background/ImageView
 paths and drawPatch proper. The padding adoption lane (cont.10492-3)
 is unaffected and correct.
+
+cont.10498 — breadth adjudication round 6 (bottomnav lane hits 5 corroborations)
+================================================================================
+- io.github.patrickric.connectfourstudio (1633): STRONG near-miss —
+  full board/column numbers/nav buttons/rounded cards all render;
+  deviations: (1) Info card interior lays out condensed (labels and
+  values overlap the column structure — card-interior layout gap),
+  (2) ovelo status reads 'Preparing the opening book…' vs oracle
+  'Ready.' — a background open-book load appears to never complete,
+  a FUNCTIONAL stall worth its own investigation (threading/io).
+- io.github.vipaol.mobapp.game (1664): oracle captured; comparison in
+  progress at journal time.
+- de.qwerty287.ftpclient (1286): near-miss — layout/FAB/empty text
+  match; blockers: BottomNavigationView renders as a black strip with
+  crushed labels (5th corroboration after easyxkcd/learndigits/
+  bluetoothlespam/ipcalc — now the top breadth lane by count of
+  blocked apps), title/activity label mismatch, tonal surface color.
+- de.miraisoft.wadoku (1258): near-miss — search field layout matches;
+  title truncation (measure family) + search icon blob artifact.
+- hpl.apps.android.math color lane update: neither the oracle nor the
+  ovelo row color exists literally in resources.arsc — consistent with
+  Material3 runtime tonal-palette generation (HCT color space); the
+  gap belongs to the tonal lane (sgaod/binaryeye family), not a simple
+  resource miss. Implementing material-color-utilities HCT fidelity is
+  the correct non-approximate fix; scoped as its own lane.
