@@ -75267,3 +75267,15 @@ circletoshare: setup-flow text renders incl. red warning text (color
 spans working) but the big title overlaps itself, rows clip, and a
 purple vertical artifact bar occupies the right edge (likely a
 mis-measured panel or rail). Counting blockers self-evident; catalogued.
+
+## cont.10420 — lincal: dialog-surface lane STRONGLY corroborated
+
+lincal shows TWO overlapping dialogs (Change Log + Welcome) both as
+bare floating text with duplicate OK buttons — no dialog surface
+backing, exactly the trickytripper pattern (cont.10390/10393). The
+dialog-surface lane is now confirmed pervasive across apps — every
+app with a startup changelog/welcome dialog hits it. Priority raised:
+it is arguably the single most visible shared defect after the color
+lanes. Implementation pointer remains cont.10393: seed the dialog
+decor surface from the theme windowBackground when content root is
+transparent.
