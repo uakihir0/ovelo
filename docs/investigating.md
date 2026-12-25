@@ -74569,3 +74569,17 @@ of the bundled/local bitmap non-transfer pattern (babyphone photo,
 possin cat, now this) — the shared bitmap lane is now the most
 corroborated open visual lane; (b) appbar title shows the generic
 label instead of the selected region. Not counted.
+
+## cont.10364 — chmupocasi bitmap lane narrowed: transfer-captured but draw-side image=false
+
+imgdraw evidence (hash 5ed7d1-tree): the weather ImageViews DO
+transfer with image=Some(48x48) — the bitmap data crosses into the
+widget model. But at draw time the leaf widgets at the icon slots
+(evenly spaced 58x52 at x=0, y=89/298/471/...) carry image=FALSE and
+never blit; the only blits in frame are the nav icons. The image data
+drops between transfer-capture and leaf-draw — a bridge/materialization
+lane, NOT a decode lane. This is the precise shared root candidate for
+the bitmap non-transfer family (babyphone/possin/chmupocasi).
+Investigation entry point: how transfer-populated image data on
+dex-row child ImageViews reaches (or fails to reach) the host widget
+used by leaf-draw.
