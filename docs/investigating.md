@@ -77155,3 +77155,21 @@ breathing-box custom view renders ~80x40 compressed instead of
 ~330x330 — custom-view measurement lane (separate family).
 envoy: trophy/text/colors match; deviations: SETTINGS text action
 missing from appbar, bitmap upscale quality (nearest vs smooth).
+
+cont.10510 — bottom black band EXONERATED: system chrome, not app defect
+========================================================================
+The black region below y~827 in ftpclient/ipcalc/bluetoothlespam is NOT
+an app rendering defect: oracle captures show the SAME geometry — the
+BottomNavigationView ends above the bottom in both, because the device
+applies the system navigation-bar inset in both. The difference is only
+what fills the system-chrome region: apksim renders the white
+gesture-nav system bar (device chrome, part of the oracle capture),
+ovelo paints no chrome at all so the bare black surface shows. The app
+content is correct in both. Lane closed as chrome-cosmetic — a chrome
+fill would be pure cosmetics, deprioritized against real app-content
+lanes. vibe re-adjudication: switch rows render the toggle at the LEFT
+overlapping the title text vs oracle's end-of-row position — switch
+position lane (constraint/end gravity resolution inside preference
+rows); GOTO vivid purple vs grey-blue — state/tonal lane. retherm:
+structure matches; deviations: card container + circle-outlined chips,
+Calculate lavender vs peach, nav icon variant, font weight.
