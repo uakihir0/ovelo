@@ -74396,3 +74396,10 @@ custom-view drawText positioning or color lane; (b) the radar sits
 lower/larger than oracle (measurement offset); (c) minor chrome
 differences. Not counted under the strict standard, but a strong
 near-miss data point for custom-view apps.
+
+## cont.10350 — voltagedrop catalog
+
+voltagedrop: engineering form renders populated (input fields, units,
+wire constants) but with label crowding/overlap artifacts — the
+form-layout overlap family, visibly deviating without needing oracle.
+Catalogued.
