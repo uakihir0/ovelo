@@ -75311,3 +75311,18 @@ the panel or directly to the decor. The overlap of title vs body within
 each dialog suggests the panel children ARE laid out but the panel fill
 draw is missing — most likely the compositing path skips bg fill for
 dialog-window roots or the panel isn't in the frame tree at all.
+
+## cont.10423 — dialog-surface: counter-evidence — SOME dialogs paint fine
+
+IMPORTANT counter-evidence: usercontrolleddecryptionoperations rendered
+a rounded dialog with visible white surface, and photoediting's bottom
+sheet painted. So the dialog compositing path CAN paint surfaces. The
+lincal/trickytripper failure is specific — candidates: (a) those apps'
+dialogs are host-materialized panels whose frames get clobbered/zeroed
+by the view_roots walker (the code comments at layout_dialog_root
+describe the walker clobbering overlay frames to origin EVERY pass and
+the pin mechanism fighting it — if the pin never engages for these,
+the panel may sit zero-sized or at origin with children overflowing
+unclipped, exactly matching bare floating text); (b) dex-decorated vs
+host-panel path divergence. NEXT: probe whether lincal's panel h1121
+has P_PINNED_FRAME set and what its frame is vs the text positions.
