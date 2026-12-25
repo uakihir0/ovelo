@@ -77458,3 +77458,17 @@ cont.10522 (nav-icon type-scan + framework colored-button + edittext underline �
 **opus1musicplayer (inverted — ovelo shows MORE).** ovelo renders the album list with vinyl icons and correct per-album track counts (media store scan works!); oracle is empty blue. FAB matches on both. Uncountable like stendhal/level.
 
 **bhagavadgita (fail).** ovelo renders blank pink + one stray row — Compose content missing; oracle rich. Not close.
+
+## cont.10526 — breadth r19 adjudications: patolli, morse, endoscope, sensorkraken, wikipedia, mosmetro
+
+**sensorkraken (near-miss — VERY close).** Octopus art pixel-matches, purple tonal buttons, bottomnav icons+labels all correct. Blocking: selected nav item not tinted (oracle Home is purple — stateful-selector checked-tint lane, corroboration #3 after oeffi/zephyr); spurious navigate-up + activity-title lanes in header.
+
+**morse (near-miss — VERY close, Compose).** Dark theme, cyan monospace title, toggle pill, input card, 5-icon action row, bottom button bar all render matching oracle. Blocking: layout proportions — input box height/position and bottom-bar spread differ (measure lane in Compose).
+
+**endoscope (uncountable — oracle timing).** ovelo splash (correct red+HypeApp script logo) advances by 9s to the main 2x2 grid menu — START STREAM/CONNECT STREAM/SETTINGS/HOW TO USE with icons, all correct. Oracle captured the earlier onboarding state; cannot compare same-state. Splash advance is slow (~7s vs device ~2s) — animation-completion timing note.
+
+**patolli (near-miss — canonical width lane).** Yellow bg + 4 labeled buttons correct, but buttons wrap-content narrow clustered vs oracle full-width — parent width resolution lane (wrap where device is match_parent), plus missing vertical margins.
+
+**wikipedia (uncountable — state divergence).** ovelo correctly shows first-run onboarding (globe image renders!); oracle is past onboarding showing the full feed with network article images. No same-state comparison possible.
+
+**mosmetro (functional lane).** Update dialog renders correctly (Russian changelog, Install/Ignore/Later). After dismiss: toolbar correct but the preference list is EMPTY — legacy PreferenceScreen rows never materialize (adapter/preference inflation lane, corroborates the bridged-adapter family).
