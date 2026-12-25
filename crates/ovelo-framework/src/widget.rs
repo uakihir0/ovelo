@@ -339,13 +339,17 @@ impl Drawable for View {
                 let (dw, dh) = if self.scale_type == 1 {
                     (cw, ch)
                 } else {
-                    // Never upscale: ovelo's bitmap pixels ARE logical dp
-                    // (1x world) — real devices get larger rasters from
-                    // density-scaled vectors, so a 24dp icon in a 48dp
-                    // button must stay 24px centered, not stretch to fill
-                    // (cont.1013: toolbar icons rendered as giant white
-                    // glyphs filling the whole button).
-                    let fit = (cw as f32 / *iw as f32).min(ch as f32 / *ih as f32).min(1.0);
+                    // AOSP: fitStart/fitCenter/fitEnd (2/3/4) upscale to
+                    // fit the view bounds; centerInside (7) and center (5)
+                    // never upscale. Vectors are lossless, and large
+                    // illustration ImageViews depend on the upscale path
+                    // (NCBSinfo's bus art rendered as a tiny miniature).
+                    let raw = (cw as f32 / *iw as f32).min(ch as f32 / *ih as f32);
+                    let fit = if matches!(self.scale_type, 2..=4) {
+                        raw
+                    } else {
+                        raw.min(1.0)
+                    };
                     (
                         (*iw as f32 * fit).max(1.0) as i32,
                         (*ih as f32 * fit).max(1.0) as i32,
@@ -969,7 +973,8 @@ impl Drawable for TextView {
         if !dex_drew {
         if let Some((iw, ih, px)) = &self.view.image {
             if *iw > 0 && *ih > 0 && s.w > 0 && s.h > 0 {
-                let fit = ((s.w as f32 / *iw as f32).min(s.h as f32 / *ih as f32)).min(1.0);
+                let raw = (s.w as f32 / *iw as f32).min(s.h as f32 / *ih as f32);
+                let fit = if matches!(self.view.scale_type, 2..=4) { raw } else { raw.min(1.0) };
                 let (dw, dh) = ((*iw as f32 * fit) as i32, (*ih as f32 * fit) as i32);
                 let has_text = !self.shown_text().is_empty();
                 let x = if has_text {

@@ -4955,7 +4955,12 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                 })
         },
         padding: (pad_l, pad_t, pad_r, pad_b),
-        scale_type: image_scale_type_index(vm, h),
+        // Compound-icon lanes (TextView-family buttons, action items)
+        // are not ImageViews: AOSP draws compound drawables at intrinsic
+        // size, centered — exactly scaleType CENTER(5). Genuine
+        // ImageViews keep their real scaleType so fitCenter can upscale
+        // lossless vector art (NCBSinfo's bus rendered as a miniature).
+        scale_type: if is_image_view { image_scale_type_index(vm, h) } else { 5 },
         parent: match pseudo_get(vm, h, P_PARENT) {
             Some(V::Ref(p)) => p,
             _ => 0,
