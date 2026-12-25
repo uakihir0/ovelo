@@ -77377,3 +77377,33 @@ CSL provenance dump).
 Round-11 reaffirms the color-resolution lane as dominant blocker, plus
 two newly cataloged lanes: borderless-button background and dialog
 modal-window background.
+
+## cont.10520 — nav color chain FULLY resolved statically; runtime divergence isolated
+
+Offline arsc analysis (new example navstyle.rs) of ftpclient proves the
+static data is complete and correct:
+- `Base.Widget.Material3.BottomNavigationView` binds
+  `background` = ?attr/colorSurfaceContainer (TYPE_ATTRIBUTE 0x7f040136)
+  and `backgroundTint` = TYPE_REFERENCE **data=0x0** (@null — explicitly
+  cleared by material3!).
+- Theme chain: Theme.FTPClient → Theme.Material3.Light → … →
+  Base.V14.Theme.Material3.Light binds colorSurfaceContainer →
+  color 0x7f060297 → reference → 0x7f06017b = literal **0xfff3edf7**
+  (the exact oracle lavender). Every hop is present in the arsc.
+
+Therefore the dex runtime resolution diverges from the static tables.
+Two concrete suspect mechanisms, now narrow:
+1. The `@null` backgroundTint binding (dt=0x01 data=0x0) is misread as
+   a real reference — producing a non-null black ColorStateList where
+   AOSP yields null and material skips tinting entirely. This exactly
+   explains `setTintList(black)` being called at all.
+2. typed_array_color does not consult the widget defStyle cascade
+   (XML attr → defStyleAttr → defStyleRes → theme) — the style-bound
+   `background` attr never enters resolution, so the nav never gets its
+   colorSurfaceContainer background in the dex lane, and whatever
+   fallback produces black wins.
+
+Either fix is small and precise; both are root-cause. This is the
+best-conditioned entry point for the color lane. The same @null and
+defStyleCascade questions should be re-verified for zephyr's CONNECT
+red and redreader's borderless button after fixing — they likely share.
