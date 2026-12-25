@@ -19704,6 +19704,38 @@ pub(crate) fn color_state_list_resting_color_for_context(vm: &Vm, cx: u32, h: u3
     color_state_list_resting_color(vm, h)
 }
 
+/// State-aware sibling of `color_state_list_resting_color`: match the
+/// rows against an explicit drawable-state array (the android state ids
+/// the view materializes) instead of the resting assumption. The
+/// post-match attr/reference chase is identical to the resting lane.
+pub(crate) fn color_state_list_color_for_state(vm: &Vm, h: u32, state_set: Option<u32>) -> Option<V> {
+    let raw = color_state_list_match(vm, h, state_set).or_else(|| slot_of(vm, h));
+    match raw {
+        Some(V::I32(c)) if c > 0 => {
+            let id = c as u32;
+            if let Some(resolved) = crate::theme_color_apk(vm, id) {
+                return Some(V::I32(resolved as i32));
+            }
+            if let Some(res) = vm.apk_res.as_ref() {
+                if let Some(ev) = res.entry_value(id) {
+                    if ev.data_type == 0x1c || ev.data_type == 0x1d
+                        || (0x10..=0x1f).contains(&ev.data_type)
+                    {
+                        return Some(V::I32(ev.data as i32));
+                    }
+                    if ev.data_type == 0x01 || ev.data_type == 0x02 {
+                        if let Some(resolved) = crate::theme_color_apk(vm, ev.data) {
+                            return Some(V::I32(resolved as i32));
+                        }
+                    }
+                }
+            }
+            None
+        }
+        other => other,
+    }
+}
+
 /// Resolve a ColorStateList in the normal enabled/unchecked state,
 /// falling back to its constructor default when no state row matches.
 pub(crate) fn color_state_list_resting_color(vm: &Vm, h: u32) -> Option<V> {
@@ -28922,7 +28954,10 @@ fn graphics_call(
                 }
                 "setTintList" => {
                     // ColorStateList: resting-state color is the dominant
-                    // tint for a static capture.
+                    // tint for a static capture. Keep the list object too —
+                    // drawable state changes re-resolve it against the live
+                    // state array (material navigation item icon tint).
+                    pseudo_set(vm, h, u32::MAX - 5140, args.get(1).copied().unwrap_or(V::Ref(0)));
                     let c = match args.get(1).copied().unwrap_or(V::I32(0)) {
                         V::Ref(csl) if csl != 0 => color_state_list_resting_color(vm, csl)
                             .map(i32v)

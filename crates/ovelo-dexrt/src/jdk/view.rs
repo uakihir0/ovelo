@@ -2120,7 +2120,106 @@ fn view_drawable_state_changed_base(vm: &mut Vm, view: u32) -> Rt<()> {
             )?;
         }
     }
+    // Stateful image-tint re-resolution: `setImageTintList` collapses the
+    // ColorStateList to its resting color at set time, so without this
+    // lane a checkable/stateful host (bottom-navigation items, tabs)
+    // keeps the unchecked tint forever. When the view's drawable state
+    // changes, re-match the original list object against the fresh state
+    // array exactly as the framework drawable would.
+    if let Some(V::Ref(csl)) = pseudo_get(vm, view, u32::MAX - 5132) {
+        if csl != 0 {
+            if let V::Ref(state_h) = state {
+                if let Some(v) =
+                    super::android::color_state_list_color_for_state(vm, csl, Some(state_h))
+                {
+                    let c = i32v(v);
+                    if c != pint(vm, view, crate::jdk::P_IMAGE_TINT as u32) {
+                        pseudo_set(vm, view, crate::jdk::P_IMAGE_TINT, V::I32(c));
+                        bump_invalid_seq(vm, view);
+                    }
+                }
+            }
+        }
+    }
+    // ImageView.drawableStateChanged pushes the view state into its image
+    // drawable when stateful — same contract as the background lane above.
+    // Then re-resolve any tint list stored on the drawable itself: the
+    // material navigation lane tints via DrawableCompat.wrap +
+    // wrapped.setTintList, collapsing to resting at set time without this.
+    if std::env::var_os("OVELO_NAVTINT").is_some() {
+        if let Some(V::Ref(img)) = pseudo_get(vm, view, P_IMAGE) {
+            if img != 0 {
+                if let V::Ref(state_h) = state {
+                    let st = int_array_values(vm, state_h);
+                    eprintln!(
+                        "[navtint] view={} img={img} state={st:x?}",
+                        class_of(vm, V::Ref(view))
+                    );
+                }
+            }
+        }
+    }
+    if let Some(V::Ref(img)) = pseudo_get(vm, view, P_IMAGE) {
+        if img != 0 {
+            if let V::Ref(state_h) = state {
+                let stateful = vm
+                    .call_virtual_sig_exact_rt(img, "isStateful", &[], "()Z", &[])?
+                    .map(i32v)
+                    .unwrap_or(0);
+                if stateful != 0 {
+                    let _ = vm.call_virtual_sig_exact_rt(
+                        img,
+                        "setState",
+                        &["[I"],
+                        "([I)Z",
+                        &[state],
+                    )?;
+                }
+                retint_drawable_for_state(vm, img, state_h);
+            }
+        }
+    }
+    // AOSP ViewGroup propagates refreshDrawableState to children whose
+    // duplicateParentState is set (navigation item layouts declare it,
+    // which is how the parent's checked state ever reaches the icon) —
+    // without the recursion the child image never re-tints.
+    for child in children(vm, view) {
+        if let V::Ref(ch) = child {
+            if ch != view && duplicate_parent_state_enabled(vm, ch) {
+                if vm.has_dex_virtual(ch, "drawableStateChanged", &[]) {
+                    vm.call_virtual_rt(ch, "drawableStateChanged", &[])?;
+                } else {
+                    view_drawable_state_changed_base(vm, ch)?;
+                }
+            }
+        }
+    }
     Ok(())
+}
+
+/// Re-resolve a drawable's stored tint ColorStateList against a fresh
+/// drawable-state array, updating the flattened tint color exactly as a
+/// stateful framework tint would. No-op when the drawable carries no
+/// stateful list object.
+fn retint_drawable_for_state(vm: &mut Vm, drawable: u32, state_h: u32) {
+    if std::env::var_os("OVELO_NAVTINT").is_some() {
+        let has = pseudo_get(vm, drawable, u32::MAX - 5140);
+        eprintln!("[navtint] retint img={drawable} csl-obj={has:?} cls={}", class_of(vm, V::Ref(drawable)));
+    }
+    if let Some(V::Ref(csl)) = pseudo_get(vm, drawable, u32::MAX - 5140) {
+        if csl != 0 {
+            if let Some(v) =
+                super::android::color_state_list_color_for_state(vm, csl, Some(state_h))
+            {
+                let c = i32v(v);
+                if c != pseudo_get(vm, drawable, crate::jdk::P_TINT_COLOR).map(i32v).unwrap_or(0)
+                {
+                    pseudo_set(vm, drawable, crate::jdk::P_TINT_COLOR, V::I32(c));
+                    bump_invalid_seq(vm, drawable);
+                }
+            }
+        }
+    }
 }
 
 /// Dispatch the protected virtual state hook when a dex view overrides it;
