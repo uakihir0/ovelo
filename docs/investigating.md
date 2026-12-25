@@ -76343,3 +76343,38 @@ Even the Dec-24 msprobe binary stalls on easyxkcd — NOT a regression in today'
 stacks differ per app: batterycalibrate idle-parked (wait deadlock), easyxkcd busy in dex
 invoke. Operational rule adopted: verification shots go through batchsweep single-app runs;
 manual probes only for stderr instrumentation capture.
+
+cont.10476 — INPUT-SCRIPT FORMAT ARTIFACT: the 'stall' forensics was measurement error; sweep format mandatory
+=============================================================================================================
+batterycalibrate/easyxkcd/learndigits manual-probe 'stalls' (idle-parked / busy-dex stacks,
+bisected against label lane, gradient lane, sweep interference — all exonerated) were entirely
+an INPUT SCRIPT FORMAT artifact: multi-line 'wait 8000\nshot FILE' scripts silently fail for
+many apps (frame-driven script processor never advances) while sweep-format single-line
+ms-prefixed '8000 shot FILE' scripts work universally. Even the Dec-24 binary 'stalls' with
+the bad format. OPERATIONAL RULE: all probes must use sweep format. hertz/house.of.cards
+happened to work with the bad format — app-specific timing luck, which is what made the
+artifact so costly to isolate.
+
+batterycalibrate post-wizard main screen (wizard completed in earlier probe — state persists):
+VERY close to oracle — steps/red-X/100%/CALIBRATE/Charging all match. Remaining gaps:
+(1) title shows manifest label 'BatteryCalibrate' vs oracle 'NoAd Battery Calibrator' — the
+oracle string is a DEX-ONLY string (absent from resources.arsc in all encodings, present in
+classes.dex) — programmatic setTitle that never executes/applies in ovelo; setTitle IS
+intercepted (P_ACTIVITY_TITLE+sync) so the dex call must not run — app-specific trigger lane;
+(2) step text black vs oracle gray (secondary-text color lane); (3) 'Charging' vs 'Discharging'
+is device-state, not a defect.
+
+circletoshare: CLOSE but not count — all content renders including purple pills and red
+warnings. Gaps: title 'Circle to Share' clipped at top, section headers wrap where oracle
+doesn't, buttons full-width vs oracle inset pills — ALL measure-family manifestations,
+confirming measure/draw consistency as the dominant count-blocking lane across near-misses
+(memento/cprbeat/deufeitage/circletoshare/mobileledger). Next: forensic on margin/padding
+resolution for the button-inset case (oracle pills inset ~16dp, ovelo edge-to-edge) —
+concrete lead: layout_margin or container padding resolution in the wrapping lane.
+
+panosp: text/buttons match line-for-line; missing dark-blue gradient background — Compose
+brush lane (salmontracker family; the gradient shader lane only covers android.graphics
+shader construction, Compose brushes don't reach it).
+
+complica4: overlapping dialog layers — not near-count. lincal: changelog text overlap —
+measure/overlap family.
