@@ -74890,3 +74890,15 @@ or first-location logic failing); (b) mini-map inset bottom-right
 renders as solid grey box vs oracle's live inset map — second-mapview
 lane; (c) star top-left lacks its box border. Not counted, but a
 landmark breadth data point: osmdroid tile download+composite end-to-end.
+
+## cont.10390 — trickytripper: dialog-surface lane evidence
+
+trickytripper: purple appbar + tabs + icons all correct, but the Change
+Log dialog renders as bare text floating over the main content — no
+dialog surface/card backing, text overlapping the 'No travelers yet'
+label behind it. Dialog surface/frame lane (related to the dialog-width
+lane but distinct: here the surface itself never paints). The OK button
+does render as a grey rounded rect bottom-right-ish of the dialog area.
+Not oracle-compared; counting blocker self-evident. HIGH VALUE: dialogs
+are ubiquitous — investigate whether dialog windows create their own
+decor surface with the theme's windowBackground.
