@@ -75024,3 +75024,29 @@ transfer. So the missing comic is NOT the bitmap-bridge lane
 pixels exist. NEXT: check HTTP layer logs for the comic URL fetch
 (xkcd uses imgs.xkcd.com over HTTPS) — TLS/HTTP lane or bitmap
 decode of the downloaded bytes.
+
+## cont.10401 — checkpoint: lane priority queue (post-legacy-actionbar window)
+
+State: count 592, tests 3693 green, sweep idx ~743/1428, disk 1.5Gi
+(watch — target/debug/deps is 2.6G, prune if critical). LANDED this
+window: legacy actionbar fidelity (title-width-driven ifRoom +
+alpha-0 action/chrome backgrounds + 48dp icon width — cont.10382).
+
+NEXT in priority order:
+1. textAllCaps style-chain fix — IMPLEMENTATION READY: caps lane must
+   chase the view's style attr (TYPE_ATTRIBUTE e.g. buttonStyleSmall
+   0x01010049 -> theme -> style items) before the class-name fallback;
+   evidence + direction cont.10395-10397. Affects childmonitor and all
+   Holo/legacy-theme buttons.
+2. Dialog-surface lane — dialog content floats bare (trickytripper);
+   recon pointers cont.10393 (dialog_window/decor bg seeding).
+3. Bitmap bridge lane — transfer captures but leaf-draw image=false
+   (cont.10364; chmupocasi/babyphone/possin). NOTE easy_xkcd ruled OUT
+   (cont.10400 — comic never transfers; that's network/decode).
+4. Dark-theme button color (childmonitor light-grey vs slate).
+5. Measure/wrap lane (deufeitage wrap + mooltifill overlap corroborate).
+6. Grid row materialization (acrylicons row-0-only).
+7. osmdroid lanes: initial-zoom/marker overlay, mini-map inset grey.
+8. Breadth sweep continuation + oracle-verify candidates. Oracle-port
+   failures pattern: batchuninstaller/moviedb/mightyalarmclock/quickdic
+   never open control — likely heavy-app emulator failure.
