@@ -77057,3 +77057,27 @@ surface renders BLACK (tonal surface lane core failure — even a static
 M3 theme would paint a light surface), nav item icons invisible/white
 pill, '+' icon magenta vs black-on-container, title 'FTPCli…' truncated
 vs 'Connections' (activity-label lane), FAB icon tint.
+
+cont.10506 — constructor style-id seeding enabled: tonal surface lane break
+===========================================================================
+ROOT CAUSE: apply_ctor_style (the ONLY producer of P_CTOR_DEF_ATTR /
+P_CTOR_DEF_RES) has been opt-in behind OVELO_CTOR_STYLE since cont.6748
+because its VALUE EXTRACTION regressed sudoku — but the bg_color
+constructor resolution arm (and ctor_style_ids/text_gravity consumers)
+read those ids in production unconditionally, so every material widget
+constructor chain (bottomNavigationStyle, floatingActionButtonStyle,
+materialButtonStyle) silently resolved NOTHING. The extraction risk never
+applied to the id seeding itself, which is inert data.
+FIX: seed_ctor_style_ids split out and called unconditionally in both
+constructor-emulation registration sites; extraction stays gated.
+VERIFIED (ftpclient): BottomNavigationView bg now resolves
+Some(0xFFF3EDF7) light lavender through the ctor lane and the pixel
+samples inside the bar zone render (254,247,255) — the black band is
+gone from the nav view itself. REMAINING honest gaps: the window region
+BELOW the nav view (y 828-891) is still black — geometry/inset lane:
+the bar frame ends at 827 while the oracle bar extends to ~878 (content
+frame does not extend to the window bottom); oracle tonal hue differs
+slightly (dynamic-color lane); nav item icons still missing; FAB green
+vs lavender (dynamic-color). hertz regression probe clean, 3729 tests
+green. sgaod/binaryeye tonal buttons + math rows are re-adjudication
+candidates through this same lane.

@@ -1166,6 +1166,11 @@ impl GuestUi {
                         // until extraction fidelity is validated against
                         // device behavior. Context/attrs seeding above is
                         // load-bearing and stays default-on.
+                        if let Some(V::Ref(this)) = a.first().copied() {
+                            if this != 0 {
+                                ovelo_dexrt::seed_ctor_style_ids(vm, this, a);
+                            }
+                        }
                         if std::env::var("OVELO_CTOR_STYLE").is_ok() {
                             if let Some(V::Ref(this)) = a.first().copied() {
                                 if this != 0 {
@@ -3693,6 +3698,7 @@ impl GuestUi {
                                 );
                             }
                         }
+                        ovelo_dexrt::seed_ctor_style_ids(_vm, this, a);
                         if std::env::var("OVELO_CTOR_STYLE").is_ok() {
                             ovelo_dexrt::apply_ctor_style(_vm, this, a);
                         }

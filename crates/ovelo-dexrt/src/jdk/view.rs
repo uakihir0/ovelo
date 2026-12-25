@@ -19563,6 +19563,28 @@ fn ctor_textcolor_chain(
 /// Constructor emulation entry point for dex-instantiated framework
 /// widgets — registered from the framework crate for the host-only
 /// constructor trap (cont.6746).
+/// Inert constructor-style identity seeding: records ONLY the
+/// defStyleAttr/defStyleRes ids for downstream resolution lanes (the
+/// bg_color constructor arm reads these in production) without applying
+/// any extracted values. Split from apply_ctor_style (cont.10506): the
+/// extraction itself is opt-in since cont.6748, but the id seeding is
+/// pure data and the consuming lanes were dead without it — every
+/// material widget's constructor chain (bottomNavigationStyle,
+/// floatingActionButtonStyle, materialButtonStyle) resolved nothing.
+pub fn seed_ctor_style_ids(vm: &mut Vm, this: u32, args: &[V]) {
+    if args.len() < 4 {
+        return;
+    }
+    let def_attr = i32v(args.get(3).copied().unwrap_or(V::I32(0))) as u32;
+    let def_res = i32v(args.get(4).copied().unwrap_or(V::I32(0))) as u32;
+    if pseudo_get(vm, this, P_CTOR_DEF_ATTR).is_none() {
+        pseudo_set(vm, this, P_CTOR_DEF_ATTR, V::I32(def_attr as i32));
+    }
+    if args.len() >= 5 && pseudo_get(vm, this, P_CTOR_DEF_RES).is_none() {
+        pseudo_set(vm, this, P_CTOR_DEF_RES, V::I32(def_res as i32));
+    }
+}
+
 pub fn apply_ctor_style(vm: &mut Vm, this: u32, args: &[V]) {
     let has_def_attr = args.len() >= 4;
     let has_def_res = args.len() >= 5;
