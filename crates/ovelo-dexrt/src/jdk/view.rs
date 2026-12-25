@@ -948,11 +948,23 @@ fn view_corner_radius_inner(vm: &Vm, h: u32, desc: &str) -> i32 {
     // instead of the ExtendedFloatingActionButton.Primary the layout
     // actually carries (cont.6588: the corner chain then never matches
     // the M3 EFAB shape and the radius falls to the host default).
-    let style = match attr_find(vm, h, "style") {
-        Some(V::I32(sid)) if sid > 0 => Some(sid as u32),
-        _ => None,
+    // AOSP precedence: the XML `style` attribute becomes the view's
+    // defStyleRes — it does NOT replace the constructor defStyleAttr
+    // (materialButtonStyle & friends still resolve through the theme).
+    // Attribute lookup walks every source in order, so a shapeAppearance
+    // absent from the XML style still binds from the themed widget
+    // style (nfcalarmclock Get Started pill, cont.10324).
+    let mut styles: Vec<u32> = Vec::with_capacity(2);
+    if let Some(V::I32(sid)) = attr_find(vm, h, "style") {
+        if sid > 0 {
+            styles.push(sid as u32);
+        }
     }
-    .or_else(|| themed_widget_style_in(vm, desc, theme));
+    if let Some(themed) = themed_widget_style_in(vm, desc, theme) {
+        if !styles.contains(&themed) {
+            styles.push(themed);
+        }
+    }
     let res = vm.apk_res.as_ref();
     let Some(res) = res else { return 0 };
     let shape_attr = res.attr_id_named("shapeAppearance");
@@ -962,15 +974,13 @@ fn view_corner_radius_inner(vm: &Vm, h: u32, desc: &str) -> i32 {
     };
     let fabdbg = crate::hotflags().fabdbg && desc.contains("FloatingActionButton");
     if fabdbg {
-        eprintln!("[fabdbg] h{h} radius-chain style={style:?} shape_attr={shape_attr:?} corner_attr={corner_attr:?}");
+        eprintln!("[fabdbg] h{h} radius-chain styles={styles:?} shape_attr={shape_attr:?} corner_attr={corner_attr:?}");
     }
-    let Some(style) = style else { return 0 };
     // Material FABs (and several other widgets) encode their shape in
     // shapeAppearanceOverlay rather than shapeAppearance — the circle of
     // ShapeAppearanceOverlay.MaterialComponents.FloatingActionButton is
     // the canonical case. Mine the overlay when the primary chain misses.
     let overlay_attr = res.attr_id_named("shapeAppearanceOverlay");
-    let mut shape_ev = res.style_item(style, shape_attr).cloned();
     // A type-reference entry with data 0 is not a real binding — it is
     // the absent-item zero fill some styles materialize (`@null`). The
     // overlay fallback fires only for genuinely missing bindings AND the
@@ -979,13 +989,21 @@ fn view_corner_radius_inner(vm: &Vm, h: u32, desc: &str) -> i32 {
     // rides the shapeAppearance TYPE_ATTRIBUTE indirection, and the
     // naive fallback destroyed that valid chain (fossify FAB square,
     // cont.5659).
-    if shape_ev.as_ref().is_none_or(|e| e.data_type == 0x01 && e.data == 0) {
-        if let Some(oa) = overlay_attr {
-            if let Some(oe) = res.style_item(style, oa).cloned() {
-                if oe.data_type == 0x01 && oe.data != 0 {
-                    shape_ev = Some(oe);
+    let mut shape_ev = None;
+    for &style in &styles {
+        let mut ev = res.style_item(style, shape_attr).cloned();
+        if ev.as_ref().is_none_or(|e| e.data == 0) {
+            if let Some(oa) = overlay_attr {
+                if let Some(oe) = res.style_item(style, oa).cloned() {
+                    if oe.data_type == 0x01 && oe.data != 0 {
+                        ev = Some(oe);
+                    }
                 }
             }
+        }
+        if ev.as_ref().is_some_and(|e| e.data != 0) {
+            shape_ev = ev;
+            break;
         }
     }
     // TYPE_ATTRIBUTE indirection: `shapeAppearance = ?attr/shapeAppearanceMedium`
