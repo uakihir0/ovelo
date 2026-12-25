@@ -76616,3 +76616,24 @@ CAUTION: padding must merge ONLY when the view did not declare explicit
 padding (AOSP: explicit padding always wins, even partial per-side).
 Count unchanged 593. Sweep running idx 1530+, oracle batch pipeline
 operational, disk 3.3Gi.
+
+cont.10487 — nine-patch lane: exact interception points located
+================================================================
+Implementation entry points confirmed in-tree: BitmapDrawable's
+getPadding interception (android.rs:28696) currently returns zeros with
+a comment admitting the missing chunk data — and AOSP's dex-side
+View.setBackgroundDrawable ITSELF calls drawable.getPadding() to resolve
+view padding, so fixing ONLY this interception may activate the whole
+lane through real AOSP code paths without host-side padding merging.
+Bitmap decode flows: bitmap_decode_resource (android.rs:31745) via
+vector::drawable_bitmap — raw .9.png bytes available pre-decode for
+npTc chunk parsing (paddingLeft/Right/Top/Bottom int32s in the
+serialized Res_png9patch). Bitmap handles live in HostState::Bitmap —
+padding storage options: extend the state or a pseudo-slot map keyed on
+the bitmap handle. Remaining work: (1) npTc parser + unit test on a
+real aapt-compiled .9.png from the openchaoschess apk; (2) thread
+padding through decode into a handle-keyed store; (3) getPadding lane
+returns stored padding + true when nonzero; (4) verify openchaoschess
+pills widen; regression reteclock/blitzmail/hertz; re-probe measure
+family. NOTE: BitmapDrawable.getPadding in AOSP returns false for
+non-nine-patch — preserve zero-fallback exactly.
