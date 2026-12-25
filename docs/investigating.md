@@ -74583,3 +74583,12 @@ the bitmap non-transfer family (babyphone/possin/chmupocasi).
 Investigation entry point: how transfer-populated image data on
 dex-row child ImageViews reaches (or fails to reach) the host widget
 used by leaf-draw.
+
+## cont.10365 — bahnhofsfotos catalog
+
+bahnhofsfotos onboarding: magenta surface correct, but (a) the train
+vector renders pixelated-chunky vs oracle's crisp outline — the
+vector-re-rasterization-at-target-size lane (already catalogued); (b)
+the two-line title overlaps itself — line-spacing measurement nuance;
+(c) borderless text buttons paint grey box backgrounds. Not counted;
+lanes catalogued.
