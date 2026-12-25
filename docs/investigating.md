@@ -77541,3 +77541,33 @@ Next-step candidates (unresolved):
   path.
 - Alternatively drive material's real initialize() chain by fixing
   whatever blocks itemData binding (needs deeper menu-model forensics).
+
+## cont.10531 — icon-tint lane ROOTED: nav icons render state-correct colors
+
+The lane finally cracked (sensorkraken Home icon now renders purple,
+unchecked items gray — matching the oracle). The actual chain of defects,
+each necessary and none sufficient alone:
+
+1. The host NavigationBarItemView setIcon/setIconTintList intercepts DO
+   fire (earlier "dex shadowing" hypothesis was wrong for THIS class —
+   the wrapping chain being bypassed meant the host lane is the only one).
+2. The tint WAS applied then silently overwritten: material re-binds
+   icons (setIcon re-fires) after the checked state settles, and the
+   re-stamp used the RESTING (unchecked gray) resolution, erasing the
+   purple the state-propagation retint lane had written.
+3. The fix: resolve the tint in the setIcon lane against the item view's
+   CURRENT drawable state, and critically through
+   view_drawable_state_dispatch (not the host base) — material's dex
+   onCreateDrawableState override merges CHECKED_STATE_SET, which the
+   host base never sees.
+
+Verification: sensorkraken nav — Home purple #6200EE-family, Settings /
+View Data gray; hertz regression-free; tests 3730 green.
+Evidence trail: [navtint] retint resolve img=2291 rv=-10354450 (purple)
+vs unchecked -1728053248 (gray @0x99 alpha black).
+
+Expected beneficiaries (same lane, to verify): easydiary bottom-nav
+glyphs, bluetoothlespam/ipcalc/ftpclient/math nav icons state colors,
+learndigits cassettecat family. Note the item text color (itemTextColor
+CSL on the labels) is a SEPARATE lane — sensorkraken labels still render
+uniform gray where the oracle shows the checked label purple.

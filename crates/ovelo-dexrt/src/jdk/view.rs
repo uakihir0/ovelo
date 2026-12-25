@@ -2208,9 +2208,11 @@ fn retint_drawable_for_state(vm: &mut Vm, drawable: u32, state_h: u32) {
     }
     if let Some(V::Ref(csl)) = pseudo_get(vm, drawable, u32::MAX - 5140) {
         if csl != 0 {
-            if let Some(v) =
-                super::android::color_state_list_color_for_state(vm, csl, Some(state_h))
-            {
+            let rv = super::android::color_state_list_color_for_state(vm, csl, Some(state_h));
+            if std::env::var_os("OVELO_NAVTINT").is_some() {
+                eprintln!("[navtint] retint resolve img={drawable} state_h={state_h} rv={rv:?}");
+            }
+            if let Some(v) = rv {
                 let c = i32v(v);
                 if c != pseudo_get(vm, drawable, crate::jdk::P_TINT_COLOR).map(i32v).unwrap_or(0)
                 {
@@ -35710,6 +35712,9 @@ pub(crate) fn register_menu_overrides(vm: &mut Vm) {
                     _ => None,
                 },
             };
+            if std::env::var_os("OVELO_NAVTINT").is_some() {
+                eprintln!("[navtint] setIcon host intercept fired this={this} iv={iv:?}");
+            }
             if let Some(iv) = iv {
                 pseudo_set(vm, iv, P_IMAGE, icon);
                 // Material applies itemIconTint through dex-only wrapper
@@ -35722,7 +35727,27 @@ pub(crate) fn register_menu_overrides(vm: &mut Vm) {
                         if let Some(V::Ref(csl)) = pseudo_get(vm, this, u32::MAX - 5171) {
                             if csl != 0 {
                                 pseudo_set(vm, icon_h, u32::MAX - 5140, V::Ref(csl));
-                                if let Some(c) = super::android::color_state_list_color_for_state(vm, csl, None) {
+                                // Resolve against the item view's CURRENT
+                                // drawable state — resting-only here re-
+                                // stamps the unchecked gray over the
+                                // checked purple the state-propagation
+                                // lane already wrote when setIcon re-fires
+                                // after check changes (sensorkraken Home).
+                                // Use the DISPATCH variant: material's
+                                // NavigationBarItemView overrides
+                                // onCreateDrawableState in dex to merge
+                                // CHECKED_STATE_SET — the host base never
+                                // sees the checked bit, so the base-only
+                                // resolution stays gray forever.
+                                let st = view_drawable_state_dispatch(vm, this, 0, 0).unwrap_or(V::Ref(0));
+                                let resolved = match st {
+                                    V::Ref(sh) if sh != 0 => super::android::color_state_list_color_for_state(vm, csl, Some(sh)),
+                                    _ => super::android::color_state_list_color_for_state(vm, csl, None),
+                                };
+                                if std::env::var_os("OVELO_NAVTINT").is_some() {
+                                    eprintln!("[navtint] icon tint apply icon={icon_h} csl={csl} resolved={resolved:?}");
+                                }
+                                if let Some(c) = resolved {
                                     pseudo_set(vm, icon_h, crate::jdk::P_TINT_COLOR, V::I32(i32v(c)));
                                 }
                             }
@@ -35746,6 +35771,9 @@ pub(crate) fn register_menu_overrides(vm: &mut Vm) {
             "setIconTintList",
             "(Landroid/content/res/ColorStateList;)V",
             Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
+                if std::env::var_os("OVELO_NAVTINT").is_some() {
+                    eprintln!("[navtint] setIconTintList host intercept fired a0={:?} a1={:?}", a.first(), a.get(1));
+                }
                 if let Some(V::Ref(this)) = a.first().copied() {
                     pseudo_set(vm, this, u32::MAX - 5171, a.get(1).copied().unwrap_or(V::Ref(0)));
                     // If the icon is already bound, retint it now.
