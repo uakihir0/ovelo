@@ -74863,3 +74863,17 @@ lane (10382) — but srs is appcompat not legacy so 10382 is unlikely;
 another possibility: this state EXISTED at 10355 and the verification
 was lenient. NEXT: re-read cont.10355 notes, probe h353 identity via
 BGDBG/IMGDRAW class filter, consider git-bisect with the probe harness.
+
+## cont.10388 — regression watch CLOSED: no regression
+
+Re-reading cont.10355: the verified state already catalogued 'tab row
+misplaced to bottom, card rounded corners absent, title clip' — the
+current probe matches those known deviations exactly (bottom tab row
+with labels, top overlap = the title-clip lane, white cards). NOT a
+cont.10382 regression. The black-blob tab icons and the 360x360 mis-scaled
+blit at (0,45) are the live lanes: the blit likely CAUSES the title clip
+(an image upscaled over the title zone). simple_random_stock lanes:
+(a) mis-scaled 350x350 image blitting over the header (scaleType lane
+variant — upscaling a drawable that should stay intrinsic or fitCenter
+within a small view); (b) tab-icon blobs (bridge/tint); (c) tab row
+gravity. Investigation continues.
