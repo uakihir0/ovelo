@@ -76301,3 +76301,21 @@ Suspect window: dark-theme lane, spinner caret, TabLayout textAppearance, 411dp 
 AOSP Roboto fonts, textSize chain resolution, gradient lane. Bisect deferred — each probe
 build is ~6min and the lane is app-specific (sweep population healthy). Env gate OVELO_NOLABEL
 kept as a permanent bisect tool. fitdbg line cap raised 6→60 for image-lane forensics.
+
+cont.10474 — FIT_XY lane landed: full-bleed images render (vitoshadm forest edge-to-edge)
+========================================================================================
+Root cause chain, evidence-driven: (1) framedbg showed vitoshadm's background ImageView
+frame CORRECT at 0,0,411,835 — measure/layout exonerated for this family; (2) imgdraw
+tvblit showed the forest blitting at (45,233) in 320x480 = exact intrinsic size of
+res/-R.jpg, centered — the centering math (411-320)/2=45, 56+(835-480)/2=233 matched
+pixel-for-pixel; (3) the fallback image lane in ovelo-framework widget.rs (the lane for
+views whose dex onDraw never runs) computed fit = raw.min(1.0) for every scale type
+except 2..=4 — FIT_XY(1) had no dedicated branch, so match_parent FIT_XY images never
+stretched. AOSP FIT_XY fills the view ignoring aspect. Fix: scale_type==1 -> (s.w, s.h).
+Verification: vitoshadm forest now bleeds edge-to-edge matching oracle; wheel sectors
+and ROLL button correct. This is a shared lane — every full-bleed background/splash
+photo in the corpus benefits. honest remaining vitoshadm gaps: appbar title color/weight
+(oracle white bold, ovelo dark thin) and the wheel is slightly smaller than oracle.
+Test compile gap fixed in passing: three PaintState literals in widget.rs tests were
+missing the gradient field from the gradient lane (dadfde7bc) — test-only, uncompiled
+until now. 49 framework tests green.

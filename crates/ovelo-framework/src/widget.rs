@@ -395,7 +395,7 @@ impl Drawable for View {
                     if ONCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 4000 {
                         let cx = (*iw as usize / 2) + (*ih as usize / 2) * (*iw as usize);
                         let center = if px.len() >= (cx + 1) * 4 { px[cx * 4..cx * 4 + 4].to_vec() } else { vec![0, 0, 0, 0] };
-                        eprintln!("[imgdraw] blit at ({},{}) {}x{} src {}x{} center={:02x?} measured={}x{}", self.left + pl + (cw - dw) / 2, self.top + pt + (ch - dh) / 2, dw, dh, iw, ih, center, self.measured.w, self.measured.h);
+                        eprintln!("[imgdraw] blit at ({},{}) {}x{} src {}x{} st={} center={:02x?} measured={}x{}", self.left + pl + (cw - dw) / 2, self.top + pt + (ch - dh) / 2, dw, dh, iw, ih, self.scale_type, center, self.measured.w, self.measured.h);
                     }
                 }
                 c.draw_image(
@@ -1014,9 +1014,19 @@ impl Drawable for TextView {
         if !dex_drew {
         if let Some((iw, ih, px)) = &self.view.image {
             if *iw > 0 && *ih > 0 && s.w > 0 && s.h > 0 {
-                let raw = (s.w as f32 / *iw as f32).min(s.h as f32 / *ih as f32);
-                let fit = if matches!(self.view.scale_type, 2..=4) { raw } else { raw.min(1.0) };
-                let (dw, dh) = ((*iw as f32 * fit) as i32, (*ih as f32 * fit) as i32);
+                // FIT_XY (1) stretches to the view regardless of aspect —
+                // without the dedicated branch it fell into the
+                // never-upscale path and rendered at intrinsic size
+                // centered (vitoshadm's forest background, match_parent
+                // FIT_XY, drew as a 320x480 inset inside its correct
+                // 411x835 frame).
+                let (dw, dh) = if self.view.scale_type == 1 {
+                    (s.w, s.h)
+                } else {
+                    let raw = (s.w as f32 / *iw as f32).min(s.h as f32 / *ih as f32);
+                    let fit = if matches!(self.view.scale_type, 2..=4) { raw } else { raw.min(1.0) };
+                    ((*iw as f32 * fit) as i32, (*ih as f32 * fit) as i32)
+                };
                 let has_text = !self.shown_text().is_empty();
                 let x = if has_text {
                     self.view.left + self.view.padding.0
@@ -1922,6 +1932,7 @@ mod tests {
             fake_bold: false,
             blend_mode: 0,
             bitmap_shader: None,
+            gradient: None,
             font_key: 0,
         };
         let ops = vec![
@@ -1969,6 +1980,7 @@ mod tests {
             fake_bold: false,
             blend_mode: 0,
             bitmap_shader: None,
+            gradient: None,
             font_key: 0,
         };
         let ops = vec![
@@ -2066,6 +2078,7 @@ mod stroke_probe_tests {
                     fake_bold: false,
                     blend_mode: 0,
                     bitmap_shader: None,
+                    gradient: None,
                     font_key: 0,
                 },
             },
