@@ -74487,3 +74487,18 @@ GradientDrawable with linear gradient) — the flattened capture pipeline
 collapses it to nothing. Shared across many polished apps; next target.
 moviedb note: oracle never opens the control port (like batchuninstaller)
 — its setup screen renders richly in ovelo but stays oracle-unverifiable.
+
+## cont.10357 — gradient lane root-caused: runtime GradientDrawable config swallowed
+
+simpill's blue gradient is NOT an XML shape (gscan: no gradient XML in
+the apk) — it is a programmatic `GradientDrawable` configured in dex.
+Root cause located: `setColors`/`setOrientation`/`setGradientType` are
+in the drawable-funnel GATE list (android.rs ~28540) but have NO
+implementation arms — intercepted and swallowed as no-ops, so runtime
+gradient configuration vanishes entirely. Additionally the widget
+capture model carries only flat bg colors: implementing this lane
+properly (no approximations per user directive) requires (a) recording
+colors/orientation/type + `<init>(Orientation,int[])` on the drawable,
+(b) extending the transfer/widget bg model to carry gradient stops,
+(c) per-pixel interpolation in the surface fill path. Sized as a
+multi-hour lane; analysis banked here for implementation.
