@@ -77105,3 +77105,26 @@ bluetoothlespam: permissions green-vs-red is environmental (ovelo
 auto-grants runtime permissions; oracle device denies) — recorded as
 oracle-inadequate for counting purposes; database-empty red-vs-green is
 a functional init gap (database lane).
+
+cont.10508 — breadth round 8: canze/chess/myhackerspace adjudicated
+===================================================================
+canze (idx 1730): EXTREMELY close — category grid with correct icons
+and positions, status strip, bottom text all match. Deviations: title
+'Can…' ellipsized vs 'CanZE' (see title lane below), bluetooth action
+icon missing from appbar, status-strip text clipped.
+chess (idx 1717): menu grid layout/cards/labels all match. Deviations:
+vector icons render heavy/aliased black vs oracle thin-outline (icon
+scaling fidelity lane — visible in wifi/puzzle/crown glyphs), cards
+flat vs oracle rounded corners, title 'Ch…' ellipsized, extra share
+icons vs one.
+TITLE-ELLIPSIS LANE (3+ apps corroborated): ftpclient 'FTPCli…', canze
+'Can…', chess 'Ch…'. viewdump evidence (ftpclient): the title TextView
+frame is 52,22,122,42 — only 70px wide for a 9-char ~20sp title needing
+~95px. The toolbar is full-width and the action menu only takes 88px at
+the end, so wrap-content measurement of the title text itself is ~30%
+TOO NARROW. Same measurement-fidelity family as the wrap/overlap lanes
+— density-1.0 small-px measurement inaccuracy, cont.10459/10493. The
+density-2.0 internal rendering lane is the confirmed shared root fix;
+its implementation is now the top investment target.
+myhackerspace: rich detail render (logo/status/links) — oracle
+comparison pending closer look; recorded as candidate.
