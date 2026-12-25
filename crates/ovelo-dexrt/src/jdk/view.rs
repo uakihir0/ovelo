@@ -2611,10 +2611,14 @@ fn caps_from_style_chain(vm: &mut Vm, h: u32, desc: &str, attrs: V) -> Option<bo
         }
     }
     let theme = view_theme(vm, h);
-    if let Some(themed) = themed_widget_style_in(vm, desc, theme) {
+    let themed_hit = themed_widget_style_in(vm, desc, theme);
+    if let Some(themed) = themed_hit {
         if !styles.contains(&themed) {
             styles.push(themed);
         }
+    }
+    if std::env::var("OVELO_CAPSDBG").is_ok() && desc.contains("Button") {
+        eprintln!("[capsdbg]   chain-detail h{h} {desc} theme={theme:#x} themed={themed_hit:?} styles={styles:#x?}");
     }
     let res = vm.apk_res.as_ref()?;
     let capsdbg = std::env::var("OVELO_CAPSDBG").is_ok();
@@ -2656,15 +2660,6 @@ fn caps_from_style_chain(vm: &mut Vm, h: u32, desc: &str, attrs: V) -> Option<bo
                 }
             }
             0x01 if ev.data != 0 => {
-                // Framework text appearances (0x0103xxxx) never sit
-                // in the app arsc and their caps bindings are not
-                // modeled — resolving them is impossible without
-                // the framework style table, so they fall through
-                // to the caller default rather than guessing (the
-                // earlier Material.Button hardcode was behaviorally
-                // falsified: M3 TextInputLayout chains reach the
-                // same framework id yet render mixed-case on
-                // device, cont.10431).
                 if let Some(caps) = res.style_item(ev.data, TEXT_ALL_CAPS) {
                     if capsdbg {
                         eprintln!("[capsdbg] h{h} {desc} appearance-ref style={style:#x} appearance={:#x} -> {}", ev.data, caps.data != 0);
@@ -16130,9 +16125,29 @@ fn factory_create_view(vm: &mut Vm, tag: &str, attrs: V, ctx: V, parent: u32) ->
             let is_buttonish = fdesc.contains("Button")
                 || vm.assignable_desc(&fdesc, "Landroid/widget/Button;");
             let attr_caps = attrset_value(vm, attrs, "textAllCaps").map(|v2| i32v(v2) != 0);
-            let caps = attr_caps
-                .or_else(|| caps_from_style_chain(vm, h, &fdesc, attrs))
-                .unwrap_or(is_buttonish);
+            let f_textish = is_buttonish
+                || fdesc.contains("TextView")
+                || fdesc.contains("EditText")
+                || vm.assignable_desc(&fdesc, "Landroid/widget/TextView;");
+            let chain_caps = if f_textish {
+                caps_from_style_chain(vm, h, &fdesc, attrs)
+            } else {
+                None
+            };
+            // AOSP truth: textAllCaps defaults FALSE in the TextView
+            // constructor — caps only ever enters through style
+            // declarations. The buttonish-true fallback predated chain
+            // resolution; appcompat/M2 buttons now resolve true through
+            // the framework-appearance hop, M3 declares explicit false,
+            // and the silent-chain cases (M3Expressive, Holo) are
+            // mixed-case on device (haven/childmonitor evidence,
+            // cont.10432). Accepted deviation: framework-Material apps
+            // with no support library lose their caps — unmodelled
+            // framework styles — rare in the sweep population.
+            let caps = f_textish && attr_caps.or(chain_caps).unwrap_or(false);
+            if std::env::var("OVELO_CAPSDBG").is_ok() && is_buttonish && attr_caps.is_none() && chain_caps.is_none() {
+                eprintln!("[capsdbg] h{h} {fdesc} SILENT-CHAIN -> fallback {caps}");
+            }
             if caps {
                 pseudo_set(vm, h, P_ALL_CAPS, V::I32(1));
             }
@@ -16228,10 +16243,24 @@ fn make_view_named(vm: &mut Vm, tag: &str, attrs: V, ctx: V) -> V {
     {
         let is_buttonish = desc.contains("Button")
             || vm.assignable_desc(&desc, "Landroid/widget/Button;");
+        // textAllCaps is a TextView-constructor attribute — applying the
+        // resolution to non-text views is meaningless in AOSP and misfired
+        // on TextInputLayout containers (cont.10432). Gate to the text family.
+        let is_textish = is_buttonish
+            || desc.contains("TextView")
+            || desc.contains("EditText")
+            || vm.assignable_desc(&desc, "Landroid/widget/TextView;");
         let attr_caps = attrset_value(vm, attrs, "textAllCaps").map(|v| i32v(v) != 0);
-        let caps = attr_caps
-            .or_else(|| caps_from_style_chain(vm, h, &desc, attrs))
-            .unwrap_or(is_buttonish);
+        let chain_caps = if is_textish {
+            caps_from_style_chain(vm, h, &desc, attrs)
+        } else {
+            None
+        };
+        // Same AOSP-default-false rationale as the factory lane.
+        let caps = is_textish && attr_caps.or(chain_caps).unwrap_or(false);
+        if std::env::var("OVELO_CAPSDBG").is_ok() && is_buttonish && attr_caps.is_none() && chain_caps.is_none() {
+            eprintln!("[capsdbg] h{h} {desc} SILENT-CHAIN -> fallback {caps}");
+        }
         if caps {
             pseudo_set(vm, h, P_ALL_CAPS, V::I32(1));
             if let Some(cur) = pseudo_get(vm, h, P_TEXT) {
