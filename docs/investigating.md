@@ -74279,3 +74279,13 @@ ResourcesCompat.getFont); the baby photo is `assets/baby.jpg` — app
 logs show sound/timer running fine, no decode errors in probe stderr,
 so the photo failure is silent (either decodeStream from assets or the
 setImageBitmap→image pipeline — unverified which).
+
+## cont.10341 — messagefinder near-miss: circular image clipping lane
+
+messagefinder onboarding matches the oracle remarkably: red-waves
+background, orange title/description text, page dots, NEXT button,
+the phone illustration bitmap — all correct. The one deviation: the
+oracle clips the illustration to a CIRCLE (rounded-image clipping —
+ViewOutlineProvider/clipToOutline or a circular ImageView lane),
+ovelo renders it square. Minor vertical offsets otherwise. Not
+counted. Circle/rounded clipping of image content is the lane.
