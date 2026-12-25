@@ -75192,3 +75192,13 @@ instance — activeTan family); (b) labels right-aligned within rows vs
 oracle's icon-adjacent placement — row interior gravity lane; (c) card
 corners/elevation flat. Not counted. The appbar-absence lane now has
 two instances (activeTan, ecwt) — worth investigating as shared.
+
+## cont.10413 — momkin: link-span + FAB lanes corroborated
+
+momkin vs oracle: structure correct (teal appbar, empty state, FAB
+position) but (a) instructions lack the TEAL LINK coloring on
+NewPipe/Aegisub — clickable-span/HTML-link lane corroborated yet again
+(termux-tasker/touchhelper family — among the most corroborated shared
+lanes); (b) FAB renders faint white instead of teal with white + icon —
+FAB color+icon lane; (c) appbar title dark vs white; (d) circle artifact
+at appbar-left. Not counted. Link-span lane priority rising.
