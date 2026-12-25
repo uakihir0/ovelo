@@ -74072,3 +74072,22 @@ Disk: freed 1.36GB by pruning stale fingerprint generations in
 `target/debug/deps` (each dexrt rlib generation is 91MB; 285 groups
 had duplicates). Recurring-crash mitigation since incremental is now
 off.
+
+## cont.10329 — shape-fill corner radius for non-button views (calculator key tiles)
+
+calculatorYou's digit grid keys are R8-obfuscated custom classes
+(`Lq1/a` extends `Lm/Z` extends **android/widget/TextView**) — the
+Button-family gate in `view_corner_radius` legitimately never applies
+to them. Their rounded-tile look lives entirely in the background
+drawable: a `<ripple>` whose `<item android:id="@android:id/
+background">` nests an INLINE `<shape>` with `<corners
+radius=@dimen/...>`. Two gaps kept it rectangular: (1) non-button
+views never mined shape corners at all, (2) the new
+`drawable_shape_corners` scan first looked only at depth-0 shape
+elements while inline shapes inside ripple items sit at depth 2.
+Both fixed — the helper scans every depth and the extraction block
+mines corners for any view class when the background shape declares
+them. Verified: the grid now renders as separated rounded tiles
+matching the oracle; nfcalarmclock pill regression-free (x101-259
+unchanged). New diagnostic examples: `superq` (superclass walk),
+`xmldump` (binary XML element dump) — both cheap and reusable.

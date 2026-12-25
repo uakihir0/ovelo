@@ -1,31 +1,14 @@
-//! Scan compiled layout XML resources for toolbar attributes.
+#![allow(missing_docs)]
 use ovelo_dexrt::res::ApkResources;
 fn main() {
-    let args: Vec<String> = std::env::args().collect();
-    let blob = std::fs::read(&args[1]).unwrap();
-    let res = ApkResources::open(blob).unwrap();
-    // scan layout resources for toolbar elements; dump attrs
-    for e in 0u32..0x400 {
-        let id = 0x7f0e0000u32 | e;  // layout type guess — scan several types
-        for t in [0x0eu32, 0x0d, 0x0c, 0x0f] {
-            let id = (0x7fu32 << 24) | (t << 16) | e;
-            if let Some(doc) = res.document(id) {
-                let mut has_tb = false;
-                for el in doc.iter() {
-                    if el.name.to_lowercase().contains("toolbar") { has_tb = true; }
-                }
-                if has_tb {
-                    println!("layout {id:#x}");
-                    for el in doc.iter() {
-                        if el.name.to_lowercase().contains("toolbar") {
-                            for a in &el.attrs {
-                                println!("  tb attr {:?} = {:?}", a.name, a.value);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        let _ = id;
+    let path = std::env::args().nth(1).expect("apk");
+    let id = u32::from_str_radix(std::env::args().nth(2).unwrap().trim_start_matches("0x"), 16).unwrap();
+    let bytes = std::fs::read(&path).unwrap();
+    let r = ApkResources::open(bytes).unwrap();
+    println!("name: {:?}", r.entry_name(id));
+    let Some(els) = r.document(id) else { println!("no document"); return; };
+    for e in els.iter() {
+        let attrs: Vec<String> = e.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect();
+        println!("{}{} [{}]", "  ".repeat(e.depth as usize), e.name, attrs.join(" "));
     }
 }

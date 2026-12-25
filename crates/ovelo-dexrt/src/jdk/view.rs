@@ -4783,6 +4783,22 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                 }
                 if kind == Some(1) {
                     corner_rad = -1;
+                } else if corner_rad == 0 {
+                    // Rectangular shapes with a `<corners>` radius:
+                    // calculator key tiles, rounded card backs and
+                    // tag chips are plain TextViews/custom views whose
+                    // rounded look lives entirely in the background
+                    // shape — the Button gate in view_corner_radius
+                    // never applies to them (calculatorYou grid).
+                    let mined = vector::drawable_shape_corners(rv, res_id);
+                    if std::env::var("OVELO_CRADBG").is_ok() {
+                        eprintln!("[cradbg] bgshape h{h} res={res_id:#x} kind={kind:?} mined={mined:?}");
+                    }
+                    if let Some(r) = mined {
+                        if r > 0 {
+                            corner_rad = r;
+                        }
+                    }
                 }
             }
         }

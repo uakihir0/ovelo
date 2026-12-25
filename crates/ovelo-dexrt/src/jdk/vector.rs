@@ -2289,6 +2289,66 @@ pub(crate) fn drawable_shape_kind(rv: RCtx<'_>, res_id: u32) -> Option<i32> {
     None
 }
 
+/// Uniform corner radius (px) of a `<shape>` drawable, following
+/// ripple/selector/indirection the same way [`drawable_shape_kind`]
+/// does. Only the uniform `android:radius` is mined — per-corner
+/// overrides are rare enough that the max of them would still be a
+/// guess. Returns None when no shape anywhere in the chain declares
+/// one, so callers can tell "no corners" apart from "not a shape".
+pub(crate) fn drawable_shape_corners(rv: RCtx<'_>, res_id: u32) -> Option<i32> {
+    if rv.depth >= 16 {
+        return None;
+    }
+    let els = rv.res.document(res_id)?;
+    // The shape may be the root element OR inline inside a ripple /
+    // selector / layer-list item at any depth (calculatorYou's key
+    // tiles nest `<shape>` inside `<ripple><item android:id=
+    // "@android:id/background">`) — scan every depth and take the
+    // first shape's corners child.
+    if let Some(shape) = els.iter().find(|e| e.name == "shape") {
+        let corners = els
+            .iter()
+            .find(|e| e.name == "corners" && e.depth == shape.depth + 1)?;
+        return xml_dimen_attr(rv, corners, "radius").map(|f| f.round() as i32);
+    }
+    // Ripple/selector/layer-list indirection: recurse into the
+    // non-mask item's referenced drawable, mirroring the kind scan.
+    for el in els.iter() {
+        if el.name != "item" {
+            continue;
+        }
+        let is_mask = el.attrs.iter().any(|a| {
+            a.name == "id"
+                && matches!(&a.value, Value::Reference(r) if *r == 0x0102_002e)
+                || a.name == "id"
+                    && matches!(&a.value, Value::Other { data, .. } if *data == 0x0102_002e)
+        });
+        if is_mask {
+            continue;
+        }
+        let stated = el.attrs.iter().any(|a| {
+            a.name.starts_with("state_")
+                && !(a.name == "state_enabled"
+                    && matches!(a.value, Value::Bool(true) | Value::Int(1)))
+        });
+        if stated {
+            continue;
+        }
+        if let Some(Value::Reference(child)) = el.android("drawable") {
+            if let Some(r) = drawable_shape_corners(
+                RCtx {
+                    depth: rv.depth + 1,
+                    ..rv
+                },
+                *child,
+            ) {
+                return Some(r);
+            }
+        }
+    }
+    None
+}
+
 /// A drawable resource's representative fill color — used when a view
 /// `background`/`foreground` resolves to an XML drawable we can't fully
 /// rasterize: `<shape><solid>`, `<color>`, `<ripple>`'s color, a
