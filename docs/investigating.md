@@ -76248,3 +76248,16 @@ status-bar tint lane. The app bar itself is absent by design here.
 
 batterycalibrate first screen plausible (onboarding text, swipe
 instruction, circular page control) — oracle verification pending.
+
+## cont.10470 — breadth: batterycalibrate one lane from counting
+
+Oracle comparison NEAR-PIXEL: all onboarding text blocks identical
+position/content, appbar, "Swipe to the right" bold. Two residuals:
+(1) FAB renders as empty WHITE circle — oracle shows pink background +
+thumbs-up vector icon: the circle shape renders but backgroundTint and
+the vector content both missing (bounded FAB lane — fabdbg exists);
+(2) title shows "BatteryCalibrate" (app label) where oracle shows
+"WizardActivity" (activity label) — activity-label resolution lane.
+One of the closest breadth candidates yet.
+
+learndigits likewise confirmed bottom-nav + status-tint lanes only.
