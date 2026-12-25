@@ -74349,3 +74349,15 @@ The oracle header is a dark teal block spanning the full width above
 the content cards. This is the Compose-ish surface/background-color
 lane — likely shared across modern apps. Not counted. Evidence:
 /tmp/st-main.png vs /tmp/st-oracle-c.png.
+
+## cont.10346 — termux-tasker + sharetoclipboard near-miss catalog
+
+- **termux-tasker**: full info screen renders, but oracle shows rich
+  HTML styled text (blue links, monospace code spans with highlight
+  boxes) — ovelo flattens to plain text; appbar red vs white; the
+  DISABLE button is bordered-outline in oracle, bare text in ovelo.
+  The Html.fromHtml SPAN-STYLING lane is the shareable root.
+- **sharetoclipboard**: cards render BLACK with grey text where the
+  oracle is light — NOT the uiMode lane (this Mac is light-mode and
+  day_mode resolves correctly); the app's theme color resolution
+  itself mis-resolves. Parked pending a cleaner reproduction.
