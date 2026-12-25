@@ -74385,3 +74385,14 @@ title/gear/bare text — the entire circular-picker content missing.
 The circular grey ImageButton lane (large rounded image buttons with
 vector content) is the shared root candidate — same family as the
 MaterialCardView/icon-background cluster. Not near-miss; catalogued.
+
+## cont.10349 — satstat near-miss: custom-view compass lettering lane
+
+satstat's custom-drawn GPS radar renders remarkably close to oracle:
+orange concentric rings, crosshairs, red north needle, toolbar icons,
+data grid — the custom-canvas pipeline is strong. Deviations: (a) the
+cardinal letters N/E/S/W around the compass are missing in ovelo —
+custom-view drawText positioning or color lane; (b) the radar sits
+lower/larger than oracle (measurement offset); (c) minor chrome
+differences. Not counted under the strict standard, but a strong
+near-miss data point for custom-view apps.
