@@ -6095,6 +6095,21 @@ pub fn package_label(apk: &[u8]) -> Option<String> {
     }
 }
 
+/// The activity's own manifest label (qualified java class name key),
+/// string references resolved — PackageItemInfo.loadLabel precedence
+/// puts it ahead of the application label for the title bar.
+pub fn package_activity_label(apk: &[u8], activity_class: &str) -> Option<String> {
+    let ai = ovelo_apk::inspect_apk(apk).ok()?;
+    match ai.manifest.activity_labels.get(activity_class)? {
+        ovelo_apk::manifest::Value::Str(s) => Some(s.clone()),
+        ovelo_apk::manifest::Value::Reference(r) => {
+            let res = res::ApkResources::open(apk.to_vec())?;
+            res.string_of(*r).map(|s| s.to_string())
+        }
+        _ => None,
+    }
+}
+
 /// Hold the VM's recursive mutex for a batch of driver-side work.
 /// `invoke` self-locks, but the driver also touches `&mut Vm` between
 /// invokes (runnable-drain bookkeeping, GC, dex-tree refresh) — wrap

@@ -76270,3 +76270,20 @@ path-fill changes. batterycalibrate FAB followup: fabdbg produced ZERO
 lines — the white circle is not a FloatingActionButton at all but a
 custom wizard control; its missing icon/tint belongs to the generic
 vector+backgroundTint lanes, not the FAB lane.
+
+cont.10472 — activity-label lane landed; the house.of.cards 'regression' was a measurement artifact
+==================================================================================================
+Lane: activity titles now resolve per-activity android:label from the binary manifest
+(ovelo-apk manifest.rs activity_labels map, dexrt package_activity_label, process-wide
+label cache in view.rs) instead of always falling back to the application label.
+house.of.cards title bar reads 'Lobby' (oracle-matching) with full menu content.
+
+Regression scare resolved as artifact: after landing, 3s probes showed blank content
+(5590 bytes) while 8s probes were fine — a bisect with the lane stashed showed the
+IDENTICAL behavior (blank at 3s, content at 8s). The app simply needs ~5-8s of
+startup before content renders and always did; the sweep shot it was compared
+against waits ~7s per app. No regression ever existed. Lesson recorded: always
+match probe wait times when comparing against sweep evidence.
+
+Verification: hoc-verify.png at 8s — title 'Lobby', star/trophy/phone menu buttons,
+6 Cards/Jokers green check rows all present.

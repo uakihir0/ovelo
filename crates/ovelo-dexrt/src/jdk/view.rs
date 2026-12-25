@@ -30500,21 +30500,72 @@ fn legacy_chrome_text_view(vm: &mut Vm, key: u32, ab: u32, size: f32, color: i32
 /// label the first time it is requested. This is the same initialization
 /// Android performs while attaching the activity, and it is cached so a
 /// later explicit `setTitle` can replace exactly one value.
+/// Process-wide manifest-label cache: the APK parse (manifest +
+/// resources.arsc) costs hundreds of milliseconds and title resolution
+/// runs on the first-paint path. Keyed by package so multi-app sessions
+/// stay correct; entries never change within a process lifetime.
+fn label_cache() -> std::sync::MutexGuard<'static, std::collections::HashMap<String, (Option<String>, Option<String>)>> {
+    static M: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, (Option<String>, Option<String>)>>> =
+        std::sync::OnceLock::new();
+    M.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
+        .lock()
+        .unwrap()
+}
+
+fn label_apk_bytes(vm: &Vm, pkg: &str) -> Option<Vec<u8>> {
+    vm.installed_apk_paths
+        .get(pkg)
+        .and_then(|path| std::fs::read(path).ok())
+}
+
+fn activity_label_cached(vm: &Vm, pkg: &str, cls: &str) -> Option<String> {
+    let key = format!("{pkg}/{cls}");
+    if let Some((act, _)) = label_cache().get(&key) {
+        return act.clone();
+    }
+    let v = label_apk_bytes(vm, pkg)
+        .and_then(|b| crate::package_activity_label(&b, cls));
+    label_cache().insert(key, (v.clone(), None));
+    v
+}
+
+fn package_label_cached(vm: &Vm, pkg: &str) -> Option<String> {
+    let key = format!("{pkg}#app");
+    if let Some((act, _)) = label_cache().get(&key) {
+        return act.clone();
+    }
+    let v = label_apk_bytes(vm, pkg)
+        .and_then(|b| crate::package_label(&b));
+    label_cache().insert(key, (v.clone(), None));
+    v
+}
+
 pub(crate) fn activity_title(vm: &mut Vm, activity: u32) -> V {
     if let Some(v @ V::Ref(existing)) = pseudo_get(vm, activity, P_ACTIVITY_TITLE) {
         if existing != 0 {
             return v;
         }
     }
-    let label = vm
-        .guest_package
-        .clone()
-        .and_then(|pkg| {
-            vm.installed_apk_paths
-                .get(&pkg)
-                .and_then(|path| std::fs::read(path).ok())
-                .and_then(|bytes| crate::package_label(&bytes))
-        })
+    // PackageItemInfo precedence: the activity's own android:label wins
+    // over the application label (house.of.cards "Lobby",
+    // batterycalibrate "WizardActivity"). The manifest/resource parse is
+    // process-cached per class — reparsing the APK on every title query
+    // stalled first paint by seconds (hoc blank-content regression).
+    let activity_class = {
+        let desc = class_of(vm, V::Ref(activity));
+        if desc.starts_with('L') && desc.ends_with(';') {
+            Some(desc[1..desc.len() - 1].replace('/', "."))
+        } else {
+            None
+        }
+    };
+    let pkg_name = vm.guest_package.clone().unwrap_or_default();
+    let resolved = activity_class.as_deref().and_then(|cls| {
+        activity_label_cached(vm, &pkg_name, cls)
+    });
+    let label = resolved
+        .filter(|l| !l.is_empty())
+        .or_else(|| package_label_cached(vm, &pkg_name))
         .unwrap_or_else(|| {
             vm.guest_package
                 .as_deref()
