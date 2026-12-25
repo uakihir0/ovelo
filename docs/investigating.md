@@ -74018,3 +74018,30 @@ visual comparisons:
    All future oracle comparisons must scale by exactly 0.5 and
    compare absolute dp measurements, never proportions of window
    width (the windows legitimately differ in width).
+
+## cont.10327 — seekbar accent color: theme-driven instead of hard-coded
+
+photoediting's Shape bottom sheet exposed the seekbar color lane:
+fill was hard-coded `Color::srgb(63,154,255)` blue and the thumb
+near-white `srgb(245,245,245)` — invisible on the white bottom sheet
+exactly where every material app puts its sliders. AOSP's material
+seekbar tints fill AND thumb with `colorControlActivated` (falling
+back to `colorAccent`); the inactive track is the same hue at low
+alpha. `DexViewInfo.seek` now carries the theme-resolved accent
+`(progress, max, accent)` end to end.
+
+Honest residual for photoediting: the app's own theme genuinely
+writes `colorAccent = 0xffff4081` (pink A200, verified in the arsc —
+ovelo now renders exactly that), yet the apksim oracle shows TEAL
+(≈0x009688) sliders. The teal therefore comes from outside the theme
+color resolution — most likely an explicit XML `progressTint`/
+`thumbTint` or a ThemeOverlay on the bottom-sheet layout, a lane that
+does not exist yet. Not chased further this window (layouts in this
+APK are arsc-flattened, no res/layout xml files). The radio-button
+selected state in the same panel already renders teal-green in BOTH
+— consistent with the oracle using different tint sources per widget.
+
+Also this window: `.cargo/config.toml` with `incremental = false` —
+the incremental cache regrew to ~2.3GB per build and repeatedly
+filled the disk (123GB volume with only ~1GB headroom), killing the
+compiler mid-build three times. Dep dir is a legit 8.2GB.

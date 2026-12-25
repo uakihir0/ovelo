@@ -1174,8 +1174,10 @@ pub struct DexViewInfo {
     pub ellipsize: i32,
     /// `android:singleLine` transformation/horizontal-scroll behavior.
     pub single_line: bool,
-    /// SeekBar `(progress, max)` for widgets with a host-rendered track.
-    pub seek: Option<(i32, i32)>,
+    /// SeekBar `(progress, max, accent)` for widgets with a host-rendered
+    /// track — the accent is the theme's colorControlActivated/colorAccent,
+    /// which tints fill and thumb in AOSP's material seekbar drawable.
+    pub seek: Option<(i32, i32, u32)>,
     /// Circular ProgressBar ring parameters for host rendering — a
     /// level-driven partial sweep can never be a static rasterization,
     /// so the host leaf re-renders the arc per frame (cont.10229).
@@ -4666,7 +4668,10 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
     let seek = if desc.contains("SeekBar") || vm.extends_named(&desc, "SeekBar") {
         let max = seekbar_max(vm, h);
         let progress = seekbar_progress(vm, h, max);
-        Some((progress, max))
+        let accent = crate::theme_color_named(vm, "colorControlActivated")
+            .or_else(|| crate::theme_color_named(vm, "colorAccent"))
+            .unwrap_or(0xff3f9a_ff);
+        Some((progress, max, accent))
     } else {
         None
     };

@@ -227,7 +227,7 @@ impl Drawable for View {
         c.multiply_alpha(self.alpha);
         let s = self.measured;
         draw_view_background(c, self);
-        if let Some((progress, max)) = self.seek {
+        if let Some((progress, max, accent)) = self.seek {
             let (pad_l, pad_t, pad_r, pad_b) = self.padding;
             let content_w = (s.w - pad_l - pad_r).max(1);
             let content_h = (s.h - pad_t - pad_b).max(1);
@@ -243,17 +243,26 @@ impl Drawable for View {
             let track_h = 4.min(content_h.max(1));
             let track_y = center_y - track_h / 2;
             let track_x = self.left + pad_l + thumb_w / 2;
+            // AOSP's material seekbar tints fill AND thumb with
+            // colorControlActivated (the theme accent); the inactive
+            // track is the same hue at low alpha. The previous
+            // hard-coded blue fill + white thumb inverted every light
+            // theme (white thumb invisible on a white sheet — the
+            // photoediting brush/opacity sliders).
+            let ar = ((accent >> 16) & 0xff) as u8;
+            let ag = ((accent >> 8) & 0xff) as u8;
+            let ab = (accent & 0xff) as u8;
             c.draw_round_rect(
                 Rect::new(track_x, track_y, usable.max(1), track_h),
                 track_h / 2,
-                Paint::color(Color::from_srgb8(255, 255, 255, 96)),
+                Paint::color(Color::from_srgb8(ar, ag, ab, 64)),
             );
             let fill_w = (center_x - track_x).max(0);
             if fill_w > 0 {
                 c.draw_round_rect(
                     Rect::new(track_x, track_y, fill_w, track_h),
                     track_h / 2,
-                    Paint::color(Color::srgb(63, 154, 255)),
+                    Paint::color(Color::srgb(ar, ag, ab)),
                 );
             }
             c.draw_round_rect(
@@ -264,7 +273,7 @@ impl Drawable for View {
                     thumb_w,
                 ),
                 thumb_w / 2,
-                Paint::color(Color::srgb(245, 245, 245)),
+                Paint::color(Color::srgb(ar, ag, ab)),
             );
         }
         if let Some(ring) = self.ring {

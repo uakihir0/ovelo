@@ -140,8 +140,8 @@ pub struct View {
     pub image: Option<(u32, u32, std::rc::Rc<Vec<u8>>)>,
     /// Content padding `(left, top, right, bottom)` in px.
     pub padding: (i32, i32, i32, i32),
-    /// SeekBar `(progress, max)` when this leaf is a seek widget.
-    pub seek: Option<(i32, i32)>,
+    /// SeekBar `(progress, max, accent)` when this leaf is a seek widget.
+    pub seek: Option<(i32, i32, u32)>,
     /// Circular ProgressBar ring spec — re-rendered per frame because
     /// the sweep angle tracks the live progress level.
     pub ring: Option<ovelo_dexrt::RingSpec>,
