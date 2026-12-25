@@ -74436,3 +74436,14 @@ P_DRAW_COLOR) and `getColor` (read it back). Verified end-to-end:
 acardemulator now renders the indigo appbar with title, overflow and
 FAB anchored to its edge — matching oracle; babyphone's appbar also
 corrected to green. Tests 3693+43+49 green.
+
+## cont.10353 — salmontracker header confirmed Compose-side, not ColorDrawable
+
+Post-fix probe (hash bd95a72f5): salmontracker's Compose content renders
+richly (fish icon, cards, live 8,227 count, season total, trend chips,
+recent-activity rows) but the dark-teal header surface is still absent —
+the white title stays invisible-on-light. The ColorDrawable lane fixed
+classic-views appbars (acardemulator verified) but not this one:
+salmontracker's header is a Compose surface, confirming the remaining
+lane is Compose surface/background color resolution, distinct from the
+classic lane. Still a near-miss, not counted.
