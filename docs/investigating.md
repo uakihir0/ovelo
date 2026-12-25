@@ -77606,3 +77606,24 @@ Re-probed the oracle-backed catalog with the current binary (cmpbatch5):
   corner-shape only (ovelo stadium-wide vs oracle moderate-rounded
   with margins).
 - **easydiary**: toolbar/buttons match; button glyph icons residual.
+
+## cont.10534 — boss lane identified: system-inset propagation (the uniform ~25px vertical shift)
+
+Strict-diff forensics across the closest near-misses (vibrato 6.79%,
+spoolmaker 8.9%, math 8.5%, memento — ALREADY counted) all show the same
+signature: every element renders correctly but sits ~25px lower in the
+oracle. Shift-compensating vibrato by exactly 25px drops the diff
+6.79%→4.42%. 25px at the 411x891 normalized scale is exactly the Android
+status-bar height (24dp) — the oracle captures appbars extending into
+the status-bar area with fitsSystemWindows/inset padding, while ovelo
+has ZERO status-bar/inset modeling (grep: no status_bar references
+anywhere in framework/ui/cli). This is app-content fidelity, not chrome:
+on device the material appbar applies the top inset as padding, and
+inset-aware layouts genuinely measure differently. This is now the
+highest-corroboration residual lane (4+ apps at the count boundary).
+Design tension honestly recorded: implementing the inset risks shifting
+the 593 already-verified apps; NOT implementing it permanently caps
+pixel-match fidelity for every inset-aware material app. Prototype
+direction: deliver top inset (24dp) through the decor view hierarchy
+exactly as AOSP WindowInsets does, then re-verify the counted anchors
+(hertz/catima/memento) before landing.
