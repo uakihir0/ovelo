@@ -74800,3 +74800,16 @@ the expanded-title measuring or content-inset behavior); refinement
 deferred as feinstaubwidget has larger gaps anyway (sensor table lane,
 switch label). Sensor table rows + 'Fpm. / °C' label still missing —
 separate lanes.
+
+## cont.10383 — mooltifill catalog: preference-overlap lane
+
+mooltifill settings: purple appbar clean (post-cont.10382 — no box
+artifacts), cyan section headers, switch rows present. Counting blocker
+visible without oracle: TEXT OVERLAP in the Service Mapping (apps)
+section — the switch row's title/subtitle render on top of each other
+('Max of app id components' colliding with the multi-line subtitle).
+Classic preference-row measurement lane: the row height doesn't grow
+for the wrapped subtitle so lines overlap. Same family as general
+multi-line preference measurement — worth a shared-lane look since
+settings screens are everywhere. Switches render as green blobs
+(switch lane cont.10379). Not oracle-compared; catalogued.
