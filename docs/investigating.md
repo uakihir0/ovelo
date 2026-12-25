@@ -75326,3 +75326,15 @@ the panel may sit zero-sized or at origin with children overflowing
 unclipped, exactly matching bare floating text); (b) dex-decorated vs
 host-panel path divergence. NEXT: probe whether lincal's panel h1121
 has P_PINNED_FRAME set and what its frame is vs the text positions.
+
+## cont.10424 — panosp near-miss: closest dark-theme app yet
+
+panosp vs oracle — extremely close: dark onboarding with permission
+buttons all correct in structure. Deviations: (a) permission STATES
+differ (Camera Enabled vs Required) — environmental/permission-model
+divergence rather than rendering, but strict-standard relevant (same
+class as nfcalarmclock's timezone); (b) buttons flat dark-grey vs
+oracle's navy-tinted outline buttons (subtle tonal/stroke lane);
+(c) background flat black vs oracle's navy gradient (gradient lane
+instance); (d) spacing slightly taller — less content visible.
+Not counted under strict standard but among the closest dark apps.
