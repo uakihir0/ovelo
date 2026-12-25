@@ -21305,11 +21305,38 @@ fn view_text_size(vm: &mut Vm, this: u32) -> f32 {
             Some(V::I32(0x0101_0040)) => Some(22.0),
             Some(V::I32(0x0101_0041)) => Some(18.0),
             Some(V::I32(0x0101_0042)) => Some(14.0),
-            Some(V::I32(id)) if id > 0 => vm
-                .apk_res
-                .as_ref()
-                .and_then(|r| r.style_item(id as u32, 0x0101_0095))
-                .and_then(|ev| style_dimen_px(vm, ev)),
+            Some(V::I32(id)) if id > 0 => {
+                // M3 XML references textAppearance through theme attrs
+                // (`?attr/textAppearanceHeadlineMedium`) — the raw value is
+                // the ATTR id, not a style. Resolve attr→style through the
+                // theme first; direct style ids fall through unchanged
+                // (catima welcome headline, cont.10511).
+                let style_id = {
+                    let is_attr = vm
+                        .apk_res
+                        .as_ref()
+                        .is_some_and(|r| r.type_name(id as u32) == Some("attr"));
+                    if is_attr {
+                        theme_attr_entry(vm, id as u32)
+                            .filter(|e| e.data_type == 0x01 || e.data_type == 0x03)
+                            .map(|e| e.data)
+                            .unwrap_or(id as u32)
+                    } else {
+                        id as u32
+                    }
+                };
+                vm.apk_res
+                    .as_ref()
+                    .and_then(|r| r.style_item(style_id, 0x0101_0095))
+                    .and_then(|ev| style_dimen_px(vm, ev))
+                    .or_else(|| {
+                        // The textAppearance style itself may sit behind a
+                        // theme attr chain that resolves to a style whose
+                        // size is another reference — style_item handles the
+                        // indirection through style_dimen_px already.
+                        None
+                    })
+            }
             _ => None,
         }
     })
