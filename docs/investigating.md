@@ -74761,3 +74761,20 @@ dash rows) is ENTIRELY ABSENT in ovelo — list/table content lane;
 HIGH VALUE: the showAsAction overflow lane explains BOTH the extra-icon
 problem here AND possibly missing-icon cases elsewhere — investigate
 how menu XML showAsAction=never/ifRoom/always is resolved.
+
+## cont.10381 — feinstaubwidget showAsAction root data
+
+KEY: feinstaubwidget has NO res/menu files visible by name (obfuscated
+resource shrinking — res/0f.xml style; probes must filter by
+type_name(id)=="menu" NOT path — menuxml.rs example added for this).
+Its menu XML declares ALL SIX items showAsAction=Int(1) = ifRoom. So
+the oracle (2-3 icons + overflow) is correct AOSP ifRoom placement:
+items show only as width allows. ovelo showing all six means the
+width-driven ActionMenuView placement logic either never runs (host
+materialization — cf. legacy synthetic actionbar note at view.rs:29832
+which intentionally ignores exact placement) or measures wrong widths.
+Note ovelo's icons are ICONS not text — investigate which path
+materializes them and why each carries a dark square box artifact
+(icon-button background/ripple mis-render — second lane). NEXT: probe
+whether feinstaub uses legacy or appcompat toolbar (check theme in
+manifest), then trace placement logic.
