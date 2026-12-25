@@ -74625,3 +74625,12 @@ multi-hour (cont.10357 analysis banked); (3) Compose surface background
 centering — one lane from counting); (5) bikalo font variant;
 (6) switch rendering/placement; (7) outlined-card stroke lane;
 (8) dialog width. Resources.getFont landed this window (cont.10366).
+
+## cont.10369 — futharkboard near-miss: section-header bar lane
+
+futharkboard info page: structure/text/theme-colors match oracle closely,
+but the full-width dark-green section header bars (STATUS/BUG REPORT/FOSS)
+are missing — the header text renders bare. These are typically TextViews
+with a themed dark background (colorPrimaryDark family) — a remaining
+surface-color resolution variant worth one focused probe (post-ColorDrawable
+fix era). Not counted.
