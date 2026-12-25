@@ -77442,3 +77442,19 @@ cont.10522 (nav-icon type-scan + framework colored-button + edittext underline �
 **contactevents (near-miss, vector-path lane — VERY close).** Onboarding matches oracle: pink surface, cake vector (candle+icing), Never title, description text (both sides even show the same left-clipped viewpager text), SKIP, page dots. Blocking defect: the next-chevron vector renders as a jagged white squiggle — path decoding defect for some vector command family in that asset. Secondary: vertical text alignment slightly lower.
 
 **level (uncountable).** ovelo renders the full bubble level (gray surface, crosshair, blue bubble, degree readouts) but oracle is blank white — sensor surface never initialized on apksim. Same family as stendhal: ovelo shows strictly more.
+
+## cont.10525 — breadth r17/r18 adjudications: ugaday, oeffi, spoolmaker, feinstaubwidget, blockpuzzle, opus1, bhagavadgita
+
+**ugaday (near-miss, truncation + legacy-edittext lanes).** Title "Guess the number (1 –" clipped at right edge with no ellipsis; oracle fits "(1 – 100)". Holo-orange EditText invisible in ovelo (oracle shows focused orange frame). Legacy gray button matches exactly.
+
+**oeffi (near-miss, STATEFUL-SELECTOR corroboration — strong).** Full network picker list renders including operator logos (DB/BVG/VBB/VGN vector+bitmap assets all correct) and all row texts. Blocking: row resting background paints bright green — oracle rows are white; the green matches a stateful selector row leaking into resting (the cataloged stateful-CSL-inflation lane). Secondary: title text overlaps the icon column (missing icon-offset row arrangement).
+
+**spoolmaker (near-miss, tab-indicator lane corroboration #3).** Toolbar/tabs/result-card/page-dots/READ-TAG all match. Blocking: TabLayout selection underline missing (same lane as SkyTube/funktrainer); copy icon-button renders dark-tonal vs oracle faint.
+
+**feinstaubwidget (near-miss).** Header/tabs/info text/green notice band/sky background all match. Blocking: sensor-data table absent in ovelo (possibly permission-dependent), caps/tonal button lane, toggle row position.
+
+**blockpuzzle (uncountable-in-principle + density deviation).** Menu matches structurally — title/buttons/version bar all correct — but the starfield is random per run (positions can never match any capture) AND ovelo renders visibly ~2x star density vs oracle (density-dependent generation lane).
+
+**opus1musicplayer (inverted — ovelo shows MORE).** ovelo renders the album list with vinyl icons and correct per-album track counts (media store scan works!); oracle is empty blue. FAB matches on both. Uncountable like stendhal/level.
+
+**bhagavadgita (fail).** ovelo renders blank pink + one stray row — Compose content missing; oracle rich. Not close.
