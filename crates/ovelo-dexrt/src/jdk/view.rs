@@ -2186,7 +2186,11 @@ fn view_drawable_state_changed_base(vm: &mut Vm, view: u32) -> Rt<()> {
     if let V::Ref(state_h) = state {
         if let Some(V::Ref(csl)) = pseudo_get(vm, view, u32::MAX - 5173) {
             if csl != 0 {
-                if let Some(v) = super::android::color_state_list_color_for_state(vm, csl, Some(state_h)) {
+                let rv = super::android::color_state_list_color_for_state(vm, csl, Some(state_h));
+                if std::env::var_os("OVELO_NAVTINT").is_some() {
+                    eprintln!("[navtint] text-retint h{view} {} csl={csl} rv={rv:?}", class_of(vm, V::Ref(view)));
+                }
+                if let Some(v) = rv {
                     let c = i32v(v);
                     if c != pseudo_get(vm, view, P_TCOLOR).map(i32v).unwrap_or(0) {
                         pseudo_set(vm, view, P_TCOLOR, V::I32(c));
