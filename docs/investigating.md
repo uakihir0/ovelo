@@ -74921,3 +74921,15 @@ overlaps a button label, and TWO duplicate OK buttons side by side —
 dialog button dedup/layout lane (probably the positive button
 materializing twice or the button-bar measuring wrong). Counting
 blockers self-evident; catalogued without oracle.
+
+## cont.10393 — dialog-surface lane reconnaissance pointers
+
+Dialog-surface investigation entries: dialog_show (view.rs:33860)
+handles lazy onCreate + content scan correctly; the missing piece for
+trickytripper is the SURFACE — check dialog_window (view.rs:29493) for
+whether the dialog decor/root gets a windowBackground fill (theme
+windowBackground/colorSurface resolution — the alert-dialog theme
+attr chain). The content views themselves render (text + OK button
+visible) but float transparent over the app. Likely a one-lane fix:
+seed the dialog decor bg from the theme when the content root carries
+no opaque background.
