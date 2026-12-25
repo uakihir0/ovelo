@@ -19100,7 +19100,13 @@ fn resource_or_attr_color(vm: &mut Vm, id: u32) -> i32 {
         .and_then(|r| r.type_name(id).map(|t| t == "attr"))
         .unwrap_or(false);
     if is_attr {
-        crate::theme_color(vm, id).unwrap_or(0xff00_0000) as i32
+        let resolved = crate::theme_color(vm, id);
+        if resolved.is_none() && crate::dbg_flag("OVELO_ATTRDBG") {
+            let nm = vm.apk_res.as_ref().and_then(|r| r.attr_name(id)).unwrap_or("?");
+            let frames: Vec<String> = vm.describe_stack().into_iter().rev().take(5).collect();
+            eprintln!("[attrdbg] theme_color NONE id={id:#x} name={nm} theme={:#x} {}", vm.theme_id, frames.join(" <- "));
+        }
+        resolved.unwrap_or(0xff00_0000) as i32
     } else {
         resolve_color_id(vm, id) as i32
     }

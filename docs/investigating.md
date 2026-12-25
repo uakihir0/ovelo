@@ -77275,3 +77275,35 @@ theme color lane is not universally broken; failures are path-specific
 (zephyr red, ftpclient nav lavender both fail while agent purple works).
 Bisecting WHICH resolution path (flat color vs reference vs attr chain)
 fails is the next forensic step for the color lane.
+
+## cont.10517 — color-lane forensics: attr-fallback theory FALSIFIED, flattening lane implicated
+
+Targeted instrumentation result (ftpclient, OVELO_ATTRDBG): the
+`resource_or_attr_color` opaque-black fallback (0xff000000) NEVER fires
+— zero hits across a full boot. The black colors do NOT enter through
+the theme-attr-miss fallback. Falsified.
+
+Remaining suspect lanes, in order:
+1. **Resources.getColorStateList FLATTENS every color resource to a
+   single slot color** (android.rs:20952 — the comment admits "Until
+   stateful resolution exists"). Material color XML selectors lose all
+   state rows; worse, `resolve_color_id_for_context` on a selector XML
+   whose default color itself references a theme attr can yield black
+   with no attrdbg signal (the resolution happens inside
+   resolve_ref_color, not resource_or_attr_color).
+2. XML CSL inflation (selector items referencing ?attr/…) — colors
+   resolved at inflation time through a lane outside the instrumented
+   fallback.
+
+gauguin corroboration: after dismissing the help overlay via input
+script, the game board renders with correct cage GEOMETRY (yellow-green
+outlines) but zero cell fills/numbers — oracle cells are dark-filled
+with green cage labels. Cell fill colors are theme-resolved in the dex
+lane — same color-resolution family, second independent instance
+(alongside zephyr CONNECT red->gray, noisecapture CONTINUE white,
+ftpclient nav black). The dex color-resolution lane is now the single
+highest-corroborated blocker across the breadth sweep.
+
+Positive control stands: agent (ocsinventory) buttons resolve correct
+purple — the lane works when colors are flat literals, fails on
+attr/selector indirections.
