@@ -6098,7 +6098,6 @@ pub(crate) fn call(
         || class == "Landroid/webkit/ServiceWorkerController;"
         || class == "Landroid/view/accessibility/CaptioningManager;"
         || class == "Landroid/widget/ZoomButtonsController;"
-        || class == "Landroid/app/ProgressDialog;"
         || class == "Landroid/util/Range;"
         || class == "Landroid/service/voice/VoiceInteractionService;"
     {
@@ -14108,19 +14107,6 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             _ => Some(None),
         });
     }
-    if class == "Landroid/app/ProgressDialog;" {
-        // Legacy determinate/indeterminate dialog beans — the dialog
-        // renders through the window layer; the tuning knobs are honest
-        // stores-nothing no-ops.
-        return Ok(match name {
-            "setMax" | "setProgress" | "setSecondaryProgress" | "setIndeterminate"
-            | "setProgressStyle" | "setMessage" | "setTitle" | "setCancelable"
-            | "incrementProgressBy" | "incrementSecondaryProgressBy" => Some(None),
-            "getMax" | "getProgress" | "getSecondaryProgress" => Some(Some(V::I32(0))),
-            "isIndeterminate" => Some(Some(V::I32(1))),
-            _ => None,
-        });
-    }
     if class == "Landroid/os/FileObserver;" {
         // File-watching over the guest-visible filesystem is not wired
         // to host fsevents; the honest degradation is a watcher that
@@ -18057,6 +18043,86 @@ fn dialog_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             }
             None
         }
+        // ProgressDialog tuning state. These methods sit on the dialog
+        // object itself (not a visible ProgressBar before onCreate), so the
+        // dialog lane must own them; routing the class through the small
+        // audio/misc surface shadowed the entire Dialog implementation.
+        "setMax" => {
+            if let Some(V::Ref(this)) = args.first().copied() {
+                pseudo_set(vm, this, view::P_PROGRESS_MAX, args.get(1).copied().unwrap_or(V::I32(0)));
+            }
+            None
+        }
+        "getMax" => Some(
+            args.first()
+                .and_then(|v| match v {
+                    V::Ref(h) => pseudo_get(vm, *h, view::P_PROGRESS_MAX),
+                    _ => None,
+                })
+                .unwrap_or(V::I32(100)),
+        ),
+        "setProgress" => {
+            if let Some(V::Ref(this)) = args.first().copied() {
+                pseudo_set(vm, this, view::P_PROGRESS, args.get(1).copied().unwrap_or(V::I32(0)));
+            }
+            None
+        }
+        "getProgress" => Some(
+            args.first()
+                .and_then(|v| match v {
+                    V::Ref(h) => pseudo_get(vm, *h, view::P_PROGRESS),
+                    _ => None,
+                })
+                .unwrap_or(V::I32(0)),
+        ),
+        "setSecondaryProgress" => {
+            if let Some(V::Ref(this)) = args.first().copied() {
+                pseudo_set(vm, this, view::P_SECPROGRESS, args.get(1).copied().unwrap_or(V::I32(0)));
+            }
+            None
+        }
+        "getSecondaryProgress" => Some(
+            args.first()
+                .and_then(|v| match v {
+                    V::Ref(h) => pseudo_get(vm, *h, view::P_SECPROGRESS),
+                    _ => None,
+                })
+                .unwrap_or(V::I32(0)),
+        ),
+        "incrementProgressBy" | "incrementSecondaryProgressBy" => {
+            if let Some(V::Ref(this)) = args.first().copied() {
+                let key = if name == "incrementProgressBy" {
+                    view::P_PROGRESS
+                } else {
+                    view::P_SECPROGRESS
+                };
+                let cur = pseudo_get(vm, this, key).map(i32v).unwrap_or(0);
+                let diff = args.get(1).copied().map(i32v).unwrap_or(0);
+                pseudo_set(vm, this, key, V::I32(cur + diff));
+            }
+            None
+        }
+        "setIndeterminate" => {
+            if let Some(V::Ref(this)) = args.first().copied() {
+                pseudo_set(
+                    vm,
+                    this,
+                    view::P_PROGRESS_INDETERMINATE,
+                    V::I32(i32v(args.get(1).copied().unwrap_or(V::I32(0)))),
+                );
+            }
+            None
+        }
+        "isIndeterminate" => Some(
+            args.first()
+                .and_then(|v| match v {
+                    V::Ref(h) => pseudo_get(vm, *h, view::P_PROGRESS_INDETERMINATE),
+                    _ => None,
+                })
+                .unwrap_or(V::I32(0)),
+        ),
+        "setProgressStyle" | "setProgressNumberFormat" | "setProgressPercentFormat"
+        | "setProgressDrawable" | "setIndeterminateDrawable" => None,
         "setTitle" => {
             if let Some(V::Ref(this)) = args.first().copied() {
                 view::dialog_set_title(vm, this, args.get(1).copied().unwrap_or(V::Ref(0)));
@@ -37670,6 +37736,119 @@ mod intent_replace_extras_tests {
             Some(V::I32(7))
         ));
         let _ = &mut bundle;
+    }
+}
+
+#[cfg(test)]
+mod progress_dialog_tests {
+    use super::*;
+
+    fn test_vm() -> Vm {
+        let (bytes, _) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LD;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    fn call_dialog(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Option<Option<V>> {
+        match crate::jdk::call(vm, "Landroid/app/ProgressDialog;", name, sig, args) {
+            Ok(Some(r)) => Some(r),
+            other => panic!("ProgressDialog.{name} unresolved: err={}", other.is_err()),
+        }
+    }
+
+    /// AOSP AlertController installs positive/negative/neutral Button
+    /// objects even when their text is empty; the unused ones are GONE,
+    /// not null. OpenKeychain's ProgressDialogFragment wires the negative
+    /// button unconditionally in onStart, so a null getButton answer
+    /// crashes the key-generation progress dialog. ProgressDialog is a
+    /// Dialog first — its small progress tuning surface must not shadow
+    /// the dialog implementation.
+    #[test]
+    fn shown_progress_dialog_exposes_button_objects_and_progress_state() {
+        let mut vm = test_vm();
+        let dialog = host(&mut vm, "Landroid/app/ProgressDialog;", HostState::Empty);
+        let ctx = host(&mut vm, "Landroid/content/ContextWrapper;", HostState::Empty);
+        assert!(
+            matches!(call_dialog(&mut vm, "<init>", "(Landroid/content/Context;)V", &[dialog, ctx]), Some(None)),
+            "dialog constructor must be handled"
+        );
+        let message = jstr(&mut vm, "Creating key");
+        assert!(
+            matches!(call_dialog(&mut vm, "setMessage", "(Ljava/lang/CharSequence;)V", &[dialog, message]), Some(None)),
+            "setMessage must reach Dialog"
+        );
+        assert!(matches!(call_dialog(&mut vm, "setMax", "(I)V", &[dialog, V::I32(80)]), Some(None)));
+        assert!(matches!(call_dialog(&mut vm, "setProgress", "(I)V", &[dialog, V::I32(30)]), Some(None)));
+        assert!(matches!(call_dialog(&mut vm, "show", "()V", &[dialog]), Some(None)));
+
+        let button = match call_dialog(&mut vm, "getButton", "(I)Landroid/widget/Button;", &[dialog, V::I32(-2)]) {
+            Some(Some(V::Ref(h))) if h != 0 => h,
+            other => panic!("negative button must exist after show: {other:?}"),
+        };
+        let again = match call_dialog(&mut vm, "getButton", "(I)Landroid/widget/Button;", &[dialog, V::I32(-2)]) {
+            Some(Some(V::Ref(h))) if h != 0 => h,
+            other => panic!("second getButton must resolve: {other:?}"),
+        };
+        assert_eq!(button, again, "getButton identity must be stable");
+        assert_eq!(
+            crate::jdk::pseudo_get(&vm, button, view::P_VIS),
+            Some(V::I32(8)),
+            "an unconfigured AlertController button is GONE, not null"
+        );
+        for which in [-1, -3] {
+            let other = match call_dialog(&mut vm, "getButton", "(I)Landroid/widget/Button;", &[dialog, V::I32(which)]) {
+                Some(Some(V::Ref(h))) if h != 0 => h,
+                other => panic!("button {which} must exist after show: {other:?}"),
+            };
+            assert_eq!(crate::jdk::pseudo_get(&vm, other, view::P_VIS), Some(V::I32(8)));
+        }
+        assert!(matches!(call_dialog(&mut vm, "getMax", "()I", &[dialog]), Some(Some(V::I32(80)))));
+        assert!(matches!(call_dialog(&mut vm, "getProgress", "()I", &[dialog]), Some(Some(V::I32(30)))));
+    }
+
+    /// Configured actions reuse the same AlertController button object
+    /// across materialization. OpenKeychain replaces the click listener on
+    /// exactly the object returned by getButton, so recreating buttons
+    /// would orphan that wiring.
+    #[test]
+    fn configured_dialog_button_stays_visible_and_stable_across_shows() {
+        let mut vm = test_vm();
+        let dialog = host(&mut vm, "Landroid/app/ProgressDialog;", HostState::Empty);
+        let ctx = host(&mut vm, "Landroid/content/ContextWrapper;", HostState::Empty);
+        assert!(matches!(call_dialog(&mut vm, "<init>", "(Landroid/content/Context;)V", &[dialog, ctx]), Some(None)));
+        let message = jstr(&mut vm, "Working");
+        assert!(matches!(call_dialog(&mut vm, "setMessage", "(Ljava/lang/CharSequence;)V", &[dialog, message]), Some(None)));
+        let cancel = jstr(&mut vm, "Cancel");
+        assert!(matches!(
+            call_dialog(
+                &mut vm,
+                "setButton",
+                "(ILjava/lang/CharSequence;Landroid/content/DialogInterface$OnClickListener;)V",
+                &[dialog, V::I32(-2), cancel, V::Ref(0)],
+            ),
+            Some(None)
+        ));
+        assert!(matches!(call_dialog(&mut vm, "show", "()V", &[dialog]), Some(None)));
+        let first = match call_dialog(&mut vm, "getButton", "(I)Landroid/widget/Button;", &[dialog, V::I32(-2)]) {
+            Some(Some(V::Ref(h))) if h != 0 => h,
+            other => panic!("configured negative button missing: {other:?}"),
+        };
+        assert_eq!(crate::jdk::pseudo_get(&vm, first, view::P_VIS), Some(V::I32(0)));
+
+        assert!(matches!(call_dialog(&mut vm, "show", "()V", &[dialog]), Some(None)));
+        let second = match call_dialog(&mut vm, "getButton", "(I)Landroid/widget/Button;", &[dialog, V::I32(-2)]) {
+            Some(Some(V::Ref(h))) if h != 0 => h,
+            other => panic!("negative button missing after reshow: {other:?}"),
+        };
+        assert_eq!(first, second, "materialization must reuse the AlertController button");
+        assert_eq!(crate::jdk::pseudo_get(&vm, second, view::P_VIS), Some(V::I32(0)));
     }
 }
 
