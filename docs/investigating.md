@@ -75248,3 +75248,15 @@ rich functional structure. Visible counting blockers without oracle:
 input boxes misaligned/overlapping their rows, column alignment off,
 some fields greyed-out incorrectly. Catalogued; measurement/layout lane
 family.
+
+## cont.10418 — conversations catalog + oracle heavy-app pattern extends
+
+conversations renders impressively: green speech-bubble logo bitmap,
+welcome text, green tonal CREATE NEW ACCOUNT button, text button —
+structurally complete onboarding screen. Oracle never opened the port
+twice — SIXTH oracle-unverifiable app, and conversations is heavy:
+the heavy-app pattern is now well-supported (batchuninstaller, moviedb,
+mightyalarmclock, quickdic, wattz, conversations — mostly large apps
+with services/receivers). If oracle truth is ever needed for these,
+try: warm restart without pkill, much longer waits, or investigate
+whether the oracle emulator itself OOMs. Catalogued unverifiable.
