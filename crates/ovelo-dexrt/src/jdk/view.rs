@@ -35521,11 +35521,35 @@ pub(crate) fn register_menu_overrides(vm: &mut Vm) {
                 _ => 0,
             };
             let icon = a.get(1).copied().unwrap_or(V::Ref(0));
-            if let Some(V::Ref(iv)) = vm.get_object_field(
+            // The icon ImageView field's dex name is R8-renamed per app
+            // ("A" in some builds, anything in others) — resolve by TYPE:
+            // scan the item view's instance fields for the ImageView.
+            // NavigationBarItemView layouts carry exactly one.
+            let iv = match vm.get_object_field(
                 this,
                 "Lcom/google/android/material/navigation/NavigationBarItemView;",
                 "A",
             ) {
+                Some(V::Ref(iv)) if iv != 0 => Some(iv),
+                _ => match vm.heap.get(this) {
+                    Some(crate::Obj::Instance { fields, .. }) | Some(crate::Obj::Host { fields, .. }) => {
+                        let vals: Vec<V> = fields.values().copied().collect();
+                        vals.iter().find_map(|v| {
+                            if let V::Ref(fh) = v {
+                                if *fh != 0 {
+                                    let cd = class_of(vm, V::Ref(*fh));
+                                    if cd.contains("ImageView") || vm.extends_named(&cd, "ImageView") {
+                                        return Some(*fh);
+                                    }
+                                }
+                            }
+                            None
+                        })
+                    }
+                    _ => None,
+                },
+            };
+            if let Some(iv) = iv {
                 pseudo_set(vm, iv, P_IMAGE, icon);
             }
             Ok(None)
