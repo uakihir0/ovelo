@@ -74834,3 +74834,15 @@ oracle shows a scrolling 2-column grid of 8+ painted icons. Item size
 also smaller than oracle. Grid/adapter row materialization lane — the
 grid populates row 0 then stops (adapter measurement or scroll-range
 lane). Not counted. Positive: appbar clean, images crisp.
+
+## cont.10386 — simple_random_stock regression WATCH
+
+Post-cont.10382 probe of simple_random_stock shows possible regression
+or capture noise: appbar area shows overlapping fragments, bottom-nav
+icons render as black blobs, cards white-on-white (boundaries
+invisible). UNVERIFIED whether regression from the legacy-actionbar
+alpha-0 change or capture-timing artifact — the alpha-0 P_BGCOLOR
+change touched only the synthetic legacy actionbar buttons, but the
+bottom-nav black blobs and card boundary loss need a re-probe. NEXT
+SESSION: re-probe simple_random_stock; if confirmed, bisect cont.10382.
+Prior verified state: cont.10355 (cards white on grey, correct).
