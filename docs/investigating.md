@@ -75229,3 +75229,12 @@ icon views measure 1x1 (collapse lane) or the vectors never resolve.
 NEXT: probe with vector-debug flags or check how NavigationBarItemView
 icons resolve; the refresh-button icon and green check DO render —
 identify which lane those use vs the nav icons.
+
+## cont.10416 — enforcedoze catalog: dialog-presence nuance + switch lane
+
+enforcedoze vs oracle: oracle shows an SU-permission error DIALOG (root
+check fails on the emulator) which ovelo does not show — ambiguous
+whether ovelo's root check passes differently or the dialog lane fails;
+strict comparison diverges regardless. Switch lane again: oracle shows
+a proper grey switch pill, ovelo a partial-icon artifact. Text differs
+'inactive' vs 'disabled' (state-dependent). Not counted; catalogued.
