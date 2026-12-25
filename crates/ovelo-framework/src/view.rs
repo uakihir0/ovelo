@@ -142,6 +142,10 @@ pub struct View {
     pub padding: (i32, i32, i32, i32),
     /// SeekBar `(progress, max, accent)` when this leaf is a seek widget.
     pub seek: Option<(i32, i32, u32)>,
+    /// Spinner dropdown caret tint — AOSP's resting spinner visual is
+    /// only the caret (end|center_vertical, 24dp intrinsic); painted by
+    /// the host because the framework assets carrying it ship in no apk.
+    pub spinner_caret: Option<u32>,
     /// Circular ProgressBar ring spec — re-rendered per frame because
     /// the sweep angle tracks the live progress level.
     pub ring: Option<ovelo_dexrt::RingSpec>,
@@ -199,6 +203,7 @@ impl View {
             image: None,
             padding: (0, 0, 0, 0),
             seek: None,
+            spinner_caret: None,
             ring: None,
             scale_type: 3,
             on_click: None,

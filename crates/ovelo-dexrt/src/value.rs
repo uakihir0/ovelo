@@ -779,6 +779,76 @@ pub struct BitmapShaderRef {
     pub tile_y: u8,
 }
 
+/// Gradient shader snapshot: LinearGradient/RadialGradient geometry and
+/// stops captured at construction. Colors cap at 8 stops (AOSP allows any
+/// count; shadow/edge gradients in practice use 2-3).
+#[derive(Debug, Clone, Copy)]
+pub struct GradientRef {
+    /// 1 = linear, 2 = radial.
+    pub kind: u8,
+    /// Linear: x0,y0,x1,y1. Radial: cx,cy,radius,(unused).
+    pub geo: [f32; 4],
+    /// Stop colors, `count` used.
+    pub colors: [i32; 8],
+    /// Stop positions 0..1, `count` used; `has_pos` false = evenly spaced.
+    pub positions: [f32; 8],
+    pub count: u8,
+    pub has_pos: bool,
+    /// Tile mode: 0 clamp, 1 repeat, 2 mirror.
+    pub tile: u8,
+}
+
+impl GradientRef {
+    /// Interpolated color at parameter t (pre-tiling).
+    pub fn color_at(&self, t: f32) -> i32 {
+        let t = match self.tile {
+            1 => t - t.floor(),
+            2 => {
+                let m = t.rem_euclid(2.0);
+                if m > 1.0 { 2.0 - m } else { m }
+            }
+            _ => t.clamp(0.0, 1.0),
+        };
+        let n = self.count as usize;
+        if n == 0 {
+            return 0;
+        }
+        if n == 1 {
+            return self.colors[0];
+        }
+        let pos = |i: usize| -> f32 {
+            if self.has_pos {
+                self.positions[i]
+            } else {
+                i as f32 / (n - 1) as f32
+            }
+        };
+        // Before the first stop / past the last: edge colors clamp.
+        if t <= pos(0) {
+            return self.colors[0];
+        }
+        if t >= pos(n - 1) {
+            return self.colors[n - 1];
+        }
+        for i in 1..n {
+            let p1 = pos(i);
+            if t <= p1 {
+                let p0 = pos(i - 1);
+                let f = if p1 > p0 { (t - p0) / (p1 - p0) } else { 1.0 };
+                let c0 = self.colors[i - 1] as u32;
+                let c1 = self.colors[i] as u32;
+                let lerp = |sh: u32| -> u32 {
+                    let a = (c0 >> sh) & 0xff;
+                    let b = (c1 >> sh) & 0xff;
+                    (a as f32 + (b as f32 - a as f32) * f).round() as u32 & 0xff
+                };
+                return ((lerp(24) << 24) | (lerp(16) << 16) | (lerp(8) << 8) | lerp(0)) as i32;
+            }
+        }
+        self.colors[n - 1]
+    }
+}
+
 /// Snapshot of a `Paint` object's state at draw time.
 #[derive(Debug, Clone, Copy)]
 pub struct PaintState {
@@ -802,6 +872,8 @@ pub struct PaintState {
     pub blend_mode: u8,
     /// `setShader(new BitmapShader(...))`, when one is installed.
     pub bitmap_shader: Option<BitmapShaderRef>,
+    /// `setShader(new LinearGradient/RadialGradient(...))`, when one is installed.
+    pub gradient: Option<GradientRef>,
     /// Custom-font registry key from the paint's typeface; 0 = platform.
     pub font_key: u32,
 }
@@ -1402,6 +1474,7 @@ mod tests {
             fake_bold: false,
             blend_mode: 0,
             bitmap_shader: None,
+            gradient: None,
             font_key: 0,
         };
         assert_eq!(p.draw_argb(), 0xFF112233u32 as i32, "untinted verbatim");
@@ -1417,6 +1490,7 @@ mod tests {
             fake_bold: false,
             blend_mode: 0,
             bitmap_shader: None,
+            gradient: None,
             font_key: 0,
         } };
         assert_eq!(tinted.draw_argb(), 0xFF00FF00u32 as i32, "full-alpha tint");
@@ -1432,10 +1506,64 @@ mod tests {
             fake_bold: false,
             blend_mode: 0,
             bitmap_shader: None,
+            gradient: None,
             font_key: 0,
         } };
         let got = half.draw_argb() as u32;
         assert_eq!(got >> 24, 128, "alpha multiplied");
         assert_eq!(got & 0x00FFFFFF, 0x00FF00, "rgb from tint");
+    }
+
+    fn grad(tile: u8) -> crate::value::GradientRef {
+        let mut g = crate::value::GradientRef {
+            kind: 1,
+            geo: [0.0; 4],
+            colors: [0; 8],
+            positions: [0.0; 8],
+            count: 3,
+            has_pos: true,
+            tile,
+        };
+        g.colors[0] = 0xFF00_0000u32 as i32; // opaque black
+        g.colors[1] = 0x80FF_0000u32 as i32; // half red
+        g.colors[2] = 0x0000_0000u32 as i32; // transparent
+        g.positions[0] = 0.0;
+        g.positions[1] = 0.5;
+        g.positions[2] = 1.0;
+        g
+    }
+
+    #[test]
+    fn gradient_endpoints_clamp() {
+        let g = grad(0);
+        assert_eq!(g.color_at(-1.0) as u32, 0xFF00_0000, "before start = first stop");
+        assert_eq!(g.color_at(0.0) as u32, 0xFF00_0000);
+        assert_eq!(g.color_at(1.0) as u32, 0x0000_0000, "at end = last stop");
+        assert_eq!(g.color_at(2.0) as u32, 0x0000_0000, "past end clamps");
+    }
+
+    #[test]
+    fn gradient_midpoint_interpolates_per_channel() {
+        let g = grad(0);
+        let c = g.color_at(0.25) as u32;
+        // halfway between opaque black and half-alpha red
+        assert_eq!(c >> 24, 0xC0, "alpha lerp");
+        assert_eq!((c >> 16) & 0xff, 0x80, "red lerp");
+        assert_eq!(c & 0xffff, 0, "green/blue zero");
+    }
+
+    #[test]
+    fn gradient_repeat_and_mirror_tile() {
+        let rep = grad(1);
+        assert_eq!(rep.color_at(1.25) as u32, rep.color_at(0.25) as u32, "repeat wraps");
+        let mir = grad(2);
+        assert_eq!(mir.color_at(1.25) as u32, mir.color_at(0.75) as u32, "mirror reflects");
+    }
+
+    #[test]
+    fn gradient_even_spacing_without_positions() {
+        let mut g = grad(0);
+        g.has_pos = false;
+        assert_eq!(g.color_at(0.5) as u32, 0x80FF_0000, "middle stop at t=0.5");
     }
 }

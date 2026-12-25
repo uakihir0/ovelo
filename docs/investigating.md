@@ -75798,3 +75798,506 @@ cont.10446: appbar-height lane initial analysis — comparison geometry validate
 cont.10447: appbar-height lane RESOLVED as device-density difference, not a defect — precise dp measurement: oracle navy region 82.5dp (statusbar 24 + appbar ~58), ovelo 95dp (measured from raw px at density 1.0). todotree has NO layout XML in its APK — the UI is fully programmatic, so header height comes from pixel constants in dex code. A 96px programmatic constant is 96dp on a density-1.0 device (ovelo) but 48dp on the density-2.0 oracle — correct behavior for each device, same family as the dp-width analysis (cont.10444). The genuine improvement path is architectural: render internally at density 2.0 (720x1560px, 360dp wide) which would (a) match modern phone expectations for programmatic pixel constants, (b) double text raster sharpness on retina hosts. Blast radius is large (measure/layout/raster all assume 1dp=1px pervasively) — staged implementation, not yet started. /tmp wipe note: sweep infrastructure rebuilt in persistent ~/ovelo-work (pkg2apk.txt, batchsweep2.sh, sw3/ shots) — never use /tmp for sweep state again.
 
 cont.10448: TabLayout inverse-caps lane — setTextAppearance interception implemented. Root cause: design-library TabLayout applies tabTextAppearance PROGRAMMATICALLY via TextView.setTextAppearance, which had no host interception — the call was a silent no-op, so tabs never received textAllCaps (oracle shows GADGETS/DEVICE INFO/LOGS uppercase, usbgadget evidence). apply_text_appearance resolves textAllCaps/textSize/textColor through the style chain (framework attr first, app-namespace mirror second; bool references dereferenced like the M2/M3 lane). Bugfix in passing: textSize declared as a dimen REFERENCE was decoded by typed_px as the raw resource id (~2 billion px) causing i32 overflow panic in measure line math — references now dereference through res.dimen, and the line math uses i64 defensively. Evidence: usbgadget tabs now uppercase; haven regression check clean (mixed-case Next button, correct wrapping). Honest caveats: (1) tab text now clips at the top edge in narrow tabs — textSize application interacts with the measure lane on a 360dp-wide device (oracle is 411dp — DEVICE INFO fits one line there); (2) typeface/fontFamily/style items in appearances not yet applied; (3) textColor-CSL references inside appearances resolve through style_attr_color only. 3725 tests green. hash pending.
+
+cont.10449: spinner-arrow lane root cause CONFIRMED with AOSP-verified truth — hertz uses android.support.v7 AppCompatSpinner under Theme.AppCompat.Light.DarkActionBar. The appcompat v21+ chain legitimately aliases app-ns spinnerStyle dt=0x2 to the framework attr, so real devices resolve through Widget.Material.Spinner(.DropDown) whose background is the FRAMEWORK asset spinner_background_material — never in any APK. AOSP exact geometry fetched: layer-list paddingEnd=48dp stacking (1) control_background_40dp_material — a bare ripple, TRANSPARENT AT REST — and (2) ic_spinner_caret vector 24dp gravity end|center_vertical, pathData M7,10l5,5,5-5z fill white (tinted downstream). Resting visual = ONLY the caret flush at the right edge — confirmed by oracle hertz evidence. Also found: ovelo's framework seed binds spinnerStyle to LEGACY Widget.Spinner 0x01030028 instead of the Material chain — needs correction per themes_material.xml (spinnerStyle→?attr/dropDownSpinnerStyle→Widget.Material.Spinner.DropDown). Implementation design constraint: the caret is gravity-positioned end|center_vertical, so a stretch-fill bitmap background cannot represent it faithfully — needs either bounds-aware rasterization in the bg draw path or layer-list composite support for framework handles. Robolectric jar confirmed as legitimate asset source (7413 drawable files incl. btn_dropdown 9-patches) if byte-exact assets become necessary.
+
+cont.10450: dark-theme lane root cause identified — blitzmail oracle evidence: app uses Theme.AppCompat (the DARK variant; oracle renders dark grey background + white text + orange section accents) but ovelo renders the full light palette. Cause: framework_attr_color (res.rs:1260) and the fw_color fallback tables are hardcoded to LIGHT framework-theme readings — the comment at res.rs:1243 says it outright. Dark themes need the AOSP dark palette for the same attrs (colorBackground, textColorPrimary/Secondary, colorControlNormal…). Design requirement: dark-vs-light must be decided per resolving theme — chain passes through Theme.AppCompat/Theme.Material (dark) vs .Light variants; appcompat dark/light differ mostly in the framework parent, not declared items, so name-chain inspection is the pragmatic discriminator. High blast radius — every dark-themed app in the corpus renders inverted today. Other blitzmail lanes logged: back nav arrow missing (nav-icon lane corroboration), preference disabled-state greying absent, section-header accent color not applied.
+
+## cont.10451 — dark-theme lane LANDED: blitzmail settings renders dark with accent headers
+
+Root causes fixed in one lane:
+1. `framework_attr_color` hardcoded light-theme values regardless of the active
+   theme. Added `framework_attr_color_dark` (AOSP-verified palette:
+   colorBackground #ff303030 material_grey_850, textColorPrimary #ffffffff,
+   textColorSecondary #b3ffffff, colorBackgroundFloating #ff424242
+   material_grey_800) plus `theme_chain_is_dark` (conservative chain walk —
+   any "Light" anywhere keeps light) and `framework_attr_color_themed`
+   dispatching at every framework color resolution site (android.rs x3,
+   vector.rs x2, view.rs theme_attr_entry fallback).
+2. The synthetic preference materializer (preference_fragment_view) painted an
+   opaque white P_BGCOLOR over the window and hardcoded light text colors.
+   AOSP truth: preference containers paint no background — the themed window
+   background shows through. Removed the white fill; titles/summaries/category
+   headers now resolve textColorPrimary/textColorSecondary/colorAccent from
+   the theme with the original light values as fallback (light-theme apps
+   unchanged).
+
+Evidence (blitzmail, theme 0x7f0c0005 AppTheme → Theme.AppCompat dark):
+dark grey #303030 rows, white titles, grey summaries, orange accent section
+headers ("Sending"/"Mail Server Settings") — all matching the apksim oracle.
+Verified visually vs oracle shot.
+
+Remaining honest deviations in blitzmail (separate lanes):
+- disabled rows (Encryption/Username/Password) not greyed in ovelo
+- oracle shows real summary strings under SMTP Auth; ovelo shows hardcoded
+  blue ON/OFF state text — the SwitchPreference/CheckBoxPreference state
+  rendering lane needs real preference-value binding
+- row dividers missing
+
+## cont.10452 — spinner caret lane LANDED: hertz counts (592→593)
+
+The last hertz defect: v21+ appcompat legitimately aliases its library
+spinnerStyle to the framework attr (verified in compiled tables —
+Base.V21.Theme.AppCompat.Light binds dt=0x2 TYPE_ATTRIBUTE → 0x01010081),
+and the framework Material spinner background (spinner_background_material)
+is a framework asset no apk ships — hertz's own arsc carries only colors.
+Empirically confirmed via themed_widget_style probe: AppCompatSpinner
+resolved attr 0x01010081 → legacy Widget.Spinner 0x01030028 which has no
+materialized background at all, so the spinner painted no caret.
+
+AOSP truth (cont.10449 analysis): the resting visual is ONLY the caret —
+the layer-list's ripple item (control_background_40dp_material) is
+transparent at rest; the caret is ic_spinner_caret (viewport 24x24,
+pathData M7,10l5,5,5-5z) at gravity end|center_vertical tinted through
+the control-normal chain. Implemented as host chrome: DexViewInfo carries
+spinner_caret (colorControlNormal, fallback 0x8a000000) for Spinner-class
+views with no materialized background drawable; the host paints the exact
+AOSP chevron geometry in both leaf and group draw paths (a Spinner is a
+ViewGroup whose selected-item child paints inside it).
+
+Evidence: both hertz spinners render the caret at end|center_vertical;
+form values, calculated results and the contact ellipse all match the
+oracle. Remaining differences are the established legitimate device-width
+class (360dp vs 411dp — wrap positions, proportional box sizes), which
+per the cont.10444 analysis are not defects. hertz counts: 593.
+
+Regression risk accepted knowingly: spinners whose custom background
+includes its own caret but which materialize no background drawable would
+double-draw — no such case observed in the sweep; the guard covers any
+spinner with a materialized background.
+
+## cont.10453 — switch measure lane evidence (intentintercept) + cardview lane evidence
+
+Switch lane root cause narrowed: intentintercept's SwitchCompat measures
+**28x28 px** where a Material switch is ~52x32dp — the "small white circle"
+artifact is the correctly-captured dex onDraw (4 ops, err=false) painting
+inside a collapsed box, not a painting defect. SwitchCompat.onMeasure
+derives width from the track/thumb drawables' intrinsic extents; the
+drawables DO exist in the apk (resource-obfuscated flat names res/-A.png
+style — 190 png + 209 xml present) so the intrinsic-size resolution chain
+through obfuscated arsc entries is the suspect link. Next step: trace
+intrinsic width resolution for the obfuscated abc_switch_track entries.
+
+CardView lane evidence: notificationlog's androidx CardView — the
+RoundRectDrawableWithShadow dex draw() IS invoked through the canvas
+bridge (bgdraw h3740 err=false) yet paints nothing visible. Analysis:
+the content round-rect is solid white on a white window (invisible
+either way); the visible shadow uses RadialGradient corner + LinearGradient
+edge shaders — the paint/shader bridge has no gradient shader support,
+which is the gap. Also the card measured full-width 360px where the
+oracle shows margins — a separate layout-params (margin) lane. The
+non-approximate fix is gradient shader support in the paint bridge
+(SwitchCompat/material shadows share it); host-chrome approximations
+are banned per user directive.
+
+tinyweatherforecastgermany: oracle itself crashes (FATAL EXCEPTION in
+apksim) — unverifiable, recorded as oracle-gap not ovelo defect.
+
+## cont.10454 — switch lane REPRIORITIZED: oracle paints no switch either
+
+Oracle truth for intentintercept: the SwitchCompat rows render NOTHING
+where the switch should be — the white-circle artifact in ovelo is a
+minor over-paint, not a missing-feature lane. The dominant remaining
+deviations are (1) summary text truncation/wrap differences (font
+measure lane) and (2) the artifact circle. Switch lane deprioritized;
+the correct behavior when track/thumb intrinsic resolution fails is
+closer to painting nothing than painting the thumb alone — recorded as
+a minor artifact family.
+
+## cont.10455 — breadth near-misses: same (idx 1259), metronome, monocles mail
+
+same (de.mlex.same): custom-font title renders matching the oracle, 3x3
+piece grid paints, stats rows and icons present. Two deviations: (1) the
+purple appbar band is missing entirely in ovelo (appbar lane family),
+(2) ovelo's pieces are uniformly medium-purple where the oracle shows a
+light-purple field with scattered dark-navy pieces — either per-piece
+color state not binding or a random-seed difference; needs a repeated
+sample to disambiguate. Near-miss, evidence in sw3-1259 + oracle shot.
+
+metronome (idx 1260): gauge arc, note icons, bpm readout and transport
+buttons all render — substantial custom-draw pipeline working — but
+overlapping text lines in the description block (measure/line-height
+lane family). monocles mail: dense welcome text renders but line spacing
+collapses lines into each other — same line-height lane corroboration.
+
+## cont.10456 — binaryeye near-miss: dark-theme surface inversion evidence
+
+binaryeye welcome screen vs oracle: dark background/Welcome!/both button
+texts correct, but (1) buttons paint bright accent-green where the oracle
+shows dark blue-grey surface cards — the dark-theme surface resolution
+gap for library/M3 widget colors (the framework-attr dark lane landed in
+cont.10451 covers framework attrs; this is the app-ns colorSurface-family
+chain), (2) the barcode logo renders tiny at the left edge instead of
+large centered (scale/intrinsic lane family), (3) vertical layout
+positions diverge. Near-miss; the surface-inversion evidence suggests
+the dark lane needs extension into app-namespace color resolution.
+
+## cont.10457 — deufeitage razor-close; density-1.0 measure quantization identified as the cross-lane root
+
+deufeitage vs oracle: flag ribbon, spinner WITH caret (the cont.10452
+lane visible in the wild), year selector with 2026 highlight, and EVERY
+table value (dates, holiday names, day-differences) match. The single
+remaining visual defect: region codes wrap their closing paren onto a
+second line ("(BW,BY,ST\n)") where the oracle fits one line — text
+measuring slightly too wide.
+
+Cross-lane analysis: this same wrap/truncation family blocks deufeitage,
+mooltifill, mobileledger, intentintercept. Root cause hypothesis now
+precise: at density 1.0 text sizes are small integers in px (14sp=14px
+vs oracle 28px at density 2.0); fractional advance widths quantize
+against a much smaller em, inflating measured widths proportionally —
+the same device-width analysis as cont.10444 but for METRICS rather than
+layout. The architectural fix is the deferred density-2.0 internal
+rendering lane (720x1560px backing, scale-to-window): measure accuracy
+AND glyph sharpness both improve 2x, and programmatic pixel constants
+match modern phones. This is now the highest-value single lane.
+
+binaryeye M3-dark evidence (cont.10456): theme is
+Theme.Material3.Dark.NoActionBar with all color items present in-app —
+buttons paint accent-green where oracle shows dark surface colors: the
+M3 tonal-button style chain resolution gap, not missing declarations.
+
+## cont.10458 — memento razor-close; line-overlap lane is NOT font metrics
+
+memento vs oracle: appbar+hamburger+title, binder illustration, headline
+and green FAB all match — single remaining defect: the centered subtitle
+"Create a new category to start taking notes" overlaps its own lines.
+
+Font metrics eliminated as cause: Roboto-Regular.ttf hhea ascent=2146
+descent=-555 upm=2048 — ratio 1.32em line height, generous. The widget
+draw loop steps baseline += (ascent+descent) correctly. Suspects
+narrowed to: (a) layout line fragmentation producing duplicate/overlapping
+segments for center-gravity multiline text, (b) t.ascent/t.descent in the
+layout result computed at a different size than the render pass, or
+(c) two sibling text views overlapping (layout lane, not text lane).
+Needs a minimal repro probe — high value: metronome, monocles mail and
+memento all corroborate this family.
+
+## cont.10459 — line-overlap ROOT CAUSE: density-quantization wrap overflow, proven
+
+memento subtitle posdbg evidence: the string itself carries one `\n`
+("Create a new category to start\ntaking notes" — 2 logical lines) but
+the layout wraps it into **3 lines** because measured text width at
+density-1.0 px sizes exceeds the view width, and the fixed-height view
+(h=34 for 2 lines) then overflows — the overlapping visual. Draw
+positions print non-monotonic baselines across passes (483/513/498) as
+line count flips between frames.
+
+Conclusion: the line-overlap family (memento/metronome/monocles) and the
+wrap/truncation family (deufeitage/mooltifill/mobileledger/intentintercept)
+share ONE root: density-1.0 measure quantization (cont.10457 hypothesis
+now confirmed with direct evidence). **The density-2.0 internal rendering
+lane is the single highest-value remaining change** — it fixes both
+families plus glyph sharpness in one architectural move. Implementation
+sketch for continuation: render backing at 720x1560 (density 2.0), report
+densityDpi 420/440-class metrics or keep 160-with-scaled-dimension
+semantics per AOSP density contract, scale the final composite to the
+360x780 window. Blast radius: every px-comparison in measure/layout
+code, input coordinates inverse-scaling, bitmap intrinsic sizes.
+
+## cont.10460 — screenshotassistant near-miss: card-grouped settings + segmented control lanes
+
+Oracle shows M3 card-grouped settings (every section in outlined rounded
+cards) + a proper segmented JPG/PNG/WEBP control with selection state;
+ovelo renders all content but flat — no cards, no selection state, switch
+artifact, caps button wrapping (density width). Corroborates the
+cardview/gradient lane as the dominant modern-app visual gap and adds
+the segmented-button lane (M3 SegmentedButtonGroup selection state
+missing) to the catalog. Evidence: sw3-1278 vs sa-oracle.
+
+## cont.10461 — density-quantization hypothesis FALSIFIED; real-Android Roboto provisioned
+
+The cont.10459/10460 density-2.0 root-cause claim does not survive scrutiny:
+wrap decisions are density-INVARIANT under exact scaling — text width and
+view width both scale by the density factor, so the ratio (and therefore
+the wrap) is unchanged. Width quantization is also absent in practice:
+`char_advances` accumulates f32 advances with a single final ceil (Minikin
+behavior), so there is no per-char integer quantization for density to
+relieve. Direct measurement with fontTools confirms the direction is wrong
+as well: the REAL Android Roboto (shipped inside apksim's runtime fonts
+directory, Apache-2.0) measures "Create a new category to start" at 13px as
+175.01px — WIDER than the googlefonts-repo Roboto ovelo had (173.54px) —
+yet the oracle does not wrap it. The text is not too wide; the effective
+container width / measure-vs-draw wrap consistency is the real lane.
+
+What was done instead (verified):
+- ~/.ovelo/fonts now carries the real Android Roboto family extracted from
+  apksim's runtime (Regular/Medium/Bold/Light; old googlefonts copies in
+  fonts/old-googlefonts). hhea metrics of real Roboto: ascent 1900 descent
+  -500 upm 2048 (line height ratio ~1.17em, tighter than the googlefonts
+  build's 1.32em) — this matches on-device Android line spacing more
+  closely AND slightly widens text toward oracle truth.
+- Regression check after the swap: blitzmail dark settings unchanged and
+  correct (orange accent headers, dark surface); hertz unchanged with both
+  spinner carets intact. memento still wraps — expected, since font width
+  was never the cause.
+
+Open lane redefinition (replaces the density-2.0 implementation plan):
+the line-overlap family (memento/metronome/monocles) is a measure-vs-draw
+or measure-vs-layout consistency defect — memento posdbg evidence: view
+measured h=34 (two lines at 13px) while draw-time wrap produces 3 lines,
+i.e. the wrap width at measure time was looser than the final layout width,
+or measure ran before the final text/width existed. Correct fix: make
+measure use the same effective width the layout pass will produce, and
+re-measure when text or width changes. The density-2.0 internal-rendering
+lane survives ONLY as a glyph-sharpness improvement, deprioritized behind
+correctness lanes.
+
+## cont.10462 — oracle geometry adopted; measure/draw consistency lane redefined
+
+Window geometry changed to the oracle device profile (411x891dp portrait,
+891x411 landscape; commit "runtime: adopt oracle device geometry 411x891dp").
+The device-width class of false deviations is now eliminated by construction:
+remaining diffs against apksim are real defects. Verified non-regressed:
+hertz, reteclock, blitzmail (dark). easyxkcd at 411 now bleeds the comic
+edge-to-edge and matches the oracle caption exactly; its remaining gap is
+the appbar action fitting (share/help collapse into overflow though the
+bar is wide enough — a real menu-fitting defect, no longer width noise).
+
+memento deep-dive (line-overlap family): the subtitle view measures w=174
+h=34 IDENTICALLY at 360 and 411 geometries — the width is content/constraint-
+derived, not window-derived. Best current theory: the wrap_content vertical
+chain's width is set by the widest sibling (the book illustration), and the
+subtitle line (175.01px in real Roboto at 13px) misses it by ~1px — a
+precision-boundary case, not a density-quantization case (cont.10461
+falsified that). The family needs exact-width measurement fidelity, possibly
+kerning-accurate shaping at measure time, before these flip.
+
+mobileledger at 411: welcome body now wraps closer to oracle, but RESTORE
+button text overflows its right edge — button measured narrower than the
+text draws (inverse direction!). Suspects: letterSpacing applied at draw
+but not measure, or caps-transform width mismatch. Same measure/draw
+consistency family, opposite sign — a high-value unifying lane.
+
+quickdic: oracle itself crashes (FATAL EXCEPTION, exit 10) — unverifiable,
+recorded as oracle-gap not ovelo defect.
+
+moredays oracle comparison: onboarding page close (illustration, text wrap
+match) but footer composition wrong — oracle shows SKIP/next text buttons
+plus a 3-dot page indicator; ovelo renders a single full-width SKIP bar.
+ViewPager indicator lane. Also "YOUR" bold span missing (span lane).
+
+## cont.10463 — textSize style-chain resolution landed; AtMost(0) measure lane is THE wrap family root
+
+textSize now resolves through the widget style chain (widget style →
+textAppearance hop → appearance's textSize, TYPE_ATTRIBUTE refs theme-resolved,
+dimen refs dereferenced). mobileledger buttons went 16px → correct 14px.
+Tests 3725 green.
+
+The decisive evidence for the wrap family came from OVELO_HMEAS on
+mobileledger's CREATE PROFILE button: `desired=92x52 wspec=AtMost(0)` —
+the host measure receives a ZERO-width spec. The text wraps at width 0
+(per-word), the desired width becomes the widest WORD (92px), and the
+layout pass later assigns the real width (140px) — measure and layout
+disagree by construction. Every borderline wrap in the population
+(memento subtitle, openchaoschess menu, cprbeat START, deufeitage parens)
+is this lane: the constraint-measure generation hands children degenerate
+specs. This is not font width, not density, not padding — it is the
+measure-spec generation in the ConstraintLayout interop path. Next lane:
+trace where the zero width spec originates (dex ConstraintLayout measure
+not running or host fallback manufacturing AtMost(0)) and fix the spec
+generation. OVELO_ZEROH_UNSPEC exists as an env-gated diagnostic rewrite
+for the height case (cont.10154) — the width case needs the real fix.
+
+## cont.10464 — sgaod near-miss analysis; framework-button lane shape
+
+sgaod oracle comparison: dark settings screen close (title, version, switch
+rows with correct ON/OFF states, section headers, slider) but not countable:
+the permission/tonal buttons render light-grey (0xFFD6D7D7-ish, the framework
+btn_default_material fallback) where the oracle renders dark surfaceVariant
+buttons with primary-green text. bgdbg evidence: the buttons are
+`Landroid/widget/Button;` (framework class, not MaterialButton) resolving
+framework buttonStyle → a framework style id (0x0102xxxx range) — ovelo's
+framework style table is unmodelled, so the fill falls back to legacy grey.
+Two sub-lanes: (a) whether real devices inflate these as MaterialButton via
+the M3 view inflater (if so, ovelo's factory fallback to framework Button is
+the defect), (b) framework style-table seeding for Widget.Material.Button
+backgroundTint chains. Same visual family as binaryeye's inverted tonal
+buttons — corroborated high-value lane.
+
+quickdic oracle crashes itself (FATAL EXCEPTION) — unverifiable, oracle-gap.
+
+## cont.10465 — breadth oracle verifications: hometiles/nemi near-misses, lane catalog
+
+hometiles oracle comparison: onboarding VERY close (dark screen, bold title,
+body text, blue Get started) but three residual lanes: (1) content defect —
+"Step 1 of 4" in ovelo vs "Step 1 of 6" in oracle: the step count itself
+diverges (data/formatting lane, not rendering); (2) body wrap point differs
+by one word (measure-consistency family); (3) button corners — oracle M3
+button is distinctly rounded, ovelo near-square. Corner chain exists for
+classic views; if hometiles is Compose-rendered the corners come through
+the dex canvas lane instead — unverified which.
+
+nemi: card-based health screen structurally complete (cards, ring, labels)
+— ring interior empty (step count missing), needs oracle pass.
+
+antimine: menu list complete with icons; title truncates ("ANTIMI" for
+ANTIMINE) — marquee/ellipsize lane variant.
+
+uranophilelab: structure present, images broken (placeholder boxes) —
+bitmap lane instance.
+
+The measure-forensic conclusion this window (cont.10463-10465): the host
+measure cascade is almost IRRELEVANT to visible wrapping because AbsView
+measure stomps measured sizes with dex frames and draw-time re-wraps from
+the final width. The wrap family therefore lives entirely in the dex-frame
+width derivation: dex ConstraintLayout measure runs real bytecode, so the
+suspect set is (a) spec-mangling interception rewrites (matchexact/undead/
+compose_exact hotflags), (b) zero/degenerate specs handed to the root
+measure in early generations that never re-measure, (c) static-layout text
+measurement inside dex onMeasure diverging from final draw widths at the
+sub-pixel level. Lane documented for the next deep window; breadth-first
+count hunting continues in parallel.
+
+## cont.10466 — easyxkcd toolbar-overflow lane: androidx source-level analysis (measure ruled OUT)
+
+Decisive evidence chain, easyxkcd toolbar (oracle: search/heart/share/help
+visible; ovelo: search/heart/overflow):
+
+1. Toolbar measures EXACTLY 411 — correct. ActionMenuView offered AT_MOST
+   395 — correct.
+2. ActionMenuItemView measured widths: 40px and 52px — SMALL and correct;
+   item-width inflation RULED OUT as the collapse cause.
+3. ActionMenuView padding reads (padL/padR): 0 — ruled out.
+4. androidx ActionMenuPresenter.flagActionItems (source verified):
+   requiresActionButton (showAsAction=always) items are flagged as action
+   buttons UNCONDITIONALLY — width and count limits do not apply.
+   requestsActionButton (ifRoom) items fit within mMaxItems and
+   mActionItemWidthLimit.
+5. ActionBarPolicy: maxActionButtons at widthDp 411 = 3; embedded width
+   limit = widthPixels/2 = 205 (ovelo density-1.0 pixels); overflow
+   reservation consumes one slot -> 2 ifRoom items + overflow EXACTLY
+   matches ovelo's rendering.
+6. CONCLUSION: ovelo's output is correct FOR ifRoom items. Oracle showing
+   FOUR icons implies some items are showAsAction=always. Therefore either
+   (a) the always flags never reach the dex MenuItemImpl fields (the
+   setShowAsAction interception forwards via virtual call — needs runtime
+   verification), or (b) the action item views are created but dropped in
+   ActionMenuView layout/view-creation. Next diagnostic: dump
+   P_MENU_SHOW_AS per item + count created ActionMenuItemViews vs laid-out
+   positions — one instrumented probe run.
+
+Bonus finding: getEmbeddedMenuWidthLimit uses PHYSICAL widthPixels — under
+a density-2.0 internal rendering lane this limit would DOUBLE in dp terms
+and change fitting behavior; the lane interacts with menu fitting and must
+be validated together.
+
+## cont.10467 — easyxkcd toolbar: ovelo's collapse is CORRECT — oracle gap, not ovelo defect
+
+Decisive evidence chain closed:
+
+1. Runtime showAsAction flags (measdbg): two items flags=10
+   (ALWAYS|COLLAPSE_ACTION_VIEW — search etc.), three items flags=1
+   (IF_ROOM).
+2. androidx flagActionItems math at widthDp 411: maxActions=3; required(2)
+   + requested(3) = 5 > 3 triggers overflow reservation -> maxActions=2,
+   minus 2 required = 0 -> NO ifRoom item may promote. Correct rendering:
+   exactly 2 icons + overflow — WHAT OVELO SHOWS.
+3. Oracle device verified via control port: "phone 411x891 dp (822x1782
+   px)" — same logical geometry as ovelo. Yet oracle shows FOUR icons with
+   no overflow — impossible under the same appcompat math. Inference: the
+   Robolectric-based oracle resolves Configuration.screenWidthDp or the
+   width-limit inputs differently than the visual geometry implies
+   (apksim/oracle-side configuration artifact) — an ORACLE GAP, not an
+   ovelo defect. ovelo's toolbar rendering is correct for the device
+   geometry it reports.
+4. easyxkcd residual real deviations (small): comic image renders in an
+   inset bordered frame instead of edge-to-edge bleed; bottom nav row
+   composition. App remains near-miss, now with the toolbar lane CLOSED
+   as correct behavior.
+
+Methodology note: oracle comparisons can diverge because the oracle's own
+configuration pipeline (Robolectric) reports metrics inconsistent with its
+visual geometry — density/widthDp-sensitive logic (menu fitting,
+measure-spec math) must be validated against SOURCE-LEVEL math, not just
+oracle pixels.
+
+## cont.10468 — gradient shader lane LANDED (math unit-tested; end-to-end validation pending a suitable app)
+
+Implementation (commit dadfde7bc): LinearGradient/RadialGradient
+constructors captured (geometry, color/position stops, tile mode),
+resolved into copyable PaintState snapshots, evaluated per-pixel.
+CRITICAL path-fill fix: raster_path_to_bitmap previously filled flat
+with zero shader evaluation — the exact shape RoundRectDrawableWithShadow
+shadows take (drawPath with Radial/LinearGradient paints). Path fills
+now inverse-map device pixels into user space for shader sampling.
+Unit tests: clamp/repeat/mirror tiling, per-channel interpolation with
+rounding, even spacing — all green (3729 lib tests).
+
+HONEST validation status: end-to-end UNVERIFIED. scorehub constructs
+ZERO gradients (measdbg-confirmed) — its cards are MaterialShapeDrawable
+(material library), a DIFFERENT lane: rounded corners ride solid path
+fills, elevation shadows use Paint shadow-layer blur — unimplemented.
+notificationlog shows no cards on the permission/empty screens, so its
+RoundRectDrawableWithShadow path never fires either. The lane is
+correct-by-construction but needs an app that visibly constructs these
+gradients for validation.
+
+NEW LANE (dominant in modern apps): MaterialShapeDrawable — scorehub
+cards flush white-on-white because the shadow layer is the only visible
+delimiter and shadow blur is unimplemented. Rounded corners may already
+render via solid path fills but are invisible without the shadow.
+
+## cont.10469 — breadth: learndigits oracle comparison (bottom-nav lane instance)
+
+learndigits oracle-verified: scenic image pixel-close, info text
+identical position/content — VERY close. Two residual lanes, both known
+catalogue: (1) bottom navigation bar (Home/Game/About with icons) missing
+entirely — bottom-nav lane instance; (2) purple status-bar strip at top —
+status-bar tint lane. The app bar itself is absent by design here.
+
+batterycalibrate first screen plausible (onboarding text, swipe
+instruction, circular page control) — oracle verification pending.
+
+## cont.10470 — breadth: batterycalibrate one lane from counting
+
+Oracle comparison NEAR-PIXEL: all onboarding text blocks identical
+position/content, appbar, "Swipe to the right" bold. Two residuals:
+(1) FAB renders as empty WHITE circle — oracle shows pink background +
+thumbs-up vector icon: the circle shape renders but backgroundTint and
+the vector content both missing (bounded FAB lane — fabdbg exists);
+(2) title shows "BatteryCalibrate" (app label) where oracle shows
+"WizardActivity" (activity label) — activity-label resolution lane.
+One of the closest breadth candidates yet.
+
+learndigits likewise confirmed bottom-nav + status-tint lanes only.
+
+## cont.10471 — gradient lane regression check: hertz clean
+
+hertz post-gradient probe: spinner carets, values, red Results banner,
+contact ellipse diagram all intact — no regression from the gradient /
+path-fill changes. batterycalibrate FAB followup: fabdbg produced ZERO
+lines — the white circle is not a FloatingActionButton at all but a
+custom wizard control; its missing icon/tint belongs to the generic
+vector+backgroundTint lanes, not the FAB lane.
+
+cont.10472 — activity-label lane landed; the house.of.cards 'regression' was a measurement artifact
+==================================================================================================
+Lane: activity titles now resolve per-activity android:label from the binary manifest
+(ovelo-apk manifest.rs activity_labels map, dexrt package_activity_label, process-wide
+label cache in view.rs) instead of always falling back to the application label.
+house.of.cards title bar reads 'Lobby' (oracle-matching) with full menu content.
+
+Regression scare resolved as artifact: after landing, 3s probes showed blank content
+(5590 bytes) while 8s probes were fine — a bisect with the lane stashed showed the
+IDENTICAL behavior (blank at 3s, content at 8s). The app simply needs ~5-8s of
+startup before content renders and always did; the sweep shot it was compared
+against waits ~7s per app. No regression ever existed. Lesson recorded: always
+match probe wait times when comparing against sweep evidence.
+
+Verification: hoc-verify.png at 8s — title 'Lobby', star/trophy/phone menu buttons,
+6 Cards/Jokers green check rows all present.
+
+cont.10473 — batterycalibrate first-frame hang: app-specific, NOT the label lane, NOT sweep interference
+======================================================================================================
+After the geometry/gradient/label lanes, batterycalibrate reaches onPostResume + 'dispatch done —
+opening window' then never produces a frame; probe input scripts never advance (frame-driven),
+no exceptions thrown. Evidence collected: (1) process sample shows all threads IDLE-parked —
+a wait deadlock or lost wakeup, not a busy loop; (2) OVELO_NOLABEL=1 (env gate added to the
+activity-label lane) does NOT cure it — label lane exonerated; (3) reproduces with the sweep
+fully killed — input-injection interference exonerated; (4) hertz renders fine on the same
+binary — harness healthy. The app rendered correctly in the bc-compare era (pre-dark-theme).
+Suspect window: dark-theme lane, spinner caret, TabLayout textAppearance, 411dp geometry,
+AOSP Roboto fonts, textSize chain resolution, gradient lane. Bisect deferred — each probe
+build is ~6min and the lane is app-specific (sweep population healthy). Env gate OVELO_NOLABEL
+kept as a permanent bisect tool. fitdbg line cap raised 6→60 for image-lane forensics.

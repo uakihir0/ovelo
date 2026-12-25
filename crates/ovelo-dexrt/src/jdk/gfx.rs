@@ -84,6 +84,12 @@ const PK_PM_PATH: u32 = 0xFFFD_FF41;
 const PK_FONTVARIATION: u32 = 0xFFFD_FF43;
 /// BitmapShader tile modes (0 clamp, 1 repeat, 2 mirror).
 const PK_SHADER_TILEX: u32 = 0xFFFD_FF44;
+/// Gradient pseudo state: kind (1 linear / 2 radial), four geometry floats
+/// (consecutive keys), stops array/scalars.
+const PK_GRAD_KIND: u32 = 0xFFFD_FF46;
+const PK_GRAD_GEO: u32 = 0xFFFD_FF47;
+const PK_GRAD_COLORS: u32 = 0xFFFD_FF4c;
+const PK_GRAD_POS: u32 = 0xFFFD_FF4d;
 const PK_SHADER_TILEY: u32 = 0xFFFD_FF45;
 
 fn flt(v: V) -> f32 {
@@ -180,6 +186,14 @@ pub(crate) fn paint_state(vm: &Vm, v: V) -> PaintState {
             }
         }
     };
+    let gradient = if bitmap_shader.is_none() {
+        match pseudo_get(vm, h, PK_SHADER) {
+            Some(V::Ref(sh)) if sh != 0 => gradient_of(vm, sh),
+            _ => None,
+        }
+    } else {
+        None
+    };
     PaintState {
         argb: gi(PK_COLOR, 0xFF00_0000u32 as i32),
         tint_argb,
@@ -191,6 +205,7 @@ pub(crate) fn paint_state(vm: &Vm, v: V) -> PaintState {
         fake_bold: gi(PK_BOLD, 0) != 0,
         blend_mode,
         bitmap_shader,
+        gradient,
         font_key: match pseudo_get(vm, h, PK_TYPEFACE) {
             Some(V::Ref(tf)) if tf != 0 => crate::jdk::android::typeface_fontkey(vm, tf),
             _ => 0,
@@ -574,6 +589,30 @@ fn paint_argb_at(
     shader: Option<&ShaderPixels>,
 ) -> i32 {
     let Some(shader) = shader else {
+        if let Some(g) = paint.gradient {
+            // Destination-pixel coordinates stand in for shader space —
+            // shadow/edge gradients are constructed in untransformed
+            // canvas space in the drawables that use them.
+            let t = if g.kind == 2 {
+                let dx = x - g.geo[0];
+                let dy = y - g.geo[1];
+                let r = g.geo[2];
+                if r > 0.0 { (dx * dx + dy * dy).sqrt() / r } else { 1.0 }
+            } else {
+                let dx = g.geo[2] - g.geo[0];
+                let dy = g.geo[3] - g.geo[1];
+                let len2 = dx * dx + dy * dy;
+                if len2 > 0.0 {
+                    ((x - g.geo[0]) * dx + (y - g.geo[1]) * dy) / len2
+                } else {
+                    1.0
+                }
+            };
+            let base = g.color_at(t) as u32;
+            let paint_a = (paint.draw_argb() as u32) >> 24;
+            let a = (base >> 24) * paint_a / 255;
+            return (((a << 24) | (base & 0x00ff_ffff)) as i32) as i32;
+        }
         return paint.draw_argb();
     };
     let sx = shader_coord(x, shader.w, shader.tile_x);
@@ -788,6 +827,10 @@ fn raster_path_to_bitmap(
         raster_stroke_to_bitmap(vm, dst_h, &src_contours, &contours, m, paint);
         return;
     }
+    // Shader-aware fill: gradients (CardView corner/edge shadows ride
+    // drawPath) and bitmap shaders evaluate per-pixel in the path's
+    // user space — the inverse canvas matrix maps device pixels back.
+    let path_shader = shader_pixels(vm, paint);
     let even_odd = fill_type % 2 == 1;
     let inverse = fill_type >= 2;
     if crate::hotflags().opsdbg && inverse {
@@ -827,7 +870,13 @@ fn raster_path_to_bitmap(
             }
             let inside = if even_odd { parity } else { winding != 0 };
             if inside != inverse {
-                blend_paint_px(&mut out, ((yy * bw + xx) * 4) as usize, paint);
+                let i = ((yy * bw + xx) * 4) as usize;
+                if paint.gradient.is_some() || path_shader.is_some() {
+                    let (ux, uy) = inv_mat_point(m, xc, yc);
+                    blend_paint_px_at(&mut out, i, paint, ux, uy, path_shader.as_ref());
+                } else {
+                    blend_paint_px(&mut out, i, paint);
+                }
             }
         }
     }
@@ -5823,24 +5872,155 @@ fn shader_tile_mode(vm: &Vm, v: V) -> i32 {
 /// and tiling modes as pseudo state for `Paint.setShader` consumers.
 /// Sampling itself happens in the bitmap rasterizer, where destination
 /// coordinates are available.
-fn bitmapshader_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+fn bitmapshader_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     Ok(match name {
         "<init>" => {
             if let Some(V::Ref(this)) = args.first().copied() {
                 if this != 0 {
-                    if let Some(bitmap) = args.get(1).copied() {
-                        pseudo_set(vm, this, P_BITMAP_SLOT, bitmap);
+                    if class.contains("LinearGradient") || class.contains("RadialGradient") {
+                        capture_gradient(vm, class, this, args);
+                    } else {
+                        if let Some(bitmap) = args.get(1).copied() {
+                            pseudo_set(vm, this, P_BITMAP_SLOT, bitmap);
+                        }
+                        let tx = shader_tile_mode(vm, args.get(2).copied().unwrap_or(V::I32(0)));
+                        let ty = shader_tile_mode(vm, args.get(3).copied().unwrap_or(V::I32(0)));
+                        pseudo_set(vm, this, PK_SHADER_TILEX, V::I32(tx));
+                        pseudo_set(vm, this, PK_SHADER_TILEY, V::I32(ty));
                     }
-                    let tx = shader_tile_mode(vm, args.get(2).copied().unwrap_or(V::I32(0)));
-                    let ty = shader_tile_mode(vm, args.get(3).copied().unwrap_or(V::I32(0)));
-                    pseudo_set(vm, this, PK_SHADER_TILEX, V::I32(tx));
-                    pseudo_set(vm, this, PK_SHADER_TILEY, V::I32(ty));
                 }
             }
             Some(None)
         }
         _ => None,
     })
+}
+
+/// LinearGradient/RadialGradient constructors: capture geometry, stops and
+/// tile mode as pseudo state. Signatures (androidx CardView uses the
+/// colors+positions forms for its shadow/edge gradients):
+///   Linear(x0,y0,x1,y1, colors[I, positions[F, tile)
+///   Linear(x0,y0,x1,y1, color0 I, color1 I, tile)
+///   Radial(cx,cy,radius, colors[I, positions[F, tile)
+///   Radial(cx,cy,radius, color0 I, color1 I, tile)
+fn capture_gradient(vm: &mut Vm, class: &str, this: u32, args: &[V]) {
+    let kind = if class.contains("RadialGradient") { 2 } else { 1 };
+    if crate::hotflags().measdbg {
+        eprintln!("[measdbg] capture_gradient h{this} {class} kind={kind} nargs={}", args.len());
+    }
+    let f = |i: usize| -> f32 {
+        match args.get(i).copied() {
+            Some(V::F32(x)) => x,
+            Some(v) => f64v(v) as f32,
+            None => 0.0,
+        }
+    };
+    let (geo, rest) = if kind == 1 {
+        ([f(1), f(2), f(3), f(4)], 5)
+    } else {
+        ([f(1), f(2), f(3), 0.0], 4)
+    };
+    let tile_mode = shader_tile_mode(vm, args.last().copied().unwrap_or(V::I32(0)));
+    pseudo_set(vm, this, PK_GRAD_KIND, V::I32(kind));
+    for (k, g) in geo.iter().enumerate() {
+        pseudo_set(vm, this, PK_GRAD_GEO + k as u32, V::F32(*g));
+    }
+    pseudo_set(vm, this, PK_SHADER_TILEX, V::I32(tile_mode));
+    // Stops: either a colors int-array + positions float-array, or two
+    // scalar colors. Store the array/scalars raw — paint_state resolves
+    // them into the copyable snapshot.
+    match args.get(rest).copied() {
+        Some(v @ V::Ref(_)) => pseudo_set(vm, this, PK_GRAD_COLORS, v),
+        Some(v @ V::I32(_)) => pseudo_set(vm, this, PK_GRAD_COLORS, v),
+        _ => {}
+    }
+    if let Some(v) = args.get(rest + 1).copied() {
+        pseudo_set(vm, this, PK_GRAD_POS, v);
+    }
+}
+
+/// Resolve a gradient shader object's pseudo state into a copyable
+/// snapshot, or None when the object is not a captured gradient.
+fn gradient_of(vm: &Vm, sh: u32) -> Option<crate::value::GradientRef> {
+    let kind = match pseudo_get(vm, sh, PK_GRAD_KIND) {
+        Some(v) => i32v(v),
+        None => return None,
+    };
+    if kind == 0 {
+        return None;
+    }
+    let mut out = crate::value::GradientRef {
+        kind: kind as u8,
+        geo: [0.0; 4],
+        colors: [0; 8],
+        positions: [0.0; 8],
+        count: 0,
+        has_pos: false,
+        tile: i32v(pseudo_get(vm, sh, PK_SHADER_TILEX).unwrap_or(V::I32(0))).clamp(0, 2) as u8,
+    };
+    for k in 0..4 {
+        if let Some(V::F32(g)) = pseudo_get(vm, sh, PK_GRAD_GEO + k as u32) {
+            out.geo[k] = g;
+        }
+    }
+    let ints = |v: V, cap: usize| -> Vec<i32> {
+        match v {
+            V::Ref(ah) if ah != 0 => match vm.heap.get(ah) {
+                Some(Obj::Array { data, .. }) => data
+                    .iter()
+                    .take(cap)
+                    .map(|x| match x {
+                        V::I32(i) => *i,
+                        other => f64v(*other) as i32,
+                    })
+                    .collect(),
+                _ => Vec::new(),
+            },
+            V::I32(i) => vec![i],
+            _ => Vec::new(),
+        }
+    };
+    let floats = |v: V, cap: usize| -> Vec<f32> {
+        match v {
+            V::Ref(ah) if ah != 0 => match vm.heap.get(ah) {
+                Some(Obj::Array { data, .. }) => data
+                    .iter()
+                    .take(cap)
+                    .map(|x| super::flt_bits(*x))
+                    .collect(),
+                _ => Vec::new(),
+            },
+            V::I32(i) => vec![i as f32],
+            _ => Vec::new(),
+        }
+    };
+    let colors = ints(pseudo_get(vm, sh, PK_GRAD_COLORS).unwrap_or(V::I32(0)), 8);
+    let n = colors.len().min(8);
+    for (i, c) in colors.iter().enumerate() {
+        out.colors[i] = *c;
+    }
+    out.count = n as u8;
+    // Two-scalar-color constructors: the second color rides PK_GRAD_POS.
+    match pseudo_get(vm, sh, PK_GRAD_POS) {
+        Some(V::I32(c2)) if n == 1 => {
+            out.colors[1] = c2;
+            out.count = 2;
+        }
+        Some(v @ V::Ref(_)) => {
+            let pos = floats(v, 8);
+            if pos.len() == n && n > 0 {
+                for (i, pp) in pos.iter().enumerate() {
+                    out.positions[i] = *pp;
+                }
+                out.has_pos = true;
+            }
+        }
+        _ => {}
+    }
+    if crate::hotflags().measdbg && out.count >= 1 {
+        eprintln!("[measdbg] gradient_of h{sh} kind={} count={} geo={:?}", out.kind, out.count, out.geo);
+    }
+    if out.count >= 1 { Some(out) } else { None }
 }
 
 /// `Landroid/graphics/*` methods we model.
@@ -5897,8 +6077,11 @@ pub(crate) fn call(
         "Landroid/graphics/RenderNode;" | "Landroid/view/RenderNode;" => {
             rendernode_call(vm, name, args)
         }
-        "Landroid/graphics/BitmapShader;" | "Landroid/graphics/Shader;" => {
-            bitmapshader_call(vm, name, args)
+        "Landroid/graphics/BitmapShader;"
+        | "Landroid/graphics/Shader;"
+        | "Landroid/graphics/LinearGradient;"
+        | "Landroid/graphics/RadialGradient;" => {
+            bitmapshader_call(vm, class, name, args)
         }
         "Landroid/graphics/Paint;" | "Landroid/text/TextPaint;" => paint_call(vm, name, sig, args),
         "Landroid/graphics/Xfermode;" | "Landroid/graphics/PorterDuffXfermode;" => {
@@ -6522,7 +6705,7 @@ fn guest_draw_ops_impl(vm: &mut Vm, view: u32, w: i32, h: i32, expand: bool) -> 
         let scale_type = super::view::image_scale_type_index(vm, view);
         if crate::hotflags().fitdbg && cw > 100 {
             static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-            if N.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 6 {
+            if N.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 60 {
                 let vd = super::class_of(vm, V::Ref(view));
                 let dd = super::class_of(vm, V::Ref(d));
                 eprintln!(
@@ -6951,6 +7134,7 @@ impl Default for PaintState {
             fake_bold: false,
             blend_mode: 0,
             bitmap_shader: None,
+            gradient: None,
             font_key: 0,
         }
     }
@@ -7626,6 +7810,7 @@ mod tests {
             fake_bold: false,
             blend_mode: 0,
             bitmap_shader: None,
+            gradient: None,
             font_key: 0,
         };
         bitmap_blit(&mut vm, dst, (0.0, 0.0, 2.0, 2.0), (2, 2), &src, paint);
@@ -7678,6 +7863,7 @@ mod tests {
             fake_bold: false,
             blend_mode: 0,
             bitmap_shader: None,
+            gradient: None,
             font_key: 0,
         };
         let m = [5.5625, 0.0, 0.0, 0.0, 5.5625, 0.0];
@@ -7698,7 +7884,7 @@ mod tests {
             HostState::Bitmap { w: 178, h: 178, rgba: vec![0u8; 178 * 178 * 4].into() },
         );
         let blank = vec![0u8; 32 * 32 * 4];
-        let paint2 = PaintState { argb: 0, tint_argb: None, text_size: 12.0, text_scale_x: 1.0, align: 0, style: 0, stroke_w: 1.0, fake_bold: false, blend_mode: 0, bitmap_shader: None, font_key: 0 };
+        let paint2 = PaintState { argb: 0, tint_argb: None, text_size: 12.0, text_scale_x: 1.0, align: 0, style: 0, stroke_w: 1.0, fake_bold: false, blend_mode: 0, bitmap_shader: None, gradient: None, font_key: 0 };
         bitmap_blit_affine(&mut vm, dst2, m, (32, 32), &blank, paint2);
         let Some(Obj::Host { state: HostState::Bitmap { rgba: r2, .. }, .. }) = vm.heap.get(dst2) else {
             panic!("dst2 bitmap missing");

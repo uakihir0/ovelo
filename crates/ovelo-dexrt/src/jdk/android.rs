@@ -19252,7 +19252,7 @@ fn typed_array_color(vm: &mut Vm, h: u32, index: i32) -> Option<i32> {
             // CardView style is exactly `?android:colorBackgroundFloating`,
             // and without this arm every unstyled card fell back to the
             // paint-default opaque black.
-            if let Some(c) = crate::res::framework_attr_color(ev.data) {
+            if let Some(c) = vm.apk_res.as_ref().map(|r| crate::res::framework_attr_color_themed(r, vm.theme_id, ev.data)).unwrap_or_else(|| crate::res::framework_attr_color(ev.data)) {
                 return Some(c as i32);
             }
         }};
@@ -19454,7 +19454,7 @@ fn resolve_color_id_impl(vm: &mut Vm, res_id: u32, chain: Option<&[u32]>) -> u32
                             _ => break,
                         },
                         None => {
-                            if let Some(c) = crate::res::framework_attr_color(attr) {
+                            if let Some(c) = vm.apk_res.as_ref().map(|r| crate::res::framework_attr_color_themed(r, vm.theme_id, attr)).unwrap_or_else(|| crate::res::framework_attr_color(attr)) {
                                 final_color = Some(c);
                             }
                             break;
@@ -27083,7 +27083,7 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                         let mut cur = ev.data;
                         for _ in 0..8 {
                             if let Some(c) = if ev.data_type == 0x02 {
-                                crate::res::framework_attr_color(cur)
+                                vm.apk_res.as_ref().map(|r| crate::res::framework_attr_color_themed(r, vm.theme_id, cur)).unwrap_or_else(|| crate::res::framework_attr_color(cur))
                             } else {
                                 crate::res::framework_color(cur)
                             } {
@@ -32645,7 +32645,20 @@ fn preference_fragment_view(vm: &mut Vm, fragment: u32) -> V {
     pseudo_set(vm, root, view::P_PAD_R, V::I32(16));
     pseudo_set(vm, root, view::P_PAD_T, V::I32(12));
     pseudo_set(vm, root, view::P_PAD_B, V::I32(12));
-    pseudo_set(vm, root, view::P_BGCOLOR, V::I32(0xffff_ffffu32 as i32));
+    // No background of its own: AOSP preference containers are transparent
+    // and the themed window background shows through — the hardcoded white
+    // inverted every dark-themed settings screen (blitzmail, cont.10451).
+    let pref_title_color = crate::theme_color_apk(vm, 0x0101_0036)
+        .or_else(|| crate::theme_color(vm, 0x0101_0036))
+        .unwrap_or(0xff21_2121) as i32;
+    let pref_summary_color = crate::theme_color_apk(vm, 0x0101_0038)
+        .or_else(|| crate::theme_color(vm, 0x0101_0038))
+        .unwrap_or(0xff75_7575) as i32;
+    // AOSP material preference styling colors category headers with the
+    // theme accent (orange section headers in the blitzmail oracle).
+    let pref_category_color = crate::theme_color_named(vm, "colorAccent")
+        .or_else(|| crate::theme_color_apk(vm, 0x0101_0435))
+        .unwrap_or(0xff76_7676) as i32;
     for el in doc.iter() {
         let is_category = el.name == "PreferenceCategory";
         let is_preference = el.name.ends_with("Preference");
@@ -32660,7 +32673,7 @@ fn preference_fragment_view(vm: &mut Vm, fragment: u32) -> V {
             continue;
         }
         if is_category {
-            let head = pref_text_view(vm, &title, 13.0, 0xff76_7676u32 as i32);
+            let head = pref_text_view(vm, &title, 13.0, pref_category_color);
             pseudo_set(vm, head, view::P_PAD_T, V::I32(14));
             pseudo_set(vm, head, view::P_PAD_B, V::I32(6));
             view::attach(vm, root, V::Ref(head));
@@ -32674,7 +32687,7 @@ fn preference_fragment_view(vm: &mut Vm, fragment: u32) -> V {
         pseudo_set(vm, row, view::P_LP_HEIGHT, V::I32(-2));
         pseudo_set(vm, row, view::P_PAD_T, V::I32(10));
         pseudo_set(vm, row, view::P_PAD_B, V::I32(10));
-        let title_h = pref_text_view(vm, &title, 16.0, 0xff21_2121u32 as i32);
+        let title_h = pref_text_view(vm, &title, 16.0, pref_title_color);
         view::attach(vm, row, V::Ref(title_h));
         if let Some(summary) = el
             .android("summary")
@@ -32736,7 +32749,7 @@ fn preference_fragment_view(vm: &mut Vm, fragment: u32) -> V {
                     }
                 }
             }
-            let summary_h = pref_text_view(vm, &summary, 13.0, 0xff75_7575u32 as i32);
+            let summary_h = pref_text_view(vm, &summary, 13.0, pref_summary_color);
             pseudo_set(vm, summary_h, view::P_PAD_T, V::I32(2));
             view::attach(vm, row, V::Ref(summary_h));
         }

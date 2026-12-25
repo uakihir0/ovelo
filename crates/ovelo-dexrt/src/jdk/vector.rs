@@ -1987,7 +1987,7 @@ pub(crate) fn resolve_ref_color(rv: RCtx<'_>, id: u32) -> Option<u32> {
             // the app arsc, so the theme walk misses — resolve against
             // the AOSP default-theme values instead of dead-ending the
             // whole chain (white toolbar menu icons, cont.1046).
-            return crate::res::framework_attr_color(cur);
+            return crate::res::framework_attr_color_themed(rv.res, rv.theme, cur);
         };
         match entry_color_depth(res, ev, 0, Some(rv.theme)) {
             Some(c) => return Some(c),
@@ -1995,7 +1995,7 @@ pub(crate) fn resolve_ref_color(rv: RCtx<'_>, id: u32) -> Option<u32> {
             None => return None,
         }
     }
-    crate::res::framework_attr_color(cur)
+    crate::res::framework_attr_color_themed(rv.res, rv.theme, cur)
 }
 
 fn entry_color_depth(

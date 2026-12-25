@@ -1198,6 +1198,13 @@ pub struct DexViewInfo {
     /// track — the accent is the theme's colorControlActivated/colorAccent,
     /// which tints fill and thumb in AOSP's material seekbar drawable.
     pub seek: Option<(i32, i32, u32)>,
+    /// Spinner dropdown caret tint when the host must paint the chrome —
+    /// appcompat/framework spinners on v21+ carry the Material caret in
+    /// their style background (a framework asset no apk ships), and the
+    /// resolution chain otherwise yields no visual at all (hertz lane,
+    /// cont.10452). `None` when the view is not a spinner or already
+    /// carries an explicit background drawable of its own.
+    pub spinner_caret: Option<u32>,
     /// Circular ProgressBar ring parameters for host rendering — a
     /// level-driven partial sweep can never be a static rasterization,
     /// so the host leaf re-renders the arc per frame (cont.10229).
@@ -4957,6 +4964,29 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
     } else {
         None
     };
+    // Spinner caret chrome: v21+ appcompat legitimately aliases its
+    // library spinnerStyle to the framework attr (verified in hertz's
+    // compiled tables — Base.V21.Theme.AppCompat binds dt=0x2 ->
+    // 0x01010081), and the framework Material spinner background lives in
+    // framework assets no apk carries. AOSP's resting visual is ONLY the
+    // caret — the layer-list's ripple item is transparent at rest — so a
+    // spinner with no materialized background drawable of its own shows
+    // exactly the caret, tinted colorControlNormal and positioned
+    // end|center_vertical per ic_spinner_caret/spinner_background_material.
+    let spinner_caret = if vm.extends_named(&desc, "Spinner") || desc.contains("Spinner") {
+        let has_bg = matches!(pseudo_get(vm, h, P_BACKGROUND_DRAWABLE), Some(V::Ref(d)) if d != 0)
+            || pseudo_get(vm, h, P_BGRES).is_some();
+        if has_bg {
+            None
+        } else {
+            Some(
+                crate::theme_color_named(vm, "colorControlNormal")
+                    .unwrap_or(0x8a00_0000),
+            )
+        }
+    } else {
+        None
+    };
     let ring = if seek.is_none() && is_progress_bar_desc(vm, &desc) {
         ring_spec_for(vm, h)
     } else {
@@ -5265,6 +5295,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         ellipsize,
         single_line,
         seek,
+        spinner_caret,
         ring,
         adapter_row: pseudo_get(vm, h, P_ADAPTER_ROW_PARENT).is_some(),
         compound_checked: if is_compound {
@@ -12988,11 +13019,25 @@ pub(crate) fn call(
             // UNSPECIFIED at the interception point so every measure path
             // (including dex behavior dispatches) is covered. Env-gated.
             let mut args_owned;
-            let args = if std::env::var("OVELO_ZEROH_UNSPEC").is_ok() {
+            let args = if std::env::var("OVELO_ZEROH_UNSPEC").is_ok()
+                || std::env::var("OVELO_ZEROW_UNSPEC").is_ok()
+            {
                 args_owned = args.to_vec();
-                if let Some(V::I32(h)) = args_owned.get_mut(2) {
-                    if (*h as u32 & 0xC000_0000) == 0x8000_0000 && (*h & 0x3FFF_FFFF) == 0 {
-                        *h = 0;
+                if std::env::var("OVELO_ZEROH_UNSPEC").is_ok() {
+                    if let Some(V::I32(h)) = args_owned.get_mut(2) {
+                        if (*h as u32 & 0xC000_0000) == 0x8000_0000 && (*h & 0x3FFF_FFFF) == 0 {
+                            *h = 0;
+                        }
+                    }
+                }
+                // Same diagnostic for the width lane (cont.10463): the
+                // wrap family measures text at AtMost(0) — rewrite to
+                // UNSPECIFIED so the natural width surfaces.
+                if std::env::var("OVELO_ZEROW_UNSPEC").is_ok() {
+                    if let Some(V::I32(w)) = args_owned.get_mut(1) {
+                        if (*w as u32 & 0xC000_0000) == 0x8000_0000 && (*w & 0x3FFF_FFFF) == 0 {
+                            *w = 0;
+                        }
                     }
                 }
                 &args_owned[..]
@@ -14193,7 +14238,16 @@ pub(crate) fn call(
             }
             Some(Some(V::I32(hv)))
         }
-        "getMeasuredWidth" => Some(Some(V::I32(pint(vm, this, P_MEAS_W) & 0x00FF_FFFF))),
+        "getMeasuredWidth" => {
+            if crate::hotflags().measdbg {
+                eprintln!(
+                    "[measdbg] getMeasuredWidth h{this} {} -> {}",
+                    class_of(vm, V::Ref(this)),
+                    pint(vm, this, P_MEAS_W) & 0x00FF_FFFF
+                );
+            }
+            Some(Some(V::I32(pint(vm, this, P_MEAS_W) & 0x00FF_FFFF)))
+        }
         "getMeasuredHeight" => {
             if crate::hotflags().measdbg {
                 eprintln!(
@@ -14231,9 +14285,21 @@ pub(crate) fn call(
         }
         "getMeasuredWidthAndState" => Some(Some(V::I32(pint(vm, this, P_MEAS_W)))),
         "getMeasuredHeightAndState" => Some(Some(V::I32(pint(vm, this, P_MEAS_H)))),
-        "getPaddingLeft" | "getPaddingStart" => Some(Some(V::I32(view_padding(vm, this).0))),
+        "getPaddingLeft" | "getPaddingStart" => {
+            let pv = view_padding(vm, this).0;
+            if crate::hotflags().measdbg && class_of(vm, V::Ref(this)).contains("ActionMenu") {
+                eprintln!("[measdbg] padL h{this} {} -> {pv}", class_of(vm, V::Ref(this)));
+            }
+            Some(Some(V::I32(pv)))
+        }
         "getPaddingTop" => Some(Some(V::I32(view_padding(vm, this).1))),
-        "getPaddingRight" | "getPaddingEnd" => Some(Some(V::I32(view_padding(vm, this).2))),
+        "getPaddingRight" | "getPaddingEnd" => {
+            let pv = view_padding(vm, this).2;
+            if crate::hotflags().measdbg && class_of(vm, V::Ref(this)).contains("ActionMenu") {
+                eprintln!("[measdbg] padR h{this} {} -> {pv}", class_of(vm, V::Ref(this)));
+            }
+            Some(Some(V::I32(pv)))
+        }
         "getPaddingBottom" => Some(Some(V::I32(view_padding(vm, this).3))),
         // No host-side compound drawable insets yet; until those exist
         // the compound padding is the view padding. Material's
@@ -18798,14 +18864,17 @@ pub(crate) fn theme_attr_entry(vm: &Vm, attr_id: u32) -> Option<ovelo_apk::arsc:
         // primary/secondary_text_light constants. Apps referencing
         // `?android:attr/colorForeground` for text/ripple colors
         // otherwise dead-end into NotFoundException spam.
-        let fw_color: Option<u32> = match ev.data {
+        // Dark themes read the dark framework palette (blitzmail lane,
+        // cont.10450): theme_chain_is_dark walks the chain names — the
+        // light table stays for everything else.
+        let fw_color: Option<u32> = crate::res::framework_attr_color_themed(res, vm.theme_id, ev.data).or_else(|| match ev.data {
             0x01010030 => Some(0xff00_0000), // colorForeground
             0x01010206 => Some(0xffff_ffff), // colorForegroundInverse
             0x01010031 => Some(0xffff_ffff), // colorBackground
             0x01010036 => Some(0xde00_0000), // textColorPrimary
             0x01010038 => Some(0x8a00_0000), // textColorSecondary
             _ => None,
-        };
+        });
         if let Some(color) = fw_color {
             return Some(ovelo_apk::arsc::EntryValue {
                 data_type: 0x1c,
@@ -21074,6 +21143,49 @@ fn view_text_layout(vm: &mut Vm, this: u32) -> V {
     layout
 }
 
+/// Widget-style-chain textSize resolution, mirroring caps_from_style_chain:
+/// the button-family widget styles almost never declare textSize directly —
+/// it sits on their textAppearance (Material textSize is 14sp there) — so
+/// the hop goes style → textAppearance reference → appearance's textSize,
+/// with TYPE_ATTRIBUTE appearance references resolved against the theme.
+fn tsize_from_widget_style(vm: &mut Vm, this: u32, desc: &str) -> Option<f32> {
+    const TEXT_SIZE_FW: u32 = 0x0101_0095;
+    const TEXT_APPEARANCE: u32 = 0x0101_0034;
+    let theme = view_theme(vm, this);
+    let style = themed_widget_style_in(vm, desc, theme)?;
+    let res = vm.apk_res.as_ref()?;
+    fn dimen_of(res: &crate::res::ApkResources, ev: &ovelo_apk::arsc::EntryValue) -> Option<f32> {
+        match ev.data_type {
+            0x01 if ev.data != 0 => res.dimen(ev.data),
+            0x05 => Some(crate::res::typed_px(ev)),
+            _ => None,
+        }
+    }
+    let size_item = |res: &crate::res::ApkResources, sid: u32| -> Option<f32> {
+        res.style_item(sid, TEXT_SIZE_FW)
+            .and_then(|ev| dimen_of(res, ev))
+            .or_else(|| {
+                let aid = res.attr_id_named("textSize")?;
+                res.style_item(sid, aid).and_then(|ev| dimen_of(res, ev))
+            })
+            .filter(|px| (0.5..512.0).contains(px))
+    };
+    if let Some(px) = size_item(res, style) {
+        return Some(px);
+    }
+    let ev = res.style_item(style, TEXT_APPEARANCE)?.clone();
+    match ev.data_type {
+        // `?attr/textAppearanceButton` — theme-resolved, mirroring the
+        // caps chain (M3 buttons wire their appearances this way).
+        0x02 => {
+            let sid = theme_style_ref(res, theme, ev.data)?;
+            size_item(res, sid)
+        }
+        0x01 if ev.data != 0 => size_item(res, ev.data),
+        _ => None,
+    }
+}
+
 fn view_text_size(vm: &mut Vm, this: u32) -> f32 {
     match pseudo_get(vm, this, P_TSIZE) {
         Some(V::F32(f)) => Some(f),
@@ -21101,6 +21213,28 @@ fn view_text_size(vm: &mut Vm, this: u32) -> f32 {
                 .and_then(|r| r.style_item(id as u32, 0x0101_0095))
                 .and_then(|ev| style_dimen_px(vm, ev)),
             _ => None,
+        }
+    })
+    .or_else(|| {
+        // Widget style chain: the material button family carries textSize
+        // on its textAppearance (14sp) rather than as a view attribute —
+        // unresolved it fell through to the 16px default and every
+        // material button rendered oversized text that wrapped inside its
+        // own width (mobileledger CREATE PROFILE/RESTORE, openchaoschess
+        // menu buttons, cont.10463).
+        let desc = class_of(vm, V::Ref(this));
+        let textish = desc.contains("Button")
+            || desc.contains("TextView")
+            || desc.contains("EditText")
+            || vm.assignable_desc(&desc, "Landroid/widget/TextView;");
+        if textish {
+            let px = tsize_from_widget_style(vm, this, &desc);
+            if let Some(px) = px {
+                pseudo_set(vm, this, P_TSIZE, V::F32(px));
+            }
+            px
+        } else {
+            None
         }
     })
     .unwrap_or(16.0)
@@ -30388,21 +30522,77 @@ fn legacy_chrome_text_view(vm: &mut Vm, key: u32, ab: u32, size: f32, color: i32
 /// label the first time it is requested. This is the same initialization
 /// Android performs while attaching the activity, and it is cached so a
 /// later explicit `setTitle` can replace exactly one value.
+/// Process-wide manifest-label cache: the APK parse (manifest +
+/// resources.arsc) costs hundreds of milliseconds and title resolution
+/// runs on the first-paint path. Keyed by package so multi-app sessions
+/// stay correct; entries never change within a process lifetime.
+fn label_cache() -> std::sync::MutexGuard<'static, std::collections::HashMap<String, (Option<String>, Option<String>)>> {
+    static M: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, (Option<String>, Option<String>)>>> =
+        std::sync::OnceLock::new();
+    M.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
+        .lock()
+        .unwrap()
+}
+
+fn label_apk_bytes(vm: &Vm, pkg: &str) -> Option<Vec<u8>> {
+    vm.installed_apk_paths
+        .get(pkg)
+        .and_then(|path| std::fs::read(path).ok())
+}
+
+fn activity_label_cached(vm: &Vm, pkg: &str, cls: &str) -> Option<String> {
+    let key = format!("{pkg}/{cls}");
+    if let Some((act, _)) = label_cache().get(&key) {
+        return act.clone();
+    }
+    let v = label_apk_bytes(vm, pkg)
+        .and_then(|b| crate::package_activity_label(&b, cls));
+    label_cache().insert(key, (v.clone(), None));
+    v
+}
+
+fn package_label_cached(vm: &Vm, pkg: &str) -> Option<String> {
+    let key = format!("{pkg}#app");
+    if let Some((act, _)) = label_cache().get(&key) {
+        return act.clone();
+    }
+    let v = label_apk_bytes(vm, pkg)
+        .and_then(|b| crate::package_label(&b));
+    label_cache().insert(key, (v.clone(), None));
+    v
+}
+
 pub(crate) fn activity_title(vm: &mut Vm, activity: u32) -> V {
     if let Some(v @ V::Ref(existing)) = pseudo_get(vm, activity, P_ACTIVITY_TITLE) {
         if existing != 0 {
             return v;
         }
     }
-    let label = vm
-        .guest_package
-        .clone()
-        .and_then(|pkg| {
-            vm.installed_apk_paths
-                .get(&pkg)
-                .and_then(|path| std::fs::read(path).ok())
-                .and_then(|bytes| crate::package_label(&bytes))
+    // PackageItemInfo precedence: the activity's own android:label wins
+    // over the application label (house.of.cards "Lobby",
+    // batterycalibrate "WizardActivity"). The manifest/resource parse is
+    // process-cached per class — reparsing the APK on every title query
+    // stalled first paint by seconds (hoc blank-content regression).
+    let activity_class = {
+        let desc = class_of(vm, V::Ref(activity));
+        if desc.starts_with('L') && desc.ends_with(';') {
+            Some(desc[1..desc.len() - 1].replace('/', "."))
+        } else {
+            None
+        }
+    };
+    let pkg_name = vm.guest_package.clone().unwrap_or_default();
+    let label_off = std::env::var_os("OVELO_NOLABEL").is_some();
+    let resolved = if label_off {
+        None
+    } else {
+        activity_class.as_deref().and_then(|cls| {
+            activity_label_cached(vm, &pkg_name, cls)
         })
+    };
+    let label = resolved
+        .filter(|l| !l.is_empty())
+        .or_else(|| if label_off { None } else { package_label_cached(vm, &pkg_name) })
         .unwrap_or_else(|| {
             vm.guest_package
                 .as_deref()
@@ -32124,6 +32314,9 @@ fn menu_item_visible(vm: &mut Vm, ih: u32, vis: i32) {
 /// Forward showAsAction to a real dex MenuItemImpl. The host fallback
 /// store alone is invisible to ActionMenuPresenter's item partitioning.
 fn menu_item_show_as(vm: &mut Vm, ih: u32, flags: i32) {
+    if crate::hotflags().measdbg {
+        eprintln!("[measdbg] showAsAction h{ih} flags={flags}");
+    }
     pseudo_set(vm, ih, P_MENU_SHOW_AS, V::I32(flags));
     if let Some(V::Ref(parent)) = pseudo_get(vm, ih, P_SUBMENU_ITEM) {
         if parent != 0 {

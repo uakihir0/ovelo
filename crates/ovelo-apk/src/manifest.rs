@@ -530,6 +530,10 @@ pub struct ManifestInfo {
     pub activity_themes: std::collections::HashMap<String, u32>,
     /// `activity/@android:screenOrientation` values by qualified activity name.
     pub activity_orientations: std::collections::HashMap<String, i64>,
+    /// `activity/@android:label` values by qualified activity name — the
+    /// activity label wins over the application label for the title bar
+    /// (PackageItemInfo.loadLabel precedence).
+    pub activity_labels: std::collections::HashMap<String, Value>,
     /// `application/@android:icon` resource id — the launcher icon.
     pub icon: Option<u32>,
     /// `application/@android:label` — a string resource reference or a
@@ -805,7 +809,17 @@ pub fn parse_manifest(b: &[u8]) -> Result<ManifestInfo> {
                         info.activity_themes.insert(q.clone(), *t);
                     }
                     if let Some(o) = el.android_int("screenOrientation") {
-                        info.activity_orientations.insert(q, o);
+                        info.activity_orientations.insert(q.clone(), o);
+                    }
+                    if let Some(v) = el.android("label") {
+                        let lv = match v {
+                            Value::Reference(r) => Some(Value::Reference(*r)),
+                            Value::Str(st) => Some(Value::Str(st.clone())),
+                            _ => None,
+                        };
+                        if let Some(lv) = lv {
+                            info.activity_labels.insert(q, lv);
+                        }
                     }
                 }
             }
