@@ -74944,3 +74944,22 @@ oracle title-case — textAllCaps lane inverted (the material style must
 be dropping textAllCaps=false or a legacy button defaulting caps);
 (c) appbar app-icon and teal divider missing. Not counted. Note the
 textAllCaps lane likely affects legacy/holo buttons broadly.
+
+## cont.10395 — textAllCaps lane root analysis
+
+childmonitor's mixed-case oracle buttons vs ovelo's caps: the defaulting
+at view.rs make_view_named (~16041) and the factory-mirror (~15946) is
+`attr_caps.unwrap_or(is_buttonish)` — every Button-class view defaults
+to CAPS unless the XML attr explicitly overrides. The comment justifies
+it via Widget.Material.Button, but childmonitor is a Holo-dark-style
+app whose oracle shows mixed case — the blanket class-name default is
+wrong wherever the actual widget style doesn't declare caps. PROPER
+fix: caps must resolve through the widget style chain (defStyleAttr
+buttonStyle -> theme -> Widget.xxx.Button textAllCaps) rather than a
+class-name guess; the guess should at most be a fallback when style
+resolution yields nothing. Check first what childmonitor's buttons
+declare (obfuscated res — scan layout docs by type_name 'layout'
+looking for Button elements with/without textAllCaps and their style
+attrs). Same two-source pattern as the shapeAppearance fix (cont.1032x):
+the style resolution probably already has the answer and the guess
+overrides it.
