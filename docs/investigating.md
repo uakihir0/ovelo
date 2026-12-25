@@ -74133,3 +74133,23 @@ match). Honest visual residuals: result text is left-aligned vs the
 oracle's right-aligned (textAlignment/gravity lane), borders slightly
 heavier. Pseudo-key collisions are test-enforced globally — new keys
 must be scanned against ALL modules (P_LALIGN et al. hide in text.rs).
+
+## cont.10331 — near-miss catalogue: nztides, trellowidget, secureotp
+
+- **nztides**: tide table + ASCII graph + live data all render matching
+  the oracle row-for-row. Sole visible deviation: timezone label —
+  oracle "PST", ovelo "GMT-08:00" on every row. The fixed-offset zone
+  id is a deliberate tradeoff (desugared java.time ships no tzdb, so
+  real IANA ids crash ZoneId.systemDefault) — resolving display names
+  for the offset-equivalent IANA zone without breaking the desugared
+  path is the open lane. NOT counted under the strict visual standard.
+- **trellowidget**: settings list renders structurally but hits the
+  "# NULL" color-preference lane (shares the null-string family with
+  coverfetch) plus washed-out button fill.
+- **secureotp**: renders well structurally in ovelo BUT crashes on the
+  apksim oracle itself (FATAL EXCEPTION) — oracle-unverifiable, parked.
+- **scorehub re-probe**: rows now render images+text+chevrons, but
+  oracle comparison shows (a) MaterialCardView rounded cards with
+  margins vs ovelo's flat full-width rows (the dex-drawable lane, still
+  the big fish), (b) thumbnail images too wide overlapping row text
+  ends, (c) app bar icon doubling/overlap (toolbar measurement lane).
