@@ -76546,3 +76546,34 @@ P_MEAS_W-time the width was already compressed — favoring theory (a)
 or an earlier host pass — over pure layout compression. Exact fork
 recorded for continuation. Count unchanged 593; sweep idx 1530+
 running, oracle pipeline operational.
+
+cont.10485 — measure-lane BREAKTHROUGH: frame-level numbers isolate the gap
+============================================================================
+Decisive openchaoschess forensics (msrdbg extended to the obfuscated
+Lb/b/h family — patch in tree, uncommitted instrumentation):
+MEASUREMENT IS NOT THE COMPRESSOR. msrdbg arm-result shows the text
+widgets measure WIDE: h350 meas=379x60, h397 meas=356x48 inside generous
+AT_MOST specs. Frame assignments confirm per-content widths: SOLO PLAY
+button 143px, HOST GAME 155, JOIN GAME 146, ABOUT 98, ISSUES 99, QUIT 88
+— wrap_content measuring works and varies by text length.
+THE GAP IS ABSOLUTE, NOT CONSISTENCY-ONLY: oracle pills are uniformly
+~170-180px wide single-line; ovelo's 143px for the same "SOLO PLAY"
+wraps to two lines. Arithmetic: width 143 - button padding (~32-48)
+leaves ~95-111 for text — borderline-exact for the string, so tiny
+padding/inset asymmetries flip the wrap. But the deeper discrepancy is
+absolute: oracle measures the SAME text+padding ~30-40px wider.
+Candidate root: AOSP MaterialButton measurement includes the background
+inset (insetLeft/insetRight from the button drawable, typically 4-8dp
+each) plus minWidth padding that ovelo's host measure does not add;
+the obfuscated buttons measure through dex onMeasure consuming host
+text-width hooks — the inset contribution chain is the next read.
+Both lanes consume the same fonts.char_advances, so measure-vs-draw
+inflation theories are mostly dead; what remains is (a) inset/padding
+accounting in measurement, (b) possible text-size resolution mismatch
+between measure (view_text_size) and draw. Frames for the three logo
+image views h437/h474/h494 ALL OVERLAP at 144,210,267,333 — the logo
+stack also mislays (only one should be visible or they should stagger),
+a separate small layout defect worth its own probe.
+Exact next step: log padding/inset/ts triple at measure time for one
+Lb/b/h/f button and compare against the AOSP MaterialButton measurement
+formula. Count unchanged 593.

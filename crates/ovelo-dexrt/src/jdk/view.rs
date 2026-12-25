@@ -13362,7 +13362,7 @@ pub(crate) fn call(
             };
             let msr_cls = msr_cls || {
                 let c = class_of(vm, V::Ref(this));
-                c.starts_with("Ll/k")
+                c.starts_with("Ll/k") || c.starts_with("Lb/b/h")
             };
             if msr_cls {
                 let caller = vm
