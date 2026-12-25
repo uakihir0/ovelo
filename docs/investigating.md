@@ -74665,3 +74665,13 @@ writeback residual (nfcalarmclock — closest near-miss), futharkboard
 header structure (cont.10370-71), bikalo font variant, switch
 rendering, outlined-card stroke, dialog width. Resources.getFont +
 ColorDrawable + framework-attr dead-end lanes landed this window.
+
+## cont.10373 — forro_lyrics near-miss: two micro-lanes from counting
+
+forro_lyrics matches oracle remarkably: appbar, grey button list, text,
+positions all aligned. Remaining visible deviations: (a) an erroneous
+circular icon at the appbar's top-left where oracle has none — either a
+wrongly-present home/up affordance or a broken vector rendering as a
+circle; (b) the overflow ellipsis renders faint-grey vs oracle's dark —
+icon tint micro-lane. Closest small-app near-miss after nfcalarmclock.
+Not counted under the strict standard.
