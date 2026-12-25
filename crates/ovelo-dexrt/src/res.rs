@@ -720,6 +720,9 @@ impl ApkResources {
             match v.data_type {
                 0x01 => cur = v.data,
                 0x10 | 0x11 => return Some((v.data as i32) as i64),
+                // TYPE_INT_BOOLEAN — bool resources (the M2/M3
+                // textAllCaps indirection dereferences to one).
+                0x12 => return Some((v.data != 0) as i64),
                 _ => return None,
             }
         }
