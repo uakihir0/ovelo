@@ -74376,3 +74376,12 @@ inconclusive (flaky probe output — worth redoing with OVELO_IMGDRAW=1
 on com.vermont.possin). send2car catalogued: overlapping form layout,
 not near-miss. NOTE: sweep keeps dying — restarted at 589; check
 pgrep batchsweep when probes come back empty.
+
+## cont.10348 — vesandroidimagecompare catalog: circular-picker lane
+
+Oracle shows two large circular grey image-pickers with embedded
+icons plus rows of orange action buttons; ovelo renders only the
+title/gear/bare text — the entire circular-picker content missing.
+The circular grey ImageButton lane (large rounded image buttons with
+vector content) is the shared root candidate — same family as the
+MaterialCardView/icon-background cluster. Not near-miss; catalogued.
