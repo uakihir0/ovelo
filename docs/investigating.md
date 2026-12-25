@@ -74327,3 +74327,12 @@ icon chars with empty glyphs; needs the coverage-vs-.notdef question
 answered (unclear whether regression or pre-existing instability, the
 icons varied across probes before this lane too). The photo asset,
 appbar color and circular-FAB lanes are still open for babyphone.
+
+## cont.10344 — babyphone photo lane: silent non-load, parked
+
+The frame ImageView never receives any bitmap transfer; no
+BitmapFactory.decode fires, no asset open of baby.jpg fires, no
+exceptions in probe stderr. The photo load path is silent — either a
+resource-bitmap resolution failure or a path that never executes.
+Parked as single-app depth; the ovelo-side evidence is in
+/tmp/bperr7.txt imgdraw logs (16x16 icon only, no large bitmaps).
