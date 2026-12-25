@@ -74361,3 +74361,18 @@ lane — likely shared across modern apps. Not counted. Evidence:
   oracle is light — NOT the uiMode lane (this Mac is light-mode and
   day_mode resolves correctly); the app's theme color resolution
   itself mis-resolves. Parked pending a cleaner reproduction.
+
+## cont.10347 — possin near-miss + bundled-bitmap lane forming
+
+possin (LCTerm) renders a rich main screen (red banner, settings grid
+with colored icons, transactions). Vs oracle: (a) the maneki-neko
+bitmap in the red banner is MISSING — second instance of the
+bundled-bitmap-missing pattern after babyphone's photo (both are PNG/
+WebP/JPG bitmaps that never transfer to their ImageViews; messagefinder's
+illustration DID transfer, so the lane is conditional — format?
+size? load path?); (b) oracle shows a tutorial overlay ovelo doesn't;
+(c) minor truncations. Probe-investigation of the cat transfer was
+inconclusive (flaky probe output — worth redoing with OVELO_IMGDRAW=1
+on com.vermont.possin). send2car catalogued: overlapping form layout,
+not near-miss. NOTE: sweep keeps dying — restarted at 589; check
+pgrep batchsweep when probes come back empty.
