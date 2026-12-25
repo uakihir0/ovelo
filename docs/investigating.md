@@ -77480,3 +77480,13 @@ cont.10522 (nav-icon type-scan + framework colored-button + edittext underline �
 **Remaining blocker (evidence chain):** the tint never lands because (1) material NavigationBarItemView tints via DrawableCompat.wrap + wrapped.setTintList — androidx dex classes whose method overrides shadow host interception (virtual dispatch resolves dex implementations first; intercepts only win for framework-skeleton classes); (2) host renders vectors from an ahead-of-time raster, so the dex-side tint bookkeeping is invisible either way; (3) decisive test: zero [tintset] intercept hits in sensorkraken EVEN WITH OVELO_VECFORCEHOST — the setTintList call never reaches any host-visible lane, so either the androidx wrapper keeps the tint internally (isCompatTintEnabled branch) or material never applies it in this app. Next investigation step: trace whether NavigationBarItemView.setIconTintList executes at all (dex-internal — needs a method-entry probe on the material class) and which branch WrappedDrawableApi21 takes given ovelo's reported API level. Candidate correct fixes: preempt dex overrides for a curated set of androidx drawable classes when the object is a host-rasterized shell, or capture itemIconTint at the nav-view inflation lane and apply at render time statefully.
 
 **Do not regress:** the propagation infrastructure is state-of-the-art correct regardless — keep it.
+
+## cont.10528 — breadth r20 adjudications: poker, snd, meditationassistant + vector-scale evidence
+
+**snd/WebRadio (near-miss — one lane away).** Essentially pixel-level: blue toolbar with headphone logo, TechnoBase.fm row with speaker icon + dropdown chevron, PLAY button all match. SINGLE blocking defect: toolbar title renders dark-on-blue vs oracle white — the toolbar title-text-color lane (textColorPrimary on dark toolbar surface). Narrow lane, high value.
+
+**poker (near-miss).** Toolbar/dark surface/instruction card text/DISMISS/two FABs all correct. Blocking: headline typography renders body-size vs oracle headline-large (textAppearance lane); DISMISS renders filled-gray vs oracle borderless text button.
+
+**meditationassistant (theme lane — new evidence).** App is holo-DARK themed but ovelo renders light surfaces — distinct from system-dark-mode divergence: the app's own dark theme isn't applying to backgrounds. Oracle also shows its tutorial overlay state.
+
+**contactevents vector-scale evidence:** chevron tvblit stretches 24x24 source to measured 56x56. Per AOSP fitCenter upscale-to-fit IS correct behavior — the visible jaggy doubling comes from rasterizing the vector at intrinsic size then nearest-upscaling, vs device rasterizing at draw size. Lane: size-aware vector rasterization (re-raster at render size rather than bitmap-upscale).
