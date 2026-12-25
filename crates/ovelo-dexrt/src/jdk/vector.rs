@@ -17,6 +17,12 @@ use crate::Vm;
 
 use super::{arr, host, pseudo_get, pseudo_set, P_BITMAP_SLOT, P_DRAW_COLOR, P_INTRINSIC_H, P_INTRINSIC_W, P_LAYERS};
 
+/// Marks a drawable object whose pixels the host rasterized ahead of
+/// time (vector/bitmap shells). Virtual tint/state calls on these are
+/// preempted to the host lanes because the dex implementation's
+/// bookkeeping never reaches the host-rendered raster.
+pub(crate) const P_RASTER_SHELL: u32 = u32::MAX - 5170;
+
 /// Resources + theme the decode/color helpers consume — a `Vm` is not
 /// needed, so foreign APK resources (installed-app icons) go through
 /// the same path.
@@ -1141,6 +1147,7 @@ fn drawable_for_res_pkg_inner(vm: &mut Vm, res_id: u32, pkg: Option<&str>) -> V 
                     eprintln!("[vecraster] res {res_id:#x} {rn} -> drawable h{dh} bmp h{bmp} {w}x{h}");
                 }
                 pseudo_set(vm, dh, P_BITMAP_SLOT, V::Ref(bmp));
+                pseudo_set(vm, dh, P_RASTER_SHELL, V::I32(1));
                 if let Some((iw, ih)) = intrinsic {
                     if iw > 0 {
                         pseudo_set(vm, dh, P_INTRINSIC_W, V::I32(iw as i32));
@@ -1166,6 +1173,7 @@ fn drawable_for_res_pkg_inner(vm: &mut Vm, res_id: u32, pkg: Option<&str>) -> V 
                 };
                 for hnd in nested {
                     pseudo_set(vm, hnd, P_BITMAP_SLOT, V::Ref(bmp));
+                    pseudo_set(vm, hnd, P_RASTER_SHELL, V::I32(1));
                 }
                 if is_layer {
                     record_layer_items(vm, dh, res_id, pkg);

@@ -17564,6 +17564,34 @@ impl Vm {
                         ))
                     }
                 };
+                // Raster-shell preemption: vector/bitmap drawables the host
+                // rasterized ahead of time carry real dex classes
+                // (VectorDrawableCompat et al.) whose tint bookkeeping is
+                // invisible to the host-rendered raster. The material
+                // navigation lane reaches them through DrawableCompat.wrap
+                // -> WrappedDrawableApi21 forwarding — pure dex — so the
+                // tint never lands (sensorkraken/easydiary, cont.10527).
+                // Route exactly the tint family to the framework drawable
+                // lanes, which keep the flattened color AND the original
+                // ColorStateList for state-aware re-resolution.
+                if matches!(kind, InvokeKind::Virtual | InvokeKind::Interface) {
+                    if jdk::pseudo_get(self, recv, jdk::vector::P_RASTER_SHELL).is_some() {
+                        if let Ok(ms) = self.method_sig(midx) {
+                            if matches!(ms.1.as_str(), "setTintList" | "setTint" | "setTintMode") {
+                                let r = jdk::call(
+                                    self,
+                                    "Landroid/graphics/drawable/VectorDrawable;",
+                                    &ms.1,
+                                    "",
+                                    &args,
+                                )?;
+                                if r.is_some() {
+                                    return Ok(r.flatten());
+                                }
+                            }
+                        }
+                    }
+                }
                 if matches!(
                     jdk::pseudo_get(self, recv, jdk::P_PROXY_HANDLER),
                     Some(V::Ref(_))

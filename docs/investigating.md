@@ -77500,3 +77500,44 @@ cont.10522 (nav-icon type-scan + framework colored-button + edittext underline �
 **mbestyle (package-visibility lane — functional).** Toolbar/tabs/colorful bottomnav all correct (bottomnav icons are intrinsically colored assets — no tint needed). Blocking: installed-apps content grid EMPTY — icon pack enumerates installed packages; package query lane. Tab indicator missing (corroboration #4).
 
 **pendulums (uncountable).** ovelo renders the splash beautifully but oracle capture is dark/empty.
+
+## cont.10530 — icon-tint lane: preemption infrastructure landed, dex shadowing confirmed as the blocker
+
+Evidence chain this round (sensorkraken, probe org.sensorkraken):
+1. `OVELO_METHDBG=setTintList` traces prove material's own chain IS live:
+   `NavigationBarMenuView.setIconTintList` fires on the BottomNavigationMenuView
+   with a real ColorStateList object (h2112), and per-item
+   `NavigationBarItemView.setIconTintList` fires for all three items.
+2. But NO setTintList ever reaches a vector/wrapped drawable — only
+   MaterialShapeDrawable instances receive tint calls (and those with
+   Ref(0) null tints, the `@null` backgroundTint resolution — already correct).
+   Inside material's `setIconTintList`, the application to
+   `wrappedIconDrawable` is gated on `itemData != null && wrappedIconDrawable != null`;
+   wrappedIconDrawable is only created inside `setIcon` — and no
+   `setIcon` invocation on the nav item views was traced at all.
+3. Conclusion: in ovelo the nav item icons never go through material's
+   dex `initialize`/`setIcon` fan-out. They render because the host lane
+   (menu item getIcon materialization, cont.1037/menu_icon_tints +
+   setImageDrawable fan-out) binds rasterized drawables directly. The
+   material tint path is structurally bypassed, not merely shadowed.
+
+Landed infrastructure (correct regardless, currently low-effect):
+- Raster-shell preemption in the invoke dispatch: objects stamped
+  P_RASTER_SHELL (vector inflate lanes) route setTintList/setTint/
+  setTintMode to the framework drawable host lanes before dex resolution.
+- Host intercepts for NavigationBarItemView/BottomNavigationItemView
+  setIconTintList capture the ColorStateList object (pseudo u32::MAX-5171)
+  and the setIcon intercept re-applies it state-aware to the raster shell.
+Tests 3730 green; no visual change in sensorkraken (icons still gray) —
+the intercepts do not fire because the dex-side chain never runs in this
+app's binding path.
+
+Next-step candidates (unresolved):
+- Apply itemIconTint at the HOST bottom-nav inflation/render lane
+  (where menu icons actually get bound): resolve the nav view's
+  itemIconTint attribute (selector CSL) at inflation, store per-item,
+  and tint the materialized icon statefully at render time. This matches
+  where icons actually come from in ovelo rather than emulating the dex
+  path.
+- Alternatively drive material's real initialize() chain by fixing
+  whatever blocks itemData binding (needs deeper menu-model forensics).

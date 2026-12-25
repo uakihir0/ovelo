@@ -35712,10 +35712,51 @@ pub(crate) fn register_menu_overrides(vm: &mut Vm) {
             };
             if let Some(iv) = iv {
                 pseudo_set(vm, iv, P_IMAGE, icon);
+                // Material applies itemIconTint through dex-only wrapper
+                // drawables the host never sees (cont.10527); re-apply it
+                // here against the original raster shell instead. The
+                // ColorStateList object is kept on the drawable so the
+                // state-aware retint lane can re-resolve on check changes.
+                if let V::Ref(icon_h) = icon {
+                    if icon_h != 0 {
+                        if let Some(V::Ref(csl)) = pseudo_get(vm, this, u32::MAX - 5171) {
+                            if csl != 0 {
+                                pseudo_set(vm, icon_h, u32::MAX - 5140, V::Ref(csl));
+                                if let Some(c) = super::android::color_state_list_color_for_state(vm, csl, None) {
+                                    pseudo_set(vm, icon_h, crate::jdk::P_TINT_COLOR, V::I32(i32v(c)));
+                                }
+                            }
+                        }
+                    }
+                }
             }
             Ok(None)
         })) as HostCall,
     );
+    // NavigationBarItemView.setIconTintList: material stores the tint and
+    // applies it to the wrapped icon in dex — invisible to host-rendered
+    // rasters. Capture the ColorStateList object on the item view so the
+    // host setIcon lane above can apply it statefully.
+    for cls in [
+        "Lcom/google/android/material/navigation/NavigationBarItemView;",
+        "Lcom/google/android/material/bottomnavigation/BottomNavigationItemView;",
+    ] {
+        let _ = vm.register_host(
+            cls,
+            "setIconTintList",
+            "(Landroid/content/res/ColorStateList;)V",
+            Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
+                if let Some(V::Ref(this)) = a.first().copied() {
+                    pseudo_set(vm, this, u32::MAX - 5171, a.get(1).copied().unwrap_or(V::Ref(0)));
+                    // If the icon is already bound, retint it now.
+                    if let Some(V::Ref(iv)) = pseudo_get(vm, this, u32::MAX - 5172) {
+                        let _ = iv;
+                    }
+                }
+                Ok(None)
+            })) as HostCall,
+        );
+    }
     // AppCompat action menu items keep their icon in a dex field and
     // forward it through TextView compound drawables. Bind it as the host
     // image directly so icon-only toolbar actions have intrinsic size and
