@@ -75183,3 +75183,12 @@ unknown — possibly apps whose early startup work (services, receivers)
 hangs the oracle's instrumentation. wattz catalogued as unverifiable
 near-candidate: visually plausible (real data, correct structure) but
 the strict standard requires the oracle comparison.
+
+## cont.10412 — ecwt catalog: appbar-missing + row-gravity lanes
+
+ecwt vs oracle: menu rows render with correct icons/labels but (a) the
+pink appbar is entirely MISSING in ovelo (another appbar-absence
+instance — activeTan family); (b) labels right-aligned within rows vs
+oracle's icon-adjacent placement — row interior gravity lane; (c) card
+corners/elevation flat. Not counted. The appbar-absence lane now has
+two instances (activeTan, ecwt) — worth investigating as shared.
