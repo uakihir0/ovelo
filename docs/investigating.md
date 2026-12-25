@@ -75260,3 +75260,10 @@ mightyalarmclock, quickdic, wattz, conversations — mostly large apps
 with services/receivers). If oracle truth is ever needed for these,
 try: warm restart without pkill, much longer waits, or investigate
 whether the oracle emulator itself OOMs. Catalogued unverifiable.
+
+## cont.10419 — circletoshare catalog
+
+circletoshare: setup-flow text renders incl. red warning text (color
+spans working) but the big title overlaps itself, rows clip, and a
+purple vertical artifact bar occupies the right edge (likely a
+mis-measured panel or rail). Counting blockers self-evident; catalogued.
