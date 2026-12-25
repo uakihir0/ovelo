@@ -74813,3 +74813,15 @@ for the wrapped subtitle so lines overlap. Same family as general
 multi-line preference measurement — worth a shared-lane look since
 settings screens are everywhere. Switches render as green blobs
 (switch lane cont.10379). Not oracle-compared; catalogued.
+
+## cont.10384 — deufeitage near-miss: remarkably close
+
+deufeitage vs oracle: German-flag ribbon header, All-holidays spinner,
+year strip with 2026 blue-selected, full holiday table with real data —
+all render with correct structure and data. Remaining deviations:
+(a) wrapping: oracle fits 'International Women's Day' on one line,
+ovelo wraps to two — font metrics slightly wide (measure lane);
+(b) row heights slightly more compact in ovelo, so vertical positions
+drift; (c) flag ribbon stripes possibly mis-ordered/offset at the very
+top (needs a closer look — thin stripes). Not counted but among the
+closest table-app near-misses; the wrap/measure lane is the blocker.
