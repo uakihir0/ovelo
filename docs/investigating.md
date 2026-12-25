@@ -75956,3 +75956,19 @@ binaryeye M3-dark evidence (cont.10456): theme is
 Theme.Material3.Dark.NoActionBar with all color items present in-app —
 buttons paint accent-green where oracle shows dark surface colors: the
 M3 tonal-button style chain resolution gap, not missing declarations.
+
+## cont.10458 — memento razor-close; line-overlap lane is NOT font metrics
+
+memento vs oracle: appbar+hamburger+title, binder illustration, headline
+and green FAB all match — single remaining defect: the centered subtitle
+"Create a new category to start taking notes" overlaps its own lines.
+
+Font metrics eliminated as cause: Roboto-Regular.ttf hhea ascent=2146
+descent=-555 upm=2048 — ratio 1.32em line height, generous. The widget
+draw loop steps baseline += (ascent+descent) correctly. Suspects
+narrowed to: (a) layout line fragmentation producing duplicate/overlapping
+segments for center-gravity multiline text, (b) t.ascent/t.descent in the
+layout result computed at a different size than the render pass, or
+(c) two sibling text views overlapping (layout lane, not text lane).
+Needs a minimal repro probe — high value: metronome, monocles mail and
+memento all corroborate this family.
