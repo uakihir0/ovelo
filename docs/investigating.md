@@ -76076,3 +76076,25 @@ moredays oracle comparison: onboarding page close (illustration, text wrap
 match) but footer composition wrong — oracle shows SKIP/next text buttons
 plus a 3-dot page indicator; ovelo renders a single full-width SKIP bar.
 ViewPager indicator lane. Also "YOUR" bold span missing (span lane).
+
+## cont.10463 — textSize style-chain resolution landed; AtMost(0) measure lane is THE wrap family root
+
+textSize now resolves through the widget style chain (widget style →
+textAppearance hop → appearance's textSize, TYPE_ATTRIBUTE refs theme-resolved,
+dimen refs dereferenced). mobileledger buttons went 16px → correct 14px.
+Tests 3725 green.
+
+The decisive evidence for the wrap family came from OVELO_HMEAS on
+mobileledger's CREATE PROFILE button: `desired=92x52 wspec=AtMost(0)` —
+the host measure receives a ZERO-width spec. The text wraps at width 0
+(per-word), the desired width becomes the widest WORD (92px), and the
+layout pass later assigns the real width (140px) — measure and layout
+disagree by construction. Every borderline wrap in the population
+(memento subtitle, openchaoschess menu, cprbeat START, deufeitage parens)
+is this lane: the constraint-measure generation hands children degenerate
+specs. This is not font width, not density, not padding — it is the
+measure-spec generation in the ConstraintLayout interop path. Next lane:
+trace where the zero width spec originates (dex ConstraintLayout measure
+not running or host fallback manufacturing AtMost(0)) and fix the spec
+generation. OVELO_ZEROH_UNSPEC exists as an env-gated diagnostic rewrite
+for the height case (cont.10154) — the width case needs the real fix.
