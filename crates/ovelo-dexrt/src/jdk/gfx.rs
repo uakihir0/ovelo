@@ -909,6 +909,15 @@ pub(crate) fn bitmap_fonts<R>(f: impl FnOnce(&ovelo_ui::FontSet) -> R) -> R {
     FONTS.with(|cell| {
         if cell.borrow().is_none() {
             let mut fonts = ovelo_ui::FontSet::new();
+            // Android's system typeface is Roboto — register it before any
+            // host fallback so Latin text gets Roboto's advances and glyph
+            // shapes (measure and raster both consume this set). Roboto is
+            // Apache-2.0 and provisioned into ~/.ovelo/fonts by the CLI.
+            if let Ok(home) = std::env::var("HOME") {
+                for w in ["Regular", "Medium", "Bold", "Light"] {
+                    fonts.load_file(&format!("{home}/.ovelo/fonts/Roboto-{w}.ttf"));
+                }
+            }
             for path in [
                 "/System/Library/Fonts/Supplemental/Arial.ttf",
                 "/System/Library/Fonts/Helvetica.ttc",
