@@ -74696,3 +74696,13 @@ parentheses are empty: the ImageSpan lane (same family as HTML spans).
 Not counted. Note: the photo rendering here proves large bitmaps CAN
 transfer/blit correctly in some configurations — consistent with the
 bridge lane being conditional (cont.10364).
+
+## cont.10376 — mightyalarmclock catalog + oracle-port pattern
+
+mightyalarmclock: feature-list info screen renders richly and correctly
+structured. Oracle never opens the control port even on retry — THIRD
+oracle-unverifiable app (batchuninstaller, moviedb, now this). Pattern
+worth noting: all three are larger/heavier apps — possibly the oracle
+emulator itself hangs on their startup work, or the port-open timing
+exceeds the wait. If a future lane needs oracle truth for these, retry
+with much longer waits or a warm restart. Catalogued unverifiable.
