@@ -74196,3 +74196,13 @@ flakiness, worth watching.
   ("Expenditure" vs "Expenditures") — title measurement lane. Not counted.
 - **nextcloudservices**: settings form renders well incl. green toggle
   states; core function server-bound, evaluation deprioritized.
+
+## cont.10335 — NCBSinfo near-miss: vector drawable scaling lane
+
+NCBSinfo renders correct live data (next shuttle NCBS MANDARA 08:30 PM —
+schedule logic works end-to-end) and correct layout structure, but the
+large colorful bus vector illustration renders as a tiny miniature —
+the vector-drawable INTRINSIC-SCALE lane (large viewport vectors scale
+down instead of filling their bounds). Also missing: blue status-bar
+tint, bottom-nav labels beyond the selected one. Not counted despite
+correct data — the visual deviation is severe.
