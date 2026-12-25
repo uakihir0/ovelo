@@ -74153,3 +74153,16 @@ must be scanned against ALL modules (P_LALIGN et al. hide in text.rs).
   margins vs ovelo's flat full-width rows (the dex-drawable lane, still
   the big fish), (b) thumbnail images too wide overlapping row text
   ends, (c) app bar icon doubling/overlap (toolbar measurement lane).
+
+## cont.10332 — textAlignment supplies horizontal gravity when gravity unset
+
+hertz's numeric fields right-align in the oracle but rendered
+left-aligned: the layout uses `android:textAlignment="viewEnd"`
+rather than gravity. AOSP TextView semantics — textAlignment supplies
+the horizontal gravity component when no explicit gravity is set.
+`view_gravity` now applies the mapping (CENTER→0x11, TEXT_END/VIEW_END
+→end, TEXT_START/VIEW_START→start) after all other gravity sources
+fall through. Verified: hertz's input and result fields now right-align
+matching the oracle. One mid-build test run showed 2 failures that did
+not reproduce in 4 consecutive clean runs — recorded as build-artifact
+flakiness, worth watching.

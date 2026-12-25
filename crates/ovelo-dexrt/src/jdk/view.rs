@@ -21810,6 +21810,23 @@ fn view_gravity(vm: &Vm, view: u32) -> i32 {
             .or_else(|| text_gravity_ctor_or_theme(vm, view, &view_theme_chain(vm, view)))
             .unwrap_or(0)
     };
+    // AOSP TextView: when no explicit gravity is set, textAlignment
+    // supplies the horizontal component (viewEnd/textEnd are how form
+    // apps right-align numeric input — hertz's result fields).
+    let gravity = if gravity & 0x7 == 0 && gravity & 0x800007 == 0 {
+        let align = pseudo_get(vm, view, P_TEXT_ALIGNMENT)
+            .map(i32v)
+            .or_else(|| styled_int_attr(vm, view, "textAlignment", 0x0101_03b1, true))
+            .unwrap_or(0);
+        match align {
+            4 => gravity | 0x11,             // CENTER
+            3 | 6 => gravity | 0x0080_0005,  // TEXT_END / VIEW_END
+            2 | 5 => gravity | 0x0080_0003,  // TEXT_START / VIEW_START
+            _ => gravity,
+        }
+    } else {
+        gravity
+    };
     normalize_gravity(gravity)
 }
 
