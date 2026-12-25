@@ -76803,3 +76803,31 @@ Fresh unverified candidates queued for oracle round 5: dev.tagmacro,
 de.taymaerz.cubit, de.spoolmaker.android, eu.veldsoft.dice.overflow,
 dk.rpix.noter; scan-round candidates: blockpuzzle (1270),
 opus1musicplayer (1237), ftpclient (1286), wadoku (1258).
+
+cont.10495 — breadth adjudication round 5 + nine-patch DRAW lane identified
+============================================================================
+Oracle-verified:
+- eu.veldsoft.dice.overflow (1434): near-miss — dice grid renders with
+  correct positions/colors and the action-bar home icon now matches
+  after the lane; remaining deviations are all one root cause: ovelo
+  renders nine-patch bitmaps WITHOUT nine-patch semantics — the 1px
+  marker border is not stripped and the stretch regions are not
+  9-slice-scaled, producing the double-border inset look and smaller
+  cells vs oracle. NINE-PATCH DRAW LANE (distinct from the padding
+  lane landed in cont.10492): decode must strip the marker frame,
+  carry x/y divs, and the bitmap-fill draw must scale edges/center
+  separately. Every legacy veldsoft-family game corroborates.
+- dk.rpix.noter (1380): near-miss, structurally identical (title,
+  search pill, warning text, sign-in, empty text, extended FAB);
+  missing the toolbar action icons, the search pill magnifier, and
+  the FAB '+' — a shared icon-binding lane across three independent
+  surfaces (toolbar menu items, TextInputLayout/SearchView hint icon,
+  extended-FAB icon). Bottom-nav/vector icons DO render elsewhere, so
+  the gap is specific to these binding paths, not vector decode.
+- dev.tagmacro (1372): near-miss — content matches; oracle groups
+  content in a rounded card (CardView lane) and styles the create
+  button differently.
+- de.spoolmaker.android (1305): near-miss — tabs/result card/READ TAG
+  all present; missing tab selected-indicator + rounded card.
+- de.taymaerz.cubit (1313): NOT close — onboarding content mostly
+  missing (black screen, only header text) — separate investigation.
