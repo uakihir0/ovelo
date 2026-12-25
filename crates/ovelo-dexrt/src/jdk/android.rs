@@ -19114,6 +19114,13 @@ fn resource_or_attr_color(vm: &mut Vm, id: u32) -> i32 {
 
 fn typed_entry_color(vm: &mut Vm, ev: &ovelo_apk::arsc::EntryValue) -> Option<i32> {
     match ev.data_type {
+        // TYPE_REFERENCE with data 0 is `@null` — AOSP yields a null
+        // value here, not a color. Material3 explicitly clears attrs
+        // this way (e.g. BottomNavigationView backgroundTint=@null);
+        // resolving resource id 0 fabricated opaque black and the
+        // material tint path then painted black fills over correct
+        // host backgrounds (ftpclient nav band, cont.10515-10520).
+        0x01 if ev.data == 0 => None,
         0x01 => Some(resolve_color_id(vm, ev.data) as i32),
         0x10 | 0x11 => Some(ev.data as i32),
         0x1c..=0x1f => Some(decode_color_data(ev.data_type, ev.data) as i32),
