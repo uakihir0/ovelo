@@ -5424,6 +5424,13 @@ pub struct Vm {
     /// Suppresses only the automatic post-invoke drain while host draw
     /// capture is inside the UI bridge. Explicit frame/park drains still run.
     pub(crate) invoke_drain_inhibit: u32,
+    /// AdapterView initial-selection events awaiting delivery. AOSP fires
+    /// the population-time `onItemSelected` from the next layout pass —
+    /// after `onCreate` finishes — so listeners registered later in the
+    /// same method still see them (hertz registers its MultiTextWatcher
+    /// compute chain after the spinner listener attachment). Drained at
+    /// the outermost invoke boundary.
+    pub(crate) pending_selection_fires: Vec<(u32, i32)>,
     /// Nesting depth of inline drains issued from `park` — bounds the
     /// recursion when a task inside such a drain parks again.
     pub(crate) park_depth: u32,
@@ -6362,6 +6369,7 @@ impl Vm {
             park_depth: 0,
             hostfb_depth: 0,
             invoke_drain_inhibit: 0,
+            pending_selection_fires: Vec::new(),
             compose_measure_active: Vec::new(),
             measure_active: Vec::new(),
             measure_memo: std::collections::HashMap::new(),
@@ -10084,6 +10092,12 @@ impl Vm {
     /// inhibits this because the UI bridge is still borrowed there.
     fn drain_after_invoke(&mut self) {
         if self.depth == 0 && self.invoke_drain_inhibit == 0 {
+            if !self.pending_selection_fires.is_empty() {
+                let due = std::mem::take(&mut self.pending_selection_fires);
+                for (view, pos) in due {
+                    jdk::view::fire_adapter_selection_now(self, view, pos);
+                }
+            }
             self.drain_runnables(8);
         }
     }

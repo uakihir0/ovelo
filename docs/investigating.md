@@ -74091,3 +74091,45 @@ them. Verified: the grid now renders as separated rounded tiles
 matching the oracle; nfcalarmclock pill regression-free (x101-259
 unchanged). New diagnostic examples: `superq` (superclass walk),
 `xmldump` (binary XML element dump) — both cheap and reusable.
+
+## cont.10330 — AdapterView initial-selection timing + programmatic-setText TextWatcher chain (hertz compute breakthrough)
+
+hertz's results never computed: two stacked root causes, both AOSP
+semantics gaps in universally-used event chains.
+
+**(1) Initial `onItemSelected` never fired.** AOSP AdapterView delivers
+the selection callback when a populated adapter first lays out — apps
+initialize entire compute pipelines from it. ovelo only fired on
+user-driven dropdown taps. Fix: `fire_adapter_selection` runs from
+`refresh_adapter_view` (covers setAdapter / XML-entries constructors)
+and `setOnItemSelectedListener`, deduped per-position by a pseudo
+guard. **Timing matters**: firing synchronously at listener attachment
+is too early — hertz attaches the spinner listener BEFORE wiring its
+MultiTextWatcher compute chain, so the values landed but the downstream
+compute never ran (measurement evidence: every firegate log preceded
+every addTextChangedListener log). AOSP defers the initial event to
+the next layout pass, i.e. after `onCreate` completes. Matched by
+queueing into `pending_selection_fires` and draining at the outermost
+invoke boundary (`drain_after_invoke`, depth==0). User-driven taps
+still fire synchronously.
+
+**(2) Programmatic `setText` never ran the TextWatcher chain.** AOSP
+TextView.setText always delivers before/on/afterTextChanged when the
+text changes; hertz's compute is driven entirely by watchers on the
+spinner-populated fields. The watcher-notification logic now lives in
+`set_text_value` — the one funnel every lane converges on. Critical
+reachability lesson: **the ovelo-framework guest registration for
+`setText(CharSequence)` shadows the view::call interception** for
+TextView/EditText/Button, so arming the interception alone is a no-op
+for the common path — hours of confusion traceable to `call_builtin`
+printing entry but the arm never running (the `(I)V` overload, having
+no guest registration, DID reach the interception, misleadingly
+suggesting reachability). The keyboard edit path suppresses the
+duplicate notification via P_TEXT_WATCH_GUARD.
+
+Verified end-to-end: hertz now computes exact oracle values
+(124.659 / 204.835 / 48,819.754 / 307.253 / 1.554 — digit-for-digit
+match). Honest visual residuals: result text is left-aligned vs the
+oracle's right-aligned (textAlignment/gravity lane), borders slightly
+heavier. Pseudo-key collisions are test-enforced globally — new keys
+must be scanned against ALL modules (P_LALIGN et al. hide in text.rs).

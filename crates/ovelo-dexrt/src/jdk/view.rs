@@ -593,6 +593,10 @@ const P_ANIM_START_TASK: u32 = u32::MAX - 614;
 const P_ANIM_START_FIRED: u32 = u32::MAX - 669;
 /// TextWatcher objects registered through `addTextChangedListener`.
 const P_TEXT_WATCHERS: u32 = u32::MAX - 601;
+/// Re-entrancy guard: the keyboard edit path routes through this setText
+/// interception after already delivering watcher notifications itself —
+/// without the guard every keystroke would double-fire them.
+const P_TEXT_WATCH_GUARD: u32 = u32::MAX - 5308;
 /// Display string resolved from the live P_TEXT object for host rendering.
 const P_TEXT_DISPLAY: u32 = u32::MAX - 615;
 /// TextView allCaps transformation flag — set by the textAllCaps attr,
@@ -6334,6 +6338,10 @@ const P_WINDOW_STATUS_COLOR: u32 = u32::MAX - 5156;
 const P_WINDOW_NAV_COLOR: u32 = u32::MAX - 5157;
 /// AdapterView.OnItemSelectedListener registered via setOnItemSelectedListener.
 const P_ITEM_SELECTED_LISTENER: u32 = u32::MAX - 1031;
+/// Position of the last selection event delivered to the listener, so the
+/// initial-population callback fires exactly once per selection (AOSP
+/// AdapterView.selectionChanged semantics). -2 = never fired.
+const P_SELECTION_FIRED: u32 = u32::MAX - 5313;
 /// Synthetic legacy-preference row state: the preference key string and
 /// the row's ON/OFF state label view.
 pub(crate) const P_PREFERENCE_KEY: u32 = u32::MAX - 1032;
@@ -6720,7 +6728,74 @@ fn refresh_expandable_adapter_view(vm: &mut Vm, view: u32, adapter: u32, row_lis
     }
 }
 
+/// AOSP AdapterView fires `onItemSelected` when the selection changes —
+/// including the initial population once both an adapter with items and a
+/// listener exist (hertz's converter fields initialize entirely from these
+/// callbacks; without them every result stays "###"). The guard dedups
+/// repeat refreshes of the same selection; the callback is skipped when no
+/// listener is registered yet so a later `setOnItemSelectedListener` (or
+/// the next refresh) still delivers the initial event.
+fn fire_adapter_selection(vm: &mut Vm, view: u32) {
+    let pos = pseudo_get(vm, view, P_ADAPTERVIEW_SELECTED_POS)
+        .map(i32v)
+        .unwrap_or(-1);
+    if pos < 0 {
+        return;
+    }
+    if pseudo_get(vm, view, P_SELECTION_FIRED).map(i32v) == Some(pos) {
+        return;
+    }
+    // Never fired yet: mark and defer. Even when nothing is listening
+    // yet the guard must still only arm once a listener exists, so the
+    // deferred entry is only enqueued when a listener is present —
+    // otherwise a later `setOnItemSelectedListener` re-arms here.
+    if !matches!(pseudo_get(vm, view, P_ITEM_SELECTED_LISTENER), Some(V::Ref(h)) if h != 0) {
+        return;
+    }
+    pseudo_set(vm, view, P_SELECTION_FIRED, V::I32(pos));
+    vm.pending_selection_fires.push((view, pos));
+}
+
+/// Deliver a deferred selection event. Runs at the outermost invoke
+/// boundary — the AOSP next-layout-pass timing — so listeners wired up
+/// anywhere in the same activity/fragment creation pass are in place.
+pub(crate) fn fire_adapter_selection_now(vm: &mut Vm, view: u32, pos: i32) {
+    let listener = match pseudo_get(vm, view, P_ITEM_SELECTED_LISTENER) {
+        Some(V::Ref(h)) if h != 0 => h,
+        _ => return,
+    };
+    let adapter = match pseudo_get(vm, view, P_ADAPTERVIEW_ADAPTER) {
+        Some(V::Ref(h)) if h != 0 => h,
+        _ => return,
+    };
+    let count = vm
+        .call_virtual(adapter, "getCount", &[])
+        .ok()
+        .flatten()
+        .map(i32v)
+        .unwrap_or(0);
+    if pos >= count {
+        return;
+    }
+    let item_id = vm
+        .call_virtual(adapter, "getItemId", &[V::I32(pos)])
+        .ok()
+        .flatten()
+        .map(i64v)
+        .unwrap_or(pos as i64);
+    let _ = vm.call_virtual(
+        listener,
+        "onItemSelected",
+        &[V::Ref(view), V::Ref(0), V::I32(pos), V::I64(item_id)],
+    );
+}
+
 fn refresh_adapter_view(vm: &mut Vm, view: u32) {
+    refresh_adapter_view_inner(vm, view);
+    fire_adapter_selection(vm, view);
+}
+
+fn refresh_adapter_view_inner(vm: &mut Vm, view: u32) {
     if let Some(V::Ref(rows)) = pseudo_get(vm, view, P_ADAPTERVIEW_ROWS) {
         if let Some(items) = list_values(vm, rows) {
             for row in items {
@@ -8000,6 +8075,7 @@ pub(crate) fn call(
                 // the closed-row display, deliver onItemSelected, and
                 // dismiss — the AOSP DropdownPopup click sequence.
                 pseudo_set(vm, popup, P_ADAPTERVIEW_SELECTED_POS, V::I32(pos));
+                pseudo_set(vm, popup, P_SELECTION_FIRED, V::I32(pos));
                 refresh_adapter_view(vm, popup);
                 if let Some(V::Ref(listener)) = pseudo_get(vm, popup, P_ITEM_SELECTED_LISTENER) {
                     if listener != 0 {
@@ -11113,6 +11189,9 @@ pub(crate) fn call(
             Some(None)
         }
         "addTextChangedListener" => {
+            if crate::hotflags().keydbg {
+                eprintln!("[keydbg] addTextChangedListener h{this} w={:?}", args.get(1));
+            }
             let w = args.get(1).copied().unwrap_or(V::Ref(0));
             if matches!(w, V::Ref(r) if r != 0) {
                 let a = text_watchers_arr(vm, this);
@@ -11185,6 +11264,7 @@ pub(crate) fn call(
         "setOnItemSelectedListener" => {
             let listener = args.get(1).copied().unwrap_or(V::Ref(0));
             pseudo_set(vm, this, P_ITEM_SELECTED_LISTENER, listener);
+            fire_adapter_selection(vm, this);
             Some(None)
         }
         "setOnClickListener"
@@ -23996,6 +24076,48 @@ pub(crate) fn set_text_value(vm: &mut Vm, this: u32, value: V) {
         let frames: Vec<String> = vm.describe_stack().into_iter().rev().take(14).collect();
         eprintln!("[textstack] h{this} {}", frames.join(" <- "));
     }
+    // AOSP TextView.setText always runs the TextWatcher chain
+    // (before/on/after) when the text actually changes — apps like hertz
+    // drive their entire compute pipeline off watchers on
+    // programmatically-updated fields, so skipping the notifications
+    // leaves results dead. This funnel is the one place every lane
+    // converges: the guest-framework host registration shadows the
+    // view::call interception for TextView/EditText/Button, so arming
+    // the interception alone never fires. The keyboard edit path
+    // delivers its own (more precise) notifications and suppresses
+    // these via P_TEXT_WATCH_GUARD.
+    let fire = if pseudo_get(vm, this, P_TEXT_WATCH_GUARD).map(i32v).unwrap_or(0) == 0 {
+        let old_text = pseudo_get(vm, this, P_TEXT)
+            .or_else(|| attr_find(vm, this, "text"))
+            .and_then(|v| text_value_string(vm, v))
+            .unwrap_or_default();
+        let new_text = match value {
+            V::I32(id) if id > 0 => vm
+                .apk_res
+                .as_ref()
+                .and_then(|r| r.string_of(id as u32))
+                .map(str::to_string)
+                .unwrap_or_default(),
+            v @ V::Ref(_) => super::cs_text_arg(vm, v),
+            _ => String::new(),
+        };
+        if crate::hotflags().keydbg {
+            eprintln!("[keydbg] settext-firegate h{this} old={old_text:?} new={new_text:?} watchers={}", text_watchers(vm, this).len());
+        }
+        if new_text != old_text && !text_watchers(vm, this).is_empty() {
+            Some((old_text, new_text))
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+    if let Some((o, n)) = &fire {
+        let old_v = jdynstr(vm, o);
+        let removed = o.encode_utf16().count() as i32;
+        let added = n.encode_utf16().count() as i32;
+        notify_before_text_watchers(vm, this, old_v, 0, removed, added);
+    }
     pseudo_set(vm, this, P_TEXT, value);
     let text = match value {
         V::I32(id) if id > 0 => vm
@@ -24036,6 +24158,12 @@ pub(crate) fn set_text_value(vm: &mut Vm, this: u32, value: V) {
     }
     if let Some((dialog, root)) = dialog_root_for_view(vm, this) {
         layout_dialog_root(vm, dialog, root);
+    }
+    if let Some((o, n)) = &fire {
+        let new_v = jdynstr(vm, n);
+        let removed = o.encode_utf16().count() as i32;
+        let added = n.encode_utf16().count() as i32;
+        notify_text_changed_watchers(vm, this, new_v, 0, removed, added);
     }
 }
 
@@ -27624,6 +27752,7 @@ fn dispatch_key_inner(
                 // while `getText` still exposes the old value; the
                 // change notifications below run after the commit.
                 let desc = class_of(vm, V::Ref(view));
+                pseudo_set(vm, view, P_TEXT_WATCH_GUARD, V::I32(1));
                 let routed = vm
                     .named_host(&desc, "setText", "(Ljava/lang/CharSequence;)V")
                     .and_then(|f| {
@@ -27631,6 +27760,7 @@ fn dispatch_key_inner(
                             .ok()
                             .map(|mut g| g(vm, &[V::Ref(view), new_v]))
                     });
+                pseudo_set(vm, view, P_TEXT_WATCH_GUARD, V::I32(0));
                 if routed.is_none() {
                     let _ = vm.call_virtual_sig(
                         view,
