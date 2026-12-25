@@ -75419,3 +75419,15 @@ style table (Theme.Holo family semantics), not an approximation;
 needs verification; (3) Theme.Material-based framework apps with no
 library — silent chain — keep the caps default, which IS the correct
 framework behavior for those.
+
+## cont.10430 — ripple near-miss: banner lane + text truncation
+
+ripple vs oracle: icons (drop+hand) correct, but (a) oracle's first-run
+info banner (dark teal, 'When you trigger a ripple...' + GOT IT) absent
+in ovelo — visibility/prefs-gated banner lane; (b) oracle body 'THIS IS
+ONLY A TEST' renders in ovelo as 'THIS IS ONLY A' — the word TEST
+missing entirely: text truncation lane (width measurement or line
+handling); (c) theming: oracle dark-grey bg + teal banner vs ovelo
+black. Not counted. The schedule-app family (bitsundbaeume/cccamp/
+divoc/rc3) renders but with duplicated overlapping blocks and clipped
+text — deep custom-layout lanes, not near-miss.
