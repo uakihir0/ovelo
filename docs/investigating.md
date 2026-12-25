@@ -75350,3 +75350,16 @@ every app). Also overlapping hint/label text in fields. Verify first
 whether the dex calls getString with format args at all here (could be
 the app itself passing preformatted text — check strings.xml for the
 raw pattern).
+
+## cont.10426 — convertisseur oracle: format lane CONFIRMED + caps corroboration 3
+
+Oracle comparison decisive: oracle renders 'Amount to convert
+(dollars)' — the positional format arg IS substituted on device; ovelo
+shows raw '(%1$s)'. The format-string lane is a real functional defect
+in the dex getString(formatArgs) path, not app behavior. Additional
+oracle facts: (a) oracle button is mixed-case 'Convert' — textAllCaps
+corroboration 3 (ovelo renders CONVERT); (b) currency spinner dropdown
+arrow present in oracle, missing in ovelo (spinner-arrow lane, same as
+hertz); (c) oracle fields are outlined-text-field style with floating
+notch labels ('Currency', 'From (year), between 1913 and 2025') —
+ovelo overlaps label/hint/value text (floating-label lane).
