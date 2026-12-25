@@ -75919,3 +75919,15 @@ buttons all render — substantial custom-draw pipeline working — but
 overlapping text lines in the description block (measure/line-height
 lane family). monocles mail: dense welcome text renders but line spacing
 collapses lines into each other — same line-height lane corroboration.
+
+## cont.10456 — binaryeye near-miss: dark-theme surface inversion evidence
+
+binaryeye welcome screen vs oracle: dark background/Welcome!/both button
+texts correct, but (1) buttons paint bright accent-green where the oracle
+shows dark blue-grey surface cards — the dark-theme surface resolution
+gap for library/M3 widget colors (the framework-attr dark lane landed in
+cont.10451 covers framework attrs; this is the app-ns colorSurface-family
+chain), (2) the barcode logo renders tiny at the left edge instead of
+large centered (scale/intrinsic lane family), (3) vertical layout
+positions diverge. Near-miss; the surface-inversion evidence suggests
+the dark lane needs extension into app-namespace color resolution.
