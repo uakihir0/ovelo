@@ -17755,10 +17755,10 @@ impl Vm {
                                         }
                                         _ => format!("{v:?}"),
                                     };
-                                    let d1s = args.get(1).map(&dec).unwrap_or_default();
-                                    let d2 = args.get(2).map(&dec).unwrap_or_default();
-                                    let d3 = args.get(3).map(&dec).unwrap_or_default();
-                                    let d4 = args.get(4).map(&dec).unwrap_or_default();
+                                    let d1s = args.get(1).map(dec).unwrap_or_default();
+                                    let d2 = args.get(2).map(dec).unwrap_or_default();
+                                    let d3 = args.get(3).map(dec).unwrap_or_default();
+                                    let d4 = args.get(4).map(dec).unwrap_or_default();
                                     let d5 = args.get(5).map(dec).unwrap_or_default();
                                     eprintln!(
                                         "[methdbg] {}.{} recv={} a1={} a1s={} a2={} a3={} a4={} a5={}",
