@@ -76042,3 +76042,37 @@ measure use the same effective width the layout pass will produce, and
 re-measure when text or width changes. The density-2.0 internal-rendering
 lane survives ONLY as a glyph-sharpness improvement, deprioritized behind
 correctness lanes.
+
+## cont.10462 — oracle geometry adopted; measure/draw consistency lane redefined
+
+Window geometry changed to the oracle device profile (411x891dp portrait,
+891x411 landscape; commit "runtime: adopt oracle device geometry 411x891dp").
+The device-width class of false deviations is now eliminated by construction:
+remaining diffs against apksim are real defects. Verified non-regressed:
+hertz, reteclock, blitzmail (dark). easyxkcd at 411 now bleeds the comic
+edge-to-edge and matches the oracle caption exactly; its remaining gap is
+the appbar action fitting (share/help collapse into overflow though the
+bar is wide enough — a real menu-fitting defect, no longer width noise).
+
+memento deep-dive (line-overlap family): the subtitle view measures w=174
+h=34 IDENTICALLY at 360 and 411 geometries — the width is content/constraint-
+derived, not window-derived. Best current theory: the wrap_content vertical
+chain's width is set by the widest sibling (the book illustration), and the
+subtitle line (175.01px in real Roboto at 13px) misses it by ~1px — a
+precision-boundary case, not a density-quantization case (cont.10461
+falsified that). The family needs exact-width measurement fidelity, possibly
+kerning-accurate shaping at measure time, before these flip.
+
+mobileledger at 411: welcome body now wraps closer to oracle, but RESTORE
+button text overflows its right edge — button measured narrower than the
+text draws (inverse direction!). Suspects: letterSpacing applied at draw
+but not measure, or caps-transform width mismatch. Same measure/draw
+consistency family, opposite sign — a high-value unifying lane.
+
+quickdic: oracle itself crashes (FATAL EXCEPTION, exit 10) — unverifiable,
+recorded as oracle-gap not ovelo defect.
+
+moredays oracle comparison: onboarding page close (illustration, text wrap
+match) but footer composition wrong — oracle shows SKIP/next text buttons
+plus a 3-dot page indicator; ovelo renders a single full-width SKIP bar.
+ViewPager indicator lane. Also "YOUR" bold span missing (span lane).
