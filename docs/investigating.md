@@ -74706,3 +74706,15 @@ worth noting: all three are larger/heavier apps — possibly the oracle
 emulator itself hangs on their startup work, or the port-open timing
 exceeds the wait. If a future lane needs oracle truth for these, retry
 with much longer waits or a warm restart. Catalogued unverifiable.
+
+## cont.10377 — notificationlog near-miss: card elevation lane
+
+notificationlog: strikingly close to oracle — indigo appbar, permission
+text, ALLOW color, All Apps row, empty state all correct. Remaining
+deviations: (a) oracle renders the permission block as an elevated CARD
+(rounded corners + shadow); ovelo renders it flat with hairline
+top/bottom dividers — card elevation/corner lane (related to the
+MaterialCardView lane but this card's bg color IS present, so the
+missing piece is corner radius + elevation shadow specifically);
+(b) vertical spacing metrics differ slightly. Not counted. This is one
+of the closest near-misses — card corners+elevation is the blocker.
