@@ -74979,3 +74979,13 @@ the style-resolution infrastructure (resolve_ta_id etc.) already
 exists. The class-guess should fire only when style resolution yields
 no answer AND no style attr is present. btnscan.rs example committed
 for layout Button scanning.
+
+## cont.10397 — correction: the style attr is buttonStyle
+
+Hex recompute: decimal 16842825 = 0x01010049 = buttonStyle (not
+0x01010309/alertDialogTheme — misread earlier). So childmonitor's
+buttons reference ?android:attr/buttonStyle as their style — the theme's
+buttonStyle governs caps. In a Holo-derived theme chain the resolved
+button style evidently yields mixed case (or no caps item -> default
+false); ovelo's class-guess wrongly overrides. The fix direction in
+cont.10396 stands exactly: chase the style attr through the theme.
