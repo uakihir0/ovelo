@@ -74913,3 +74913,11 @@ document display-name lane: either DocumentsContract display-name
 column resolution missing or the percent-decoding/humanization step.
 SAF tree reading itself works (real entries!). Counting blocker
 self-evident; catalogued.
+
+## cont.10392 — usercontrolleddecryptionoperations catalog
+
+Renders smartcard-chip bitmap + NFC warning dialog, but: dialog text
+overlaps a button label, and TWO duplicate OK buttons side by side —
+dialog button dedup/layout lane (probably the positive button
+materializing twice or the button-bar measuring wrong). Counting
+blockers self-evident; catalogued without oracle.
