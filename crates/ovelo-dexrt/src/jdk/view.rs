@@ -922,6 +922,9 @@ fn view_corner_radius(vm: &Vm, h: u32, desc: &str) -> i32 {
     if fabdbg {
         eprintln!("[fabdbg] h{h} {desc} corner_radius={out}");
     }
+    if std::env::var("OVELO_CRADBG").is_ok() {
+        eprintln!("[cradbg] h{h} {desc} corner_radius={out}");
+    }
     out
 }
 
