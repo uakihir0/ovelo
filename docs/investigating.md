@@ -74989,3 +74989,17 @@ buttonStyle governs caps. In a Holo-derived theme chain the resolved
 button style evidently yields mixed case (or no caps item -> default
 false); ovelo's class-guess wrongly overrides. The fix direction in
 cont.10396 stands exactly: chase the style attr through the theme.
+
+## cont.10398 — quickdic catalog + oracle-port pattern holds
+
+quickdic renders richly: search bar, section headers with green check,
+full scrollable dictionary list with FLAG BITMAPS (UK/FR/DE/IT/PT/ES/
+HK/CN/CZ/DK all crisp), purple stadium download buttons with correct
+sizes. Visible defects without oracle: row dividers missing so flags
+bleed across row boundaries; a 'GRC' circular badge overlaps mid-list
+text rows; some rows show wrong/duplicated flags. Oracle never opened
+the control port on two tries — FOURTH oracle-unverifiable app
+(batchuninstaller, moviedb, mightyalarmclock, quickdic): the pattern
+increasingly looks like the oracle emulator failing on heavier apps
+rather than app-specific issues. Catalogued unverifiable; the visible
+defects are counting blockers regardless.
