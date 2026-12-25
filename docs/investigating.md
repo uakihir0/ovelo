@@ -75380,3 +75380,18 @@ management, error/counter text). Pervasive in every modern form UI —
 high value. Verify: whether com.google.android.material.textfield
 classes are host-modeled at all, and whether dex-side setHint calls
 land anywhere.
+
+## cont.10428 — LOCALE LANE FIXED: en/en-US resource config matching landed
+
+bucket_rank in res.rs now scores locale qualifiers: `en` language match
+ranks 128, exact `en-rUS` 192, region-mismatched same-language 64 —
+all positive so they override the default bucket (previously every
+locale-qualified bucket hit the `_ => return 0` fallback arm and could
+never beat default). VERIFIED on activeTan: 'Welcome to activeTAN®' +
+full English onboarding where German rendered before (the exact app
+whose fidelity criticism motivated the lane). Tests 3693 green.
+convertisseur regression-checked pixel-identical. Lenient deviation
+journaled in-code: non-matching foreign-language buckets stay
+fallback-only rather than being eliminated outright (AOSP eliminates)
+so a string missing from default still resolves. Applies to ALL
+resource types uniformly (strings/layouts/drawables/styles/plurals).
