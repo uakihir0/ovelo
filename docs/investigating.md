@@ -76523,3 +76523,26 @@ for the button handles and compare against oracle-expected widths.
 Count unchanged 593. Sweep resumed idx 1530; oracle pipeline batch now
 operational at ~/ovelo-work/oraclebatch2.sh (shots to /tmp then copies —
 apksim java sandbox cannot write home dirs).
+
+cont.10484 — measure-lane code-path analysis (openchaoschess)
+=============================================================
+Read the host text-measure lane (view.rs ~21460-21560): width measure
+correctly uses the FULL flattened line width (real_w = max over
+paragraphs of estimated_text_width with real font advances) — the
+"longest word instead of line" theory is DEAD. frame_w caps at avail =
+spec - padding as AOSP requires; lines = ceil(width/frame_w). For the
+openchaoschess buttons spec was generous AT_MOST 379, so avail ~345
+cannot compress "SOLO PLAY" (~110px). Therefore the compression does
+NOT happen in this host lane — either (a) the obfuscated Lb/b/h/*
+classes measure through dex onMeasure (host fallback not consulted) and
+compression lives in the dex-driven measurement or host font hooks it
+consumes, or (b) the buttons measure correctly and the LAYOUT pass
+assigns narrower frames than measured widths (measure/draw consistency
+in the layout direction). RULEDBG probe produced no dump — the tree
+dump only fires on specific triggers, not probe end; a dedicated
+frame-vs-measure dump is the next instrumentation need. Additionally
+the upfloor lane fired lines=2 for these texts meaning at
+P_MEAS_W-time the width was already compressed — favoring theory (a)
+or an earlier host pass — over pure layout compression. Exact fork
+recorded for continuation. Count unchanged 593; sweep idx 1530+
+running, oracle pipeline operational.
