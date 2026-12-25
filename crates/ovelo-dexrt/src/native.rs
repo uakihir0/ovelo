@@ -5504,8 +5504,10 @@ extern "C" fn sh_mremap(
 /// address with their length — munmap must route these to the real
 /// munmap instead of the zone free used for anonymous allocations.
 type FileMmapEntry = (usize, i32, i64, i32, i32);
+#[cfg(target_os = "macos")]
 static FILE_MMAPS: Mutex<Option<HashMap<usize, FileMmapEntry>>> = Mutex::new(None);
 
+#[cfg(target_os = "macos")]
 extern "C" fn sh_guest_mmap(
     _addr: *mut c_void,
     len: usize,

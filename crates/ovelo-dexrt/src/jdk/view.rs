@@ -2617,10 +2617,14 @@ fn caps_from_style_chain(vm: &mut Vm, h: u32, desc: &str, attrs: V) -> Option<bo
         }
     }
     let res = vm.apk_res.as_ref()?;
+    let capsdbg = std::env::var("OVELO_CAPSDBG").is_ok();
     for &style in &styles {
         if let Some(ev) = res.style_item(style, TEXT_ALL_CAPS) {
             // TYPE_INT_BOOLEAN payload: zero is false, anything else
             // (usually 0xffffffff) is true.
+            if capsdbg {
+                eprintln!("[capsdbg] h{h} {desc} direct style={style:#x} -> {}", ev.data != 0);
+            }
             return Some(ev.data != 0);
         }
     }
@@ -2644,20 +2648,27 @@ fn caps_from_style_chain(vm: &mut Vm, h: u32, desc: &str, attrs: V) -> Option<bo
                 // The theme binds the appearance style id directly.
                 if let Some(sid) = theme_style_ref(res, theme, ev.data) {
                     if let Some(caps) = res.style_item(sid, TEXT_ALL_CAPS) {
+                        if capsdbg {
+                            eprintln!("[capsdbg] h{h} {desc} themeattr style={style:#x} appearance={sid:#x} -> {}", caps.data != 0);
+                        }
                         return Some(caps.data != 0);
                     }
                 }
             }
             0x01 if ev.data != 0 => {
-                // Framework text appearances never sit in the app
-                // arsc — the one that matters is AOSP
-                // TextAppearance.Material.Button (0x01030063), the
-                // canonical all-caps source every appcompat button
-                // inherits.
-                if ev.data == 0x0103_0063 {
-                    return Some(true);
-                }
+                // Framework text appearances (0x0103xxxx) never sit
+                // in the app arsc and their caps bindings are not
+                // modeled — resolving them is impossible without
+                // the framework style table, so they fall through
+                // to the caller default rather than guessing (the
+                // earlier Material.Button hardcode was behaviorally
+                // falsified: M3 TextInputLayout chains reach the
+                // same framework id yet render mixed-case on
+                // device, cont.10431).
                 if let Some(caps) = res.style_item(ev.data, TEXT_ALL_CAPS) {
+                    if capsdbg {
+                        eprintln!("[capsdbg] h{h} {desc} appearance-ref style={style:#x} appearance={:#x} -> {}", ev.data, caps.data != 0);
+                    }
                     return Some(caps.data != 0);
                 }
             }

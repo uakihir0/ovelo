@@ -75676,3 +75676,33 @@ handling); (c) theming: oracle dark-grey bg + teal banner vs ovelo
 black. Not counted. The schedule-app family (bitsundbaeume/cccamp/
 divoc/rc3) renders but with duplicated overlapping blocks and clipped
 text — deep custom-layout lanes, not near-miss.
+
+## cont.10431 — caps hardcode falsified and removed; M3 fix retained
+
+capsdbg instrumentation on convertisseur exposed the artifact source:
+the framework-appearance hardcode (0x01030063 as TextAppearance.
+Material.Button = true) fired for plain item TextViews AND for
+TextInputLayout containers — both chained to that framework id yet the
+oracle renders their text mixed-case, so the id cannot be the caps
+source I assumed. Hardcode removed: framework appearances (0x0103xxxx)
+now fall through to the caller default rather than guessing. VERIFIED
+post-fix: 'Convert' stays mixed-case (M3 chain intact through the
+theme-attr appearance hop) AND the spinner/field overlap text returned
+to mixed-case. Appcompat/M2 buttons unaffected in practice — a silent
+chain falls back to the buttonish-caps default which was already their
+outcome. Tests 3693 green. Debug flag added: OVELO_CAPSDBG dumps the
+resolution source per view.
+
+## cont.10432 — glucowatch near-miss: one unexplained structural divergence
+
+GlucoWatch vs oracle (two oracle captures 30s apart): chart, delta
+line, IOB/COB chips, event log, Demo data label, and all six buttons
+match — one of the closest candidates yet. ONE unexplained structural
+divergence: ovelo renders the large green current-reading text
+('8.5↑↑') above the delta line; the oracle NEVER shows it (verified
+across two captures; reading-area pixel scan confirms absence). The
+extra view pushes all ovelo content down by exactly the reading
+height. Either a visibility/binding lane (a view that should collapse
+renders) or a data-semantics difference in demo mode. Data values
+themselves (IOB/COB numbers, mmol delta) differ but tick live in both
+— noise, not deviation. Not counted under strict standard.
