@@ -167,6 +167,10 @@ pub(crate) fn paint_state(vm: &Vm, v: V) -> PaintState {
         stroke_w: gf(PK_SW, 1.0),
         fake_bold: gi(PK_BOLD, 0) != 0,
         blend_mode,
+        font_key: match pseudo_get(vm, h, PK_TYPEFACE) {
+            Some(V::Ref(tf)) if tf != 0 => crate::jdk::android::typeface_fontkey(vm, tf),
+            _ => 0,
+        },
     }
 }
 
@@ -6771,6 +6775,7 @@ impl Default for PaintState {
             stroke_w: 1.0,
             fake_bold: false,
             blend_mode: 0,
+            font_key: 0,
         }
     }
 }
@@ -7355,6 +7360,7 @@ mod tests {
             stroke_w: 1.0,
             fake_bold: false,
             blend_mode: 0,
+            font_key: 0,
         };
         bitmap_blit(&mut vm, dst, (0.0, 0.0, 2.0, 2.0), (2, 2), &src, paint);
         let Some(Obj::Host { state: HostState::Bitmap { rgba, .. }, .. }) = vm.heap.get(dst) else {
@@ -7405,6 +7411,7 @@ mod tests {
             stroke_w: 1.0,
             fake_bold: false,
             blend_mode: 0,
+            font_key: 0,
         };
         let m = [5.5625, 0.0, 0.0, 0.0, 5.5625, 0.0];
         bitmap_blit_affine(&mut vm, dst, m, (32, 32), &src, paint);
@@ -7424,7 +7431,7 @@ mod tests {
             HostState::Bitmap { w: 178, h: 178, rgba: vec![0u8; 178 * 178 * 4].into() },
         );
         let blank = vec![0u8; 32 * 32 * 4];
-        let paint2 = PaintState { argb: 0, tint_argb: None, text_size: 12.0, text_scale_x: 1.0, align: 0, style: 0, stroke_w: 1.0, fake_bold: false, blend_mode: 0 };
+        let paint2 = PaintState { argb: 0, tint_argb: None, text_size: 12.0, text_scale_x: 1.0, align: 0, style: 0, stroke_w: 1.0, fake_bold: false, blend_mode: 0, font_key: 0 };
         bitmap_blit_affine(&mut vm, dst2, m, (32, 32), &blank, paint2);
         let Some(Obj::Host { state: HostState::Bitmap { rgba: r2, .. }, .. }) = vm.heap.get(dst2) else {
             panic!("dst2 bitmap missing");

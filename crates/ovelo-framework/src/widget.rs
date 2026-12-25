@@ -602,6 +602,9 @@ pub struct TextView {
     /// Bold typeface effective on this view (Typeface.BOLD /
     /// textStyle=bold) — rasterizes with bold faces when present.
     pub bold: bool,
+    /// Custom-font registry key carried by the view typeface
+    /// (Typeface.createFromAsset/File/Resources); 0 = platform chain.
+    pub font_key: u32,
     /// AOSP gravity flags (CENTER_HORIZONTAL=1, CENTER_VERTICAL=0x10,
     /// RIGHT/END=5, BOTTOM=0x50). 0 = top|start.
     pub gravity: i32,
@@ -633,6 +636,7 @@ impl TextView {
             fonts,
             text_size,
             bold: false,
+            font_key: 0,
             gravity: 0,
             max_lines: None,
             ellipsize: 0,
@@ -686,6 +690,7 @@ impl TextView {
             TextStyle {
                 size_px: self.text_size,
                 bold: self.bold,
+                font_key: self.font_key,
             },
             &self.fonts,
             text_max_w,
@@ -1036,6 +1041,7 @@ impl Drawable for TextView {
             TextStyle {
                 size_px: self.text_size,
                 bold: self.bold,
+                font_key: self.font_key,
             },
             &self.fonts,
             if single_line { None } else { Some(avail) },
@@ -1101,6 +1107,7 @@ impl Drawable for TextView {
                     bold: self.bold,
                     clear: false,
                     dst_out: false,
+                    font_key: self.font_key,
                 },
             );
             baseline += lh;
@@ -1459,6 +1466,7 @@ fn replay_guest_ops(c: &mut Canvas, ops: &[ovelo_dexrt::CanvasOp]) {
             // face when the set carries one (Minikin prefers the
             // matching weight face over synthesized emboldening too).
             bold: p.fake_bold,
+            font_key: p.font_key,
         }
     };
     let stroke_or_fill = |c: &mut Canvas, r: Rect, p: &ovelo_dexrt::PaintState, rad: i32| {
@@ -1691,6 +1699,7 @@ fn replay_guest_ops(c: &mut Canvas, ops: &[ovelo_dexrt::CanvasOp]) {
                         clear: false,
                         dst_out: false,
                         bold: false,
+                        font_key: 0,
                     },
                 );
             }
@@ -1874,6 +1883,7 @@ mod tests {
             stroke_w: 1.0,
             fake_bold: false,
             blend_mode: 0,
+            font_key: 0,
         };
         let ops = vec![
             CanvasOp::Save,
@@ -1919,6 +1929,7 @@ mod tests {
             stroke_w: 1.0,
             fake_bold: false,
             blend_mode: 0,
+            font_key: 0,
         };
         let ops = vec![
             CanvasOp::Path {
@@ -2014,6 +2025,7 @@ mod stroke_probe_tests {
                     stroke_w: 1.0,
                     fake_bold: false,
                     blend_mode: 0,
+                font_key: 0,
                 },
             },
         ];

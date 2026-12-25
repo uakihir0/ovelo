@@ -1107,6 +1107,8 @@ pub struct DexViewInfo {
     /// textAppearance textStyle) — the host rasterizer selects bold
     /// faces when set.
     pub text_bold: bool,
+    /// Custom-font registry key from the view typeface (0 = platform).
+    pub text_font_key: u32,
     /// `android:background` / `setBackgroundColor` as ARGB when it is a
     /// plain color (references resolve through the arsc table).
     pub bg_color: Option<i32>,
@@ -4864,6 +4866,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         text_size,
         text_color,
         text_bold: view_text_bold(vm, h),
+        text_font_key: view_text_fontkey(vm, h),
         bg_color,
         bg_specified,
         corner_radius: corner_rad,
@@ -20758,6 +20761,42 @@ fn view_text_size(vm: &mut Vm, this: u32) -> f32 {
     .max(1.0)
 }
 
+fn view_text_fontkey(vm: &Vm, this: u32) -> u32 {
+    if let Some(V::Ref(tf)) = pseudo_get(vm, this, P_TYPEFACE) {
+        if tf != 0 {
+            return crate::jdk::android::typeface_fontkey(vm, tf);
+        }
+    }
+    // XML `fontFamily="@font/x"` — the dominant declared-font lane
+    // (appcompat reads the same attribute). Resolved lazily; the font
+    // registry is content-deduplicated so repeat resolution is cheap.
+    resolve_fontfamily_attr(vm, this)
+}
+
+fn resolve_fontfamily_attr(vm: &Vm, this: u32) -> u32 {
+    let v = match attr_find(vm, this, "fontFamily") {
+        Some(v) => v,
+        None => return 0,
+    };
+    let res_id = match v {
+        V::I32(id) if id > 0 => id as u32,
+        _ => return 0,
+    };
+    let Some(res) = vm.apk_res.as_ref() else {
+        return 0;
+    };
+    let Some(fp) = res.file_path(res_id) else {
+        return 0;
+    };
+    if !(fp.ends_with(".ttf") || fp.ends_with(".otf") || fp.ends_with(".ttc")) {
+        return 0;
+    }
+    let Some(bytes) = res.read(fp) else {
+        return 0;
+    };
+    ovelo_ui::font::register_custom_font(&bytes)
+}
+
 /// Whether the view's effective typeface is bold: an explicitly set
 /// typeface (P_TYPEFACE carries its style/weight pseudos), the
 /// `textStyle` XML flag (bit 1 = bold), or `textAppearance` resolving
@@ -24837,12 +24876,12 @@ fn tap_text_offset(vm: &mut Vm, view: u32, x: i32, y: i32) -> Option<i32> {
         (
             ovelo_ui::layout(
                 &text,
-                ovelo_ui::TextStyle { size_px: size, bold: text_bold },
+                ovelo_ui::TextStyle { size_px: size, bold: text_bold, font_key: view_text_fontkey(vm, view) },
                 fonts,
                 wrap_w,
                 false,
             ),
-            fonts.for_bold(text_bold).char_advances(&text, size),
+            fonts.for_bold(text_bold).for_custom(view_text_fontkey(vm, view)).char_advances(&text, size),
         )
     });
     if lay.lines.is_empty() {
