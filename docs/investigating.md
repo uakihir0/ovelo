@@ -75338,3 +75338,15 @@ oracle's navy-tinted outline buttons (subtle tonal/stroke lane);
 (c) background flat black vs oracle's navy gradient (gradient lane
 instance); (d) spacing slightly taller — less content visible.
 Not counted under strict standard but among the closest dark apps.
+
+## cont.10425 — convertisseur: positional format-string lane (%1$s raw)
+
+convertisseureurofranc renders teal appbar, outlined fields, CONVERT
+button — but field labels show RAW positional format specifiers:
+'Amount to convert (%1$s)' — String.format with positional args never
+substituted. If this is the dex-side getString(id, args) path failing
+to format, it is a HIGH-VALUE functional lane (format strings are in
+every app). Also overlapping hint/label text in fields. Verify first
+whether the dex calls getString with format args at all here (could be
+the app itself passing preformatted text — check strings.xml for the
+raw pattern).
