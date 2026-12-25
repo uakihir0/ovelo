@@ -74532,3 +74532,14 @@ buran (Gemini browser): chrome icons + about text render but with
 inline layout overlap artifacts (text runs colliding mid-line,
 truncated inline elements) — the inline-flow layout family. Not yet
 oracle-verified; catalogued from visible deviation.
+
+## cont.10361 — nfcalarmclock re-verified post-fixes: one lane from counting
+
+nfcalarmclock onboarding post-ColorDrawable/framework-attr fixes: icon,
+title, welcome text, GET STARTED stadium all render with correct colors
+and styling vs oracle. The single remaining deviation is vertical
+positioning: the centered group sits ~6% higher than oracle (measurement
+/ center-weighting nuance in the onboarding ConstraintLayout) — visible
+under the strict standard, not counted. This is the closest near-miss
+currently catalogued; the centering lane is likely shared with other
+constraint-centered onboarding screens.
