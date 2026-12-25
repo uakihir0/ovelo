@@ -74732,3 +74732,16 @@ decides nav-icon presence; (c) appbar title centered vs oracle's
 start-aligned (gravity lane per toolbar type); (d) subtitles should be
 smaller grey (textAppearance lane). Not counted. The switch lane is now
 corroborated across volumescroll/intentintercept/keytab — high value.
+
+## cont.10379 — switch lane reconnaissance pointers
+
+Switch lane investigation entry points: measurement treats Switch as
+is_compound (view.rs:20964-20970, 4620) borrowing CompoundButton's
+intrinsic affordance. Rendering of the tiny-white-circle artifact in
+intentintercept suggests only the thumb (or a default intrinsic
+ drawable) survives — the track drawable (switch_track XML, a shape
+with rounded corners) is never resolved/mined. Next steps: check how
+P_IMAGE/intrinsic flows for Switch vs CheckBox; scan whether
+switch_thumb/switch_track material XMLs exist in the framework res
+table; grep attrs 'track'/'thumb' in the tuple table. Corroborated
+across volumescroll/intentintercept/keytab — HIGH VALUE shared lane.
