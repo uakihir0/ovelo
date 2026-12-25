@@ -1848,6 +1848,46 @@ fn seed_framework_styles(res: &mut ApkResources) {
             });
     }
 
+    // Widget.Material.Button.Colored — id verified against AOSP
+    // android10-release public.xml (0x010302d3). AOSP styles_material.xml:
+    // parent Widget.Material.Button, android:background =
+    // @drawable/btn_colored_material — a ripple whose resting shape fill is
+    // `?attr/colorAccent`. ovelo flattens resting fills, so the honest
+    // flattened seed is the attr indirection itself: resolution lands on the
+    // theme's colorAccent exactly as the real drawable chain does.
+    // Appcompat's v21 colored buttons re-parent onto this style
+    // (Base.Widget.AppCompat.Button.Colored → android:Widget.Material.Button.
+    // Colored — observed in the zephyrlogger arsc), which is why appcompat
+    // colored buttons paint accent-red on device.
+    res.styles
+        .entry(0x0103_02d3)
+        .and_modify(|s| {
+            if !s.items.iter().any(|(k, _)| *k == 0x0101_00d4) {
+                s.items.push((
+                    0x0101_00d4,
+                    EntryValue {
+                        data_type: 0x02,
+                        data: 0x0101_0435,
+                        string: None,
+                    },
+                ));
+            }
+            if s.parent == 0 {
+                s.parent = 0x0103_0258;
+            }
+        })
+        .or_insert(StyleDef {
+            parent: 0x0103_0258,
+            items: vec![(
+                0x0101_00d4,
+                EntryValue {
+                    data_type: 0x02,
+                    data: 0x0101_0435,
+                    string: None,
+                },
+            )],
+        });
+
     // Material framework-theme chain — ids, parents, and item values verified
     // against AOSP android-12.1.0_r1 themes_material.xml / colors_material.xml:
     // Theme.Material(.Light).windowBackground = ?attr/colorBackground, and
