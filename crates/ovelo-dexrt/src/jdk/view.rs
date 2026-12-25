@@ -159,6 +159,13 @@ pub(crate) const P_DIALOG_NEG_LABEL: u32 = u32::MAX - 817;
 // collisions turn title/message storage into phantom neutral-button state.
 pub(crate) const P_DIALOG_TITLE: u32 = u32::MAX - 1185;
 pub(crate) const P_DIALOG_MESSAGE: u32 = u32::MAX - 1186;
+// AOSP AlertController's three Button objects exist for the lifetime of
+// the dialog even when their action was never configured (they are GONE,
+// not null). Cache the handles so getButton identity and listener wiring
+// survive repeated materialization.
+const P_DIALOG_POS_BUTTON: u32 = u32::MAX - 5166;
+const P_DIALOG_NEG_BUTTON: u32 = u32::MAX - 5167;
+const P_DIALOG_NEU_BUTTON: u32 = u32::MAX - 5168;
 const P_DIALOG_TITLE_VIEW: u32 = u32::MAX - 820;
 /// ViewAnimator/ViewSwitcher index of the one visible child.
 const P_DISPLAYED_CHILD: u32 = u32::MAX - 5039;
@@ -273,8 +280,8 @@ pub const P_TEARDOWN_DONE: u32 = 0xFFFD_FFC5;
 pub(crate) const P_INTENT: u32 = 0xFFFD_FFEE;
 pub(crate) const P_RESULT_CODE: u32 = 0xFFFD_FFD1;
 pub(crate) const P_RESULT_INTENT: u32 = 0xFFFD_FFD0;
-const P_PROGRESS: u32 = 0xFFFD_FFCF;
-const P_PROGRESS_MAX: u32 = 0xFFFD_FFCE;
+pub(crate) const P_PROGRESS: u32 = 0xFFFD_FFCF;
+pub(crate) const P_PROGRESS_MAX: u32 = 0xFFFD_FFCE;
 const P_SEEK_LISTENER: u32 = 0xFFFD_FFCD;
 
 // TypedArray backing — below the `tag_key` band (which bottoms out at
@@ -553,7 +560,7 @@ pub(crate) const P_PIVOTX: u32 = u32::MAX - 5076;
 pub(crate) const P_PIVOTY: u32 = u32::MAX - 5077;
 pub(crate) const P_TRANSZ: u32 = u32::MAX - 5078;
 pub(crate) const P_TEXTPAINT: u32 = u32::MAX - 5079;
-const P_SECPROGRESS: u32 = u32::MAX - 5080;
+pub(crate) const P_SECPROGRESS: u32 = u32::MAX - 5080;
 const P_THUMB: u32 = u32::MAX - 5081;
 const P_THUMBOFF: u32 = u32::MAX - 5082;
 const P_OVERLAY: u32 = u32::MAX - 5083;
@@ -712,7 +719,7 @@ pub(crate) const P_WRR_URL: u32 = u32::MAX - 6110;
 pub(crate) const P_WRR_MAINFRAME: u32 = u32::MAX - 6111;
 pub(crate) const P_WRE_CODE: u32 = u32::MAX - 6112;
 pub(crate) const P_WRE_DESC: u32 = u32::MAX - 6113;
-const P_PROGRESS_INDETERMINATE: u32 = u32::MAX - 648;
+pub(crate) const P_PROGRESS_INDETERMINATE: u32 = u32::MAX - 648;
 const P_FITS_SYSWIN: u32 = u32::MAX - 649;
 const P_PADDING_RELATIVE: u32 = u32::MAX - 650;
 const P_HOLDER_SURFACE: u32 = u32::MAX - 651;
@@ -32857,6 +32864,42 @@ fn dialog_button(vm: &mut Vm, dialog: u32, which: i32, label: &str) -> u32 {
     b
 }
 
+fn dialog_button_key(which: i32) -> Option<u32> {
+    match which {
+        -1 => Some(P_DIALOG_POS_BUTTON),
+        -2 => Some(P_DIALOG_NEG_BUTTON),
+        -3 => Some(P_DIALOG_NEU_BUTTON),
+        _ => None,
+    }
+}
+
+fn cached_dialog_button(vm: &mut Vm, dialog: u32, which: i32) -> u32 {
+    let Some(key) = dialog_button_key(which) else {
+        return 0;
+    };
+    if let Some(V::Ref(h)) = pseudo_get(vm, dialog, key) {
+        if h != 0 {
+            return h;
+        }
+    }
+    // AlertController inflates all three buttons and hides the unused
+    // ones. Start GONE; materialization flips configured actions visible.
+    let button = dialog_button(vm, dialog, which, "");
+    pseudo_set(vm, button, P_VIS, V::I32(8));
+    pseudo_set(vm, dialog, key, V::Ref(button));
+    button
+}
+
+fn configure_dialog_button(vm: &mut Vm, dialog: u32, which: i32, label: &str, visible: bool) -> u32 {
+    let button = cached_dialog_button(vm, dialog, which);
+    if button != 0 {
+        let text = jstr(vm, label);
+        pseudo_set(vm, button, P_TEXT, text);
+        pseudo_set(vm, button, P_VIS, V::I32(if visible { 0 } else { 8 }));
+    }
+    button
+}
+
 fn declared_button_fields(vm: &Vm, h: u32) -> Vec<crate::GIdx> {
     let desc = class_of(vm, V::Ref(h));
     let Some(ty) = vm.type_index_of(&desc) else {
@@ -32930,8 +32973,13 @@ fn link_alert_controller_buttons(
     false
 }
 
-/// Existing synthetic AlertDialog button for `Dialog.getButton`.
-pub(crate) fn dialog_button_ref(vm: &Vm, dialog: u32, which: i32) -> u32 {
+/// AlertController button object for `Dialog.getButton`. The object
+/// exists even for an unconfigured action (GONE, not null) once the
+/// dialog panel exists, matching AOSP's inflated button1/button2/button3.
+pub(crate) fn dialog_button_ref(vm: &mut Vm, dialog: u32, which: i32) -> u32 {
+    if dialog_button_key(which).is_none() {
+        return 0;
+    }
     let panel = match pseudo_get(vm, dialog, P_DIALOG_PANEL) {
         Some(V::Ref(p)) if p != 0 => p,
         _ => {
@@ -32955,7 +33003,7 @@ pub(crate) fn dialog_button_ref(vm: &Vm, dialog: u32, which: i32) -> u32 {
             .collect();
         eprintln!("[fragdbg] dialog_button_ref h{dialog} which{which} panel h{panel} kids={kids:?}");
     }
-    children(vm, panel)
+    let attached = children(vm, panel)
         .into_iter()
         .find_map(|v| match v {
             V::Ref(h)
@@ -32964,15 +33012,26 @@ pub(crate) fn dialog_button_ref(vm: &Vm, dialog: u32, which: i32) -> u32 {
                 Some(h)
             }
             _ => None,
-        })
-        .unwrap_or(0)
+        });
+    if let Some(h) = attached {
+        return h;
+    }
+    // A panel built before the three-button invariant (or rebuilt around
+    // dex content) still has one logical AlertController button per action.
+    cached_dialog_button(vm, dialog, which)
 }
 
 fn layout_dialog_buttons(vm: &mut Vm, root: u32, width: i32, height: i32) {
     let buttons: Vec<u32> = children(vm, root)
         .into_iter()
         .filter_map(|v| match v {
-            V::Ref(h) if h != 0 && pseudo_get(vm, h, P_DIALOG_BUTTON_WHICH).is_some() => Some(h),
+            V::Ref(h)
+                if h != 0
+                    && pseudo_get(vm, h, P_DIALOG_BUTTON_WHICH).is_some()
+                    && effective_visibility(vm, h) != 8 =>
+            {
+                Some(h)
+            }
             _ => None,
         })
         .collect();
@@ -34323,31 +34382,41 @@ pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
     let dex_has_buttons =
         content_has_text_button(vm, content, 0, &mut std::collections::HashSet::new());
     if !dex_has_buttons {
-        if positive_label.is_some() || pos_listener != 0 {
-            let label = positive_label.as_deref().unwrap_or("OK");
-            let button = dialog_button(vm, dialog, -1, label);
-            attach_at(vm, root, V::Ref(button), None, false, None);
-            positive_button = button;
-            any_buttons = true;
-        }
-        if negative_label.is_some() || neg_listener != 0 {
-            let label = negative_label.as_deref().unwrap_or("Cancel");
-            let button = dialog_button(vm, dialog, -2, label);
-            attach_at(vm, root, V::Ref(button), None, false, None);
-            negative_button = button;
-            any_buttons = true;
-        }
         let neu_listener = match pseudo_get(vm, dialog, P_DIALOG_NEU_LISTENER) {
             Some(V::Ref(h)) => h,
             _ => 0,
         };
         let neu_label =
             pseudo_get(vm, dialog, P_DIALOG_NEU_LABEL).and_then(|v| text_value_string(vm, v));
-        if neu_label.is_some() || neu_listener != 0 {
-            let label = neu_label.as_deref().unwrap_or("");
-            let button = dialog_button(vm, dialog, -3, label);
-            attach_at(vm, root, V::Ref(button), None, false, None);
-            any_buttons = true;
+        let positive_visible = positive_label.is_some() || pos_listener != 0;
+        let negative_visible = negative_label.is_some() || neg_listener != 0;
+        let neutral_visible = neu_label.is_some() || neu_listener != 0;
+        // AlertController inflates all three buttons whether or not their
+        // actions exist. Unused actions are attached GONE — critically not
+        // null — so getButton can hand the stable object to code that wires
+        // behavior after show (OpenKeychain's progress cancel button).
+        for (which, configured_label, fallback, visible) in [
+            (-1, positive_label.as_deref(), "OK", positive_visible),
+            (-2, negative_label.as_deref(), "Cancel", negative_visible),
+            (-3, neu_label.as_deref(), "", neutral_visible),
+        ] {
+            let label = if visible {
+                configured_label.unwrap_or(fallback)
+            } else {
+                ""
+            };
+            let button = configure_dialog_button(vm, dialog, which, label, visible);
+            if button != 0 {
+                attach_at(vm, root, V::Ref(button), None, false, None);
+                if visible {
+                    if which == -1 {
+                        positive_button = button;
+                    } else if which == -2 {
+                        negative_button = button;
+                    }
+                    any_buttons = true;
+                }
+            }
         }
     }
     link_alert_controller_buttons(
