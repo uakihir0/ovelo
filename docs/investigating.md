@@ -77582,3 +77582,27 @@ not reach the rendered label in sensorkraken — residual gap is either
 state propagation timing into the label TextViews or re-resolution
 ordering. Journaled as the open remainder; the infrastructure is correct
 AOSP semantics regardless.
+
+## cont.10533 — post-fix re-verification round (font metrics + nav tint + nine-patch + colored buttons)
+
+Re-probed the oracle-backed catalog with the current binary (cmpbatch5):
+- **oeffi green-row defect HEALED**: list rows now render white with
+  correct operator logos (DB/BVG/VBB/VGN) — the stateful-selector row
+  background family closed in practice. Residuals: row-height rhythm.
+- **openchaoschess**: all buttons single-line (font-metrics fix
+  confirmed end-to-end), logo/buttons/icons all render — but strict
+  diff still 21%: every element is present yet vertically offset, a
+  spacing/height rhythm divergence (button heights or LinearLayout
+  distribution), NOT missing content. Closest-count family.
+- **spoolmaker**: 8.9% diff — toolbar/tabs/card/dots/READ TAG all
+  render; residuals in detail positioning.
+- **memento** (already counted #454): content identical modulo the
+  status-bar chrome strip — confirms the chrome-vs-content comparison
+  caveat; no app-side defect visible.
+- **calculator++ (dumberkit)**: bottom nav icons now render correctly
+  (nav-tint lane benefit); missing keypad display "0" field is the
+  residual.
+- **dozeoff**: logo/text pixel-identical; residual is button width/
+  corner-shape only (ovelo stadium-wide vs oracle moderate-rounded
+  with margins).
+- **easydiary**: toolbar/buttons match; button glyph icons residual.
