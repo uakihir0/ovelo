@@ -76428,3 +76428,28 @@ comparison.
 skewy10: dark theme, OPERATION/ALARMS/SOUND/FREQUENCY tabs, red warning
 text, toggle rows, explanatory paragraphs — rich; not yet oracle-checked.
 None counted under the strict visual standard. Hash db6979571.
+
+cont.10480 — oracle batch verification at scale; utf-8 arsc red herring
+========================================================================
+Machine restart wiped /tmp oracle shots (lesson reinforced: never /tmp —
+batch now shots to /tmp then copies into ~/ovelo-work/oracle because the
+apksim java sandbox cannot write to home dirs, "Operation not permitted").
+Batch oracle verification now operational: 21 promising apps queued.
+MifareClassicTool (cmp-mifare.png): all six menu icons render — tag,
+key-file, tools, info glyphs present on both sides — but the grid cells
+are squashed with overlapping text, WARNING NOTICE overlaps the intro
+paragraph, title truncates. Measure family again — the dominant shared
+blocker confirmed across mifare/memento/deufeitage/circletoshare.
+dsaassistent title forensics: "Set your attributes" is a utf-8 arsc
+string, but manifests are utf-16 in all tested apps — utf-8 arsc is NOT
+the label-lane bug (red herring eliminated). activity_labels parses 0
+entries for dsaassistent — whether the manifest truly lacks labels or
+the parser misses them remains open; deprioritized as single-app depth.
+funktrainer uses PagerTabStrip (5 dex refs) not design TabLayout — the
+caps/indicator gaps there are the legacy-v4 lane, distinct from the
+design-library lane landed for usbgadget.
+gita: oracle is a modern card/Compose-style UI, ovelo renders a plain
+text list — large structural gap, cataloged not pursued.
+oeffi: rows render with correct icons/subtitles but carry a spurious
+green tint on all rows (oracle rows are white) — list-row
+background/selector lane.
