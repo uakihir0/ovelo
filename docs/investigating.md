@@ -76378,3 +76378,16 @@ shader construction, Compose brushes don't reach it).
 
 complica4: overlapping dialog layers — not near-count. lincal: changelog text overlap —
 measure/overlap family.
+
+cont.10477 — legacy action-bar home icon lane landed
+====================================================
+Holo-era legacy action bars now render the application icon at the left
+(DISPLAY_SHOW_HOME default) — resolves from the manifest application icon
+resource through the APK inspect lane, only when no nav/up chrome claims
+the slot. klondike oracle comparison: card-deck icon now present, menu
+screen otherwise near-match. Honest remaining gaps: icon slightly
+clipped at the top edge (frame fine-tuning), View Help half-width button
+boundary rendering. This is a shared lane for all legacy-chrome apps.
+3729 lib tests green + pseudo-slot uniqueness green. Slot note: first
+pick u32::MAX-1180 collided with P_STATS_EXTERNAL_CODE_SIZE — caught by
+manual audit before the uniqueness test ran; landed on MAX-1188.

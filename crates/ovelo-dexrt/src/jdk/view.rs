@@ -252,6 +252,7 @@ pub(crate) const P_ACTIONBAR_ELEVATION: u32 = u32::MAX - 974;
 const P_AB_TITLE_VIEW: u32 = u32::MAX - 950;
 const P_AB_SUBTITLE_VIEW: u32 = u32::MAX - 951;
 const P_AB_NAV_VIEW: u32 = u32::MAX - 952;
+const P_AB_HOME_ICON_VIEW: u32 = u32::MAX - 1188;
 const P_NAV_LISTENER: u32 = u32::MAX - 953;
 const P_NAV_ICON: u32 = u32::MAX - 954;
 const P_POPUP_MENU_OWNER: u32 = u32::MAX - 955;
@@ -30652,6 +30653,40 @@ fn ensure_legacy_action_chrome(vm: &mut Vm, activity: u32, ab: u32, bar_width: i
         frame_set(vm, nav, 6, 8, 46, 48);
         pseudo_set(vm, nav, P_LAYOUT_DONE, V::I32(1));
         text_x = 54;
+    }
+    // Holo-era legacy action bars show the application icon at the left
+    // by default (DISPLAY_SHOW_HOME) — every eu.veldsoft oracle shows
+    // it, and its absence is the visible gap on an otherwise near-pixel
+    // menu screen. Only when no nav/up chrome claimed the slot.
+    if !show_nav {
+        let icon_drawable = (|| {
+            let pkg = vm.guest_package.clone()?;
+            let path = vm.installed_apk_paths.get(&pkg)?.clone();
+            let bytes = std::fs::read(path).ok()?;
+            let info = ovelo_apk::inspect_apk(&bytes).ok()?;
+            let res = info.manifest.icon?;
+            let d = vector::drawable_for_res_pkg(vm, res, Some(&pkg));
+            match d {
+                V::Ref(h) if h != 0 => Some(h),
+                _ => None,
+            }
+        })();
+        if let Some(dh) = icon_drawable {
+            let iv = match pseudo_get(vm, ab, P_AB_HOME_ICON_VIEW) {
+                Some(V::Ref(h)) if h != 0 => h,
+                _ => {
+                    let h = vm.alloc_host("Landroid/widget/ImageView;", HostState::Empty);
+                    pseudo_set(vm, h, P_IS_VIEW, V::I32(1));
+                    pseudo_set(vm, ab, P_AB_HOME_ICON_VIEW, V::Ref(h));
+                    attach(vm, ab, V::Ref(h));
+                    h
+                }
+            };
+            pseudo_set(vm, iv, P_IMAGE, V::Ref(dh));
+            frame_set(vm, iv, 8, 8, 40, 48);
+            pseudo_set(vm, iv, P_LAYOUT_DONE, V::I32(1));
+            text_x = 48;
+        }
     }
 
     let mut text_right = text_x;
