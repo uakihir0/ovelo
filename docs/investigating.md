@@ -74902,3 +74902,14 @@ does render as a grey rounded rect bottom-right-ish of the dialog area.
 Not oracle-compared; counting blocker self-evident. HIGH VALUE: dialogs
 are ubiquitous — investigate whether dialog windows create their own
 decor surface with the theme's windowBackground.
+
+## cont.10391 — musictagger: SAF document display-name lane
+
+musictagger: indigo appbar + subtitle correct, FAB circle renders with
+back arrow, bottom storage bar present. The SAF tree list shows REAL
+device directories (Diary/Documents/LoopBoard/...) but as raw encoded
+tree URIs '/tree/primary%3ADiary/' instead of display names — the
+document display-name lane: either DocumentsContract display-name
+column resolution missing or the percent-decoding/humanization step.
+SAF tree reading itself works (real entries!). Counting blocker
+self-evident; catalogued.
