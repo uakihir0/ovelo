@@ -75363,3 +75363,20 @@ arrow present in oracle, missing in ovelo (spinner-arrow lane, same as
 hertz); (c) oracle fields are outlined-text-field style with floating
 notch labels ('Currency', 'From (year), between 1913 and 2025') —
 ovelo overlaps label/hint/value text (floating-label lane).
+
+## cont.10427 — CORRECTION: format-string lane does NOT exist — TextInputLayout lane instead
+
+Probe evidence (fmtdbg on convertisseureurofranc): the resource layer
+formats PERFECTLY — 'res.getText id=0x7f1100c0 ok=Amount to convert
+(dollars)', 'between 1913 and 2025' etc all correct. Yet the UI shows
+raw '(%1$s)'. The raw template comes from the LAYOUT XML hint
+(android:hint=@string/... never carries format args). On device the
+app's programmatic setHint(formatted) replaces/manages it through the
+TextInputLayout component — which oracle shows as floating notch
+labels in the field borders. ovelo has no TextInputLayout machinery:
+XML hints render raw and overlap. THE REAL LANE is TextInputLayout —
+the Material text field wrapper (floating label notch, hint
+management, error/counter text). Pervasive in every modern form UI —
+high value. Verify: whether com.google.android.material.textfield
+classes are host-modeled at all, and whether dex-side setHint calls
+land anywhere.
