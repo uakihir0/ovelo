@@ -76637,3 +76637,20 @@ returns stored padding + true when nonzero; (4) verify openchaoschess
 pills widen; regression reteclock/blitzmail/hertz; re-probe measure
 family. NOTE: BitmapDrawable.getPadding in AOSP returns false for
 non-nine-patch — preserve zero-fallback exactly.
+
+cont.10488 — ninepatch npTc parser landed (ovelo-apk), real-layout fork open
+=============================================================================
+crates/ovelo-apk/src/ninepatch.rs: npTc chunk parser with unit tests
+green. CAUTION unresolved before wiring: empirical decode of a real
+aapt-compiled rb.9.png (openchaoschess) shows the documented serial
+layout does NOT line up — numX=2/numY=4/numColors=6 with xDivs reading
+plausibly at offset 4 (values 32/40) but the padding ints at the
+documented offsets decode to garbage (0x30000000-class values), and the
+chunk length (80) exceeds the documented struct size (68) by 12 bytes.
+Either aapt2 emits an extended/aligned serialization or the div arrays
+use a different stride — resolve against frameworks/base
+libs/androidfw Res_png9patch::serialize() source BEFORE wiring, or
+empirically against several .9.png files whose correct padding is known
+(good oracle: AOSP btn_default.9.png padding is documented). The
+getPadding interception (android.rs:28696) and bitmap decode resource
+lane (android.rs:31745) remain the wiring points per cont.10487.

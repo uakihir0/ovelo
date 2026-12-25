@@ -8,6 +8,7 @@
 pub mod arsc;
 pub mod install;
 pub mod manifest;
+pub mod ninepatch;
 pub mod sig;
 pub mod splits;
 pub mod zip;
