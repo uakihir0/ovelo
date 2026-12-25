@@ -75112,3 +75112,14 @@ code reading Locale.getDefault sees en-US while resource resolution
 silently uses default-config — the exact mismatch producing activeTan's
 German-on-English-device. No ambiguity left: implement per-config
 best-match selection keyed on en/en-US in the arsc layer (cont.10404).
+
+## cont.10406 — noisecancel: accent + secondary-text color lanes corroborated
+
+noisecancel vs oracle: structure correct but (a) 'Configured
+Headphones' section header BLACK vs oracle's TEAL — colorAccent
+resolution lane corroborated again (photoediting/unmukto family —
+HIGH VALUE, accent colors are everywhere); (b) description text black
+vs oracle's grey — textColorSecondary lane; (c) appbar title clipped
+'Nois…' with overlapping circle artifacts at the left icon slot;
+(d) button off-center. Not counted. The accent lane is now one of the
+most corroborated shared lanes — prioritize after locale/textAllCaps.
