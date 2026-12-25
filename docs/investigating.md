@@ -74184,3 +74184,15 @@ flakiness, worth watching.
   overlapping blobs) + toggle/text overlap family.
 - **aurdroid**: form renders but chips are black boxes — chip content
   or text-on-chip color lane.
+
+## cont.10334 — ReteClock counted (592); whereitwent near-miss
+
+- **reteclock COUNTED**: full-screen clock oracle-matched within capture
+  noise (rightmost digit pixel 342 vs 340), live ticking verified.
+- **whereitwent**: expenditure tracker renders polished UI near-oracle
+  (app bar, tan headers, month rows, FAB with correct "+"), but (a)
+  currency symbol ฿ renders as a tiny caret artifact in every amount
+  row — font fallback/glyph lane, (b) app bar title slightly truncated
+  ("Expenditure" vs "Expenditures") — title measurement lane. Not counted.
+- **nextcloudservices**: settings form renders well incl. green toggle
+  states; core function server-bound, evaluation deprioritized.
