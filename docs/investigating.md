@@ -76098,3 +76098,21 @@ trace where the zero width spec originates (dex ConstraintLayout measure
 not running or host fallback manufacturing AtMost(0)) and fix the spec
 generation. OVELO_ZEROH_UNSPEC exists as an env-gated diagnostic rewrite
 for the height case (cont.10154) — the width case needs the real fix.
+
+## cont.10464 — sgaod near-miss analysis; framework-button lane shape
+
+sgaod oracle comparison: dark settings screen close (title, version, switch
+rows with correct ON/OFF states, section headers, slider) but not countable:
+the permission/tonal buttons render light-grey (0xFFD6D7D7-ish, the framework
+btn_default_material fallback) where the oracle renders dark surfaceVariant
+buttons with primary-green text. bgdbg evidence: the buttons are
+`Landroid/widget/Button;` (framework class, not MaterialButton) resolving
+framework buttonStyle → a framework style id (0x0102xxxx range) — ovelo's
+framework style table is unmodelled, so the fill falls back to legacy grey.
+Two sub-lanes: (a) whether real devices inflate these as MaterialButton via
+the M3 view inflater (if so, ovelo's factory fallback to framework Button is
+the defect), (b) framework style-table seeding for Widget.Material.Button
+backgroundTint chains. Same visual family as binaryeye's inverted tonal
+buttons — corroborated high-value lane.
+
+quickdic oracle crashes itself (FATAL EXCEPTION) — unverifiable, oracle-gap.
