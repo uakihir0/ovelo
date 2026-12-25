@@ -77039,3 +77039,21 @@ than oracle, text weight thin — but the tonal root defect is fixed.
 EXPECTED REACH: every material FAB / tinted-shape widget family
 (batterycalibrate wizard control, SkyTube, memento FABs) — re-adjudication
 candidates.
+
+cont.10505 — ftpclient post-tint-fix forensics: dynamic-color lane shape
+========================================================================
+Re-probe after cont.10504: the FAB IS now tinted (green rounded square)
+confirming the tint lane fires broadly — but the palette family is
+WRONG vs oracle: oracle appbar/FAB/navbar are uniform lavender-blue
+tones, ovelo resolves green static-theme tones. ftpclient is M3 —
+the oracle palette is Material You DYNAMIC COLOR (device tonal palette
+generated in HCT space from the system seed), not the app's static
+theme. This unifies with the math f(x)-row color gap (cont.10500-ish,
+#E3CAFA absent from the arsc — runtime-generated). The lane is exact:
+implement material-color-utilities HCT tonal palette generation with the
+AOSP default seed — no approximation, the algorithm is public and exact.
+Remaining static defects independent of dynamic color: bottom nav bar
+surface renders BLACK (tonal surface lane core failure — even a static
+M3 theme would paint a light surface), nav item icons invisible/white
+pill, '+' icon magenta vs black-on-container, title 'FTPCli…' truncated
+vs 'Connections' (activity-label lane), FAB icon tint.
