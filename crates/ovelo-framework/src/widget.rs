@@ -2028,7 +2028,7 @@ mod stroke_probe_tests {
                     fake_bold: false,
                     blend_mode: 0,
                     bitmap_shader: None,
-                font_key: 0,
+                    font_key: 0,
                 },
             },
         ];
