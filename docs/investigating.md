@@ -73980,3 +73980,41 @@ cont.10324 corner-radius lane ROOT CAUSE FOUND AND FIXED (nfcalarmclock Get Star
 cont.10324b nfcalarmclock follow-up: (1) the "spurious alarm icon inside Get Started" defect root-caused — the MaterialButton/ActionMenuItemView instance-field icon scan picked up the view's OWN background drawable (View.mBackground = RippleDrawable) and rasterized it as the button icon. Fix: exclude candidates matching P_BACKGROUND_DRAWABLE/P_FOREGROUND_DRAWABLE handles. Verified — icon gone. (2) With stadium radius + no spurious icon, Get Started renders as single-line orange pill matching the oracle shape/text. Remaining diffs vs oracle: horizontal padding inside the pill smaller than oracle (measurement/inset lane), title weight (oracle bold), fragment-lifecycle dex crashes (FragmentManagerViewModel.setIsStateSaved null receiver; attachController "Already attached" on resume — a real defect family for fragment apps). Not counted yet.
 
 cont.10325 bold-textface lane + styled padding LANDED (nfcalarmclock final push): (1) Added a bold-face selection path end to end — GlyphSource.is_bold (ttf_parser weight>=700), FontSet.for_bold subset, TextStyle.bold + Paint.bold, DexViewInfo.text_bold sourced from setTypeface P_TYPEFACE_STYLE/WEIGHT + textStyle XML flag + textAppearance style textStyle. "NFC Alarm Clock" title now renders bold matching oracle weight. dex canvas replay also consumes PaintState.fake_bold through the same face selection. (2) view_padding now reads padding attrs across BOTH style sources in AOSP precedence (XML style=defStyleRes then themed defStyleAttr) — Material3's 24dp horizontal button padding lives only on the themed materialButtonStyle and was never applied; Get Started pill is now wider and closer to oracle. Remaining nfcalarmclock diffs vs oracle: overall font scale slightly larger (density-relative), pill ~44% vs oracle ~36% of width, fragment-lifecycle dex crashes still logged (non-fatal). NOT counted yet — pixel deltas remain visible.
+
+## cont.10326 — nfcalarmclock fragment-crash field-slot hypothesis REFUTED; oracle-density comparison artifact
+
+Two findings, one methodological correction that affects ALL past
+visual comparisons:
+
+1. **Fragment-lifecycle field-slot hypothesis refuted.** The earlier
+   theory that `Fragment.mChildFragmentManager` iget/iput resolve to
+   the wrong slot (cont.7452 identity-semantics family) is FALSE:
+   `OVELO_TRACE_FIELD=mChildFragmentManager` shows obj=1584's iput in
+   `<init>` writing Ref(1587) and every subsequent iget — including
+   both reads inside `performAttach` — returning exactly Ref(1587).
+   The dex bytecode is also correct (fixed methdump's field-ref
+   misdecode — iget/iput operands were being resolved through the
+   METHOD table, printing plausible garbage like
+   `MenuItemWrapperICS.expandActionView`; they now print the real
+   `owner.name:type`). `performAttach` reads `mChildFragmentManager`
+   and calls `attachController` on it, as AOSP does. And in the
+   current build the "Already attached" / noteStateNotSaved crashes
+   no longer reproduce at all (0 exception lines in a clean probe) —
+   they were evidently fixed incidentally by the recent
+   measure/layout pass work. Lesson: verify field-identity hypotheses
+   with TRACE_FIELD before building on them.
+
+2. **METHODOLOGY CORRECTION — oracle density.** The apksim oracle
+   device is `phone 411x891 dp (822x1782 px)` at density 2.0 (via the
+   control socket `size` command), while ovelo's window is 360x780
+   logical. Resizing the oracle capture to 360x780 for comparison
+   SQUISHES it by 360/411 and makes oracle text/pills look
+   systematically smaller — the "ovelo font scale too large" and
+   "pill width 44% vs 36%" diffs reported earlier were largely this
+   artifact. Corrected measurement (oracle scaled to 411x891 logical,
+   absolute dp sizes compared): the title glyph height is **29px in
+   BOTH** — text size is pixel-exact. Genuine remaining diffs are
+   small: GET STARTED pill height 48 vs 40dp, width 159 vs 145dp.
+   All future oracle comparisons must scale by exactly 0.5 and
+   compare absolute dp measurements, never proportions of window
+   width (the windows legitimately differ in width).

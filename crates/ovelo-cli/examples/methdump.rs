@@ -59,7 +59,26 @@ fn main() {
                 for ins in &insns {
                     let mut extra = String::new();
                     if let Some(ix) = ins.idx {
-                        if let Ok(mm2) = dex.method(ix) {
+                        // Field ops index the field_ids table, not
+                        // methods — resolving them through dex.method
+                        // printed plausible-looking method garbage
+                        // (DrawableContainer/MenuItem misreads).
+                        let field_op = ins.name.starts_with("iget")
+                            || ins.name.starts_with("iput")
+                            || ins.name.starts_with("sget")
+                            || ins.name.starts_with("sput");
+                        if field_op {
+                            if let Ok(f) = dex.field(ix) {
+                                let o = dex
+                                    .type_descriptor(f.class_idx.into())
+                                    .unwrap_or_else(|_| "?".into());
+                                let n = dex.string(f.name_idx).unwrap_or_default();
+                                let t = dex
+                                    .type_descriptor(f.type_idx.into())
+                                    .unwrap_or_else(|_| "?".into());
+                                extra = format!(" -> {}.{}:{}", o, n, t);
+                            }
+                        } else if let Ok(mm2) = dex.method(ix) {
                             let o = dex
                                 .type_descriptor(mm2.class_idx.into())
                                 .unwrap_or_else(|_| "?".into());
