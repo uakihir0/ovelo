@@ -157,6 +157,40 @@ fn draw_view_background(c: &mut Canvas, view: &View) {
     }
 }
 
+/// Paint the spinner dropdown caret — ic_spinner_caret.xml, exact AOSP
+/// geometry: viewport 24x24, pathData M7,10l5,5,5-5z (chevron triangle
+/// (7,10)-(12,15)-(17,10)), gravity end|center_vertical in the rightmost
+/// 24dp box per spinner_background_material.xml. Shared by leaf and
+/// group draws — a Spinner is a ViewGroup whose selected-item child
+/// paints inside it (hertz lane, cont.10452).
+fn draw_spinner_caret(c: &mut Canvas, v: &View) {
+    let Some(tint) = v.spinner_caret else { return };
+    let s = v.measured;
+    let (pad_l, pad_t, pad_r, pad_b) = v.padding;
+    let content_h = (s.h - pad_t - pad_b).max(1);
+    let box_w = 24.min(s.w.max(1));
+    let scale = box_w as f32 / 24.0;
+    let box_x = v.left + s.w - pad_r - box_w;
+    let box_y = v.top + pad_t + (content_h - box_w) / 2;
+    let px = |vx: f32, vy: f32| -> (i32, i32) {
+        (
+            box_x + (vx * scale) as i32,
+            box_y + (vy * scale) as i32,
+        )
+    };
+    let (x0, y0) = px(7.0, 10.0);
+    let (x1, y1) = px(12.0, 15.0);
+    let (x2, y2) = px(17.0, 10.0);
+    let ar = ((tint >> 16) & 0xff) as u8;
+    let ag = ((tint >> 8) & 0xff) as u8;
+    let ab = (tint & 0xff) as u8;
+    let aa = (tint >> 24) as u8;
+    c.fill_poly(
+        &[x0, y0, x1, y1, x2, y2],
+        Paint::color(Color::from_srgb8(ar, ag, ab, aa.max(0x61))),
+    );
+}
+
 impl Drawable for View {
     fn dispatch_touch(&mut self, down: bool, x: i32, y: i32) -> bool {
         if down {
@@ -233,6 +267,7 @@ impl Drawable for View {
         c.multiply_alpha(self.alpha);
         let s = self.measured;
         draw_view_background(c, self);
+        draw_spinner_caret(c, self);
         if let Some((progress, max, accent)) = self.seek {
             let (pad_l, pad_t, pad_r, pad_b) = self.padding;
             let content_w = (s.w - pad_l - pad_r).max(1);
@@ -456,6 +491,7 @@ impl Drawable for ViewGroup {
         c.multiply_alpha(self.view.alpha);
         let s = self.view.measured;
         draw_view_background(c, &self.view);
+        draw_spinner_caret(c, &self.view);
         // AOSP order: background → onDraw → children. A group whose
         // dex class overrides onDraw still paints itself first —
         // e.g. ViewPager2's page containers carrying recorded ops.

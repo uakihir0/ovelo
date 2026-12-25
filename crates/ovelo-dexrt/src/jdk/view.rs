@@ -1192,6 +1192,13 @@ pub struct DexViewInfo {
     /// track — the accent is the theme's colorControlActivated/colorAccent,
     /// which tints fill and thumb in AOSP's material seekbar drawable.
     pub seek: Option<(i32, i32, u32)>,
+    /// Spinner dropdown caret tint when the host must paint the chrome —
+    /// appcompat/framework spinners on v21+ carry the Material caret in
+    /// their style background (a framework asset no apk ships), and the
+    /// resolution chain otherwise yields no visual at all (hertz lane,
+    /// cont.10452). `None` when the view is not a spinner or already
+    /// carries an explicit background drawable of its own.
+    pub spinner_caret: Option<u32>,
     /// Circular ProgressBar ring parameters for host rendering — a
     /// level-driven partial sweep can never be a static rasterization,
     /// so the host leaf re-renders the arc per frame (cont.10229).
@@ -4951,6 +4958,29 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
     } else {
         None
     };
+    // Spinner caret chrome: v21+ appcompat legitimately aliases its
+    // library spinnerStyle to the framework attr (verified in hertz's
+    // compiled tables — Base.V21.Theme.AppCompat binds dt=0x2 ->
+    // 0x01010081), and the framework Material spinner background lives in
+    // framework assets no apk carries. AOSP's resting visual is ONLY the
+    // caret — the layer-list's ripple item is transparent at rest — so a
+    // spinner with no materialized background drawable of its own shows
+    // exactly the caret, tinted colorControlNormal and positioned
+    // end|center_vertical per ic_spinner_caret/spinner_background_material.
+    let spinner_caret = if vm.extends_named(&desc, "Spinner") || desc.contains("Spinner") {
+        let has_bg = matches!(pseudo_get(vm, h, P_BACKGROUND_DRAWABLE), Some(V::Ref(d)) if d != 0)
+            || pseudo_get(vm, h, P_BGRES).is_some();
+        if has_bg {
+            None
+        } else {
+            Some(
+                crate::theme_color_named(vm, "colorControlNormal")
+                    .unwrap_or(0x8a00_0000),
+            )
+        }
+    } else {
+        None
+    };
     let ring = if seek.is_none() && is_progress_bar_desc(vm, &desc) {
         ring_spec_for(vm, h)
     } else {
@@ -5259,6 +5289,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         ellipsize,
         single_line,
         seek,
+        spinner_caret,
         ring,
         adapter_row: pseudo_get(vm, h, P_ADAPTER_ROW_PARENT).is_some(),
         compound_checked: if is_compound {

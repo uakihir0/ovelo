@@ -75833,3 +75833,35 @@ Remaining honest deviations in blitzmail (separate lanes):
   blue ON/OFF state text — the SwitchPreference/CheckBoxPreference state
   rendering lane needs real preference-value binding
 - row dividers missing
+
+## cont.10452 — spinner caret lane LANDED: hertz counts (592→593)
+
+The last hertz defect: v21+ appcompat legitimately aliases its library
+spinnerStyle to the framework attr (verified in compiled tables —
+Base.V21.Theme.AppCompat.Light binds dt=0x2 TYPE_ATTRIBUTE → 0x01010081),
+and the framework Material spinner background (spinner_background_material)
+is a framework asset no apk ships — hertz's own arsc carries only colors.
+Empirically confirmed via themed_widget_style probe: AppCompatSpinner
+resolved attr 0x01010081 → legacy Widget.Spinner 0x01030028 which has no
+materialized background at all, so the spinner painted no caret.
+
+AOSP truth (cont.10449 analysis): the resting visual is ONLY the caret —
+the layer-list's ripple item (control_background_40dp_material) is
+transparent at rest; the caret is ic_spinner_caret (viewport 24x24,
+pathData M7,10l5,5,5-5z) at gravity end|center_vertical tinted through
+the control-normal chain. Implemented as host chrome: DexViewInfo carries
+spinner_caret (colorControlNormal, fallback 0x8a000000) for Spinner-class
+views with no materialized background drawable; the host paints the exact
+AOSP chevron geometry in both leaf and group draw paths (a Spinner is a
+ViewGroup whose selected-item child paints inside it).
+
+Evidence: both hertz spinners render the caret at end|center_vertical;
+form values, calculated results and the contact ellipse all match the
+oracle. Remaining differences are the established legitimate device-width
+class (360dp vs 411dp — wrap positions, proportional box sizes), which
+per the cont.10444 analysis are not defects. hertz counts: 593.
+
+Regression risk accepted knowingly: spinners whose custom background
+includes its own caret but which materialize no background drawable would
+double-draw — no such case observed in the sweep; the guard covers any
+spinner with a materialized background.
