@@ -76989,3 +76989,28 @@ to log styleable resolutions for BottomNavigationView construction,
 (2) verify TypedArray.getColor/backgroundTint reference dereferencing,
 (3) confirm whether the mined tint reaches P_BGCOLOR-equivalent state
 the host paint lane reads.
+
+cont.10503 — vibrato: COUNT-ADJACENT vehicle for the tonal lane
+================================================================
+Interactive-less re-probe of vibrato at oracle geometry: the permission
+dialog does not reappear (single-shot state), and the main screen is
+NEARLY PIXEL-PERFECT against the oracle — purple appbar with correct
+title, BOTH action icons (gear + help), Schedules header, layout. Sole
+visible deviation: the FAB renders as a white/unfilled circle vs the
+oracle's saturated purple with white '+'. This is the minimal
+reproduction vehicle for the tonal lane.
+fillmine forensics (OVELO_OPSDBG): the FAB's RippleDrawable (h949) has
+no getFillColor/getColor (expected — ripples don't), the layer descent
+mines the content layer h948 and adopts I32(-1) = WHITE. The content
+layer's fill resolution producing white is the exact failure point —
+either the shape solid fill resolves through a backgroundTint chain
+that misses (M3 FAB styles route backgroundTint through color
+selectors keyed on colorPrimaryContainer/colorPrimary), or the mined
+white is a fallback default masking the chain failure. Next exact
+step: instrument the shape-fill mining of h948 (fillmine-depth logging
+on the content layer itself) and compare against the vibrato arsc
+style chain for Widget.Material3.FloatingActionButton — verify whether
+colorPrimaryContainer resolves at all in this theme.
+Note: vibrato oracle FAB purple matches the appbar purple, suggesting
+the app may style the FAB explicitly or M3 tonal default — either way
+the color exists in the app's own resource table.
