@@ -75138,3 +75138,15 @@ border) — ovelo renders bare text: outlined-button stroke lane
 white (surface-color lane, salmontracker family); (d) button leading
 icon (refresh) missing — icon-in-button lane. Not counted despite
 structural correctness.
+
+## cont.10408 — caps-fix implementation constants
+
+textAllCaps attr id = 0x0101038c (res_attrs.rs:916). Chase helper needs:
+attrset_value(attrs,'style') -> TYPE_REFERENCE(0x01) style id directly
+or TYPE_ATTRIBUTE(0x02) theme attr (e.g. buttonStyleSmall 0x01010049)
+-> theme_attr_entry (view.rs:18338, handles framework-attr fallback) ->
+TYPE_REFERENCE to the style resource -> walk style_item(style,
+0x0101038c) up style_parent chain (res.rs:683/733). Apply in BOTH caps
+lanes (make_view_named ~16041, factory ~15946) BEFORE the is_buttonish
+fallback. Verify: childmonitor mixed-case, calculatorYou/nfcalarmclock
+MUST stay as oracle shows (M3 title-case per cont.10407, M2 caps).
