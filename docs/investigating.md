@@ -74634,3 +74634,13 @@ are missing — the header text renders bare. These are typically TextViews
 with a themed dark background (colorPrimaryDark family) — a remaining
 surface-color resolution variant worth one focused probe (post-ColorDrawable
 fix era). Not counted.
+
+## cont.10370 — futharkboard header bars: no XML/style background anywhere
+
+Evidence: the header MaterialTextViews exist (white text rendering
+invisible on white) but their XML attrs carry NO background key, and no
+app style/textAppearance defines android:background (static scan: only
+library styles do). The bar color must be applied programmatically —
+yet nothing paints. Next probe: trace setBackgroundColor/setBackground
+calls on those handles (bgwrite flag) to see whether the write happens
+and what color resolution yields. Open.
