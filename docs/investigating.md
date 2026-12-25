@@ -75216,3 +75216,16 @@ or vector resolution; HIGH VALUE since bottom-nav is ubiquitous;
 ovelo's capture (possibly below fold or absent). Not counted — but
 this is the closest complex-M3-app near-miss yet; the icon lanes are
 the entire remaining gap.
+
+## cont.10415 — ruammij bottom-nav imgdraw: no transfers, 1x1 collapse hint
+
+IMGDRAW probe on ruammij (correct pkg com.akexorcist.ruammij — use
+pkg2apk field 1): ZERO image transfers in the whole session — the
+bottom-nav icons are vector drawables that never enter the bitmap
+lane at all, so the missing icons are NOT the bitmap-bridge lane.
+Suspicious signal: leaf-draw entries show measured=1x1 for many views
+(possible measurement collapse) — investigate whether the nav-item
+icon views measure 1x1 (collapse lane) or the vectors never resolve.
+NEXT: probe with vector-debug flags or check how NavigationBarItemView
+icons resolve; the refresh-button icon and green check DO render —
+identify which lane those use vs the nav icons.
