@@ -75170,3 +75170,16 @@ index for 200000/429684 entries completed!' — long-running background
 filter-index work runs to completion. Layout heavily broken though:
 overlapping icons/text at top, welcome text clipped at right edge
 (width lane). Catalogued; counting blocker self-evident.
+
+## cont.10411 — wattz near-candidate + oracle-failure pattern refined
+
+wattz renders real battery stats (-20W/100%/-4.0A/yes(ac)/5.0V/30°C)
+in a clean two-column layout with correct blue appbar — strong visual
+candidate. BUT its oracle never opens the control port on 3 tries.
+METHODOLOGY CHECK: forro_lyrics oracle still works fine immediately
+after — so oracle failures ARE app-specific (not emulator degradation):
+batchuninstaller/moviedb/mightyalarmclock/quickdic/wattz. Common thread
+unknown — possibly apps whose early startup work (services, receivers)
+hangs the oracle's instrumentation. wattz catalogued as unverifiable
+near-candidate: visually plausible (real data, correct structure) but
+the strict standard requires the oracle comparison.
