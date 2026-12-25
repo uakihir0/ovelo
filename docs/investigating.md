@@ -74258,3 +74258,24 @@ kifossk (kiosk setup, landscape): dark form renders with URL field
 pre-filled, but the switch overlaps its label text — the known
 toggle-overlap positioning family — and the text field is oversized.
 Not oracle-compared (landscape kiosk, low count value).
+
+## cont.10340 — custom-font lane root cause (implementation-ready)
+
+Every `Typeface.createFrom*` interception (android.rs ~27726:
+createFromAsset/createFromFile/createFromFamilies/
+createFromFamiliesWithDefault/createFromResources) returns
+`typeface_with_style(vm, 0)` — the DEFAULT typeface — discarding the
+font source entirely. Apps with bundled fonts (babyphone's res/Jw.ttf
+script font, extremely common in polished apps) silently render in the
+system font. Implementation sketch for the fix lane: (1) resolve the
+asset/file/resource path argument to APK bytes (asset manager lane +
+res/ table for createFromResources); (2) register the bytes into the
+ovelo-ui font system as a named family; (3) carry a family/face key on
+the Typeface object pseudo (alongside P_TYPEFACE_STYLE/WEIGHT) and
+thread it through both text lanes (host-widget text + dex Canvas
+drawText) into FontSet/GlyphSource selection. babyphone facts: font at
+`res/Jw.ttf` (compiled resource, likely referenced as @font/jw or via
+ResourcesCompat.getFont); the baby photo is `assets/baby.jpg` — app
+logs show sound/timer running fine, no decode errors in probe stderr,
+so the photo failure is silent (either decodeStream from assets or the
+setImageBitmap→image pipeline — unverified which).
