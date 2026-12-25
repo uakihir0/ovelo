@@ -74982,9 +74982,9 @@ for layout Button scanning.
 
 ## cont.10397 — correction: the style attr is buttonStyle
 
-Hex recompute: decimal 16842825 = 0x01010049 = buttonStyle (not
+Hex recompute: decimal 16842825 = 0x01010049 = buttonStyleSmall (not
 0x01010309/alertDialogTheme — misread earlier). So childmonitor's
-buttons reference ?android:attr/buttonStyle as their style — the theme's
+buttons reference ?android:attr/buttonStyleSmall as their style — the theme's
 buttonStyle governs caps. In a Holo-derived theme chain the resolved
 button style evidently yields mixed case (or no caps item -> default
 false); ovelo's class-guess wrongly overrides. The fix direction in
