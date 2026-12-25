@@ -1098,6 +1098,10 @@ pub struct DexViewInfo {
     pub text_size: Option<f32>,
     /// `android:textColor` / `setTextColor` as ARGB, when set.
     pub text_color: Option<i32>,
+    /// Bold typeface effective on the view (setTypeface / textStyle /
+    /// textAppearance textStyle) — the host rasterizer selects bold
+    /// faces when set.
+    pub text_bold: bool,
     /// `android:background` / `setBackgroundColor` as ARGB when it is a
     /// plain color (references resolve through the arsc table).
     pub bg_color: Option<i32>,
@@ -4833,6 +4837,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         hint,
         text_size,
         text_color,
+        text_bold: view_text_bold(vm, h),
         bg_color,
         bg_specified,
         corner_radius: corner_rad,
@@ -19549,18 +19554,6 @@ fn lp_px(vm: &Vm, v: V) -> Option<i32> {
     Some(i)
 }
 
-fn padding_component(vm: &Vm, h: u32, exact: &str, relative: Option<&str>, base: i32) -> i32 {
-    if let Some(v) = attr_find(vm, h, exact) {
-        return lp_px(vm, v).unwrap_or(0).max(0);
-    }
-    if let Some(rel) = relative {
-        if let Some(v) = attr_find(vm, h, rel) {
-            return lp_px(vm, v).unwrap_or(0).max(0);
-        }
-    }
-    base.max(0)
-}
-
 /// Runtime `setLayoutParams` state shared by the builtin and host bridge.
 pub(crate) fn set_layout_params_state(vm: &mut Vm, h: u32, lp: V) {
     // Rebinding the same LP object (RecyclerView re-attach, state sync)
@@ -19626,13 +19619,62 @@ pub(crate) fn set_gravity_state(vm: &mut Vm, h: u32, gravity: i32) -> i32 {
 }
 
 /// View padding in physical LTR order, including uniform `android:padding`.
+/// One padding dimension read across the view's style sources in AOSP
+/// precedence: the XML `style` attribute (defStyleRes) first, then the
+/// themed widget style the constructor defStyleAttr resolves through
+/// (materialButtonStyle &c — the 24dp horizontal content padding of
+/// Material3 buttons lives there, never on the XML element itself;
+/// nfcalarmclock Get Started, cont.10324).
+fn styled_padding(vm: &Vm, h: u32, desc: &str, attr_ids: &[u32]) -> Option<i32> {
+    let mut styles: Vec<u32> = Vec::with_capacity(2);
+    if let Some(V::I32(sid)) = attr_find(vm, h, "style") {
+        if sid > 0 {
+            styles.push(sid as u32);
+        }
+    }
+    if let Some(t) = themed_widget_style_in(vm, desc, view_theme(vm, h)) {
+        if !styles.contains(&t) {
+            styles.push(t);
+        }
+    }
+    let res = vm.apk_res.as_ref()?;
+    for &style in &styles {
+        for &aid in attr_ids {
+            if let Some(ev) = res.style_item(style, aid) {
+                if let Some(px) = style_dimen_px(vm, ev) {
+                    return Some((px as i32).max(0));
+                }
+            }
+        }
+    }
+    None
+}
+
 pub(crate) fn view_padding(vm: &Vm, h: u32) -> (i32, i32, i32, i32) {
-    let base = lp_px(vm, attr_find(vm, h, "padding").unwrap_or(V::I32(0))).unwrap_or(0);
+    let desc = class_of(vm, V::Ref(h));
+    // android:padding / android:paddingLeft..Bottom — framework ids:
+    // padding 0x010100d5, L 0x010100d6, T 0x010100d7, R 0x010100d8,
+    // B 0x010100d9, Start 0x010103b6, End 0x010103b7.
+    let base = match attr_find(vm, h, "padding") {
+        Some(v) => lp_px(vm, v).unwrap_or(0).max(0),
+        _ => styled_padding(vm, h, &desc, &[0x0101_00d5]).unwrap_or(0),
+    };
+    let component = |exact: &str, rel: Option<&str>, aids: &[u32]| -> i32 {
+        if let Some(v) = attr_find(vm, h, exact) {
+            return lp_px(vm, v).unwrap_or(0).max(0);
+        }
+        if let Some(rel) = rel {
+            if let Some(v) = attr_find(vm, h, rel) {
+                return lp_px(vm, v).unwrap_or(0).max(0);
+            }
+        }
+        styled_padding(vm, h, &desc, aids).unwrap_or(base)
+    };
     let xml = (
-        padding_component(vm, h, "paddingLeft", Some("paddingStart"), base),
-        padding_component(vm, h, "paddingTop", None, base),
-        padding_component(vm, h, "paddingRight", Some("paddingEnd"), base),
-        padding_component(vm, h, "paddingBottom", None, base),
+        component("paddingLeft", Some("paddingStart"), &[0x0101_00d6, 0x0101_03b6]),
+        component("paddingTop", None, &[0x0101_00d7]),
+        component("paddingRight", Some("paddingEnd"), &[0x0101_00d8, 0x0101_03b7]),
+        component("paddingBottom", None, &[0x0101_00d9]),
     );
     (
         pseudo_get(vm, h, P_PAD_L).map(i32v).unwrap_or(xml.0),
@@ -20607,6 +20649,37 @@ fn view_text_size(vm: &mut Vm, this: u32) -> f32 {
     .unwrap_or(16.0)
     .abs()
     .max(1.0)
+}
+
+/// Whether the view's effective typeface is bold: an explicitly set
+/// typeface (P_TYPEFACE carries its style/weight pseudos), the
+/// `textStyle` XML flag (bit 1 = bold), or `textAppearance` resolving
+/// to a style whose textStyle is bold — appcompat reads exactly these
+/// sources before calling setTypeface.
+fn view_text_bold(vm: &Vm, this: u32) -> bool {
+    if let Some(V::Ref(tf)) = pseudo_get(vm, this, P_TYPEFACE) {
+        if tf != 0 && crate::jdk::android::typeface_is_bold(vm, tf) {
+            return true;
+        }
+    }
+    let style_flags = |v: V| matches!(v, V::I32(s) if s & 1 != 0);
+    if attr_find(vm, this, "textStyle").is_some_and(style_flags) {
+        return true;
+    }
+    if let Some(V::I32(id)) = attr_find(vm, this, "textAppearance") {
+        if id > 0 {
+            if let Some(res) = vm.apk_res.as_ref() {
+                // android:textStyle = 0x0101003f in every styleable.
+                if res
+                    .style_item(id as u32, 0x0101_003f)
+                    .is_some_and(|e| e.data & 1 != 0)
+                {
+                    return true;
+                }
+            }
+        }
+    }
+    false
 }
 
 /// Generic `onMeasure` for framework skeleton containers: measure
@@ -24587,16 +24660,17 @@ fn tap_text_offset(vm: &mut Vm, view: u32, x: i32, y: i32) -> Option<i32> {
     } else {
         Some((w - pl - pr).max(1))
     };
+    let text_bold = view_text_bold(vm, view);
     let (lay, advances) = crate::jdk::gfx::bitmap_fonts(|fonts| {
         (
             ovelo_ui::layout(
                 &text,
-                ovelo_ui::TextStyle { size_px: size },
+                ovelo_ui::TextStyle { size_px: size, bold: text_bold },
                 fonts,
                 wrap_w,
                 false,
             ),
-            fonts.char_advances(&text, size),
+            fonts.for_bold(text_bold).char_advances(&text, size),
         )
     });
     if lay.lines.is_empty() {

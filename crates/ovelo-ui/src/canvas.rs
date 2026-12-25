@@ -99,6 +99,9 @@ pub struct Paint {
     /// alpha by (1 - shape alpha). RGB is preserved (straight-alpha
     /// approximation of the composite).
     pub dst_out: bool,
+    /// Bold face selection for text runs (Typeface.BOLD). Non-text
+    /// paints ignore it.
+    pub bold: bool,
 }
 
 impl Paint {
@@ -109,6 +112,7 @@ impl Paint {
             text_size: 16.0,
             clear: false,
             dst_out: false,
+            bold: false,
         }
     }
 }
@@ -668,7 +672,14 @@ impl<'a> Canvas<'a> {
         let pen_start = (x.saturating_add(self.dx)) as f32;
         let mut pen = pen_start;
         let base = baseline.saturating_add(self.dy);
-        if let Some(run) = self.fonts.shaped_run(text, p.text_size) {
+        let owned;
+        let fonts: &FontSet = if p.bold {
+            owned = self.fonts.for_bold(true);
+            &owned
+        } else {
+            self.fonts
+        };
+        if let Some(run) = fonts.shaped_run(text, p.text_size) {
             for g in run {
                 let gx = (pen + g.x_off).round() as i32 + g.bmp.xmin;
                 let gy = base - g.y_off.round() as i32 - g.bmp.ymin - g.bmp.h as i32;
@@ -679,10 +690,9 @@ impl<'a> Canvas<'a> {
             return;
         }
         for c in text.chars() {
-            match self.fonts.raster(c, p.text_size) {
+            match fonts.raster(c, p.text_size) {
                 Some(g) => {
-                    let adv = self
-                        .fonts
+                    let adv = fonts
                         .font_for(c, p.text_size)
                         .map(|f| f.advance_for(c, p.text_size).unwrap_or(0.0))
                         .unwrap_or(g.w as f32);
@@ -692,7 +702,7 @@ impl<'a> Canvas<'a> {
                     pen += adv;
                 }
                 None => {
-                    pen += self.fonts.advance(c, p.text_size);
+                    pen += fonts.advance(c, p.text_size);
                 }
             }
         }
@@ -998,7 +1008,7 @@ mod tests {
             crate::font::TtfFont::from_bytes(include_bytes!("../tests/geneva.ttf")).expect("font parses"),
         ));
         let mut c = Canvas::new(&mut s, &fonts);
-        let black = Paint { color: Color::srgb(255, 255, 255), text_size: 20.0, clear: false, dst_out: false };
+        let black = Paint { color: Color::srgb(255, 255, 255), text_size: 20.0, clear: false, dst_out: false, bold: false };
         // rotation 180 degrees about origin, then translated: x' = -x + 100, y' = -y + 50
         let m = [-1.0f32, 0.0, 100.0, 0.0, -1.0, 50.0];
         c.draw_text_affine("A", 10, 30, black, m);

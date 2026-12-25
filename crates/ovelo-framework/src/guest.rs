@@ -854,6 +854,10 @@ fn update_dex_view(g: &mut GuestView, info: &ovelo_dexrt::DexViewInfo, dh: u32) 
                 tv.invalidate();
             }
         }
+        if tv.bold != info.text_bold {
+            tv.bold = info.text_bold;
+            tv.set_text(tv.text.clone()); // re-measure at the new weight
+        }
         if tv.gravity != info.gravity {
             tv.gravity = info.gravity;
             tv.invalidate();
@@ -4915,6 +4919,7 @@ mod tests {
             hint: None,
             text_size: None,
             text_color: None,
+            text_bold: false,
             bg_color: None,
             bg_specified: false,
             corner_radius: 0,

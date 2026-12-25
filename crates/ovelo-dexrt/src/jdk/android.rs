@@ -64,6 +64,14 @@ pub(crate) fn typeface_with_style(vm: &mut Vm, style: i32) -> V {
     typeface_with_style_weight(vm, style, weight)
 }
 
+/// Whether a Typeface object handle carries the BOLD style bit
+/// (`Typeface.BOLD`/`textStyle=bold` after create-with-style).
+pub(crate) fn typeface_is_bold(vm: &Vm, tf: u32) -> bool {
+    let style = pseudo_get(vm, tf, P_TYPEFACE_STYLE).map(i32v).unwrap_or(0);
+    let weight = pseudo_get(vm, tf, P_TYPEFACE_WEIGHT).map(i32v).unwrap_or(0);
+    style & 1 != 0 || weight >= 600
+}
+
 fn typeface_with_style_weight(vm: &mut Vm, style: i32, weight: i32) -> V {
     let tf = host(vm, "Landroid/graphics/Typeface;", HostState::Empty);
     if let V::Ref(h) = tf {

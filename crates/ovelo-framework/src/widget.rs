@@ -580,6 +580,9 @@ pub struct TextView {
     pub fonts: Rc<FontSet>,
     /// Em size in px.
     pub text_size: f32,
+    /// Bold typeface effective on this view (Typeface.BOLD /
+    /// textStyle=bold) — rasterizes with bold faces when present.
+    pub bold: bool,
     /// AOSP gravity flags (CENTER_HORIZONTAL=1, CENTER_VERTICAL=0x10,
     /// RIGHT/END=5, BOTTOM=0x50). 0 = top|start.
     pub gravity: i32,
@@ -610,6 +613,7 @@ impl TextView {
             color,
             fonts,
             text_size,
+            bold: false,
             gravity: 0,
             max_lines: None,
             ellipsize: 0,
@@ -662,6 +666,7 @@ impl TextView {
             shown,
             TextStyle {
                 size_px: self.text_size,
+                bold: self.bold,
             },
             &self.fonts,
             text_max_w,
@@ -692,7 +697,14 @@ fn singleline_transformed(text: &str, single_line: bool) -> std::borrow::Cow<'_,
     }
 }
 
-fn ellipsized_singleline(text: &str, fonts: &FontSet, size: f32, avail: i32, mode: i32) -> String {
+fn ellipsized_singleline(text: &str, fonts: &FontSet, size: f32, bold: bool, avail: i32, mode: i32) -> String {
+    let owned;
+    let fonts = if bold {
+        owned = fonts.for_bold(true);
+        &owned
+    } else {
+        fonts
+    };
     let advances = fonts.char_advances(text, size);
     let total: f32 = advances.iter().sum();
     if total <= avail as f32 {
@@ -994,7 +1006,7 @@ impl Drawable for TextView {
         let owned;
         let shown = if single_line && self.ellipsize != 0 {
             owned =
-                ellipsized_singleline(shown, &self.fonts, self.text_size, avail, self.ellipsize);
+                ellipsized_singleline(shown, &self.fonts, self.text_size, self.bold, avail, self.ellipsize);
             owned.as_str()
         } else {
             shown
@@ -1003,6 +1015,7 @@ impl Drawable for TextView {
             shown,
             TextStyle {
                 size_px: self.text_size,
+                bold: self.bold,
             },
             &self.fonts,
             if single_line { None } else { Some(avail) },
@@ -1065,6 +1078,7 @@ impl Drawable for TextView {
                 Paint {
                     color: self.color,
                     text_size: self.text_size,
+                    bold: self.bold,
                     clear: false,
                     dst_out: false,
                 },
@@ -1421,6 +1435,10 @@ fn replay_guest_ops(c: &mut Canvas, ops: &[ovelo_dexrt::CanvasOp]) {
             text_size: p.text_size.max(1.0),
             clear: p.blend_mode == 1,
             dst_out: p.blend_mode == 3,
+            // A dex fake-bold request is satisfied by the real bold
+            // face when the set carries one (Minikin prefers the
+            // matching weight face over synthesized emboldening too).
+            bold: p.fake_bold,
         }
     };
     let stroke_or_fill = |c: &mut Canvas, r: Rect, p: &ovelo_dexrt::PaintState, rad: i32| {
@@ -1652,6 +1670,7 @@ fn replay_guest_ops(c: &mut Canvas, ops: &[ovelo_dexrt::CanvasOp]) {
                         text_size: 12.0,
                         clear: false,
                         dst_out: false,
+                        bold: false,
                     },
                 );
             }
