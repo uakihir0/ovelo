@@ -77490,3 +77490,13 @@ cont.10522 (nav-icon type-scan + framework colored-button + edittext underline �
 **meditationassistant (theme lane — new evidence).** App is holo-DARK themed but ovelo renders light surfaces — distinct from system-dark-mode divergence: the app's own dark theme isn't applying to backgrounds. Oracle also shows its tutorial overlay state.
 
 **contactevents vector-scale evidence:** chevron tvblit stretches 24x24 source to measured 56x56. Per AOSP fitCenter upscale-to-fit IS correct behavior — the visible jaggy doubling comes from rasterizing the vector at intrinsic size then nearest-upscaling, vs device rasterizing at draw size. Lane: size-aware vector rasterization (re-raster at render size rather than bitmap-upscale).
+
+## cont.10529 — breadth r21: easydiary, retherm, mbestyle, pendulums
+
+**easydiary (near-miss — icon-tint lane corroboration #4).** Toolbar/empty-state/hint card/bottom buttons all match. Blocking: the four teal action icons render as empty teal squares — white-tinted vector glyphs invisible (same VectorDrawableCompat tint lane as sensorkraken); hand graphic missing.
+
+**retherm (tonal/M3 lane).** Structure correct (input/radio row/Calculate/Answer) but ovelo renders legacy styling vs oracle M3 — dynamic tonal palette + shape lane.
+
+**mbestyle (package-visibility lane — functional).** Toolbar/tabs/colorful bottomnav all correct (bottomnav icons are intrinsically colored assets — no tint needed). Blocking: installed-apps content grid EMPTY — icon pack enumerates installed packages; package query lane. Tab indicator missing (corroboration #4).
+
+**pendulums (uncountable).** ovelo renders the splash beautifully but oracle capture is dark/empty.
