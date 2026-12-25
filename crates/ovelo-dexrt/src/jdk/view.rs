@@ -27708,8 +27708,28 @@ pub(crate) fn view_debug_dump(vm: &mut Vm) {
         };
         let txv = match pseudo_get(vm, h, P_TRANSX) { Some(V::F32(f)) => f, Some(V::I32(i)) => i as f32, _ => 0.0 };
         let tyv = match pseudo_get(vm, h, P_TRANSY) { Some(V::F32(f)) => f, Some(V::I32(i)) => i as f32, _ => 0.0 };
+        // measure/draw consistency forensics (cont.10509): print the
+        // textsize the extraction sees and the measure-engine width of
+        // the full string at that size — comparing tw against the
+        // frame width and the capture's pixel extent splits the
+        // measure-correct/draw-wide fork with one dump.
+        let tsinfo = if !txt.is_empty() {
+            let ts = match pseudo_get(vm, h, P_TSIZE) {
+                Some(V::F32(f)) => f,
+                Some(V::I32(i)) => i as f32,
+                _ => 0.0,
+            };
+            if ts > 0.0 {
+                let tw = super::gfx::measure_text(&txt, ts);
+                format!(" ts={ts} tw={tw:.1}")
+            } else {
+                " ts=0".into()
+            }
+        } else {
+            String::new()
+        };
         eprintln!(
-            "[viewdump] {:pad$}h{h} {} frame={},{},{},{} vis={} nc={} int={} ml={ml} mt={mt} tx={txv} ty={tyv}{}{} text={txt:?} cd={cd:?} hint={hint:?}",
+            "[viewdump] {:pad$}h{h} {} frame={},{},{},{} vis={} nc={} int={} ml={ml} mt={mt} tx={txv} ty={tyv}{}{}{tsinfo} text={txt:?} cd={cd:?} hint={hint:?}",
             "",
             desc,
             pint(vm, h, P_LEFT),
