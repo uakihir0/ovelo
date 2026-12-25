@@ -76694,3 +76694,33 @@ reads them since apksim renders these buttons correctly. All raw data
 above preserved for that continuation. The parser module exists but is
 unwired; do not wire before the layout is proven byte-exact — the
 user's no-approximation rule applies in full here.
+
+cont.10491 — npTc layout SOLVED byte-exact against AOSP source
+==============================================================
+Pulled frameworks/base ResourceTypes.cpp and matched the empirical
+data: Res_png_9patch serialized layout is a 32-byte header —
+flags(4 bytes) + xDivsOffset/yDivsOffset (LE/native, xDivsOffset is
+always 32, yDivsOffset = 32+numX*4 — exactly the invariant 32/40
+values!) + paddingLeft/Right/Top/Bottom at bytes 12-27 BIG-ENDIAN +
+colorsOffset(LE) — then BE xDivs/yDivs/colors arrays. deviceToFile
+htonl's the divs/padding/colors but NOT the offset fields, explaining
+the mixed-endianness illusion. Verified against three real files:
+rb.9.png paddingLRTB=[48,0,0,0] (48 file-px horizontal — plausible at
+xhdpi density scaling), 72.9.png=[0,0,0,6], Kp.9.png=[0,0,0,0].
+Parser corrected + tests green (committed).
+REMAINING WIRING (exact plan): (1) in bitmap_decode_resource
+(android.rs:31745) or the vector decode lane, when the resource bytes
+are a .9.png, parse ninepatch_padding and store it keyed by the bitmap
+handle (static map or pseudo slot on the bitmap object); (2) the
+BitmapDrawable.getPadding interception (android.rs:28696) resolves the
+drawable's bitmap handle and returns the stored padding (true when
+nonzero) — AOSP's dex-side View.setBackgroundDrawable then adopts it
+through real code. BitmapDrawable→bitmap association: check how dex
+constructs BitmapDrawable(bitmap) — the bitmap handle should be in the
+drawable's instance fields at construction; the interception point for
+the constructor or the P_IMAGE/pseudo field chain is the one open read.
+Density scaling: padding is in file pixels — AOSP scales nine-patch
+padding by density like the bitmap itself; with ovelo at density 1.0
+and these xhdpi assets the scaling factor question must be answered
+empirically on openchaoschess (do the oracle-consistent widths emerge
+with raw or scaled values?).

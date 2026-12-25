@@ -28,32 +28,23 @@ pub fn ninepatch_padding(bytes: &[u8]) -> Option<(i32, i32, i32, i32)> {
 }
 
 fn parse_nptc(d: &[u8]) -> Option<(i32, i32, i32, i32)> {
-    // Res_png9patch serialized layout (aapt2/at runtime):
-    //   u8 wasDeserialized, u8 numXDivs, u8 numYDivs, u8 numColors,
-    //   then (runtime adds paddingLeft..Bottom as i32s) — aapt2 writes:
-    //   xDivs[numXDivs] i32, yDivs[numYDivs] i32, paddingLeft/Right/
-    //   Top/Bottom i32, colors[numColors] u32. Both orderings exist in
-    //   the wild; aapt2's documented serial form puts the four padding
-    //   ints after the divs arrays.
-    if d.len() < 4 {
+    // Verified against frameworks/base ResourceTypes.cpp
+    // Res_png_9patch::serialize/deviceToFile (cont.10491): the 32-byte
+    // header is flags(4) + xDivsOffset/yDivsOffset/colorsOffset
+    // (native-endian, xDivsOffset always 32) + paddingLeft/Right/Top/
+    // Bottom at bytes 12-27 BIG-ENDIAN (deviceToFile htonl's divs,
+    // padding and colors but not the offset fields), then the BE div
+    // and color arrays.
+    if d.len() < 32 {
         return None;
     }
-    let num_x = d[1] as usize;
-    let num_y = d[2] as usize;
-    let num_c = d[3] as usize;
-    let need = 4 + 4 * num_x + 4 * num_y + 16;
-    if d.len() < need {
-        return None;
-    }
-    let base = 4 + 4 * num_x + 4 * num_y;
-    let i32at = |o: usize| -> Option<i32> {
-        Some(i32::from_le_bytes(d.get(o..o + 4)?.try_into().ok()?))
+    let be32 = |o: usize| -> Option<i32> {
+        Some(i32::from_be_bytes(d.get(o..o + 4)?.try_into().ok()?))
     };
-    let pl = i32at(base)?;
-    let pr = i32at(base + 4)?;
-    let pt = i32at(base + 8)?;
-    let pb = i32at(base + 12)?;
-    let _ = num_c;
+    let pl = be32(12)?;
+    let pr = be32(16)?;
+    let pt = be32(20)?;
+    let pb = be32(24)?;
     Some((pl, pt, pr, pb))
 }
 
@@ -72,14 +63,17 @@ mod tests {
 
     #[test]
     fn parses_padding_from_serialized_chunk() {
-        // 1 xDiv, 1 yDiv, 1 color; padding l=12 t=6 r=14 b=8.
+        // Verified serial layout: flags(4) + offsets(8) + padding
+        // big-endian at bytes 12-27 + colorsOffset(4) + BE divs/colors.
         let mut chunk = vec![1u8, 1, 1, 1];
-        chunk.extend_from_slice(&4i32.to_le_bytes()); // xDiv
-        chunk.extend_from_slice(&4i32.to_le_bytes()); // yDiv
-        chunk.extend_from_slice(&12i32.to_le_bytes()); // padL
-        chunk.extend_from_slice(&14i32.to_le_bytes()); // padR
-        chunk.extend_from_slice(&6i32.to_le_bytes()); // padT
-        chunk.extend_from_slice(&8i32.to_le_bytes()); // padB
+        chunk.extend_from_slice(&[0u8; 8]); // x/yDivsOffset holes
+        chunk.extend_from_slice(&12i32.to_be_bytes()); // padL
+        chunk.extend_from_slice(&14i32.to_be_bytes()); // padR
+        chunk.extend_from_slice(&6i32.to_be_bytes()); // padT
+        chunk.extend_from_slice(&8i32.to_be_bytes()); // padB
+        chunk.extend_from_slice(&[0u8; 4]); // colorsOffset
+        chunk.extend_from_slice(&4i32.to_be_bytes()); // xDiv
+        chunk.extend_from_slice(&4i32.to_be_bytes()); // yDiv
         let png = png_with_nptc(&chunk);
         assert_eq!(ninepatch_padding(&png), Some((12, 6, 14, 8)));
     }
