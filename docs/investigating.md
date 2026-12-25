@@ -74474,3 +74474,16 @@ the framework-attr dead-end fix generalizes as predicted. Remaining
 deviations there: tab row misplaced to bottom (TabLayout-in-coordinator
 lane), card rounded corners/elevation absent, title clip. Not counted;
 the lanes are catalogued.
+
+## cont.10356 — simpill near-miss: gradient background lane isolated
+
+simpill main screen (post welcome-dismissal, tap-interaction working):
+layout, magnifier illustration, ADD pill button all match oracle almost
+exactly — but the oracle's full-window dark-blue GRADIENT background is
+absent in ovelo (white), which also renders the white "No pills found."
+text invisible. Minor secondary: droplet tint black vs light-blue.
+The dominant lane is gradient-fill backgrounds (window or root container
+GradientDrawable with linear gradient) — the flattened capture pipeline
+collapses it to nothing. Shared across many polished apps; next target.
+moviedb note: oracle never opens the control port (like batchuninstaller)
+— its setup screen renders richly in ovelo but stays oracle-unverifiable.
