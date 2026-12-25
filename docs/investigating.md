@@ -74684,3 +74684,15 @@ affordance is erroneously present or wrongly defaulted. Overflow slot
 also blits sparse-alpha. Investigation entry: which lane seeds the
 toolbar navigation icon — likely a default-on home-as-up or a nav-icon
 tint/visibility resolution error. Blocking the forro_lyrics count.
+
+## cont.10375 — rbv near-miss: transparent-appbar + ImageSpan lanes
+
+rbv: the filing-box photo renders full-bleed and welcome text positioned
+correctly — but (a) in oracle the photo extends BEHIND the appbar
+(transparent/translucent appbar over a fitsSystemWindows layout); ovelo
+keeps the appbar opaque and starts the photo below it; (b) oracle's
+welcome text embeds inline icons (+ / download) via ImageSpan — ovelo's
+parentheses are empty: the ImageSpan lane (same family as HTML spans).
+Not counted. Note: the photo rendering here proves large bitmaps CAN
+transfer/blit correctly in some configurations — consistent with the
+bridge lane being conditional (cont.10364).
