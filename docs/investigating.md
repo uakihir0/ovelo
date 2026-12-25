@@ -76670,3 +76670,27 @@ Resolution path: read frameworks/base/libs/androidfw/ResourceTypes.cpp
 Res_png9patch::serialize + aapt2 compile png pipeline source, or
 cross-correlate 3+ known .9.png files. Parser tests remain green on
 the synthetic documented layout; do not wire until resolved.
+
+cont.10490 — npTc raw hex + the 32/40 invariant (layout puzzle state)
+======================================================================
+72.9.png (19x16, numX=2 numY=2 numC=2) npTc raw hex:
+00020202 20000000 28000000 00000000 00000000 00000000 00000006 30000000
+00000000 00000000 00000013 00000000 0000000a 00000000 00000001 (approx)
+KEY FACTS: (1) chunk len formula is EXACTLY 4+12+4*numX+4*numY+16+4*numC
+for all four sample files — 12 unexplained bytes beyond the documented
+struct; (2) ints 32(0x20)/40(0x28) appear invariantly at chunk start
+across ALL files regardless of image size — for the 19px-wide file they
+CANNOT be coordinates, so they are header/offset fields (32/40 read as
+offsets into the chunk is one candidate: serialized Res_png9patch dumps
+may embed xDivs/yDivs pointer-or-offset fields); (3) later values
+correlate with image dims in BIG-endian reads (19=width, 10, 6 for
+file4; 54=width, 66/72 for rb) — mixed-endian or offset-table structure.
+Padding-first and standard-documented layouts both contradict the data.
+RESOLUTION PATH (cheap with fresh context): pull the actual aapt2
+nine-patch compiler source (aapt2/compile/NinePatch.cpp +
+androidfw/ResourceTypes.cpp Res_png9patch::serialize/deserialize) and
+match byte-for-byte; alternatively disassemble how apksim/Robolectric
+reads them since apksim renders these buttons correctly. All raw data
+above preserved for that continuation. The parser module exists but is
+unwired; do not wire before the layout is proven byte-exact — the
+user's no-approximation rule applies in full here.
