@@ -3717,6 +3717,14 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
                 }
                 _ => v_to_s(vm, args[1]),
             };
+            if std::env::var_os("OVELO_SBDBG").is_some() {
+                let st = match vm.heap.get(h) {
+                    Some(Obj::Host { state, .. }) => format!("host/{state:?}"),
+                    Some(Obj::Instance { .. }) => "inst".to_string(),
+                    _ => "other".to_string(),
+                };
+                eprintln!("[sbdbg] append h{h} add={add:?} recv={st}");
+            }
             if let Some(Obj::Host {
                 state: HostState::StrBuf(b),
                 ..

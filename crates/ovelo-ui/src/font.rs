@@ -49,6 +49,11 @@ pub trait GlyphSource {
     /// Horizontal advance for `c` at `size_px`, or `None` when the font has
     /// no glyph for it (triggers fallback).
     fn advance_for(&self, c: char, size_px: f32) -> Option<f32>;
+    /// Whether the face is bold-weight — the bold run picker prefers
+    /// these faces (Android's weight-matching fallback).
+    fn is_bold(&self) -> bool {
+        false
+    }
     /// Line ascent at `size_px`.
     fn ascent(&self, size_px: f32) -> f32;
     /// Line descent at `size_px` (positive downward).
@@ -322,6 +327,9 @@ impl TtfFont {
 }
 
 impl GlyphSource for TtfFont {
+    fn is_bold(&self) -> bool {
+        self.face().weight().to_number() >= 700
+    }
     fn name(&self) -> &str {
         &self.name
     }
@@ -421,7 +429,7 @@ fn is_combining(c: char) -> bool {
 /// Ordered fallback font set. Lookup walks in registration order.
 #[derive(Default)]
 pub struct FontSet {
-    fonts: Vec<Box<dyn GlyphSource>>,
+    fonts: Vec<std::rc::Rc<dyn GlyphSource>>,
 }
 
 impl FontSet {
@@ -432,7 +440,33 @@ impl FontSet {
 
     /// Register a font; earlier registrations win for shared glyphs.
     pub fn push(&mut self, f: Box<dyn GlyphSource>) {
-        self.fonts.push(f);
+        self.fonts.push(std::rc::Rc::from(f));
+    }
+
+    /// Bold-preferred view of the set: bold faces first, then the
+    /// remaining faces for glyph fallback — Android prefers a matching
+    /// weight but still falls back across faces. Returns the plain set
+    /// when `bold` is false or no bold face is registered (Minikin would
+    /// synthesize; without a bold face the regular outline is the
+    /// honest render).
+    pub fn for_bold(&self, bold: bool) -> FontSet {
+        if !bold {
+            return FontSet { fonts: self.fonts.clone() };
+        }
+        let mut b: Vec<std::rc::Rc<dyn GlyphSource>> = Vec::with_capacity(self.fonts.len());
+        let mut r: Vec<std::rc::Rc<dyn GlyphSource>> = Vec::new();
+        for f in &self.fonts {
+            if f.is_bold() {
+                b.push(f.clone());
+            } else {
+                r.push(f.clone());
+            }
+        }
+        if b.is_empty() {
+            return FontSet { fonts: self.fonts.clone() };
+        }
+        b.extend(r);
+        FontSet { fonts: b }
     }
 
     /// Load one font file, registering every face of a collection.
@@ -448,7 +482,7 @@ impl FontSet {
                 if f.name.starts_with('.') {
                     continue;
                 }
-                self.fonts.push(Box::new(f));
+                self.fonts.push(std::rc::Rc::new(f));
                 n += 1;
             }
         }
@@ -488,7 +522,7 @@ impl FontSet {
                         if f.name.starts_with('.') {
                             continue;
                         }
-                        self.fonts.push(Box::new(f));
+                        self.fonts.push(std::rc::Rc::new(f));
                         n += 1;
                     }
                 }

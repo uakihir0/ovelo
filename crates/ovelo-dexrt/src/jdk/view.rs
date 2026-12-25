@@ -593,10 +593,10 @@ const P_ANIM_START_TASK: u32 = u32::MAX - 614;
 const P_ANIM_START_FIRED: u32 = u32::MAX - 669;
 /// TextWatcher objects registered through `addTextChangedListener`.
 const P_TEXT_WATCHERS: u32 = u32::MAX - 601;
-/// Set while an input-path edit commits text after emitting precise
-/// incremental watcher callbacks itself; the generic full-replacement
-/// `setText` notification must not double-fire for that commit.
-const P_TEXT_WATCHER_SUPPRESS: u32 = u32::MAX - 670;
+/// Re-entrancy guard: the keyboard edit path routes through this setText
+/// interception after already delivering watcher notifications itself —
+/// without the guard every keystroke would double-fire them.
+const P_TEXT_WATCH_GUARD: u32 = u32::MAX - 5308;
 /// Display string resolved from the live P_TEXT object for host rendering.
 const P_TEXT_DISPLAY: u32 = u32::MAX - 615;
 /// TextView allCaps transformation flag — set by the textAllCaps attr,
@@ -926,6 +926,9 @@ fn view_corner_radius(vm: &Vm, h: u32, desc: &str) -> i32 {
     if fabdbg {
         eprintln!("[fabdbg] h{h} {desc} corner_radius={out}");
     }
+    if std::env::var("OVELO_CRADBG").is_ok() {
+        eprintln!("[cradbg] h{h} {desc} corner_radius={out}");
+    }
     out
 }
 
@@ -949,11 +952,23 @@ fn view_corner_radius_inner(vm: &Vm, h: u32, desc: &str) -> i32 {
     // instead of the ExtendedFloatingActionButton.Primary the layout
     // actually carries (cont.6588: the corner chain then never matches
     // the M3 EFAB shape and the radius falls to the host default).
-    let style = match attr_find(vm, h, "style") {
-        Some(V::I32(sid)) if sid > 0 => Some(sid as u32),
-        _ => None,
+    // AOSP precedence: the XML `style` attribute becomes the view's
+    // defStyleRes — it does NOT replace the constructor defStyleAttr
+    // (materialButtonStyle & friends still resolve through the theme).
+    // Attribute lookup walks every source in order, so a shapeAppearance
+    // absent from the XML style still binds from the themed widget
+    // style (nfcalarmclock Get Started pill, cont.10324).
+    let mut styles: Vec<u32> = Vec::with_capacity(2);
+    if let Some(V::I32(sid)) = attr_find(vm, h, "style") {
+        if sid > 0 {
+            styles.push(sid as u32);
+        }
     }
-    .or_else(|| themed_widget_style_in(vm, desc, theme));
+    if let Some(themed) = themed_widget_style_in(vm, desc, theme) {
+        if !styles.contains(&themed) {
+            styles.push(themed);
+        }
+    }
     let res = vm.apk_res.as_ref();
     let Some(res) = res else { return 0 };
     let shape_attr = res.attr_id_named("shapeAppearance");
@@ -963,15 +978,13 @@ fn view_corner_radius_inner(vm: &Vm, h: u32, desc: &str) -> i32 {
     };
     let fabdbg = crate::hotflags().fabdbg && desc.contains("FloatingActionButton");
     if fabdbg {
-        eprintln!("[fabdbg] h{h} radius-chain style={style:?} shape_attr={shape_attr:?} corner_attr={corner_attr:?}");
+        eprintln!("[fabdbg] h{h} radius-chain styles={styles:?} shape_attr={shape_attr:?} corner_attr={corner_attr:?}");
     }
-    let Some(style) = style else { return 0 };
     // Material FABs (and several other widgets) encode their shape in
     // shapeAppearanceOverlay rather than shapeAppearance — the circle of
     // ShapeAppearanceOverlay.MaterialComponents.FloatingActionButton is
     // the canonical case. Mine the overlay when the primary chain misses.
     let overlay_attr = res.attr_id_named("shapeAppearanceOverlay");
-    let mut shape_ev = res.style_item(style, shape_attr).cloned();
     // A type-reference entry with data 0 is not a real binding — it is
     // the absent-item zero fill some styles materialize (`@null`). The
     // overlay fallback fires only for genuinely missing bindings AND the
@@ -980,13 +993,21 @@ fn view_corner_radius_inner(vm: &Vm, h: u32, desc: &str) -> i32 {
     // rides the shapeAppearance TYPE_ATTRIBUTE indirection, and the
     // naive fallback destroyed that valid chain (fossify FAB square,
     // cont.5659).
-    if shape_ev.as_ref().is_none_or(|e| e.data_type == 0x01 && e.data == 0) {
-        if let Some(oa) = overlay_attr {
-            if let Some(oe) = res.style_item(style, oa).cloned() {
-                if oe.data_type == 0x01 && oe.data != 0 {
-                    shape_ev = Some(oe);
+    let mut shape_ev = None;
+    for &style in &styles {
+        let mut ev = res.style_item(style, shape_attr).cloned();
+        if ev.as_ref().is_none_or(|e| e.data == 0) {
+            if let Some(oa) = overlay_attr {
+                if let Some(oe) = res.style_item(style, oa).cloned() {
+                    if oe.data_type == 0x01 && oe.data != 0 {
+                        ev = Some(oe);
+                    }
                 }
             }
+        }
+        if ev.as_ref().is_some_and(|e| e.data != 0) {
+            shape_ev = ev;
+            break;
         }
     }
     // TYPE_ATTRIBUTE indirection: `shapeAppearance = ?attr/shapeAppearanceMedium`
@@ -1045,7 +1066,7 @@ fn view_corner_radius_inner(vm: &Vm, h: u32, desc: &str) -> i32 {
     }
 }
 
-fn view_bg_stroke(vm: &Vm, h: u32) -> Option<(i32, i32)> {
+fn view_bg_stroke(vm: &Vm, h: u32) -> Option<(i32, i32, i32)> {
     let res_id = pseudo_get(vm, h, P_BGRES)
         .and_then(|v| drawable_res_id(vm, v))
         .or_else(|| attr_find(vm, h, "background").and_then(|v| drawable_res_id(vm, v)))
@@ -1059,7 +1080,8 @@ fn view_bg_stroke(vm: &Vm, h: u32) -> Option<(i32, i32)> {
             }
             _ => None,
         })?;
-    vector::drawable_shape_stroke(vector::rctx(vm)?, res_id).map(|(c, w)| (c as i32, w))
+    vector::drawable_shape_stroke(vector::rctx(vm)?, res_id)
+        .map(|(c, w, r)| (c as i32, w, r))
 }
 
 /// What a host renderer needs from one node of the dex view tree —
@@ -1081,6 +1103,10 @@ pub struct DexViewInfo {
     pub text_size: Option<f32>,
     /// `android:textColor` / `setTextColor` as ARGB, when set.
     pub text_color: Option<i32>,
+    /// Bold typeface effective on the view (setTypeface / textStyle /
+    /// textAppearance textStyle) — the host rasterizer selects bold
+    /// faces when set.
+    pub text_bold: bool,
     /// `android:background` / `setBackgroundColor` as ARGB when it is a
     /// plain color (references resolve through the arsc table).
     pub bg_color: Option<i32>,
@@ -1094,10 +1120,10 @@ pub struct DexViewInfo {
     /// Button corner radius px; `-1` means half-height (stadium), the M3
     /// shapeAppearance cornerSize fraction encoding.
     pub corner_radius: i32,
-    /// Shape drawable stroke `(ARGB, width_px)` when the background is a
-    /// shape/selector shape. Strokes are spatial and cannot be folded
-    /// into `bg_color`.
-    pub bg_stroke: Option<(i32, i32)>,
+    /// Shape drawable stroke `(ARGB, width_px, corner_radius_px)` when
+    /// the background is a shape/selector shape. Strokes are spatial
+    /// and cannot be folded into `bg_color`.
+    pub bg_stroke: Option<(i32, i32, i32)>,
     /// Bitmap-backed background pixels (`w`, `h`, RGBA8). Android's
     /// BitmapDrawable fills the view bounds by default.
     pub bg_image: Option<(u32, u32, std::rc::Rc<Vec<u8>>)>,
@@ -1153,8 +1179,10 @@ pub struct DexViewInfo {
     pub ellipsize: i32,
     /// `android:singleLine` transformation/horizontal-scroll behavior.
     pub single_line: bool,
-    /// SeekBar `(progress, max)` for widgets with a host-rendered track.
-    pub seek: Option<(i32, i32)>,
+    /// SeekBar `(progress, max, accent)` for widgets with a host-rendered
+    /// track — the accent is the theme's colorControlActivated/colorAccent,
+    /// which tints fill and thumb in AOSP's material seekbar drawable.
+    pub seek: Option<(i32, i32, u32)>,
     /// Circular ProgressBar ring parameters for host rendering — a
     /// level-driven partial sweep can never be a static rasterization,
     /// so the host leaf re-renders the arc per frame (cont.10229).
@@ -2452,10 +2480,10 @@ pub(crate) fn view_content_image(
                         let px = image_pixels(vm, *c);
                         if px.is_some() && crate::hotflags().imgdbg2 {
                             let cd = match c {
-                                V::Ref(rh) if *rh != 0 => class_of(vm, V::Ref(*rh)),
-                                _ => "value".into(),
+                                V::Ref(fh) if *fh != 0 => class_of(vm, V::Ref(*fh)),
+                                _ => String::new(),
                             };
-                            eprintln!("[micon] h{h} scan hit via {c:?} class={cd}");
+                            eprintln!("[micon] h{h} scan hit via {c:?} {cd}");
                         }
                         px
                     })
@@ -2467,12 +2495,23 @@ pub(crate) fn view_content_image(
                 // (cont.1361: a padlock glyph in the pencil slot — the
                 // resid lane is the precise binding, drawable refs are
                 // the legitimate secondary, everything else is noise).
+                // The view's own background/foreground live in dex
+                // instance fields too (View.mBackground &c) — a button
+                // with no icon must not paint its ripple as one
+                // (nfcalarmclock Get Started, cont.10324).
+                let self_drawable = |c: &V| {
+                    matches!(c, V::Ref(fh) if *fh != 0 && {
+                        [P_BACKGROUND_DRAWABLE, P_FOREGROUND_DRAWABLE].iter().any(|key| {
+                            matches!(pseudo_get(vm, h, *key), Some(V::Ref(bh)) if bh == *fh)
+                        })
+                    })
+                };
                 let drawable_ref = |c: &V| matches!(c, V::Ref(fh) if *fh != 0
                     && vm.extends_named(&class_of(vm, V::Ref(*fh)), "Drawable"));
                 let hit = tryhit(Box::new(candidates.iter().filter(|c| is_resid(c) && not_self(c))))
                     .or_else(|| {
                         tryhit(Box::new(candidates.iter().filter(|c| {
-                            !is_resid(c) && not_self(c) && drawable_ref(c)
+                            !is_resid(c) && not_self(c) && drawable_ref(c) && !self_drawable(c)
                         })))
                     });
                 if hit.is_none() && crate::hotflags().imgdbg2 {
@@ -2651,7 +2690,24 @@ fn style_attr_color(vm: &Vm, style: u32, attr_id: u32) -> Option<i32> {
     match ev.data_type {
         0x01 => overlay_aware_style_color(vm, style, ev.data)
             .map(|c| c as i32)
-            .or_else(|| color_v(vm, V::I32(ev.data as i32))),
+            .or_else(|| color_v(vm, V::I32(ev.data as i32)))
+            .or_else(|| {
+                // A background attr referencing drawable XML (shape /
+                // ripple / selector) is not a color — but its resting
+                // fill IS the visible background. Material3 tonal
+                // buttons carry exactly such a drawable in their style's
+                // android:background (calculatorYou's digit keys), and
+                // color-only resolution dropped them fill-less.
+                vector::drawable_flat_color(
+                    vector::RCtx {
+                        res,
+                        theme: vm.theme_id,
+                        depth: 0,
+                    },
+                    ev.data,
+                )
+                .map(|c| c as i32)
+            }),
         0x02 => crate::theme_color(vm, ev.data).map(|c| c as i32),
         0x1c..=0x1f | 0x10 | 0x11 | 0x04 => Some(ev.data as i32),
         0x03 => ev
@@ -3097,6 +3153,14 @@ pub fn mark_layout_requested(vm: &mut Vm, h: u32) {
             marked = true;
         }
         vm.measure_memo.retain(|(v, _, _), _| *v != cur);
+        // A dex-side requestLayout is explicit notice that the hierarchy
+        // changed — the zero-scan stagnation budget (cont.9854) exists to
+        // stop churn on content that will never measure, but an explicit
+        // request means fresh content arrived (post-interaction form
+        // population, grocerymanager cont.10288): reset the budget so the
+        // scan re-drives measurement even after boot-time stagnation
+        // exhausted it.
+        pseudo_set(vm, cur, P_ZERO_REDRIVES, V::I32(0));
         pseudo_set(vm, cur, P_LAYOUT_REQ, V::I32(1));
         pseudo_set(vm, cur, P_MEAS_WSPEC, V::I32(i32::MIN));
         pseudo_set(vm, cur, P_MEAS_HSPEC, V::I32(i32::MIN));
@@ -3104,6 +3168,27 @@ pub fn mark_layout_requested(vm: &mut Vm, h: u32) {
             Some(V::Ref(p)) => p,
             _ => 0,
         };
+    }
+    if crate::hotflags().measdbg {
+        // Chain-walk diagnostics (cont.10290): how high the invalidation
+        // propagated and where it stopped — a walk dying mid-chain means
+        // a missing P_PARENT link, which freezes the subtree forever.
+        let mut cur2 = h;
+        let mut hops = 0;
+        for _ in 0..64 {
+            match pseudo_get(vm, cur2, P_PARENT) {
+                Some(V::Ref(p)) if p != 0 => {
+                    hops += 1;
+                    cur2 = p;
+                }
+                _ => break,
+            }
+        }
+        eprintln!(
+            "[measdbg] reqchain h{h} {} hops={hops} top=h{cur2} {}",
+            crate::jdk::class_of(vm, V::Ref(h)),
+            crate::jdk::class_of(vm, V::Ref(cur2))
+        );
     }
     if marked {
         // Layout passes are gated on view_gen; without this a dex-side
@@ -4657,7 +4742,10 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
     let seek = if desc.contains("SeekBar") || vm.extends_named(&desc, "SeekBar") {
         let max = seekbar_max(vm, h);
         let progress = seekbar_progress(vm, h, max);
-        Some((progress, max))
+        let accent = crate::theme_color_named(vm, "colorControlActivated")
+            .or_else(|| crate::theme_color_named(vm, "colorAccent"))
+            .unwrap_or(0xff3f_9aff);
+        Some((progress, max, accent))
     } else {
         None
     };
@@ -4768,6 +4856,22 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                 }
                 if kind == Some(1) {
                     corner_rad = -1;
+                } else if corner_rad == 0 {
+                    // Rectangular shapes with a `<corners>` radius:
+                    // calculator key tiles, rounded card backs and
+                    // tag chips are plain TextViews/custom views whose
+                    // rounded look lives entirely in the background
+                    // shape — the Button gate in view_corner_radius
+                    // never applies to them (calculatorYou grid).
+                    let mined = vector::drawable_shape_corners(rv, res_id);
+                    if std::env::var("OVELO_CRADBG").is_ok() {
+                        eprintln!("[cradbg] bgshape h{h} res={res_id:#x} kind={kind:?} mined={mined:?}");
+                    }
+                    if let Some(r) = mined {
+                        if r > 0 {
+                            corner_rad = r;
+                        }
+                    }
                 }
             }
         }
@@ -4828,6 +4932,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         hint,
         text_size,
         text_color,
+        text_bold: view_text_bold(vm, h),
         bg_color,
         bg_specified,
         corner_radius: corner_rad,
@@ -6302,6 +6407,10 @@ const P_WINDOW_STATUS_COLOR: u32 = u32::MAX - 5156;
 const P_WINDOW_NAV_COLOR: u32 = u32::MAX - 5157;
 /// AdapterView.OnItemSelectedListener registered via setOnItemSelectedListener.
 const P_ITEM_SELECTED_LISTENER: u32 = u32::MAX - 1031;
+/// Position of the last selection event delivered to the listener, so the
+/// initial-population callback fires exactly once per selection (AOSP
+/// AdapterView.selectionChanged semantics). -2 = never fired.
+const P_SELECTION_FIRED: u32 = u32::MAX - 5313;
 /// Synthetic legacy-preference row state: the preference key string and
 /// the row's ON/OFF state label view.
 pub(crate) const P_PREFERENCE_KEY: u32 = u32::MAX - 1032;
@@ -6688,7 +6797,74 @@ fn refresh_expandable_adapter_view(vm: &mut Vm, view: u32, adapter: u32, row_lis
     }
 }
 
+/// AOSP AdapterView fires `onItemSelected` when the selection changes —
+/// including the initial population once both an adapter with items and a
+/// listener exist (hertz's converter fields initialize entirely from these
+/// callbacks; without them every result stays "###"). The guard dedups
+/// repeat refreshes of the same selection; the callback is skipped when no
+/// listener is registered yet so a later `setOnItemSelectedListener` (or
+/// the next refresh) still delivers the initial event.
+fn fire_adapter_selection(vm: &mut Vm, view: u32) {
+    let pos = pseudo_get(vm, view, P_ADAPTERVIEW_SELECTED_POS)
+        .map(i32v)
+        .unwrap_or(-1);
+    if pos < 0 {
+        return;
+    }
+    if pseudo_get(vm, view, P_SELECTION_FIRED).map(i32v) == Some(pos) {
+        return;
+    }
+    // Never fired yet: mark and defer. Even when nothing is listening
+    // yet the guard must still only arm once a listener exists, so the
+    // deferred entry is only enqueued when a listener is present —
+    // otherwise a later `setOnItemSelectedListener` re-arms here.
+    if !matches!(pseudo_get(vm, view, P_ITEM_SELECTED_LISTENER), Some(V::Ref(h)) if h != 0) {
+        return;
+    }
+    pseudo_set(vm, view, P_SELECTION_FIRED, V::I32(pos));
+    vm.pending_selection_fires.push((view, pos));
+}
+
+/// Deliver a deferred selection event. Runs at the outermost invoke
+/// boundary — the AOSP next-layout-pass timing — so listeners wired up
+/// anywhere in the same activity/fragment creation pass are in place.
+pub(crate) fn fire_adapter_selection_now(vm: &mut Vm, view: u32, pos: i32) {
+    let listener = match pseudo_get(vm, view, P_ITEM_SELECTED_LISTENER) {
+        Some(V::Ref(h)) if h != 0 => h,
+        _ => return,
+    };
+    let adapter = match pseudo_get(vm, view, P_ADAPTERVIEW_ADAPTER) {
+        Some(V::Ref(h)) if h != 0 => h,
+        _ => return,
+    };
+    let count = vm
+        .call_virtual(adapter, "getCount", &[])
+        .ok()
+        .flatten()
+        .map(i32v)
+        .unwrap_or(0);
+    if pos >= count {
+        return;
+    }
+    let item_id = vm
+        .call_virtual(adapter, "getItemId", &[V::I32(pos)])
+        .ok()
+        .flatten()
+        .map(i64v)
+        .unwrap_or(pos as i64);
+    let _ = vm.call_virtual(
+        listener,
+        "onItemSelected",
+        &[V::Ref(view), V::Ref(0), V::I32(pos), V::I64(item_id)],
+    );
+}
+
 fn refresh_adapter_view(vm: &mut Vm, view: u32) {
+    refresh_adapter_view_inner(vm, view);
+    fire_adapter_selection(vm, view);
+}
+
+fn refresh_adapter_view_inner(vm: &mut Vm, view: u32) {
     if let Some(V::Ref(rows)) = pseudo_get(vm, view, P_ADAPTERVIEW_ROWS) {
         if let Some(items) = list_values(vm, rows) {
             for row in items {
@@ -7968,6 +8144,7 @@ pub(crate) fn call(
                 // the closed-row display, deliver onItemSelected, and
                 // dismiss — the AOSP DropdownPopup click sequence.
                 pseudo_set(vm, popup, P_ADAPTERVIEW_SELECTED_POS, V::I32(pos));
+                pseudo_set(vm, popup, P_SELECTION_FIRED, V::I32(pos));
                 refresh_adapter_view(vm, popup);
                 if let Some(V::Ref(listener)) = pseudo_get(vm, popup, P_ITEM_SELECTED_LISTENER) {
                     if listener != 0 {
@@ -9526,7 +9703,8 @@ pub(crate) fn call(
             let n = children(vm, this).len();
             if crate::hotflags().viewdbg {
                 let d = class_of(vm, V::Ref(this));
-                eprintln!("[viewdbg] getChildCount {d} h{this} -> {n}");
+                let caller = vm.stack.last().map(|m| vm.describe_method(*m).to_string()).unwrap_or_else(|| "host".into());
+                eprintln!("[viewdbg] getChildCount {d} h{this} -> {n} <- {caller}");
             }
             Some(Some(V::I32(n as i32)))
         }
@@ -9793,6 +9971,26 @@ pub(crate) fn call(
                 // onViewAdded twice.
                 if !host_ran {
                     attach_at(vm, this, child, idx, notify, lp);
+                }
+                // AOSP addViewInner routes the params through
+                // child.setLayoutParams (preventRequestLayout=false),
+                // which ends in the child's own requestLayout — the
+                // child's FORCE_LAYOUT flag is what
+                // ConstraintLayout.updateHierarchy gates its resolution
+                // pass on. This must run whether or not a host bridge
+                // handled the attach: bridged groups never reach
+                // attach_at, so the flag otherwise never gets set and
+                // resolution never runs for late-added children
+                // (grocerymanager's add-item form — every child read
+                // isLayoutRequested=0 and the form piled at the origin).
+                // addViewInLayout/attachViewToParent are AOSP's
+                // prevent-request/direct-assignment paths — excluded.
+                if name == "addView" {
+                    if let V::Ref(ch) = child {
+                        if ch != 0 {
+                            mark_layout_requested(vm, ch);
+                        }
+                    }
                 }
             }
             Some(match ret(sig) {
@@ -10614,6 +10812,43 @@ pub(crate) fn call(
             pseudo_set(vm, this, P_CDESC, args.get(1).copied().unwrap_or(V::Ref(0)));
             Some(None)
         }
+        "append" => {
+            // AOSP TextView.append(CharSequence[,start,end]) concatenates
+            // the (sub-)sequence onto the current text. The interception
+            // was missing entirely, so output views fed through append —
+            // expreval's evaluation result writer spanned text through
+            // TextViewWriter.flush (cont.10237) — silently stayed empty.
+            let cur = match pseudo_get(vm, this, P_TEXT) {
+                Some(V::I32(id)) if id > 0 => vm
+                    .apk_res
+                    .as_ref()
+                    .and_then(|r| r.string_of(id as u32))
+                    .map(str::to_string)
+                    .unwrap_or_default(),
+                Some(v) => super::cs_text_arg(vm, v),
+                None => String::new(),
+            };
+            let piece_full = super::cs_text_arg(vm, args.get(1).copied().unwrap_or(V::Ref(0)));
+            let piece = if args.len() >= 4 {
+                let start = i32v(args.get(2).copied().unwrap_or(V::I32(0))).max(0) as usize;
+                let end = i32v(args.get(3).copied().unwrap_or(V::I32(0))).max(0) as usize;
+                piece_full
+                    .chars()
+                    .skip(start)
+                    .take(end.saturating_sub(start))
+                    .collect::<String>()
+            } else {
+                piece_full
+            };
+            let combined = format!("{cur}{piece}");
+            if crate::hotflags().viewdbg {
+                eprintln!("[viewdbg] append h{this} cur={cur:?} piece={piece:?}");
+            }
+            let jv = jstr(vm, &combined);
+            set_text_value(vm, this, jv);
+            bump_invalid_seq(vm, this);
+            Some(None)
+        }
         "setHint" => {
             pseudo_set(vm, this, P_HINT, args.get(1).copied().unwrap_or(V::Ref(0)));
             Some(None)
@@ -11023,6 +11258,9 @@ pub(crate) fn call(
             Some(None)
         }
         "addTextChangedListener" => {
+            if crate::hotflags().keydbg {
+                eprintln!("[keydbg] addTextChangedListener h{this} w={:?}", args.get(1));
+            }
             let w = args.get(1).copied().unwrap_or(V::Ref(0));
             if matches!(w, V::Ref(r) if r != 0) {
                 let a = text_watchers_arr(vm, this);
@@ -11099,6 +11337,7 @@ pub(crate) fn call(
         "setOnItemSelectedListener" => {
             let listener = args.get(1).copied().unwrap_or(V::Ref(0));
             pseudo_set(vm, this, P_ITEM_SELECTED_LISTENER, listener);
+            fire_adapter_selection(vm, this);
             Some(None)
         }
         "setOnClickListener"
@@ -11148,12 +11387,27 @@ pub(crate) fn call(
             Some(None)
         }
         "setInputType" => {
-            pseudo_set(
-                vm,
-                this,
-                P_INPUT_TYPE,
-                args.get(1).copied().unwrap_or(V::I32(0)),
-            );
+            let it = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+            pseudo_set(vm, this, P_INPUT_TYPE, V::I32(it));
+            // AOSP TextView.setInputType applies PasswordTransformationMethod
+            // for the password variations — the recording-only interception
+            // never attached it, so XML/code-declared password fields
+            // rendered plaintext (sekreto Pasvorto, cont.10236 addendum).
+            // text class variations PASSWORD(0x80)/WEB_PASSWORD(0xe0) mask;
+            // VISIBLE_PASSWORD(0x90) deliberately does not. Number class
+            // password variation is 0x10.
+            let class = it & 0x0f;
+            let variation = it & 0x0ff0;
+            let masked = (class == 1 && (variation == 0x80 || variation == 0xe0))
+                || (class == 2 && variation == 0x10);
+            if masked && pseudo_get(vm, this, P_TRANSFORMATION).is_none() {
+                let tm = host(
+                    vm,
+                    "Landroid/text/method/PasswordTransformationMethod;",
+                    HostState::Empty,
+                );
+                pseudo_set(vm, this, P_TRANSFORMATION, tm);
+            }
             Some(None)
         }
         "startActionMode" => {
@@ -13873,7 +14127,16 @@ pub(crate) fn call(
         // requestLayout must be observable: ConstraintLayout re-arms
         // mDirtyHierarchy only when a child reports isLayoutRequested,
         // so a permanent 0 leaves adapter-driven re-layouts impossible.
-        "isLayoutRequested" => Some(Some(V::I32(pint(vm, this, P_LAYOUT_REQ)))),
+        "isLayoutRequested" => {
+            let v = pint(vm, this, P_LAYOUT_REQ);
+            if crate::hotflags().viewdbg {
+                let caller = vm.stack.last().map(|m| vm.describe_method(*m).to_string()).unwrap_or_else(|| "host".into());
+                if caller.contains("updateHierarchy") || caller.contains("setChildrenConstraints") || caller.contains("onMeasure") {
+                    eprintln!("[viewdbg] isLayoutRequested h{this} -> {v} <- {caller}");
+                }
+            }
+            Some(Some(V::I32(v)))
+        }
         "requestLayout" | "forceLayout" => {
             if crate::hotflags().measdbg {
                 static RLQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -17693,6 +17956,14 @@ pub(crate) fn typed_array(vm: &mut Vm, args: &[V]) -> V {
             _ => {}
         }
     }
+    if std::env::var("OVELO_TADBG").is_ok() {
+        let info = match vm.heap.get(arr_h) {
+            Some(Obj::Array { data, .. }) => format!("len={} first={:?}", data.len(), data.iter().take(6).collect::<Vec<_>>()),
+            _ => format!("arr_h={arr_h} not-array"),
+        };
+        let frames: Vec<String> = vm.describe_stack().into_iter().rev().take(2).collect();
+        eprintln!("[tadbg] typed_array {info} {}", frames.join(" <- "));
+    }
     let h = vm.alloc_host("Landroid/content/res/TypedArray;", HostState::Empty);
     pseudo_set(vm, h, P_TA_ATTRS, V::Ref(arr_h));
     pseudo_set(vm, h, P_TA_SET, V::Ref(set_h));
@@ -19461,18 +19732,6 @@ fn lp_px(vm: &Vm, v: V) -> Option<i32> {
     Some(i)
 }
 
-fn padding_component(vm: &Vm, h: u32, exact: &str, relative: Option<&str>, base: i32) -> i32 {
-    if let Some(v) = attr_find(vm, h, exact) {
-        return lp_px(vm, v).unwrap_or(0).max(0);
-    }
-    if let Some(rel) = relative {
-        if let Some(v) = attr_find(vm, h, rel) {
-            return lp_px(vm, v).unwrap_or(0).max(0);
-        }
-    }
-    base.max(0)
-}
-
 /// Runtime `setLayoutParams` state shared by the builtin and host bridge.
 pub(crate) fn set_layout_params_state(vm: &mut Vm, h: u32, lp: V) {
     // Rebinding the same LP object (RecyclerView re-attach, state sync)
@@ -19538,13 +19797,62 @@ pub(crate) fn set_gravity_state(vm: &mut Vm, h: u32, gravity: i32) -> i32 {
 }
 
 /// View padding in physical LTR order, including uniform `android:padding`.
+/// One padding dimension read across the view's style sources in AOSP
+/// precedence: the XML `style` attribute (defStyleRes) first, then the
+/// themed widget style the constructor defStyleAttr resolves through
+/// (materialButtonStyle &c — the 24dp horizontal content padding of
+/// Material3 buttons lives there, never on the XML element itself;
+/// nfcalarmclock Get Started, cont.10324).
+fn styled_padding(vm: &Vm, h: u32, desc: &str, attr_ids: &[u32]) -> Option<i32> {
+    let mut styles: Vec<u32> = Vec::with_capacity(2);
+    if let Some(V::I32(sid)) = attr_find(vm, h, "style") {
+        if sid > 0 {
+            styles.push(sid as u32);
+        }
+    }
+    if let Some(t) = themed_widget_style_in(vm, desc, view_theme(vm, h)) {
+        if !styles.contains(&t) {
+            styles.push(t);
+        }
+    }
+    let res = vm.apk_res.as_ref()?;
+    for &style in &styles {
+        for &aid in attr_ids {
+            if let Some(ev) = res.style_item(style, aid) {
+                if let Some(px) = style_dimen_px(vm, ev) {
+                    return Some((px as i32).max(0));
+                }
+            }
+        }
+    }
+    None
+}
+
 pub(crate) fn view_padding(vm: &Vm, h: u32) -> (i32, i32, i32, i32) {
-    let base = lp_px(vm, attr_find(vm, h, "padding").unwrap_or(V::I32(0))).unwrap_or(0);
+    let desc = class_of(vm, V::Ref(h));
+    // android:padding / android:paddingLeft..Bottom — framework ids:
+    // padding 0x010100d5, L 0x010100d6, T 0x010100d7, R 0x010100d8,
+    // B 0x010100d9, Start 0x010103b6, End 0x010103b7.
+    let base = match attr_find(vm, h, "padding") {
+        Some(v) => lp_px(vm, v).unwrap_or(0).max(0),
+        _ => styled_padding(vm, h, &desc, &[0x0101_00d5]).unwrap_or(0),
+    };
+    let component = |exact: &str, rel: Option<&str>, aids: &[u32]| -> i32 {
+        if let Some(v) = attr_find(vm, h, exact) {
+            return lp_px(vm, v).unwrap_or(0).max(0);
+        }
+        if let Some(rel) = rel {
+            if let Some(v) = attr_find(vm, h, rel) {
+                return lp_px(vm, v).unwrap_or(0).max(0);
+            }
+        }
+        styled_padding(vm, h, &desc, aids).unwrap_or(base)
+    };
     let xml = (
-        padding_component(vm, h, "paddingLeft", Some("paddingStart"), base),
-        padding_component(vm, h, "paddingTop", None, base),
-        padding_component(vm, h, "paddingRight", Some("paddingEnd"), base),
-        padding_component(vm, h, "paddingBottom", None, base),
+        component("paddingLeft", Some("paddingStart"), &[0x0101_00d6, 0x0101_03b6]),
+        component("paddingTop", None, &[0x0101_00d7]),
+        component("paddingRight", Some("paddingEnd"), &[0x0101_00d8, 0x0101_03b7]),
+        component("paddingBottom", None, &[0x0101_00d9]),
     );
     (
         pseudo_get(vm, h, P_PAD_L).map(i32v).unwrap_or(xml.0),
@@ -20518,6 +20826,37 @@ fn view_text_size(vm: &mut Vm, this: u32) -> f32 {
     .max(1.0)
 }
 
+/// Whether the view's effective typeface is bold: an explicitly set
+/// typeface (P_TYPEFACE carries its style/weight pseudos), the
+/// `textStyle` XML flag (bit 1 = bold), or `textAppearance` resolving
+/// to a style whose textStyle is bold — appcompat reads exactly these
+/// sources before calling setTypeface.
+fn view_text_bold(vm: &Vm, this: u32) -> bool {
+    if let Some(V::Ref(tf)) = pseudo_get(vm, this, P_TYPEFACE) {
+        if tf != 0 && crate::jdk::android::typeface_is_bold(vm, tf) {
+            return true;
+        }
+    }
+    let style_flags = |v: V| matches!(v, V::I32(s) if s & 1 != 0);
+    if attr_find(vm, this, "textStyle").is_some_and(style_flags) {
+        return true;
+    }
+    if let Some(V::I32(id)) = attr_find(vm, this, "textAppearance") {
+        if id > 0 {
+            if let Some(res) = vm.apk_res.as_ref() {
+                // android:textStyle = 0x0101003f in every styleable.
+                if res
+                    .style_item(id as u32, 0x0101_003f)
+                    .is_some_and(|e| e.data & 1 != 0)
+                {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
 /// Generic `onMeasure` for framework skeleton containers: measure
 /// each child with margins, then fold the measured content size
 /// against the spec via `resolveSize`. The `measure` arm pre-seeds
@@ -20976,30 +21315,16 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
         return;
     }
     let (mut cw, mut chh) = (0i32, 0i32);
-    let mut first_pass_total_weight = 0f32;
+    let mut weight_seen = 0f32;
     for c in kids.iter().copied() {
         let V::Ref(ch) = c else { continue };
         if ch == 0 || view_is_gone(vm, ch) {
             continue;
         }
-        // AOSP adds the child's weight before measuring it. While the
-        // running total is still zero, fixed children receive specs whose
-        // used axis is the space consumed by previous siblings; once any
-        // weight participates, later first-pass children are offered the
-        // full parent axis and the weight pass sorts out the overflow.
-        let child_weight = if linear_v || linear_h {
-            child_layout_weight(vm, ch)
-        } else {
-            0.0
-        };
-        first_pass_total_weight += child_weight;
-        let (child_w_used, child_h_used) = if linear_v {
-            (0, if first_pass_total_weight == 0.0 { chh } else { 0 })
-        } else if linear_h {
-            (if first_pass_total_weight == 0.0 { cw } else { 0 }, 0)
-        } else {
-            (0, 0)
-        };
+        // AOSP accumulates totalWeight while iterating — once any child
+        // carries weight the used-extent subtraction stops applying.
+        let child_weight = child_layout_weight(vm, ch);
+        weight_seen += child_weight;
         // AOSP LinearLayout defers weighted children when the parent
         // itself has an exact axis size: fixed children are measured
         // first, then the weight pass distributes only what remains.
@@ -21046,10 +21371,30 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
             }
             continue;
         }
-        // measureChildBeforeLayout forwards the orientation's used axis
-        // computed above. The cross axis is always unused: vertical stacks
-        // pass widthUsed=0 and horizontal stacks pass heightUsed=0.
-        measure_child(vm, this, ch, pw, child_w_used, ph, child_h_used, true);
+        // AOSP measureChildWithMargins: `heightUsed` is the running
+        // total only for vertical stacking — a horizontal LinearLayout
+        // accumulates `widthUsed` instead, and FrameLayout children
+        // each get the full height.
+        let (w_used, h_used) = if linear_v {
+            (0, chh)
+        } else if linear_h {
+            (cw, 0)
+        } else {
+            (0, 0)
+        };
+        // AOSP measureVertical/Horizontal: `usedHeight = totalWeight == 0
+        // ? mTotalLength : 0` — consumed sibling space IS subtracted from
+        // later children's offers until the first weighted child appears
+        // (after which redistribution owns the accounting). Passing 0
+        // unconditionally (cont.10140/10141, written under the mistaken
+        // belief that measureChildBeforeLayout passes 0) lets trailing
+        // match_parent children fill the WHOLE parent on top of their
+        // siblings: expreval's output TextView measured 748 = parentH -
+        // padding with the toolbar and input row's 152px unconsumed,
+        // pushing its bottom-gravity terminal output off-screen.
+        let eff_w_used = if linear_h && weight_seen <= 0.0 { w_used } else { 0 };
+        let eff_h_used = if linear_v && weight_seen <= 0.0 { h_used } else { 0 };
+        measure_child(vm, this, ch, pw, eff_w_used, ph, eff_h_used, true);
         let w = pint(vm, ch, P_MEAS_W) & 0x00FF_FFFF;
         let hh = pint(vm, ch, P_MEAS_H) & 0x00FF_FFFF;
         // AOSP's mTotalLength / FrameLayout maxHeight fold in the
@@ -21538,6 +21883,23 @@ fn view_gravity(vm: &Vm, view: u32) -> i32 {
             .or_else(xml_flags)
             .or_else(|| text_gravity_ctor_or_theme(vm, view, &view_theme_chain(vm, view)))
             .unwrap_or(0)
+    };
+    // AOSP TextView: when no explicit gravity is set, textAlignment
+    // supplies the horizontal component (viewEnd/textEnd are how form
+    // apps right-align numeric input — hertz's result fields).
+    let gravity = if gravity & 0x7 == 0 && gravity & 0x800007 == 0 {
+        let align = pseudo_get(vm, view, P_TEXT_ALIGNMENT)
+            .map(i32v)
+            .or_else(|| styled_int_attr(vm, view, "textAlignment", 0x0101_03b1, true))
+            .unwrap_or(0);
+        match align {
+            4 => gravity | 0x11,             // CENTER
+            3 | 6 => gravity | 0x0080_0005,  // TEXT_END / VIEW_END
+            2 | 5 => gravity | 0x0080_0003,  // TEXT_START / VIEW_START
+            _ => gravity,
+        }
+    } else {
+        gravity
     };
     normalize_gravity(gravity)
 }
@@ -23800,8 +24162,55 @@ fn text_watchers(vm: &Vm, h: u32) -> Vec<V> {
     }
 }
 
-fn set_text_content_string(vm: &mut Vm, value: V) -> String {
-    match value {
+pub(crate) fn set_text_value(vm: &mut Vm, this: u32, value: V) {
+    if crate::hotflags().textstack {
+        let frames: Vec<String> = vm.describe_stack().into_iter().rev().take(14).collect();
+        eprintln!("[textstack] h{this} {}", frames.join(" <- "));
+    }
+    // AOSP TextView.setText always runs the TextWatcher chain
+    // (before/on/after) when the text actually changes — apps like hertz
+    // drive their entire compute pipeline off watchers on
+    // programmatically-updated fields, so skipping the notifications
+    // leaves results dead. This funnel is the one place every lane
+    // converges: the guest-framework host registration shadows the
+    // view::call interception for TextView/EditText/Button, so arming
+    // the interception alone never fires. The keyboard edit path
+    // delivers its own (more precise) notifications and suppresses
+    // these via P_TEXT_WATCH_GUARD.
+    let fire = if pseudo_get(vm, this, P_TEXT_WATCH_GUARD).map(i32v).unwrap_or(0) == 0 {
+        let old_text = pseudo_get(vm, this, P_TEXT)
+            .or_else(|| attr_find(vm, this, "text"))
+            .and_then(|v| text_value_string(vm, v))
+            .unwrap_or_default();
+        let new_text = match value {
+            V::I32(id) if id > 0 => vm
+                .apk_res
+                .as_ref()
+                .and_then(|r| r.string_of(id as u32))
+                .map(str::to_string)
+                .unwrap_or_default(),
+            v @ V::Ref(_) => super::cs_text_arg(vm, v),
+            _ => String::new(),
+        };
+        if crate::hotflags().keydbg {
+            eprintln!("[keydbg] settext-firegate h{this} old={old_text:?} new={new_text:?} watchers={}", text_watchers(vm, this).len());
+        }
+        if new_text != old_text && !text_watchers(vm, this).is_empty() {
+            Some((old_text, new_text))
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+    if let Some((o, n)) = &fire {
+        let old_v = jdynstr(vm, o);
+        let removed = o.encode_utf16().count() as i32;
+        let added = n.encode_utf16().count() as i32;
+        notify_before_text_watchers(vm, this, old_v, 0, removed, added);
+    }
+    pseudo_set(vm, this, P_TEXT, value);
+    let text = match value {
         V::I32(id) if id > 0 => vm
             .apk_res
             .as_ref()
@@ -23810,54 +24219,7 @@ fn set_text_content_string(vm: &mut Vm, value: V) -> String {
             .unwrap_or_default(),
         v @ V::Ref(_) => super::cs_text_arg(vm, v),
         _ => String::new(),
-    }
-}
-
-pub(crate) fn set_text_value(vm: &mut Vm, this: u32, value: V) {
-    if crate::hotflags().textstack {
-        let frames: Vec<String> = vm.describe_stack().into_iter().rev().take(14).collect();
-        eprintln!("[textstack] h{this} {}", frames.join(" <- "));
-    }
-    // AOSP TextView.setText notifies registered TextWatchers even for
-    // programmatic writes: before sees the old buffer and both change
-    // callbacks receive (start=0, count=oldlen, after=newlen). Input-method
-    // commits emit precise incremental callbacks around their own edit and
-    // suppress this whole-text pair so they are not reported twice. This
-    // belongs in the low-level writer because the guest-ui bridge registers
-    // its own public setText override and never enters the view::call arm.
-    let notify_watchers = pint(vm, this, P_TEXT_WATCHER_SUPPRESS) == 0
-        && !text_watchers(vm, this).is_empty();
-    let mut presolved_new_text = None;
-    let (old_v, new_v, old_len, new_len) = if notify_watchers {
-        let old_text = input_text_string(vm, this);
-        let new_text = set_text_content_string(vm, value);
-        let old_v = match pseudo_get(vm, this, P_TEXT).or_else(|| attr_find(vm, this, "text")) {
-            Some(v @ V::Ref(r)) if r != 0 => v,
-            _ => jdynstr(vm, &old_text),
-        };
-        let new_v = match value {
-            v @ V::Ref(r) if r != 0 => v,
-            _ => jdynstr(vm, &new_text),
-        };
-        let new_len = utf16_len(&new_text);
-        presolved_new_text = Some(new_text);
-        (old_v, new_v, utf16_len(&old_text), new_len)
-    } else {
-        (V::Ref(0), V::Ref(0), 0, 0)
     };
-    if crate::hotflags().keydbg {
-        eprintln!(
-            "[keydbg] setText h{this} watchers={} suppress={} notify={} old_len={old_len} new_len={new_len}",
-            text_watchers(vm, this).len(),
-            pint(vm, this, P_TEXT_WATCHER_SUPPRESS),
-            notify_watchers as u8,
-        );
-    }
-    if notify_watchers {
-        notify_before_text_watchers(vm, this, old_v, 0, old_len, new_len);
-    }
-    pseudo_set(vm, this, P_TEXT, value);
-    let text = presolved_new_text.unwrap_or_else(|| set_text_content_string(vm, value));
     // Same-text writes must not dirty layout: state-synchronizing dex
     // code (RecyclerView rebinds, toolbar title sync) re-sets identical
     // text constantly, and each redundant requestLayout invalidates the
@@ -23888,8 +24250,11 @@ pub(crate) fn set_text_value(vm: &mut Vm, this: u32, value: V) {
     if let Some((dialog, root)) = dialog_root_for_view(vm, this) {
         layout_dialog_root(vm, dialog, root);
     }
-    if notify_watchers {
-        notify_text_changed_watchers(vm, this, new_v, 0, old_len, new_len);
+    if let Some((o, n)) = &fire {
+        let new_v = jdynstr(vm, n);
+        let removed = o.encode_utf16().count() as i32;
+        let added = n.encode_utf16().count() as i32;
+        notify_text_changed_watchers(vm, this, new_v, 0, removed, added);
     }
 }
 
@@ -24544,16 +24909,17 @@ fn tap_text_offset(vm: &mut Vm, view: u32, x: i32, y: i32) -> Option<i32> {
     } else {
         Some((w - pl - pr).max(1))
     };
+    let text_bold = view_text_bold(vm, view);
     let (lay, advances) = crate::jdk::gfx::bitmap_fonts(|fonts| {
         (
             ovelo_ui::layout(
                 &text,
-                ovelo_ui::TextStyle { size_px: size },
+                ovelo_ui::TextStyle { size_px: size, bold: text_bold },
                 fonts,
                 wrap_w,
                 false,
             ),
-            fonts.char_advances(&text, size),
+            fonts.for_bold(text_bold).char_advances(&text, size),
         )
     });
     if lay.lines.is_empty() {
@@ -26020,10 +26386,10 @@ fn commit_input_units(
     let old_v = jdynstr(vm, &old_text);
     notify_before_text_watchers(vm, view, old_v, start, removed, added);
     let new_v = jdynstr(vm, &new_text);
-    let suppression = pint(vm, view, P_TEXT_WATCHER_SUPPRESS);
-    pseudo_set(vm, view, P_TEXT_WATCHER_SUPPRESS, V::I32(suppression + 1));
+    let suppression = pint(vm, view, P_TEXT_WATCH_GUARD);
+    pseudo_set(vm, view, P_TEXT_WATCH_GUARD, V::I32(suppression + 1));
     set_text_value(vm, view, new_v);
-    pseudo_set(vm, view, P_TEXT_WATCHER_SUPPRESS, V::I32(suppression));
+    pseudo_set(vm, view, P_TEXT_WATCH_GUARD, V::I32(suppression));
     let _ = input_editable_object(vm, view);
     let len = utf16_len(&new_text);
     let cursor = cursor.clamp(0, len);
@@ -27489,11 +27855,8 @@ fn dispatch_key_inner(
                 // while `getText` still exposes the old value; the
                 // change notifications below run after the commit.
                 let desc = class_of(vm, V::Ref(view));
-                // This edit already emitted precise incremental watcher
-                // callbacks. Suppress the generic whole-text notification
-                // while the commit routes through the public setText path.
-                let suppression = pint(vm, view, P_TEXT_WATCHER_SUPPRESS);
-                pseudo_set(vm, view, P_TEXT_WATCHER_SUPPRESS, V::I32(suppression + 1));
+                let suppression = pint(vm, view, P_TEXT_WATCH_GUARD);
+                pseudo_set(vm, view, P_TEXT_WATCH_GUARD, V::I32(suppression + 1));
                 let routed = vm
                     .named_host(&desc, "setText", "(Ljava/lang/CharSequence;)V")
                     .and_then(|f| {
@@ -27509,7 +27872,7 @@ fn dispatch_key_inner(
                         &[new_v],
                     );
                 }
-                pseudo_set(vm, view, P_TEXT_WATCHER_SUPPRESS, V::I32(suppression));
+                pseudo_set(vm, view, P_TEXT_WATCH_GUARD, V::I32(suppression));
                 // A plain host-materialized EditText has neither a
                 // registered host setText nor a dex virtual — both routes
                 // above are no-ops and the edit would vanish (caught by
@@ -28024,6 +28387,24 @@ pub(crate) fn attach_at(
         // AOSP attachViewToParent never requests layout.
         if !noop_reattach {
             mark_layout_requested(vm, parent);
+            // AOSP addViewInner routes the params through
+            // child.setLayoutParams (unless preventRequestLayout), which
+            // ends in the child's own requestLayout — the child's
+            // FORCE_LAYOUT flag is what ConstraintLayout.updateHierarchy
+            // gates its resolution pass on. Without it a child added
+            // after the parent's first measure reads isLayoutRequested=0
+            // forever, the resolution never runs, and every sibling
+            // stays piled at the container origin (grocerymanager's
+            // add-item form). notify=false paths (attachViewToParent —
+            // RecyclerView's in-layout re-attach) match AOSP's direct
+            // field assignment with no request.
+            if notify {
+                if let V::Ref(ch) = child {
+                    if ch != 0 {
+                        mark_layout_requested(vm, ch);
+                    }
+                }
+            }
         }
         if is_view_animator(vm, parent) {
             view_animator_sync(vm, parent);
@@ -39961,6 +40342,32 @@ mod tests {
         // the stored pseudos are untouched — only the display extraction masks
         assert!(pseudo_get(&vm, tv, P_TEXT).is_some());
         assert_eq!(pseudo_get(&vm, tv, P_TEXT_DISPLAY).and_then(|v| sv(&vm, v)).as_deref(), Some("p"));
+    }
+
+    #[test]
+    fn input_type_password_variation_auto_masks() {
+        // cont.10236 addendum: XML/code-declared password fields rendered
+        // plaintext because the recording-only setInputType interception
+        // never attached the transformation AOSP applies. textPassword is
+        // class 1 | variation 0x80 = 0x81.
+        let mut vm = test_vm();
+        let cls = "Landroid/view/View;";
+        let tv = vm.alloc_host(cls, HostState::Empty);
+        pseudo_set(&mut vm, tv, P_IS_VIEW, V::I32(1));
+        let real = jstr(&mut vm, "pw123");
+        pseudo_set(&mut vm, tv, P_TEXT, real);
+        pseudo_set(&mut vm, tv, P_TEXT_DISPLAY, real);
+        let _ = call(&mut vm, cls, "setInputType", "(I)V", &[V::Ref(tv), V::I32(0x81)]);
+        let info = dex_view_info(&vm, tv).unwrap();
+        assert_eq!(info.text.as_deref(), Some("•••••"), "password variation must mask");
+        // visible-password variation 0x90 does NOT mask
+        let tv2 = vm.alloc_host(cls, HostState::Empty);
+        pseudo_set(&mut vm, tv2, P_IS_VIEW, V::I32(1));
+        pseudo_set(&mut vm, tv2, P_TEXT, real);
+        pseudo_set(&mut vm, tv2, P_TEXT_DISPLAY, real);
+        let _ = call(&mut vm, cls, "setInputType", "(I)V", &[V::Ref(tv2), V::I32(0x91)]);
+        let info2 = dex_view_info(&vm, tv2).unwrap();
+        assert_eq!(info2.text.as_deref(), Some("pw123"), "visible-password stays plain");
     }
 
 

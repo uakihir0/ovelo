@@ -330,7 +330,17 @@ fn render_ripple(
         if el.depth != 1 || el.name != "item" {
             continue;
         }
-        let is_mask = el.attrs.iter().any(|a| a.name == "id");
+        let is_mask = el.attrs.iter().any(|a| {
+            // Only @android:id/mask (0x0102002e) is the alpha mask —
+            // content items legitimately carry their own layer ids
+            // (calculatorYou's tonal-button ripple ids every item), and
+            // treating any id'd item as the mask skipped the visible
+            // fill too.
+            a.name == "id"
+                && matches!(&a.value, Value::Reference(r) if *r == 0x0102_002e)
+                || a.name == "id"
+                    && matches!(&a.value, Value::Other { data, .. } if *data == 0x0102_002e)
+        });
         if is_mask {
             continue;
         }
@@ -2174,7 +2184,7 @@ pub(crate) fn csl_resting_color_depth(
 /// unqualified `<selector>` item when needed. Shape fills are already
 /// approximated as flat backgrounds; the stroke is spatial and cannot be
 /// represented by that fill color.
-pub(crate) fn drawable_shape_stroke(rv: RCtx<'_>, res_id: u32) -> Option<(u32, i32)> {
+pub(crate) fn drawable_shape_stroke(rv: RCtx<'_>, res_id: u32) -> Option<(u32, i32, i32)> {
     if rv.depth >= 16 {
         return None;
     }
@@ -2186,7 +2196,16 @@ pub(crate) fn drawable_shape_stroke(rv: RCtx<'_>, res_id: u32) -> Option<(u32, i
             .unwrap_or(1.0)
             .round()
             .max(1.0) as i32;
-        return Some((color, width));
+        // `<corners>` rides the same shape element as the fill — a
+        // rounded outline (material text fields, outlined buttons)
+        // loses every corner when the stroke lane drops it.
+        let radius = els
+            .iter()
+            .find(|e| e.name == "corners")
+            .and_then(|e| xml_dimen_attr(rv, e, "radius"))
+            .unwrap_or(0.0)
+            .round() as i32;
+        return Some((color, width, radius));
     }
     if els.iter().any(|e| e.depth == 0 && e.name == "selector") {
         for el in els.iter().filter(|e| e.depth == 1 && e.name == "item") {
@@ -2238,7 +2257,17 @@ pub(crate) fn drawable_shape_kind(rv: RCtx<'_>, res_id: u32) -> Option<i32> {
                 // ripple/selector content item: skip mask items, recurse
                 // into referenced drawables; inline children are flat
                 // siblings scanned by the outer loop naturally.
-                let is_mask = el.attrs.iter().any(|a| a.name == "id");
+                let is_mask = el.attrs.iter().any(|a| {
+            // Only @android:id/mask (0x0102002e) is the alpha mask —
+            // content items legitimately carry their own layer ids
+            // (calculatorYou's tonal-button ripple ids every item), and
+            // treating any id'd item as the mask skipped the visible
+            // fill too.
+            a.name == "id"
+                && matches!(&a.value, Value::Reference(r) if *r == 0x0102_002e)
+                || a.name == "id"
+                    && matches!(&a.value, Value::Other { data, .. } if *data == 0x0102_002e)
+        });
                 if is_mask {
                     continue;
                 }
@@ -2255,6 +2284,66 @@ pub(crate) fn drawable_shape_kind(rv: RCtx<'_>, res_id: u32) -> Option<i32> {
                 }
             }
             _ => {}
+        }
+    }
+    None
+}
+
+/// Uniform corner radius (px) of a `<shape>` drawable, following
+/// ripple/selector/indirection the same way [`drawable_shape_kind`]
+/// does. Only the uniform `android:radius` is mined — per-corner
+/// overrides are rare enough that the max of them would still be a
+/// guess. Returns None when no shape anywhere in the chain declares
+/// one, so callers can tell "no corners" apart from "not a shape".
+pub(crate) fn drawable_shape_corners(rv: RCtx<'_>, res_id: u32) -> Option<i32> {
+    if rv.depth >= 16 {
+        return None;
+    }
+    let els = rv.res.document(res_id)?;
+    // The shape may be the root element OR inline inside a ripple /
+    // selector / layer-list item at any depth (calculatorYou's key
+    // tiles nest `<shape>` inside `<ripple><item android:id=
+    // "@android:id/background">`) — scan every depth and take the
+    // first shape's corners child.
+    if let Some(shape) = els.iter().find(|e| e.name == "shape") {
+        let corners = els
+            .iter()
+            .find(|e| e.name == "corners" && e.depth == shape.depth + 1)?;
+        return xml_dimen_attr(rv, corners, "radius").map(|f| f.round() as i32);
+    }
+    // Ripple/selector/layer-list indirection: recurse into the
+    // non-mask item's referenced drawable, mirroring the kind scan.
+    for el in els.iter() {
+        if el.name != "item" {
+            continue;
+        }
+        let is_mask = el.attrs.iter().any(|a| {
+            a.name == "id"
+                && matches!(&a.value, Value::Reference(r) if *r == 0x0102_002e)
+                || a.name == "id"
+                    && matches!(&a.value, Value::Other { data, .. } if *data == 0x0102_002e)
+        });
+        if is_mask {
+            continue;
+        }
+        let stated = el.attrs.iter().any(|a| {
+            a.name.starts_with("state_")
+                && !(a.name == "state_enabled"
+                    && matches!(a.value, Value::Bool(true) | Value::Int(1)))
+        });
+        if stated {
+            continue;
+        }
+        if let Some(Value::Reference(child)) = el.android("drawable") {
+            if let Some(r) = drawable_shape_corners(
+                RCtx {
+                    depth: rv.depth + 1,
+                    ..rv
+                },
+                *child,
+            ) {
+                return Some(r);
+            }
         }
     }
     None
@@ -2288,7 +2377,17 @@ pub(crate) fn drawable_flat_color(rv: RCtx<'_>, res_id: u32) -> Option<u32> {
             }
             // The mask item carries android:id="@android:id/mask"; it is
             // alpha-channel business, never a visible fill.
-            let is_mask = el.attrs.iter().any(|a| a.name == "id");
+            let is_mask = el.attrs.iter().any(|a| {
+            // Only @android:id/mask (0x0102002e) is the alpha mask —
+            // content items legitimately carry their own layer ids
+            // (calculatorYou's tonal-button ripple ids every item), and
+            // treating any id'd item as the mask skipped the visible
+            // fill too.
+            a.name == "id"
+                && matches!(&a.value, Value::Reference(r) if *r == 0x0102_002e)
+                || a.name == "id"
+                    && matches!(&a.value, Value::Other { data, .. } if *data == 0x0102_002e)
+        });
             if is_mask {
                 continue;
             }

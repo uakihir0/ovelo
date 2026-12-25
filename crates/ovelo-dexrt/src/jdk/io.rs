@@ -7274,6 +7274,86 @@ fn url_input_stream(vm: &mut Vm, url: &str) -> Rt<V> {
 // ---------------------------------------------------------------------
 // PrintStream / PrintWriter — mirror to stderr
 
+
+/// AOSP Writer's concrete convenience methods — write(String),
+/// write(String,int,int), write(int), write(char[]) and the append
+/// overloads — copy into a char buffer and VIRTUALLY delegate to the
+/// abstract write(char[],int,int), which dex subclasses override.
+/// Routing every overload straight into host sink lanes dropped all
+/// text written through a dex writer: expreval's TextViewWriter
+/// override accumulates into its own StringBuilder and flush() spans
+/// that into the output TextView, so evaluation results never
+/// rendered (cont.10237). Returns true when the call was delegated.
+fn dex_writer_delegate(vm: &mut Vm, args: &[V]) -> Rt<bool> {
+    // The abstract ranged overload itself must not re-delegate —
+    // interception there means no dex impl exists. Shape-inferred:
+    // four args with a char array in the payload position.
+    if args.len() >= 4 {
+        if let Some(V::Ref(ah)) = args.get(1).copied() {
+            if matches!(vm.heap.get(ah), Some(Obj::Array { elem, .. }) if elem == "C") {
+                return Ok(false);
+            }
+        }
+    }
+    let Some(&V::Ref(recv)) = args.first() else {
+        return Ok(false);
+    };
+    if recv == 0 || !matches!(vm.heap.get(recv), Some(Obj::Instance { .. })) {
+        return Ok(false);
+    }
+    let has_override = vm
+        .heap
+        .class_of(recv)
+        .filter(|ci| *ci != crate::GX_NONE)
+        .map(|ci| {
+            matches!(
+                vm.find_method_on_chain_sig(ci, "write", &["[C", "I", "I"]),
+                Ok(Some(_))
+            )
+        })
+        .unwrap_or(false);
+    if !has_override {
+        return Ok(false);
+    }
+    let a1 = args.get(1).copied().unwrap_or(V::Ref(0));
+    let payload: Vec<u16> = match a1 {
+        V::I32(c) => vec![c as u16],
+        V::Ref(ah) if ah != 0 && matches!(vm.heap.get(ah), Some(Obj::Array { elem, .. }) if elem == "C") => {
+            match vm.heap.get(ah) {
+                Some(Obj::Array { data, .. }) => data.iter().map(|v| i32v(*v) as u16).collect(),
+                _ => Vec::new(),
+            }
+        }
+        _ => {
+            let txt = if matches!(a1, V::Ref(0)) {
+                "null".to_string()
+            } else {
+                crate::jdk::cs_text_arg(vm, a1)
+            };
+            let units: Vec<u16> = ovelo_dex::utf16_units(&txt);
+            if args.len() >= 4 {
+                let st = (i32v(args[2]).max(0) as usize).min(units.len());
+                let en = (i32v(args[3]).max(0) as usize).min(units.len());
+                let en = en.max(st);
+                units[st..en].to_vec()
+            } else {
+                units
+            }
+        }
+    };
+    let data: Vec<V> = payload.iter().map(|u| V::I32(*u as i32)).collect();
+    let n = data.len() as i32;
+    let arrv = vm.alloc_array("C", data);
+    vm.call_virtual_sig_exact_rt(
+        recv,
+        "write",
+        &["[C", "I", "I"],
+        "([CII)V",
+        &[arrv, V::I32(0), V::I32(n)],
+    )?;
+    Ok(true)
+}
+
 fn print_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     Ok(match name {
         "print" | "println" => {
@@ -7300,6 +7380,12 @@ fn print_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Optio
             // mirrors to stderr instead of dropping the text.
             if !push_strbuf(vm, h_of(args[0]), &t) {
                 eprint!("{t}");
+            }
+            if name == "println" {
+                let h = h_of(args[0]);
+                if pseudo_get(vm, h, P_WRITER_AUTOF).map(|v| i32v(v) != 0).unwrap_or(false) {
+                    flush_forward_dex(vm, h)?;
+                }
             }
             Some(None)
         }
@@ -7334,8 +7420,21 @@ fn print_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Optio
             Some(None)
         }
         "write" | "append" => {
+            // AOSP Writer's concrete convenience methods — write(String),
+            // write(String,int,int), write(int), write(char[]) and the
+            // append overloads — copy into a char buffer and VIRTUALLY
+            // delegate to the abstract write(char[],int,int), which dex
+            // subclasses override. Routing every overload straight into
+            // the host sink lane dropped all text written through a dex
+            // writer: expreval's TextViewWriter override accumulates into
+            // its own StringBuilder and flush() spans that into the
+            // output TextView, so evaluation results never rendered
+            // (cont.10237). The ([CII)V overload itself must not
+            // re-delegate — interception there means no dex impl exists.
+            let delegated = dex_writer_delegate(vm, args)?;
             // PrintWriter(Writer) forwards — the wrapped writer is under
             // P_DATA so prints land in its buffer.
+            if !delegated {
             if let Some(&a1) = args.get(1) {
                 check_writer_bounds(
                     vm,
@@ -7354,6 +7453,7 @@ fn print_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Optio
                 if !push_strbuf(vm, h_of(args[0]), &t) {
                     eprint!("{t}");
                 }
+            }
             }
             if name == "append" {
                 Some(Some(args[0]))
@@ -7386,6 +7486,9 @@ fn print_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Optio
                     let target = wrapped_writer(vm, h_of(args[0])).unwrap_or(h_of(args[0]));
                     if transforming_sink(vm, target) {
                         stream_forward0(vm, target, name);
+                    }
+                    if name == "flush" {
+                        flush_forward_dex(vm, h_of(args[0]))?;
                     }
                 }
                 Some(None)
@@ -7424,6 +7527,13 @@ fn print_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Optio
         "<init>" => {
             if let Some(&V::Ref(w)) = args.get(1) {
                 pseudo_set(vm, h_of(args[0]), P_DATA, V::Ref(w));
+            }
+            // PrintWriter(Writer, autoflush) / PrintStream(out, autoflush[,cs])
+            // — the boolean sits at index 2 in both shapes.
+            if args.len() >= 3 {
+                if let Some(V::I32(af)) = args.get(2).copied() {
+                    pseudo_set(vm, h_of(args[0]), P_WRITER_AUTOF, V::I32(af));
+                }
             }
             // PrintStream(out, autoflush, charsetName) — capture the
             // encoding: the chain lookup in push_strbuf keys on
@@ -7499,6 +7609,27 @@ fn h_of(v: V) -> u32 {
 /// Charset captured by an OutputStreamWriter constructor — encoding
 /// applies where the writer chain meets the byte sink (defect #110).
 pub(crate) const P_WRITER_CS: u32 = u32::MAX - 1079;
+/// PrintWriter/PrintStream autoflush flag captured at construction —
+/// java's println() flushes the chain when it is set, and the flush
+/// must reach a wrapped dex Writer through virtual dispatch: expreval
+/// wires TextViewWriter into PrintWriter(writer, true) and relies on
+/// autoflush to span evaluation results into the output TextView.
+pub(crate) const P_WRITER_AUTOF: u32 = u32::MAX - 1082;
+
+/// Forward a flush/close to the wrapped writer when it is a dex
+/// instance, through the virtual method so overrides run. java's
+/// PrintWriter.flush() calls out.flush() unconditionally; without this
+/// the autoflush of println never reached dex writers at all.
+fn flush_forward_dex(vm: &mut Vm, this: u32) -> Rt<()> {
+    let target = wrapped_writer(vm, this).unwrap_or(this);
+    if target != 0
+        && target != this
+        && matches!(vm.heap.get(target), Some(Obj::Instance { .. }))
+    {
+        let _ = vm.call_virtual_sig_exact_rt(target, "flush", &[], "()V", &[])?;
+    }
+    Ok(())
+}
 
 fn push_strbuf(vm: &mut Vm, this: u32, t: &str) -> bool {
     let w = wrapped_writer(vm, this).unwrap_or(this);
@@ -7592,6 +7723,18 @@ fn push_strbuf(vm: &mut Vm, this: u32, t: &str) -> bool {
         {
             std::rc::Rc::make_mut(data).extend_from_slice(&out_bytes);
         }
+        return true;
+    }
+    // A chain ending in a dex Writer instance must receive the text
+    // through the virtual write(String): java delegation is virtual
+    // all the way down, and dex writers overriding the ranged array
+    // overload then pick it up through dex_writer_delegate. Sinking to
+    // stderr lost every PrintWriter-over-dex-writer line — expreval's
+    // evaluation output prints through exactly that composition
+    // (cont.10237 addendum).
+    if w != 0 && matches!(vm.heap.get(w), Some(Obj::Instance { .. })) {
+        let jv = jstr(vm, t);
+        let _ = vm.call_virtual_sig(w, "write", &["Ljava/lang/String;"], &[jv]);
         return true;
     }
     false
@@ -8795,6 +8938,13 @@ fn stream_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     // `write(String, off, len)`. Gson's AppendableWriter is a dex Writer
     // subclass which overrides only the ranged overload, so host dispatch
     // must perform that virtual delegation instead of dropping the text.
+    // Char-array-override writers (expreval's TextViewWriter spans its
+    // own StringBuilder into an output view) — same virtual-delegation
+    // family as the Gson ranged-string override below, for the
+    // write(char[],int,int) overload shape.
+    if matches!(name, "write" | "append") && dex_writer_delegate(vm, args)? {
+        return Ok(Some(if name == "append" { Some(args[0]) } else { None }));
+    }
     if name == "write" && args.len() == 2 {
         if let (Some(V::Ref(text_h)), Some(ci)) = (args.get(1).copied(), vm.heap.class_of(this)) {
             if matches!(vm.heap.get(this), Some(Obj::Instance { .. })) {

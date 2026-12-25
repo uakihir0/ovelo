@@ -1815,6 +1815,17 @@ fn spannable_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
                     })
                 })
                 .unwrap_or_default();
+            if std::env::var_os("OVELO_SPANDBG").is_some() {
+                let argdesc = match args.get(1) {
+                    Some(V::Ref(ah)) if *ah != 0 => match vm.heap.get(*ah) {
+                        Some(Obj::Host { desc, state, .. }) => format!("host:{desc}/{state:?}"),
+                        Some(Obj::Instance { class_idx, .. }) => format!("inst:{}", vm.type_desc_of(*class_idx).unwrap_or_default()),
+                        other => format!("{other:?}"),
+                    },
+                    v => format!("{v:?}"),
+                };
+                eprintln!("[spandbg] <init> h{this} t={t:?} src={argdesc}");
+            }
             strbuf_write(vm, this, t);
             Some(None)
         }

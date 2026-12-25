@@ -139,15 +139,21 @@ fn draw_view_background(c: &mut Canvas, view: &View) {
             c.draw_rect(rect, Paint::color(bg));
         }
     }
-    if let Some((border, width)) = view.background_border {
+    if let Some((border, width, radius)) = view.background_border {
         let paint = Paint::color(border);
         let w = width.max(1);
-        // Stroke centered on the shape edge; drawing inside is the
-        // visually important part for 1dp cell separators.
-        c.draw_line(rect.x, rect.y, rect.x1, rect.y, w, paint);
-        c.draw_line(rect.x1, rect.y, rect.x1, rect.y1, w, paint);
-        c.draw_line(rect.x1, rect.y1, rect.x, rect.y1, w, paint);
-        c.draw_line(rect.x, rect.y1, rect.x, rect.y, w, paint);
+        if radius > 0 {
+            // Rounded outline (material text fields, outlined buttons)
+            // — the shape's corner radius rides the stroke tuple.
+            c.stroke_round_rect(rect, radius, w, paint);
+        } else {
+            // Stroke centered on the shape edge; drawing inside is the
+            // visually important part for 1dp cell separators.
+            c.draw_line(rect.x, rect.y, rect.x1, rect.y, w, paint);
+            c.draw_line(rect.x1, rect.y, rect.x1, rect.y1, w, paint);
+            c.draw_line(rect.x1, rect.y1, rect.x, rect.y1, w, paint);
+            c.draw_line(rect.x, rect.y1, rect.x, rect.y, w, paint);
+        }
     }
 }
 
@@ -227,7 +233,7 @@ impl Drawable for View {
         c.multiply_alpha(self.alpha);
         let s = self.measured;
         draw_view_background(c, self);
-        if let Some((progress, max)) = self.seek {
+        if let Some((progress, max, accent)) = self.seek {
             let (pad_l, pad_t, pad_r, pad_b) = self.padding;
             let content_w = (s.w - pad_l - pad_r).max(1);
             let content_h = (s.h - pad_t - pad_b).max(1);
@@ -243,17 +249,26 @@ impl Drawable for View {
             let track_h = 4.min(content_h.max(1));
             let track_y = center_y - track_h / 2;
             let track_x = self.left + pad_l + thumb_w / 2;
+            // AOSP's material seekbar tints fill AND thumb with
+            // colorControlActivated (the theme accent); the inactive
+            // track is the same hue at low alpha. The previous
+            // hard-coded blue fill + white thumb inverted every light
+            // theme (white thumb invisible on a white sheet — the
+            // photoediting brush/opacity sliders).
+            let ar = ((accent >> 16) & 0xff) as u8;
+            let ag = ((accent >> 8) & 0xff) as u8;
+            let ab = (accent & 0xff) as u8;
             c.draw_round_rect(
                 Rect::new(track_x, track_y, usable.max(1), track_h),
                 track_h / 2,
-                Paint::color(Color::from_srgb8(255, 255, 255, 96)),
+                Paint::color(Color::from_srgb8(ar, ag, ab, 64)),
             );
             let fill_w = (center_x - track_x).max(0);
             if fill_w > 0 {
                 c.draw_round_rect(
                     Rect::new(track_x, track_y, fill_w, track_h),
                     track_h / 2,
-                    Paint::color(Color::srgb(63, 154, 255)),
+                    Paint::color(Color::srgb(ar, ag, ab)),
                 );
             }
             c.draw_round_rect(
@@ -264,7 +279,7 @@ impl Drawable for View {
                     thumb_w,
                 ),
                 thumb_w / 2,
-                Paint::color(Color::srgb(245, 245, 245)),
+                Paint::color(Color::srgb(ar, ag, ab)),
             );
         }
         if let Some(ring) = self.ring {
@@ -580,6 +595,9 @@ pub struct TextView {
     pub fonts: Rc<FontSet>,
     /// Em size in px.
     pub text_size: f32,
+    /// Bold typeface effective on this view (Typeface.BOLD /
+    /// textStyle=bold) — rasterizes with bold faces when present.
+    pub bold: bool,
     /// AOSP gravity flags (CENTER_HORIZONTAL=1, CENTER_VERTICAL=0x10,
     /// RIGHT/END=5, BOTTOM=0x50). 0 = top|start.
     pub gravity: i32,
@@ -610,6 +628,7 @@ impl TextView {
             color,
             fonts,
             text_size,
+            bold: false,
             gravity: 0,
             max_lines: None,
             ellipsize: 0,
@@ -662,6 +681,7 @@ impl TextView {
             shown,
             TextStyle {
                 size_px: self.text_size,
+                bold: self.bold,
             },
             &self.fonts,
             text_max_w,
@@ -692,7 +712,14 @@ fn singleline_transformed(text: &str, single_line: bool) -> std::borrow::Cow<'_,
     }
 }
 
-fn ellipsized_singleline(text: &str, fonts: &FontSet, size: f32, avail: i32, mode: i32) -> String {
+fn ellipsized_singleline(text: &str, fonts: &FontSet, size: f32, bold: bool, avail: i32, mode: i32) -> String {
+    let owned;
+    let fonts = if bold {
+        owned = fonts.for_bold(true);
+        &owned
+    } else {
+        fonts
+    };
     let advances = fonts.char_advances(text, size);
     let total: f32 = advances.iter().sum();
     if total <= avail as f32 {
@@ -994,7 +1021,7 @@ impl Drawable for TextView {
         let owned;
         let shown = if single_line && self.ellipsize != 0 {
             owned =
-                ellipsized_singleline(shown, &self.fonts, self.text_size, avail, self.ellipsize);
+                ellipsized_singleline(shown, &self.fonts, self.text_size, self.bold, avail, self.ellipsize);
             owned.as_str()
         } else {
             shown
@@ -1003,6 +1030,7 @@ impl Drawable for TextView {
             shown,
             TextStyle {
                 size_px: self.text_size,
+                bold: self.bold,
             },
             &self.fonts,
             if single_line { None } else { Some(avail) },
@@ -1065,6 +1093,7 @@ impl Drawable for TextView {
                 Paint {
                     color: self.color,
                     text_size: self.text_size,
+                    bold: self.bold,
                     clear: false,
                     dst_out: false,
                 },
@@ -1421,6 +1450,10 @@ fn replay_guest_ops(c: &mut Canvas, ops: &[ovelo_dexrt::CanvasOp]) {
             text_size: p.text_size.max(1.0),
             clear: p.blend_mode == 1,
             dst_out: p.blend_mode == 3,
+            // A dex fake-bold request is satisfied by the real bold
+            // face when the set carries one (Minikin prefers the
+            // matching weight face over synthesized emboldening too).
+            bold: p.fake_bold,
         }
     };
     let stroke_or_fill = |c: &mut Canvas, r: Rect, p: &ovelo_dexrt::PaintState, rad: i32| {
@@ -1652,6 +1685,7 @@ fn replay_guest_ops(c: &mut Canvas, ops: &[ovelo_dexrt::CanvasOp]) {
                         text_size: 12.0,
                         clear: false,
                         dst_out: false,
+                        bold: false,
                     },
                 );
             }

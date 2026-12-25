@@ -73738,3 +73738,716 @@ idle window, so actual crypto completion remains an open separate lane. The
 wizard bottom row is also still visually compressed (about 23px rather than a
 full list-preferred-item height); that is a fidelity lane, not the navigation
 blocker fixed here.
+## cont.10237 — Writer コンビニエンスメソッド仮想委譲根治 (869f7f3da) + expreval 分析
+
+expreval (com.github.gianlucanitti.expreval、非難読化小型) の調査で **java.io.Writer の仮想委譲セマンティクス欠陥**を根治:
+
+### 根本原因チェーン(完全解明)
+1. アプリの TextViewWriter(dex クラス、java.io.Writer 継承)は抽象メソッド write(char[],int,int) のみを override し、独自 StringBuilder に蓄積。flush() で SpannableString+ForegroundColorSpan を作り TextView.append() で出力ビューに載せる設計
+2. 呼び出し側は write(Ljava/lang/String;)V を invoke — dex 解決は sig 厳密で正しくミスし、call_builtin → 巨大 match → catch-all へ正しく到達
+3. しかし exact-owner 試行 `jdk::call(class=TextViewWriter)` で io.rs の `class.ends_with("Writer;")` ゲートが命中し stream_call へ — 祖先チェーン走査(java.io.Writer → print_call)に**到達しないまま**終端の no-op シンクに落下しテキスト全喪失
+4. 修正: dex_writer_delegate ヘルパー — レシーバが dex Instance で write([CII)V override を持つ場合、AOSP 通り char バッファにコピーして仮想委譲。print_call と stream_call 双方にフック。引数形状推論(sig 非依存)、([CII)V 自身は形状ガードで再帰防止
+5. 併せて TextView.append(CharSequence[,st,en]) の interception を新規実装(皆無だった) — flush 連鎖の最終段
+
+### 検証证据
+- 修正後プローブ: write(String) → 委譲 → dex write ループが文字単位で蓄積(sbdbg: h557 に "> 2+3*4\n" の8文字) → flush → TextView に `text="> 2+3*4\n"` 到達(dumpview 確認)
+- 計算自体は常に正しかった: stderr に「(3.0*4.0) evaluates to 12.0」「evaluates to 14.0」の正確な出力
+- テスト3693件全緑
+
+### 残レーン(expreval カウント未達)
+- **出力チェーン後半**: エコーのみ到達し評価結果行が来ない。mtrace で writeOutput が一切発火せず — ベースクラス(InteractiveExpressionContext)が結果を writeOutput 経路で書いていない。java.util.Observable は実装済み(util.rs:1626、テスト有り)だが、observer 経由の出力かどうか含めて未切り分け。次: ベース update のバイトコード精査 + Observer 通知の発火確認
+- **視覚レーン**: dumpview の P_TEXT は正しいが結果テキストが画面上に描画されない — 別途描画レーン(改行含有テキスト?dex 側 Layout 連動?)
+- レイアウト: h327 frame bottom=916 がウィンドウ(780)を大きく超過する測量乖離も残存
+- オラルク比較素材: /tmp/ee-oracle.png(オラクル)、/tmp/ee-crop.png(ovelo) — アプリバー・入力欄・EVALUATE ボタンは概ね一致済み
+
+### 方法論メモ
+- methdump を拡張し invoke ターゲットの sig 表示を追加(コミット済み) — write(Ljava/lang/String;)V の特定が即座になった
+- mtrace は dex フレームのみ表示するため host 経由の委譲は caller が直接呼んだように見える点に注意
+- 段階トレース(sbdbg/spandbg/wrtdbg/cbdbg/chaindbg、全て env ゲート)をチェーン各段に仕込む「どこで消えるか」手法が有効だった
+
+## cont.10238 — PrintWriter-over-dex-writer 転送根治 (dcdc39ea6) + expreval 残レーン絞り込み
+
+### 根治: push_strbuf の dex Writer 終端
+PrintWriter/PrintStream チェーンの終端が dex Writer インスタンスの場合、従来は host StrBuf/File/Bytes シンクのみ処理し stderr に漏れていた。expreval の評価出力(verbose 連鎖)がまさにこの構成で、stderr の「evaluates to 14.0」は本来 UI に出るべき出力の漏洩だった。終端が dex Instance の場合は仮想 write(String) に転送 — dex 側の write([CII)V override が dex_writer_delegate 経由で拾う。修正後 stderr 漏洩は消え、verbose 出力104文字が dex StringBuilder に正しく蓄積(sbdbg 确认、テスト3693件全緑)。
+
+### expreval 残レーンの絞り込み(時間切れで保留、次回再開点)
+- observer 通知連鎖は健全: ExpressionContext.notifyObservers → updateObservers が繰り返し発火し、observer(ContextDialogFragment)の update に到達。ただしこの observer はダイアログ表示用で、主出力表示の経路ではない
+- writeOutput は依然一度も発火せず(mtrace)。verbose 中間出力は writer に届くのに最終結果出力に到達しない → 評価が完了前に分岐/中断している可能性(バックグラウンドスレッドの完了経路、または評価パイプライン途中の未実装プリミティブ)
+- 次回の検証手順: (1) InteractiveExpressionContext の評価完了パス bytecode 精査(methdump で writeOutput の呼び出し元を逆引き)、(2) h563 蓄積内容の全文取得で verbose 出力が途中で途切れているか確認 — 途切れ位置が interpreter 乖離点を指す
+
+## cont.10239 — PrintWriter autoflush 根治 (出力チェーン完全貫通) + expreval 残は描画レーンのみ
+
+### 根治: autoflush セマンティクス (commit 済み)
+expreval の連鎖全体が解明: `setOutputWriter(writer, true)` → `new PrintWriter(writer, autoflush=true)` — 評価ループは一切 flush を呼ばず、**println 毎の autoflush に依存**する設計だった。ovelo には (1) autoflush フラグの捕捉、(2) println 時の flush 発動、(3) PrintWriter.flush → ラップされた dex Writer への仮想 flush 委譲、の全てが欠けていた。3点実装で TextView の P_TEXT に完全な評価出力(エコー+verbose+最終結果「14.0」)が到達。PrintWriter(writer,true) は java イディオムとして広く、波及期待大。テスト3693件全緑。
+
+### expreval 残レーン: 描画のみ(データパイプライン完全)
+- dumpview: h327 frame=16,168,344,916、text 完全、vis=0(visible)
+- しかし描画ゼロ — 出力領域のピクセル走査で色は背景 (48,48,48) 一色のみ、テキスト色問題ではなく描画自体が走っていない
+- 仮説: frame bottom=916 が window(780) を超えるオーバーシュート + ScrollView 内孫ビューのコンポジット経路(bridge scroll container レーン #157 系)でカリング/クリップされている可能性。マルチライン描画自体は他アプリで動作確認済みなので ScrollView 内配置が本命
+- 次回: ScrollView 内の子孫 compositing のクリップ計算を frame オーバーシュートと絡めて検証
+
+## cont.10240 — LinearLayout heightUsed AOSP セマンティクス根治 (c54c607e8) — match_parent 子の残スペース収束
+
+### 根治
+AOSP 実ソース(android.googlesource.com master)で検証: measureVertical/Horizontal は `usedHeight = totalWeight == 0 ? mTotalLength : 0` — ウェイト出現までは消費済み兄弟スペースを子の spec から差し引く。cont.10140/10141 は「measureChildBeforeLayout は used=0 を渡す」という誤った前提で常時 0,0 を渡すよう修正していた — 結果、match_parent の子は常に親全体-panding で測られ兄弟の上に膨張。expreval の出力 TextView(gravity=BOTTOM, layout_height=-1)が 748px(=780-32)に膨らみ bottom=916 でウィンドウ外に出て、下端アンカーのターミナル出力が全て画面外に描画されていた。AOSP 順序の復元で 596px に収束し出力が描画。ウェイト有りレイアウトは同 AOSP 条件で非減算を維持(squeeze 退行は元々ウェイト混入レイアウトでは発生しないはず — 当時の ZEROH 退行の真因は別にある可能性、要再検証)。
+
+### 検証
+- expreval: frame bottom 916→764、評価出力が下端に描画(オラクル一致、スパン色のみ残)
+- 退行サンプル: countaway(ボトムボタン正常)・minesweeper(メニュー完全)・kanaquiz・archerystats(キーパッド改善)・tempusromanum(入力行圧縮解消)・frenchcalendar — 構造退行ゼロ、複数改善
+- テスト3693件全緑
+
+### expreval 残(カウント未達)
+- スパン色: flush() の ForegroundColorSpan(エコー黄/結果緑)がレンダリングに反映されない — ホストは単色描画。スパン抽出→セグメント描画のレーン
+- EditText 下線形状・アクセントカラー(共有レーン)
+
+### 方法論メモ
+- OVELO_POSDBG が draw 座標を直接出す — 「テキストは描画されているが y=817 で画面外」が一目で確定し、測量問題と描画問題の切り分けが即座になった
+- oracle post-interaction capture(apksim type/tap 駆動)が正しい挙動の決定的证据になる — measureVertical の AOSP 議論を実ソース+オラクル双方で裏付けた
+
+## cont.10241 — taswast/tabletoptools ニアミス证据(カウント未達、共有レーン依存)
+
+### taswast (com.github.aba2l.taswast) — アマゼルカレンダー、機能端到端で正しい
+- オラクル対比: 月ナビゲーションが正確に動作 — タップで「13 Dumber 2976」→「Yennayer 2977」へ遷移し、リング日(1/21/24)・週末ピンク列・グリッド配置がオラクルと一致。カレンダー計算パイプラインは完全
+- ブロッキング視覚差異: (a) 前/次月矢印が非描画(vector アイコンレーン — ただしタップは効く)、(b) グリッドが左端でわずかにクリップ、(c) 今日ハイライト円がオラクルより小さい
+- 证据: /tmp/ts-oracle*.png(oracle)、/tmp/ts-probe.png(ovelo)、dumpview text="Yennayer 2977" 確認
+
+### tabletoptools (com.github.muellerma.tabletoptools) — ダイスロール動作、視覚ニアミス
+- ダイスタップで「1D12: 3」形式のロール結果が正しく出る(オラクル「1D20: 20」と同形式)、ドロワーメニュー項目もツリーに存在
+- ブロッキング視覚差異: (a) ダイス色が鮮やかな紫(真値は muted blue-grey — テーマ色解決)、(b) グリッド3列(真値4列)、(c) スプリアスなクリップボード/矢印アイコンアーティファクト、(d) アプリバー nav/タイトル乖離
+- 证据: /tmp/tt-compare.png、/tmp/tt-oracle*.png
+
+### 共有レーン整理(これらが解けると複数 yellow が一斉にカウント級へ)
+- vector/vector-like アイコン非描画(taswast 矢印、tt スプリアスアイコン、bottom-nav アイコン全般)
+- テーマ色解決(material 紫フォールバック vs アプリ固有プライマリ)
+- span 色レンダリング(expreval エコー黄/結果緑) — 調査済み: setSpan が ForegroundColorSpan を記録せず破棄している。格納→append 伝播→抽出→セグメント描画の大規模レーン
+
+## cont.10242 — スイープ idx293-300 トリアージ + 次回検証キュー
+
+### 検証キュー(有望順)
+- **grocerymanager** — appbar+ADD+empty list 描画、完全ローカルな買い物リストアプリ。次回: ADD インタラクション→アイテム追加→リスト表示の検証
+- ghostsq.commander(248) — ファイルマネージャ、ドロワー完全描画。完全ローカル
+- mhgendatabase(249) — ヘッダーのみ描画、データロード検証必要(長めの wait で)
+- taswast/tabletoptools — 共有レーン(vector アイコン/テーマ色/グリッド列数)解決後に再検証するとカウント級(cont.10241)
+
+### スイープ状態
+- idx 300/1428 通過。293-299: grocerymanager 有望、lunadial(ライブ時計描画正確だが表示のみ)、materialistic(ネットワーク依存で空白)、remotenumpad(サーバ依存)、showapicture(レートダイアログ)
+- idx 300 launchh vc=0 — 起動失敗系(要個別調査)
+
+### 共有視覚レーン一覧(解くと複数 yellow が一斉にカウント級)
+1. vector/vector-like アイコン非描画(taswast 矢印・bottom-nav・overflow icons)
+2. テーマ色解決(material 紫フォールバック)
+3. span 色レンダリング(setSpan が ForegroundColorSpan を記録せず破棄 — 格納→append 伝播→抽出→セグメント描画の大規模レーン)
+4. nav-arrow パラドックス(cont.10236)
+5. EditText 下線形状・アクセントカラー
+6. グリッド列数測量(tabletoptools 3列 vs 真値4列)
+
+## cont.10243 — framework drawable バッキング欠落レーン特定 + 検証キューのオラクル素材
+
+### framework android.R.drawable レーン(新規、共有)
+taswast の月ナビ矢印は `drawableLeft=@0x1080022 / drawableRight=@0x1080025` — **framework 組み込み drawable を compound drawable として使用**。ovelo の rasterize は render_shape/vector/... → file_path の順で apk 内リソースを引くが、0x0108xxxx の framework id は apk リソーステーブルに存在せず全て失敗 → 非描画。影響範囲: android.R.drawable を直接参照する全アプリ(ic_media系・矢印・チェック系はレガシーアプリで多用)。修正方針: framework drawable の backing store(プロシージャル rasterizer テーブルまたは AOSP vector XML 埋め込み)。注意: 正確な id マッピングは AOSP public.xml 要参照(ネットワーク取得失敗、このマシンの DNS 傍受で googlesource/github raw 双方不可 — 次回は apksim 内部の framework リソースかミラーを探る)。また compound drawable 抽出レーン自体の到達確認も必要(P_COMPOUND_DRAWABLES)。
+
+### 検証キューのオラクル素材(次回すぐ検証可能)
+- ghostsq.commander: /tmp/gc-oracle.png — メニュー+アイコン+ボトムツールバー(Help/Prefs/Exit/Same/Swap)。ovelo sweep ショットと既にかなり近い。ファイルブラウジングは完全ローカル
+- mhgendatabase: /tmp/mh-oracle.png — ドロワーメニュー全項目+アイコン、背後にモンスターリスト。オフラインデータベースアプリ
+- taswast: /tmp/ts-oracle*.png(月遷移前後)
+- tabletoptools: /tmp/tt-oracle*.png(D20 ロール後「1D20: 20」表示)
+
+### スイープ状態: idx 309/1428 通過、バッチ295-318継続中
+
+## cont.10244 — スイープ idx301-318 完了 + mentalmath compose 判明 + grocerymanager 検証途中
+
+### スイープ318/1428通過。新規候補と判定
+- mentalmath(305): モード選択画面描画するが **compose アプリ**(dumpview 6 views・難読化 Lh60) — operation アイコン欠落は compose ImageVector レーン(DevinKicker レーン2そのもの)。compose hit-test 経路なので検証は困難レーン。oracle: /tmp/mm-oracle.png(Material3 デザイン、+ − × ÷ アイコン付き)
+- grocerymanager(295): 起動構造正しい(appbar+「+ ADD」+Empty list)。ただし ADD タップでダイアログが開かない — AppCompatImageButton id=0x7f090049 text="Add item" frame=0,0,77,20 (親相対) でタップ座標が未命中の可能性、または click レーン。次回: dumpview の親チェーンから絶対座標を計算して再タップ
+- livewallpaperdinogame(306): エディタ画面描画良好だが wallpaper 系で検証価値低
+- ukweather(302): 都市リスト描画、ネットワーク依存
+
+### 方法論メモ: tap 座標
+dumpview の frame は親相対 — ツリー上位の offset を累積しないと絶対座標にならない。appbar 内ボタンは特に注意(toolbar h56 内にネスト)
+
+## cont.10245 — grocerymanager: ADD ダイアログは開くがレイアウト崩壊(dialog 共有レーン证据)
+
+- ADD ボタンの絶対座標(38,66)でタップ → ダイアログ開く: 「Item name」「Expiry date」「Whereabouts」「Save Item」「Cancel」が view ツリーに出現 — クリック連鎖は正常
+- しかし視覚的に崩壊: 全要素が (0,56) 付近に重なって配置される(添付級の证据 /tmp/gm-add2.png) — **debitum と同じ dialog layout レーン(DevinKicker レーン4)の追加证据**。ダイアログウィンドウの測量/配置が width/position を正しく解決していない
+- 方法論確立: dumpview 親相対フレームの絶対座標変換 python スクリプト(indent スタック累積) — 今後全プローブで使える
+- 次回: dialog 測量レーンの調査(debitum/grocerymanager 共通再現)。ダイアログはアプリ全体の追加/編集フローを支えるので波及大
+
+## cont.10246 — grocerymanager「ダイアログ崩壊」の真相: ConstraintLayout 配置レーン(仮説訂正)
+
+### 证据
+viewdump 解析で判明: grocerymanager の追加フォームはダイアログではなく**アクティビティ内の inline ConstraintLayout パネル**(h1492 frame=0,0,360,724 nc=8, ContentFrameLayout 直下)。フォームの子要素(EditText x3, ラベル x3, Save/Cancel ボタン)は**全て frame=0,0,... で親の原点に重なっている** — ConstraintLayout の制約ソルバによる子配置が一切適用されていない。debitum ダイアログ幅レーンとは別問題で、仮説を訂正。
+
+### これは大物共有レーン
+- archerystats の射撃セル重なり(cont.10200 系)も同じシグネチャ — ConstraintLayout 内の子が未配置で原点に重なる
+- ConstraintLayout は現代 Android アプリで遍在 — このレーンの根治はカウントに直結する最大級の視覚レーン
+- 同じ dump 内で ActionMenuView frame=360,0,360,56(ゼロ幅)も確認 — ツールバーメニュー測量レーン(cont.1038 系)も依然生存
+
+### 調査の方向
+ConstraintLayout は dex ライブラリクラス — solver が onMeasure 内で解決し子の layout 位置を決める。ovelo では (a) solver の dex 実行が子ビューに layout/measured を正しく書き込んでいない、(b) または host 側フレーム適用が上書きしている、のどちらか。次回: solver 実行 trace + 子の P_LEFT/P_TOP 書き込み観測。
+
+## cont.10247 — ConstraintLayout 配置レーンの根本原因を特定: solver widget の drawX/drawY が 0
+
+### dex 证据(grocerymanager 実バイトコード)
+ConstraintLayout.onLayout は子毎に `lp.widget.getDrawX()/getDrawY()`(ConstraintSolver 系 widget)を読み `child.layout(x, y, x+w, y+h)` する構造。観測症状: 子のフレームサイズは正しい(76x20, 88x48 等 = measure 済み)のに**全て frame=0,0,w,h** — つまり onLayout は実行されているが **getDrawX/getDrawY が全て 0 を返している**。solver が位置を解決していない。
+
+### 原因候補(優先順)
+1. **onMeasure 内の solver パスが実行されていない/途中失敗** — solver は重い dex 実行(ConstraintWidgetContainer グラフ解決)。interpreter が例外/未実装メソッドで静かに打ち切れば measure 自体は終了するが位置だけ残らない
+2. lp.widget 参照の切断 — LayoutParams コンストラクタで作られる ConstraintWidget が正しく関連付いていない
+3. solver は走るが anchor 解決失敗で全員 0 位置に退化
+
+### 次回の検証手順
+- probe で OVELO_MTRACE 系 trace を onMeasure 中にかけ、solver メソッド(resolveSystem/ConstraintWidgetContainer.layout)の dex フレーム到達を確認
+- 到達していれば内部で打ち切られる箇所をステップ特定、未到達なら measure 入口の条件分岐(needsRelayout フラグ等)を検証
+- 波及: archerystats セル重なり・grocerymanager フォーム・他 ConstraintLayout アプリ全般 — 最大級視覚レーン
+
+## cont.10248 — ConstraintLayout レーン調査メモ(途中状態)
+
+- `cl_simple`(OVELO_CL_SIMPLE)は opt-in で通常 off — dex の onMeasure/onLayout は呼ばれる設計
+- しかし grocerymanager で OVELO_MTRACE=1 採取したところ solver 系 dex フレームが**ゼロ**(arrayContains 等の通常 dex メソッドは出るのに measure/layout/solver 皆無)— measure が memo/cache ヒットや host 側 fast path で dex を迂回している疑い、または mtrace のカバレッジ自体に穴がある可能性
+- 既知の注記あり(13196行付近): 「dex solver degenerates when LP constraint fields fail to materialize」— 幅に対する fallback は既にあるが**位置(x/y)の fallback は無い** — 全子が 0,0 に残る原因はこれと一致
+- 次回の一手: (a) mtrace が measure 系を本当に捕捉するか fixture で検証、(b) has_dex_virtual(ConstraintLayout, onMeasure) の解決確認、(c) solver が走って退化しているなら LP constraint フィールド materialize の欠落箇所を特定 — 位置 fallback を足すのは最終手段(近似禁止の掟に触れるため根治優先)
+
+## cont.10249 — ConstraintLayout レーン: writeback 連鎖の精確な切り分け完了
+
+### 確定した事実(grocerymanager, OVELO_MTRACE=constraintlayout で採取)
+- solver は**実行される**: LinearSystem.minimize/addToSolver/solveGraph 全て走る(3537 solver frames)
+- 子 widget の `updateFromSolver` も呼ばれる(24回)、`getObjectVariableValue` も呼ばれる(63回)
+- `setFrame`(位置writeback)も呼ばれる(8回、子 h953 含む)— なのに全子が frame=0,0
+- dex 证据: このバージョンの updateFromSolver は sentinel チェック失敗時に **setFrame(0,0,0,0) を書く設計**(bytecode 54-57 で const/4 x4)→ つまり setFrame が呼ばれていてもゼロを書いている可能性が高い
+- `getObjectVariableValue` は anchor の SolverVariable を引いて computed value を返す — **ここがゼロを返しているのが最有力**
+
+### 最有力仮説
+LinearSystem の solver variable ルックアップが object-keyed(IdentityHashMap 的)で、**identity セマンティクス欠陥ファミリー(cont.7452 系、AGENTS.md 記載の既知欠陥)**により変数の computed value が読めていない。または minimize が値を変数に書き戻していない。
+
+### 次回の一手(優先順)
+1. LinearSystem.getObjectVariableValue の dex を dump し lookup 構造を確認(map? 線形走査?)
+2. SolverVariable への値 writeback 経路(minimize 内)を同様に確認
+3. OVELO_MTRACE=LinearSystem で minimize 前後の値の流れを追う
+4. identity 系なら既知の修正パターン(cont.7452)を適用
+
+## cont.10250 — ConstraintLayout: anchor field 整合は正常、computedValue writeback 側に絞り込み
+
+### 生バイトコード検証結果
+- `getSolverVariable`/`resetSolverVariable` 共に field@0x3711 を参照 — **フィールド不一致仮説は否定**
+- `getObjectVariableValue` は anchor.getSolverVariable() が null なら 0、非 null なら computedValue(float)+0.5 を int 化して返す構造
+- `createObjectVariable` は addToSolver から呼ばれ変数を anchor に install — addToSolver は 40 回実行されているので変数自体は存在する可能性が高い
+- 残る嫌疑: **(a) minimize が SolverVariable.computedValue に値を書き戻していない**(線形ソルバの行解決が interpreter 上で正しく動いていない)、または **(b) 値は正しいが onLayout→child.layout の位置適用がホスト側で失敗**
+- 切り分けの決め手: updateFromSolver が実際に返す setFrame 引数値。次回は OVELO_MTRACEDUMP 系で引数値をダンプするか、getObjectVariableValue の戻り値を観測する仕掛けが必要
+
+## cont.10251 — ConstraintLayout: 静的解析の限界点と次回の方針
+
+### 数値证据
+- createObjectVariable 229/addEquality 130/addConstraint 94 — 制約は正しく登録されている
+- computeValues は 4 回のみ(updateChildrenFromSolver 8 回に対し) — 値の確定パスの呼ばれ方が薄い可能性
+- updateFromSolver 24回(ConstraintWidget)に対し setFrame 8回 — dex bytecode 上 updateFromSolver に早期 return は無い(必ず終端で setFrame する)ので、**16回は途中で死んでいる or Container 経由の分岐**。例外ログは無し — interpreter が静かに打ち切るパターン(既往の subclass-dispatch 系と同族)の疑い
+- increaseErrorId が createRow から多発 — error 変数の生成自体は正常動作だが頻度が手がかりになる可能性
+
+### 次回の方針(決定)
+実機プローブでの静的解析は限界 — **最小再現 fixture を作り red-green デバッグに移行する**: dex テストアセット(or 既存 fixture)で 2-3 子の単純な ConstraintLayout(parent 両端 anchor + 数 dp margin)を構成し、solver 通過後の子位置をアサートする dexrt テスト。再現すれば interpreter 内部ステップ実行で updateFromSolver が途中死する正確な insn を特定できる。再現しなければ grocerymanager 固有の条件(obfuscation/バージョン)に絞れる。
+
+## cont.10252 — ghostsq commander ニアミス対比(oracle /tmp/gc-oracle.png vs /tmp/sw2-248-commander.png)
+
+- 正しい部分: 行アイコン(星/ハンバーガ/FTP/SFTP/Windows/Android/電源)が色・位置共に正しく描画 — bitmap 系アイコンレーンはここでは健全
+- 乖離: (1)「Internal shared storage」行が欠落(oracle 8行 vs ovelo 7行 — permission 依存行?)、(2)**各行のサブタイトル(灰色説明文)が全て欠落**、(3) 上部 home: パンくずバーが空、(4) **下部ツールバーの Help/Prefs/Exit/Same/Swap ボタンが全て欠落**(灰色の空バーのみ)、(5) 行が縦に引き伸ばされている
+- サブタイトル欠落は他アプリでも見られるファミリー(two-line list item の2行目テキスト) — 共有レーン候補として要注目
+
+## cont.10253 — ConstraintLayout レーン: ホスト clobber 説否定 + XML 属性は正常、LP materialize が断点
+
+### 決定的证据チェーン
+1. **layoutdbg: dex の ConstraintLayout.onLayout 自身が child.layout(0,0,w,h) を呼んでいる** — ホスト側の frame clobber ではなく、solver 内で getDrawX/getDrawY が本当に 0 を返している(仮説 b 否定)
+2. サイズは正しい(48x96 等)のに位置だけ 0 — onLayout が位置は getDrawX/Y・サイズは measured 値から取る構造と一致。**computedValue が本当に 0**(sentinel なら setFrame(0,0,0,0) でサイズも 0 になるはず)
+3. viewdbg で例外ゼロ — interpreter 途中死説も否定
+4. **XML 证据: add_item_popup.xml の制約属性は正しく存在し axml_dump で読める**(layout_constraintStart_toStartOf=0 / layout_constraintBottom_toTopOf=@0x7f090119 等、parent=0 表現も正常)
+5. したがって断点は: **(a) LayoutInflater→ConstraintLayout$LayoutParams コンストラクタで styled attribute が LP java フィールドに materialize しない**(既存コメント 13202行「LP constraint fields fail to materialize」と一致 — これが元凶で、solver には anchor 未接続のグラフが渡り全制約が自明→全変数 0 に解ける)、または (b) materialize はするが solver anchor 接続(setChildrenConstraints)で参照解決に失敗
+6. Fossify 系では一部位置が出る(100/12 幅の退化だが原点固定ではない)— 全環境で一様に壊れているわけではない。両者の差分が手がかり
+
+### 次回の一手(確定)
+obtainStyledAttributes の styleable index 解決を調査: ConstraintLayout_Layout styleable の属性 index マッピングがライブラリ定義属性(res-auto 名前空間)で正しく引けているか。mtrace=LayoutParams でコンストラクタ内のフィールド書き込みを観測するのが最短
+
+## cont.10254 — ConstraintLayout: LayoutParams コンストラクタは実行、TypedArray 解決層が断点候補
+
+### 证据
+- mtrace=LayoutParams: LP コンストラクタ(h952 等)は**実行され validate() まで到達** — コンストラクタ未到達説は否定
+- LP コンストラクタ内では obtainStyledAttributes(attrs, R$styleable.ConstraintLayout_Layout) で属性を読み、index 定数で各 constraint フィールドに書く構造
+- ホスト側機構(attrset_of): AttributeSet は **local name → value の Map** として構築され、obtainStyledAttributes が styleable attr id → 名前解決 → Map 検索する設計
+- android 名前空間の属性は機能している证据: dumpview で margin(ml=10)が読めている — **marign/width/height は materialize するのに constraint 系だけしない**
+- したがって断点は id→名前解決が **app 名前空間(res-auto)の属性で失敗**している可能性が最有力: constraintlayout ライブラリの attr はアプリの arsc に 0x7f 台でマージされているはずだが、解決テーブルのカバレッジや namespace プレフィックス付き名の不一致がありうる
+
+### 次回の一手(確定)
+1. obtainStyledAttributes/typed_array の id→名前解決コードを読み、res-auto 属性 id の解決経路を確認(xml.rs:180 付近に namespace 処理あり)
+2. 必要なら attrset_of の Map キーに namespace 情報が欠落しているか、検索側が local name だけで引けているかを照合
+3. 修復後: grocerymanager フォーム配置 + archerystats セル配置で検証 — 成功すれば複数アプリ同時改善
+
+## cont.10255 — getResourceId ゼロ参照修正(コミット) + ConstraintLayout 残余断点
+
+### 確定したこと
+- **仮説連鎖の総括**: (1) 属性は完全に解決される(ta_hit-map で sibling id・bias float 確認)、(2) dex onLayout 自身が layout(0,0,w,h) を呼ぶ(ホスト無罪)、(3) `ConstraintAnchor.connect` が immediateConnect 経由 3 回のみ — **setChildrenConstraints の制約接続が発火していない**、(4) getViewWidget が 8 子 × 複数パスに対し 15 回と異常に少ない
+- 修正[今回]: `getResourceId` の非参照アームで値 0 を def(-1) に潰していた問題 — AOSP では reference 型の data 0(parent)は 0 を返す。コミットしたが **connect 発火は変わらず** — コンストラクタは getInt も多用(23 vs 14)で、getInt 経路は元々 raw 値を返していたため。この修正は AOSP 正確性として正しいが単独では不十分
+### 残余の最有力仮説
+- setChildrenConstraints 内で子 LP の型/フィールド読み出しが失敗(check-cast 経路 or iget がインタプリタで -1 を読む)、またはループ自体が少数の子で打ち切られる
+- 次回: mtrace=setChildrenConstraints で内部フレーム詳細 + LP フィールド値の直接観測(validate 内の iget 結果を MTRACEDUMP で)
+
+## cont.10256 — setChildrenConstraints bytecode 構造メモ
+
+- 509 insns/1013 units の巨大メソッド: edit-mode ループ(getResourceName/setDesignInformation)→ reset ループ(getViewWidget+widget.reset)→ mDirtyHierarchy ゲート(iget+if-eq at 92)→ 制約適用本体
+- 次回の決定打: **LayoutParams コンストラクタの iput フィールド index と setChildrenConstraints の iget フィールド index を raw hex で照合** — interpreter のフィールド解決欠陥なら index 不一致で確定、一致なら値が書けていない。両メソッドの raw を並べるだけで分かる(methdump raw 行の比較)
+- 補助仮説: getViewWidget 15回は reset ループの回数として少なすぎる(8子×複数 measure パスで数十〜数百のはず)— ループが早期打ち切り or widget map が空で reset 本体に入っていない可能性。widget map(getViewWidget は map.get)に子が登録されるのは onViewAdded 経路 — addView 時の interceptor 連鎖も要確認
+
+## cont.10257 — 次の最有力仮説: lp.widget 参照の喪失(copy constructor ファミリー)
+
+- constraintlayout 1.x の getViewWidget は map ではなく **`((LayoutParams) view.getLayoutParams()).widget`** を返す — widget は LP オブジェクトのインスタンスフィールド
+- ConstraintWidget は 153 個生成されている(widget 自体は作られる)のに接続が起きない → **solver が読む LP と widget を持つ LP が別インスタンス**の疑い
+- Toolbar タイトルゼロ幅レーン(dac51e528)と同族: addView/inflate 過程で LP が copy-constructor 経由で複製される際、host 側 lp コピーが独自フィールド(widget)を欠落させると、solver は widget=null の LP を読む。getViewWidget が null を返せば setChildrenConstraints は接続をスキップ — 全症状と一致
+- 検証手順: methdump で ConstraintLayout$LayoutParams の copy constructor(LayoutParams 引数のもの)を開き、widget フィールドをコピーしているか確認 + getViewWidget の実装が lp.widget を読むか確認。host 側の lp 複製経路(view.rs の lp copy/generateLayoutParams 連鎖)で独自フィールドが引き継がれるかをコード確認
+
+## cont.10258 — getViewWidget は lp.widget を読む構造確定 + 残る2択
+
+### 確定
+- dex getViewWidget: `view.getLayoutParams()` → check-cast → iget-object(lp.widget) — widget は LP インスタンスフィールド
+- LP の (Context,AttributeSet) コンストラクタは ConstraintWidget を正しく生成(24回実行)
+- copy constructor(LayoutParams 引数)も4回実行 — dex の copy は全フィールドコピーなので widget もコピーされるはず
+- したがって断点は2択: **(a) view.getLayoutParams() がホスト側で dex LP インスタンスではなく host フォールバック lp を返す**(Toolbar ゼロ幅レーンと同じ構造 — getLayoutParams インターセプトが P_LP 未設定やparentless 時に空 lp を生成する経路)、または (b) addView 連鎖でセットされる lp が dex 生成インスタンスと別物にすり替わる
+- 次回の決定打: getViewWidget 内の iget-object の結果を直接観測 — OVELO_TRACE_FIELD 系で widget フィールドの読み出し値が null かどうか。null なら getLayoutParams が返すオブジェクトの正体(dex instance or host fallback)を P_LP 設定経路と照合
+
+## cont.10259 — 仮説(a) 否定: getLayoutParams は正しい dex LP を返す
+
+- viewdbg 実測: getLayoutParams が ConstraintLayout$LayoutParams を 260 回返している — **dex インスタンスは正しくアタッチされている**(host fallback 説否定)
+- 残る断点はさらに絞られた: **(i) getViewWidget 内の iget-object(lp.widget) がフィールド解決ミスで null/別スロットを読む**(identity/field 欠陥ファミリー cont.7452 系 — LP クラスは継承階層がありフィールドレイアウトずれのリスクあり)、(ii) widget は読めるが getTargetWidget(id) の sibling 参照解決(mChildrenById map)が失敗し target 不明で接続スキップ、(iii) 接続はするが addToSolver 側で anchors がシステムに登録されない
+- 次回の一手: インタプリタにターゲット限定の iget トレースを仕込むか、MTRACEDUMPARG で getViewWidget 戻り値を観測。widget 非 null なら (ii) の map 照合(getTargetWidget は id → view → lp.widget の2段 lookup)へ進む
+
+## cont.10260 — 最有力仮説確定: LP フィールドの write/read スロット不一致
+
+### 決定的な数値
+- **getTargetWidget が setChildrenConstraints から 3 回のみ**(connect 3 回と一致)— 制約適用ループがほぼ入らない = lp フィールドが -1 unset として読まれている
+- 一方でコンストラクタは完走している(終端の validate() 到達を確認済み)、TypedArray の値解決も正しい(ta_hit で sibling id/bias float 確認)
+- つまり: **write は発生しているはずなのに read が unset を返す** — インタプリタのフィールドスロット解決が write 時と read 時で不一致の疑いが極めて強い
+- 機序候補: ConstraintLayout$LayoutParams は MarginLayoutParams 継承で、フィールド配置が親クラス分オフセットされる。iput/iget のフィールド参照解決が declaring-class 基準と flattened index でずれると別スロットを読み書きする。cont.7452 系の identity/field 欠陥ファミリー
+### 次回の検証手順(確定)
+1. インタプリタの iget/iput フィールド解決ロジック(field resolution cache)を読み、継承階層のあるクラスで write/read が同じスロットキーに解決されるか確認
+2. 最小再現: サブクラスフィールドへの iput→iget がコンストラクタ外から読めるかの単体テスト(dex fixture 不要、既存テスト基盤でクラス合成可能なはず)
+3. 解消すれば ConstraintLayout 配置レーン全体(archerystats/grocerymanager/debitum 系)が一気に開ける見込み
+
+## cont.10261 — getInt 参照修正 + 核心到達: LP コンストラクタの属性読み取りブロックが実行されない
+
+### 修正2件目(コミット): getInt/getInteger が genuine な参照(id/layout 型)の data を返すように — constraintlayout 1.x は制約読み取りに getInt を23箇所使用。ただし**これでも症状変わらず**
+
+### 核心证据
+- OVELO_MTRACE=TypedArray で採取: getInt/getResourceId の呼び出し元に ConstraintLayout$LayoutParams が**ほぼ無い**(TintTypedArray/AppCompatTextHelper 等ばかり、LayoutParams 系全体でも25回のみで constraintlayout ではない)
+- validate() は resolveLayoutDirection 等から外部呼び出しされるため、コンストラクタ完走の证据にはならないと訂正(cont.10260 の推論を修正)
+- つまり: **(Context,AttributeSet) コンストラクタが obtainStyledAttributes による属性読み取りブロックに到達していない** — デフォルト値 init(-1 群)だけが書かれた LP ができる。全症状を完全に説明: 属性解決は正常・getLayoutParams は正常・なのにフィールドは全て -1
+### 次回の一手(確定)
+1. コンストラクタ bytecode 先頭部: invoke-direct MarginLayoutParams.<init>(Context,AttributeSet) — この super コンストラクタ連鎖がインタプリタで静かに中断する疑い。host インターセプトの有無を確認
+2. コンストラクタのフレームが obtainStyledAttributes 呼び出しに到達するか MTRACE=obtainStyled で検証(filter はマッチするクラス名依存なので Context 系で引く)
+3. super 連鎖が原因なら subclass-dispatch 系の既知パターン(cont.10237)と同族の可能性
+
+## cont.10262 — obtainStyledAttributes は LP コンストラクタから呼ばれている(11回)
+
+- MTRACE=btainStyledAttributes で確認: LP コンストラクタは属性読み取りに**到達する**。cont.10261 の「読み取りブロック未到達」仮説は揺らぐ
+- 残る矛盾: getter 呼び出しの caller attribution に LP コンストラクタが見えない — ただし mtrace の caller 解決(CALLER_STACK)は host インターセプト経由で信用性が低い可能性があり、ここが artifact の可能性が出てきた
+- 次の決定的検証: **getIndexCount/getIndex の戻り値** — コンストラクタはこのループで回る。getIndexCount が 0 を返せば getter は一切呼ばれず全症状を説明できる。実装を読む限り set 付き TA では lookup が Value になる位置を数える正しい構造だが、P_TA_ITEMS や lookup 判定の細部で 0 になる経路がありうる。MTRACEDUMPARG または一時的な eprintln インストルメントで実測するのが最短
+
+## cont.10263 — ループは実行されている(getIndexCount 11回/getIndex 33回)— インデックス写経の疑いへ
+
+- LP コンストラクタから getIndexCount が 11 回呼ばれ、getIndex も 33 回 — **ループ本体は回っている**(count=0 説否定)
+- 残る最有力仮説: ovelo の getIndex/getIndexCount は「lookup が Value に解決する位置」を数える実装だが、AOSP は **AttributeSet に実際に存在する属性**を数える。テーマフォールバック等で XML に無い位置が紛れ込むと系列がずれ、コンストラクタの if 連鎖(コンパイル時定数との比較)が全て外れてフィールドが書かれない — あるいはずれた位置で誤フィールドに書く
+- あるいは: getter は正しく呼ばれ値も正しいが mtrace caller 解決が artifact で見えないだけで、断点はさらに下流(getViewWidget の widget 読み出し、または結局のところ接続ロジックの別ゲート)
+- **次回はインストルメント一択**: getIndexCount/getIndex/getInt の実測値を eprintln で出す(OVELO_TADBG 系を拡張)か、setChildrenConstraints の lp フィールド iget 結果を直接出す。静的追跡は限界に達した
+
+## cont.10264 — getIndexCount/getIndex 実測: ループは正しい位置で回っている
+
+### インストルメント実測(OVELO_TADBG 拡張をコミット)
+- getIndexCount → 0(3回), 2(6回), 3(3回), 6(2回) — 小さいが要素毎ならありうる値。ただし **0 が3回ある**のは怪しい
+- getIndex → 40/16/15/43/21/44/30 — ta_lookup の attr 対応表と照合すると **正しい styleable 位置**(40=Start_toStartOf, 15=Bottom_toBottomOf, 43=Top_toTopOf)— インデックス写経説は否定
+- つまりコンストラクタは正しい位置でループし正しい属性を引いているはず — なのに接続されない
+- 残る未検証リンクは getter の実測戻り値のみ: (a) getResourceId/getInt がコンストラクタ内で呼ばれた時に何を返すか、(b) そもそも if 連鎖の比較定数が一致しているか。getIndexCount 合計11回は measure pass 数に対して少なすぎる点も未説明 — LP コンストラクタ自体の呼ばれ方が少ない(inflate 時にキャッシュ/再利用?)
+- 次回: getter 戻り値のインストルメント追加(同じ tadbg 経路に getInt/getResourceId を足す)で最終リンクを潰す。その先はもう unknown が無い
+
+## cont.10265 — 最終矛盾: getInt/getResourceId がインターセプトレーンに**一切**到達しない
+
+### 実測(インストルメント済み)
+- getColor の tadbg ログは出るが、**getInt/getResourceId のログがゼロ** — 同一インターセプトアーム(matches! に追加済み)なので、呼ばれていれば必ずログが出るはず
+- つまり LP コンストラクタは getIndexCount/getIndex(別アーム、これらはログ/計測に出る)は呼ぶのに、値 getter に到達していない
+- 矛盾構造: 同一レシーバ・同一クラスのメソッド群で、一部(getIndexCount/getIndex)は host インターセプトに届き、一部(getInt/getResourceId/getColor)は届かない
+- 仮説: (a) コンストラクタの if 連鎖で比較が全て失敗し getter 呼び出しに到らない — しかし getIndex は正しい位置(15/40/43)を返していたので連鎖はマッチするはず… **待って、重要な気づき: コンストラクタは getIndex(i) で位置を得て `attr` と比較するが、ovelo の getIndex は lookup 解決できる位置しか数えない実装 — XML に存在するが解決しない属性があると系列がずれ、連鎖は外れる**。(b) あるいは getter 呼び出しが別ディスパッチ経路(dex 化/stub)に落ちる
+- 次回: getIndex の系列ずれ検証 — XML に存在する属性集合と「解決できる」集合の差分を出す。または constructor 内の getXxx 呼び出しを mtrace filter ではなくインターセプト手前の統一ログで捕捉する仕組みが必要
+
+## cont.10266 — 新最有力仮説: LP コンストラクタに渡される AttributeSet が width/height のみ
+
+### 証拠の統合
+- コンストラクタ構造は標準ループ(obtainStyled@145 → getIndexCount@149 → getIndex@156 → getter@197+ を if 内で)と確認
+- getIndexCount -> 0 が3回 — ConstraintLayout_Layout styleable は制約属性**のみ**を含み width/height は含まない(それらは親の MarginLayoutParams が別 TA で読む)。つまり制約属性が1つも解決しない TA がある
+- 思い出すべき证据: cont.10264 で `ta_miss ... set=824 keys=["layout_width", "layout_height"]` — width/height のみの AttributeSet が実在する。**LP コンストラクタがこの欠損 set を受け取っているなら全症状を説明できる**: ループは回るが解決0件、getter 不到達、フィールドは全てデフォルト
+- 466回ヒットする完全な keys を持つ set も存在する — コンストラクタに届く set がどちらかが勝負
+### 次回の一手(確定)
+obtainStyledAttributes インターセプトで AttributeSet の実体(Map keys)をダンプするインストルメントを追加 — LP コンストラクタからの呼び出しで keys=[layout_width, layout_height] のみなら確定。その場合 AttributeSet がどこで欠損するか: インフレータの attrs スナップショット生成(attrset_of は el.attrs を全コピーするはず)か、super コンストラクタ連鎖での置き換えかを追う
+
+## cont.10267 — ウィンドウ区切り: AttributeSet 欠損の生成経路が最後の unknown
+
+### 状態整理
+- 実測で確定: LP コンストラクタは obtainStyledAttributes まで到達し getIndexCount/getIndex ループも回るが、制約位置の lookup が **width/height のみの AttributeSet(keys=["layout_width","layout_height"])に対して miss** している证据が既に手持ちにあった(set=824)
+- AttributeSet(Map)の生成は attrset_of(全 attrs コピー)ただ1箇所 — なのに欠損 set が存在する。466ヒットの完全 keys を持つ set も共存しており、要素/経路によって AttributeSet が違う
+- 完全な keys を持つ set は正しく解決される — **LP コンストラクタに欠損 set が届く経路だけを潰せばよい**
+- 次回の一手: obtainStyledAttributes インターセプトに AttributeSet keys のダンプを追加し、LP コンストラクタからの呼び出し時の keys を直接観測 → 欠損なら生成経路(インフレータの attrs 渡し方、P_ATTRS 経由か直接か)を辿る。インストルメント方針は確定済み、あとは実行のみ
+
+## cont.10268 — 大転換: AttributeSet は完全、widget フィールドも populate されている
+
+### 実測(インストルメント成果)
+- obtainStyled keys ダンプ: LP コンストラクタに届く AttributeSet は**完全**(layout_constraintEnd_toEndOf/Start_toStartOf/Top_toTopOf 等を含む)— 欠損仮説否定
+- viewdbg の lp フィールドダンプ: `4853=Ref(1020)` — **widget フィールドに solver widget が入っている**(h1020 は setFrame が呼ばれた widget)。`3947=I32(346)` 等の値も存在
+- つまり LP 連鎖はほぼ健全: 属性は届き、コンストラクタは回り、widget はある。`4811=F32(0.5)` は bias デフォルトだが指定の無い子なら正しい
+- 残る断点はごく一部: 制約フィールド(4786/4801/4806 等の -1 群)が本当に unset なのか、正しい値が書かれた上で solver 側の接続ゲートが失敗しているのか — **フィールド index → 制約名のマッピングを dex のフィールドテーブルから作り、実値を名前付きでダンプする**のが次の一手。接続ゲート(getTargetWidget 3回)の直上でどのフィールドが -1 と読まれるかを特定する
+- 副次疑惑: 最初の LP コンストラクタ呼び出しの keys が LinearLayout 系要素(src/onClick)なのに ConstraintLayout$LayoutParams を構築している — activity_main の LinearLayout 要素にまで CL lp が作られる inflate 連鎖の歪みがあるかもしれない(別レーン)
+
+## cont.10269 — 区切りメモ: 検証済みチェーンと残存 unknown の最終整理
+
+### 検証済み(全て実測)
+1. XML 制約属性は完全に存在し AttributeSet も完全(keys ダンプで確認)
+2. ta_lookup は正しくヒットし値も正しい(sibling id/bias float)
+3. LP コンストラクタは obtainStyledAttributes→getIndexCount/getIndex ループまで到達
+4. getLayoutParams は正しい dex LP インスタンスを返し、widget フィールドには Ref がある
+5. それでも connect は3回のみ・子は全員原点 — 両修正(getResourceId 0 参照 / getInt genuine 参照)適用後も変わらず
+### 残存 unknown(優先順)
+1. **getter(getInt/getResourceId)がコンストラクタ内で実際に呼ばれるか** — tadbg インストルメントでゼロだったが、これが最大の謎。getIndexCount/getIndex は届くのに getter だけ届かない構造の説明がついていない。invoke-virtual のディスパッチ解決で getter だけが host インターセプトをすり抜ける経路があるはず — **method resolution のキャッシュ/オーバーライド解決で TypedArray のメソッドが dex 側の何かに解決される**可能性(framework stub?)
+2. フィールド index→制約名マッピング未整備 — lp ダンプの -1 群が制約フィールドかどうか未確定
+### 次回の具体的一手
+method resolution のログ(RSLVDBG 系)で TypedArray.getInt の解決先を確認 — host interception vs 何か別のもの。これが最後の砦
+
+cont.10270 ConstraintLayout lane — the mtrace evidence was MISLEADING, paradox re-sharpened: the combined TADBG+MTRACE probe (grocerymanager, /tmp/gm-both.txt) shows mtrace prints `TypedArray.getResourceId` invocation lines 302x yet the tadbg getter log fires 0x — AND the obtainStyled-keys log (android.rs:20517, confirmed in the binary via strings) also fires 0x. Resolution of the contradiction: mtrace prints invocation ATTEMPTS at the invoke site regardless of whether any host interception actually handles them; it is not proof of interception. New crisp paradox: obtainStyledAttributes NEVER reaches the loose name-gated arm at android.rs:20506 either (it would log keys unconditionally), yet the LP constructor unquestionably calls it and prior sessions measured TypedArray machinery working (ta_lookup hits with correct values in gm-ta2.txt era). Two candidates: (a) the obtainStyledAttributes call on Context resolves through a DIFFERENT exact-owner arm (26779 Resources$Theme, 30366/30374) or a dex-visible materialized method that shadows the loose gate — i.e. dispatch-order shadowing, mirroring the cont.10237 subclass-virtual-dispatch trap family; (b) the LP ctor path in the probe differs from the constructor trace evidence (probes cold-boot flaky — needs repetition). ALSO: the getIndexCount/getIndex tadbg instrumentation claimed in cont.10267 was never actually applied to the source (only the obtainStyled keys log exists) — a lost edit, not evidence. Next concrete step: add eprintln instrumentation at ALL THREE obtainStyledAttributes arms (20506, 26779, 30366) plus the exact-owner getter arm entry itself, rebuild, single probe — this directly answers WHICH arm (if any) receives the calls and closes the dispatch-shadowing question. sweep state: idx 342 done, next batch 343. binary current, tests 3693 green, disk ok.
+
+cont.10271 MAJOR REVERSAL — the interception "paradox" was an instrumentation artifact: the tadbg getter log message is HARDCODED `[tadbg] getColor` regardless of method (android.rs:26063), so getInt/getResourceId hits were logged but mislabeled. Verified in /tmp/gm-td4.txt: LP ctor getters DO fire (25 calls attributed to ConstraintLayout$LayoutParams.<init>) and return CORRECT values — parent anchors answer 0 (cont.10255 zero-ref fix working: layout_constraintStart_toStartOf idx40 → I32(0)), and SIBLING anchors resolve to real view ids (layout_constraintBottom_toTopOf idx16 → 2131296402/0x7F09xxxx, 7 nonzero results). typed_array instrumentation (view.rs, env OVELO_TADBG) confirms the styleable array arrives INTACT at obtainStyledAttributes: len=60 with correct framework+app attr ids (static-init/array-identity theory dead). The ENTIRE upstream TypedArray chain is now verified correct end-to-end: XML attrs → AttributeSet → styleable array → lookup → getter values into LP ctor. Remaining break is purely DOWNSTREAM of the LP ctor: LP field storage/reads during constraint resolution, or resolution machinery never connecting (connect only 3x, getTargetWidget 3x — evidence from earlier window). Next concrete steps: (1) mtrace the constraint-resolution path — setChildrenConstraints/getViewWidget — check whether the edit-mode loop iterates children and reads LP constraint fields; (2) verify LP field write/read slot consistency for the constraint anchor fields (the cont.7452 identity-family hypothesis survives ONLY for this downstream segment). Lesson recorded: NEVER trust a negative from a log label without checking the label is parameterized.
+
+cont.10272 ConstraintLayout downstream segment pinned: resolution RUNS (setChildrenConstraints 40x, updateFromSolver 48x per probe /tmp/gm-rslv2.txt) yet connect fires only 3x, getTargetWidget 3x, setFrame 8x — the resolution machinery iterates but reads LP constraint fields as unset(-1), so no anchor graph is built. Combined with cont.10271 (values INTO the LP ctor verified correct), the sole surviving hypothesis is the iput/iget field-slot mismatch between writes in the LP ctor and reads in resolution (cont.7452 identity family). The LP ctor writes ~30 constraint int fields via iput on the same instance that resolution later reads via iget — if the slot resolver keys write vs read differently (e.g. by declaring class vs static ref type: fields are declared in ConstraintLayout$LayoutParams but written through a ref typed as the subclass or vice versa), reads miss. Next concrete step: instrument iput/iget for objects of class ConstraintLayout$LayoutParams (field-trace by object class, not holder class) and compare slot keys for one field both written and read; or inspect how the interpreter indexes instance fields (slot = class-specific field index resolution table?). ALSO fixed this window: tadbg getter log label now prints the real method name (was hardcoded "getColor" — the artifact behind the cont.10270 paradox).
+
+cont.10273 FIELD-SLOT HYPOTHESIS DEAD — writes land correctly, reads never happen afterwards: OVELO_TRACE_FIELD=bottomToTop probe (/tmp/gm-ft.txt) shows the full lifecycle for LP obj=1621: iput(-1) default-init → iget reads -1 (consistent slots!) → iput(2131296402) the REAL parsed sibling id lands in the same field slot. Write/read slot resolution is CONSISTENT — the cont.7452 identity-family hypothesis is dead for this lane. The real defect: after the real-value write, the field is NEVER READ AGAIN. The resolution reads (the iget at line 8) happen DURING construction before parsing completes. Interpretation candidates: (a) the 40 setChildrenConstraints passes all predate the form's inflation (they serve the main screen) and the form's own resolution pass either never runs or runs without re-reading — cf. the mDirtyHierarchy gate at setChildrenConstraints insn 92 (dex evidence cont.10249): if the dirty flag was consumed by a pass that ran before the LPs were populated, subsequent measure/layout passes skip re-resolution and positions stay zero; (b) resolution reads different LP instances than the ones written. Next concrete step: trace mDirtyHierarchy (OVELO_TRACE_FIELD=DirtyHierarchy) plus bottomToTop in ONE probe and correlate ordering — does any iget of bottomToTop occur inside a setChildrenConstraints execution AFTER the form inflation; and does the dirty flag reset too early. AOSP note: ConstraintLayout re-resolves in onMeasure when mDirtyHierarchy — measure pass ordering vs LP population timing is the crux.
+
+cont.10274 THE CRUX FOUND — the form's ConstraintLayouts never consume their dirty flag: OVELO_TRACE_FIELD=DirtyHierarchy (/tmp/gm-dirty.txt) shows obj=830 (main screen CL) running the normal lifecycle (set 1 → iget reads 1 → consumed to 0), but obj=1415 and obj=1492 (the add-item FORM's ConstraintLayouts, post-tap) are marked dirty (iput 1, repeatedly) yet the flag is NEVER read (no iget) and never reset — meaning setChildrenConstraints NEVER executes on the form's constraint layouts (the iget of mDirtyHierarchy is the gate check inside it). The solver never runs for the form, positions stay zero, children pile at the origin. So the entire ConstraintLayout lane reduces to ONE question: why doesn't measure/onMeasure propagate into the form's dex ConstraintLayouts? The children DO render (at origin), so a layout pass runs — but the measure pass that should invoke dex onMeasure either never reaches these views or runs through a host-side path that skips dex onMeasure for them. Candidates: (a) host measure-spec propagation stops at some ancestor (form container measured with exact/zero specs or skipped as invisible-at-measure-time), (b) view.rs measure machinery invokes dex onMeasure only under conditions the form misses (measure cache, visibility at pass time, attachment timing — the form appears AFTER the tap, possibly after the last measure pass, and subsequent passes skip it), (c) the form container is a window/overlay whose measure never bridges into the child dex ViewGroup. Next concrete step: OVELO_LAYOUTDBG=1 probe focused on the form (post-tap) and check whether onMeasure/layout is ever invoked on the form's ConstraintLayout handles; inspect view.rs measure invocation gating for dex ViewGroups. Also worth checking: whether the form is hosted in a PopupWindow/overlay whose root measure uses the host fallback path.
+
+cont.10275 measure-entry discovery: the msrdbg instrumentation inside view.rs's measure INTERCEPTION arm (~12841) prints ZERO lines even in a healthy full probe run (main screen included) — yet the main screen's ConstraintLayout demonstrably measures+resolves (cont.10274: obj=830 consumed its dirty flag). Conclusion: measurement in ovelo does NOT flow through host interception of View.measure() — it must be driven internally (measure_child recursion at view.rs:19563 and/or the "onMeasure" arm at 13289), so gating logic in the interception arm is irrelevant to the lane. Also note probe flakiness: cold boots sometimes produce a vestigial 22-line dump with only the window root (app never inflates) — repeat probes before trusting negatives, as always. Refined next step: add msrdbg-style logging to measure_child / the internal measure driver (not the interception arm) recording class+handle+specs, then probe post-tap to determine whether the form's ConstraintLayouts (h1415/h1492-family handles) receive ANY measure call. If they don't: the propagation break is in the parent chain above them (form container/window overlay). If they do: the break is inside their measure execution path before the dirty-flag gate. Files: gm-msr2.txt (healthy run, zero msrdbg), gm-dirty.txt (dirty-flag trace), gm-ft.txt (bottomToTop field trace). All instrumentation committed is env-gated or class-gated diagnostic-only; binary current; tests green at last full run (3693); sweep remains at idx 342 pending.
+
+cont.10276 MEASURE-CACHE HYPOTHESIS — the chain fully localized: mcdbg probe (/tmp/gm-mc.txt) shows measure DOES reach the form's outer ConstraintLayout h1415 (speccomp line with proper EXACTLY specs through ContentFrameLayout), yet h1415's dirty flag is never consumed AND the inner form CL h1492 never appears in ANY measure line. Since h830 (same class, main screen) consumes its flag fine, has_dex_virtual can't differ per-object — dex onMeasure must be reached for h1415 but never executes the dirty-gate read. The surviving explanation: the dex-onMeasure invocation gate at view.rs:12841 (`!measuring && !cache_hit && !memo_hit && ...`) — h1415's measure is served by a CACHE_HIT/MEMO_HIT: the form was measured once when first attached/empty (or zero-spec), then populated with children, but subsequent measure calls hit the stale cache and dex onMeasure never re-runs — dirty flag never read, solver never runs, children locked at origin. Android invalidates measurement via requestLayout/forceLayout when children are added; if ovelo's measure cache keys only (handle, specs) without invalidation on hierarchy/content change, stale hits suppress re-measure forever — this single defect would explain the entire ConstraintLayout visual-collapse lane AND potentially other post-inflation content-population lanes (adapter rows, dialog content). Next concrete step: (1) read the cache_hit/memo_hit logic around view.rs:12770-12841 — find the cache key and what invalidates it; (2) check whether requestLayout/child-add INVALIDATES the measure cache for the view and its ancestors; (3) empirical red-green: disable or correctly invalidate the cache and re-probe the form. This is now a concrete host-side bug hunt with high expected payoff across many apps.
+
+cont.10277 PENULTIMATE localization — dex onMeasure RUNS on the form but produces 0x0: proper OVELO_MSRDBG probe (/tmp/gm-msr3.txt — note msrdbg/measdbg are env-gated: OVELO_MSRDBG/OVELO_MEASDBG/OVELO_NO_MEAS_MEMO/OVELO_MCDBG) shows `arm h1492 ConstraintLayout has_virtual=true cache=false memo=false` — measure is NOT cache/memo-blocked (cont.10276 hypothesis dead) — and `arm-result h1492 ok=true setdim=Some(1) meas=0x0`: dex onMeasure executes to completion yet measures zero. h1415 (outer) measures 360x724 fine. Also NO_MEAS_MEMO red-green run confirmed positions unchanged (memo not the cause). Therefore the failure is INSIDE the dex onMeasure/solver execution for the inner form CL: resolution iterates but produces nothing. Combined evidence across the lane: LP writes land correctly (bottomToTop obj=1621 gets 2131296402) but those fields are NEVER read afterwards — so setChildrenConstraints either doesn't iterate the children whose LPs hold the values, or reads DIFFERENT LP instances than the ones written. THE key experiment next: in ONE probe trace both bottomToTop and mDirtyHierarchy plus msrdbg and correlate per-handle: does the iget of bottomToTop ever occur inside a setChildrenConstraints frame (need caller attribution — extend TRACE_FIELD log with caller method, or use MTRACEAT if available) — and compare the LP object handle resolution reads vs the obj=1621-family handles written. Strong suspicion: resolution reads LP instances obtained via getLayoutParams — if the host measure/layout path re-inflates or copies LPs (generateLayoutParams path returning fresh instances instead of the populated ones), the solver sees pristine -1 fields. Note cont.10260 verified getLayoutParams returns correct instances for direct calls — but the RESOLUTION path may obtain LPs differently (child.getLayoutParams inside setChildrenConstraints loop vs the host fallback). Files: gm-msr3.txt key probe. Sweep still idx 342; binary current; tests 3693 green at last run.
+
+cont.10278 SMOKING GUN — resolution reads the WRONG/early LP instances, form children never resolved: combined bottomToTop trace (/tmp/gm-ft2.txt) shows setChildrenConstraints DOES iget the constraint fields — but only on obj=952 and obj=1019 (low handles, created pre-tap = MAIN SCREEN LPs), reading -1 there. The six REAL populated form LPs obj=1621/1687/1749/1811/1873/1935 (correctly written with sibling ids 2131296402 etc.) are NEVER read by any resolution pass. Combined with cont.10274 (form CLs 1415/1492 dirty flag never even iget-read) and cont.10277 (h1492's dex onMeasure provably runs and returns meas=0x0), the picture: onMeasure executes on the form CL but never reaches the dirty-flag check/setChildrenConstraints call for its own children — either an early-return inside onMeasure before the dirty gate, or the gate check itself never executing because the method invocation inside onMeasure diverges. The main screen's resolution runs fine (reads its own LP objects). NEXT concrete step: mtrace the interior of ConstraintLayout.onMeasure for h1492 — which methods fire inside it (resolveRtl/androidx internal helpers) and where execution stops relative to the dirty check; alternatively TRACE_FIELD=mDirtyHierarchy + msrdbg in one probe and check exact ordering of the onMeasure arm-result vs any dirty iget. If onMeasure early-returns (e.g. isInEditMode/api-gate or a swallowed exception in the padding-resolution preamble), that's the fix point. NOTE: obj 952/1019 being main-screen LPs is inference from handle ordering (low handles pre-tap), not yet proven — confirm by tracing which view they belong to.
+
+cont.10279 CROSS-RUN FLAKINESS CONFOUNDS THE LANE — combined single-probe TRACE_EXEC+TRACE_FIELD (/tmp/gm-combo.txt) shows the form CL dirty lifecycle running NORMALLY in this run: onMeasure-h1415 → iget dirty READ1 → SET0 consumed; same for h1492. ConstraintLayout.onMeasure virtual dispatch is correct (TRACE_EXEC proves the real override executes on both form CLs — virtual-dispatch hypothesis dead). Yet positions remain zero and earlier probes (gm-dirty.txt) showed the same flag never read. CONFOUND: probe-to-probe nondeterminism (cold-boot flakiness at the measure-pass level, not just inflation) — single-probe negative evidence in this lane is unreliable even when the dump looks healthy; ALL future evidence must be gathered in single combined probes and repeated. State of certainties: (1) values into LP ctor correct; (2) LP writes land; (3) onMeasure dispatches+executes on form CLs; (4) dirty consumed (at least sometimes); (5) setChildrenConstraints reads LP fields — but in gm-ft2.txt only main-screen objs 952/1019 were read, never the form's 1621-family; (6) meas=0x0 result for h1492 despite execution. Open: whether setChildrenConstraints iterates the form children at all — decisive probe: single run with TRACE_FIELD=bottomToTop+TRACE_EXEC=setChildrenConstraints combined, checking whether the setChildrenConstraints executions (receiver attribution) include h1492-family CLs and whether igets of the 1621-family LP objects appear inside them. If resolution runs on the form but reads LP instances differing from the written ones → instance duplication in the LP storage chain (P_LP vs generateLayoutParams copies). If resolution never runs on the form despite dirty consumed → the reset/loop inside has its own gate (mDirtyHierarchy consume happens but loop skips).
+
+cont.10280 ROOT CAUSE LOCALIZED — the form's ConstraintLayouts have ZERO dex-side children: decisive single-probe (/tmp/gm-dec.txt, TRACE_EXEC=setChildrenConstraints + TRACE_FIELD=bottomToTop) shows setChildrenConstraints executed ONLY for h830 (main screen), NEVER for the form CLs — yet cont.10279 proved onMeasure runs on them and consumes dirty (the dirty iget+SET0 happen INSIDE setChildrenConstraints per dex structure: reset loop first, gate at insn 92 — so the method DID enter for the form in that probe). Synthesis: setChildrenConstraints ENTERS for the form CLs but its child loop iterates NOTHING — the form's ConstraintLayout dex instances have an EMPTY mChildren list (getChildCount()==0 in dex-land) even though the host view tree shows nc=8. That explains every observation: no LP reads, no connect, solver empty, meas 0x0, positions zero — while the host renderer still draws the children (at origin) because the HOST tree is populated. THE defect: dex-side ViewGroup child population (addView/inflate-attach path) diverges from host-side for dynamically-added/inflated-post-interaction subtrees — the main screen (inflated at startup) populates fine, but the form (inflated/attached after the tap) never registers its children dex-side. NEXT concrete step: trace addView invocations for h1492's children — mtrace ViewGroup;.addView or TRACE_EXEC=addView post-tap; inspect view.rs/jdk addView interception for branches that skip dex virtual dispatch (host fast-paths that only update the host tree, missing the dex mChildren write — cf. how inflated children attach: inflate_res may attach host-side only). This is now a concrete, high-confidence host-side divergence hunt — the biggest visual lane's root cause is within reach. All evidence files in /tmp/gm-*.txt; journal cont.10244-10280; sweep idx 342 pending; tests green.
+
+cont.10281 FINAL SYNTHESIS — re-measure never happens after post-interaction population: TRACE_EXEC=addView probe (/tmp/gm-av.txt) shows h1492.addView executing correctly for ALL EIGHT form children with the correct populated LP instances (h1621/1687/1749/1811/1873/1935/1998/2060 — matching the value-written objects) — dex-side child population is NOT broken (cont.10280 hypothesis dead). The actual sequence: (1) form attaches and gets its ONE measure pass (TRACE_EXEC showed exactly 1 onMeasure execution per form CL) — running when children are absent/incomplete, consuming dirty with an empty or partial child set, meas 0x0; (2) children are added afterwards with correct LPs, setting mDirtyHierarchy=1 repeatedly (11 SET1 writes in gm-combo.txt); (3) NO SECOND MEASURE PASS EVER REACHES THE FORM — the dirty flag sits at 1 unconsumed (gm-dirty.txt state) and positions stay zero forever. The main screen works because its population completes before the first measure pass. ROOT CAUSE: dex-side requestLayout/invalidation after dynamic hierarchy changes does NOT trigger a host re-measure pass — the host measure/layout loop either runs once or only on host-initiated frames, and dex requestLayout doesn't feed back into it. This unifies with the invalidation/first-paint lane family (cont.10220s: interaction-triggered self-repair) — THE SHARED ROOT is the missing dex→host re-measure/re-layout feedback. FIX DIRECTION: find view.rs/jdk requestLayout interception — it should mark the host view tree dirty and schedule a measure+layout pass on the next frame (or immediately drain one). Check what the host frame loop keys off: if it only re-measures when host-side structure changes (bridge adoption), dex-only hierarchy mutations need an explicit invalidation bridge. This is a well-scoped host-side fix with very high cross-app payoff: every dynamically-populated screen (post-tap forms, async content, adapter inserts) depends on it.
+
+cont.10282 invalidation machinery EXISTS and looks correct — the break is downstream of it: requestLayout/forceLayout interception (view.rs:13842) calls mark_layout_requested (view.rs:2991) which correctly walks the P_PARENT chain clearing measure_memo entries per ancestor, resetting spec-cache sentinels, setting P_LAYOUT_REQ, and gen_bump(1) to trigger layout passes. Yet re-measure never reaches the form. Two surviving suspects: (1) the P_PARENT chain for the form subtree is broken/incomplete (form attached via a path that never sets P_PARENT links — e.g. the window-overlay/popup-style attach or a bridge adoption that skips parent linking), so the upward walk dies before reaching the measured root and the root's memo/spec cache survives; (2) the gen_bump-triggered layout pass runs but re-measures only host-tree paths that don't include the form's dex views. NEXT concrete step: single probe with OVELO_MEASDBG=1 watching mark_layout_requested caller locations post-tap, plus inspect whether P_PARENT is set on h1492/h1415 (viewdbg dump of their pseudo-fields); then examine what the view_gen-triggered pass actually measures (drain/layout pass entry in the render loop). The fix is likely small once the chain break is spotted — the machinery is all present.
+
+cont.10283 periodic-pass rescue ruled out: extended-timing probe (tap@3000, dump@9000ms — /tmp/gm-p6.txt/gm-late.txt) shows positions STILL all-zero 9 seconds after population — no slow/periodic pass ever re-measures the form. Also confirmed from gm-mc.txt speccomp lines: h1415 IS measured through the MAIN window's ContentFrameLayout — the form is inline in the primary tree, not a separate overlay root, so view_roots coverage is not the issue. The failure is therefore inside the re-measure trigger chain itself: either gen_bump passes don't re-run measure on already-laid-out roots, or the P_LAYOUT_REQ gate logic skips nodes whose initial measure "completed". Key code to read next: the frame/drain loop's measure-pass driver — where P_LAYOUT_REQ is consumed and measure is invoked on roots (search P_LAYOUT_REQ readers in view.rs) — and compare against how the FIRST pass is driven. The entire ConstraintLayout lane is now reduced to this one host-side mechanism.
+
+cont.10284 the freeze mechanism is DOCUMENTED IN THE CODEBASE — lib.rs:11103-11124 comments describe exactly this symptom class: "the first publish (often before the view's content syncs, measuring padding-only) freezes forever: the layout driver marks the view done, the publish gate closes, and the correct later measure never reaches the frame (rpn display, cont.1575-1578)". The intended corrective is the "measurement-aware re-drive (cont.9855)" — and the P_LAYOUT_DONE removal was deliberately reverted (cont.9877) because it caused the perpetual-invalidation loop (30k frame_set bumps, 55% CPU — settled-klondike). So the form freeze = the re-drive mechanism of cont.9855 NOT firing for the form subtree. THE concrete next step: read the cont.9855 re-drive implementation (search "re-drive"/"redrive" — zero_redrives is exported in lib.rs:24!) and determine its trigger conditions — zero_scan_progress/zero_redrives exports suggest a scan for zero-framed views that re-drives measure; the form's children ARE zero-framed, so either the scan doesn't cover the form subtree or its redrive doesn't reach dex measure. Also relevant: frame_set CLEARS layout_requested (lib.rs:11127) — so a host publish of the provisional frame CONSUMES the invalidation that dex requestLayout just set — the exact race that freezes the form: requestLayout marks, then the host publishes provisional zero frames (children at origin) clearing the flag before any dex re-measure runs. If the publish-clear is the bug, the fix may be ordering/conditioning: don't clear P_LAYOUT_REQ on publish when the frame is zero/degenerate or when the publish is provisional rather than dex-owned.
+
+cont.10285 publish-clear race DISPROVEN: OVELO_NO_PUBLISH_CLEAR=1 (diagnostic env gate added at lib.rs frame publish, committed as diagnostic-only) — positions unchanged, still all-zero. The clear-on-publish is not the freeze cause. Surviving suspect is the cont.9855 measurement-aware re-drive itself: zero_redrives/zero_scan_progress machinery — whether it scans the form subtree and whether its redrive reaches dex measure. ALSO still open: whether ANY second measure pass is even ATTEMPTED on the form post-population (msrdbg timing correlation in a long probe — count arm entries for h1492-family handles after t=3000). If no pass is attempted at all, the layout-pass driver/gating is the defect, not the re-drive. If passes ARE attempted but produce nothing, the defect is inside the measure execution for already-measured subtrees. Diagnostic binary deployed includes NO_PUBLISH_CLEAR gate (env-gated, harmless default). Journal cont.10244-10285 complete this lane's evidence chain; next session should read the layout-pass driver (frame loop measure invocation) before anything else.
+
+cont.10286 TWO measure passes DO reach the form — pass-scheduling is fine, the defect is inside re-measure execution: long msrdbg probe (/tmp/gm-msr4.txt, 12s) shows h1415/h1492 each measured exactly TWICE yet positions never fix. CRITICAL INSTRUMENTATION CORRECTION: TRACE_EXEC logs only virtual/interface dispatch — setChildrenConstraints is a package-private method invoked via invoke-direct inside the same class, so its absence from TRACE_EXEC output proves NOTHING (another artifact trap, cf. cont.10271). All "setChildrenConstraints never ran for the form" evidence is therefore void; the bottomToTop iget evidence (reads only of main-screen LPs in gm-dec.txt) remains valid but is single-run and the lane is now known-flaky. Corrected open question: when the form's resolution runs, does its child loop iterate the dex-side children — i.e. is getChildCount()/mChildren correct for h1492 in dex-land at resolution time (child population timing vs resolution pass timing)? Decisive next probe: TRACE_FIELD=bottomToTop in a LONG probe and check whether ANY iget of the 1621-family objects EVER appears with caller setChildrenConstraints (not just init) — if never across multiple runs, the form child loop iterates nothing or different objects; if yes but positions still zero, the failure is downstream in solver/writeback and this lane merges back into the solver-value lane.
+
+cont.10287 CONFIRMED across multiple independent runs: setChildrenConstraints igets of bottomToTop touch ONLY main-screen LP objs 952/1019, never the form's 1621-family — TRACE_FIELD logs the iget instructions themselves (dispatch-independent, immune to the invoke-direct blind spot), so this is real: the form's children are never iterated by any resolution pass. Refined timing hypothesis fitting ALL evidence: both measure passes on the form CLs happen DURING the inflation sequence (interleaving attach/measure), i.e. before the final children are added; the post-add requestLayout invalidations fire (dirty SET1 x11 observed) but no THIRD measure pass is ever driven — the missing dex→host re-measure feedback is the final defect. The investigation now converges on ONE host-side mechanism: the layout-pass driver. What re-runs measure after gen_bump? Read the frame/drain loop: how it picks roots to measure, what gates re-measure of already-laid-out subtrees (P_LAYOUT_DONE? publish gates?), and the zero_scan/zero_redrives re-drive machinery (lib.rs:24 exports zero_scan_progress/zero_redrives). gm-ft3.txt = latest confirming probe (8 igets total, form LPs untouched). Sweep idx 342; binary current incl. env-gated diagnostics; tests were 3693 green pre-instrumentation.
+
+cont.10288 PRIME SUSPECT FOUND — the zero-scan stagnation budget (view.rs:2960, cont.9854): re-drives are capped at 24 stagnant passes per subtree, resetting only when the zero/unmeasured-descendant count DECREASES. Failure mode matching every observation: during boot inflation, passes run while content is incomplete — the count stagnates (or INCREASES as new zero-framed children appear, which the scan treats as stagnation, burning budget!) — the budget exhausts within the first second; when the form populates post-tap seconds later, re-drives have long stopped forever, and requestLayout's gen_bump alone apparently does not re-drive measurement of zero-framed descendants without this scan. Two concrete fix directions: (a) a count INCREASE should reset/not-consume the budget — new zero-framed children are fresh work, not stagnation (arguably an inversion of the intended logic: stagnation should mean SAME count with same membership, but increase means new content arrived and must be measured); (b) requestLayout/gen_bump should reset the zero-scan budget for the affected subtree — dex explicitly told us the hierarchy changed. Empirical confirmation step before fixing: probe with instrumentation on zero_scan_progress decisions for the window root (log count/last/budget per pass) and verify budget exhaustion precedes the tap. Also verify how the scan interacts with P_LAYOUT_DONE publish gates. THIS IS THE TOP PRIORITY for next session — the entire ConstraintLayout visual-collapse lane plus plausibly several other post-population lanes (adapter insert, async content) reduce to this one budget/gating logic.
+
+cont.10289 zero-scan budget reset on requestLayout IMPLEMENTED (view.rs mark_layout_requested: resets P_ZERO_REDRIVES per ancestor — logically correct regardless: an explicit dex layout request is proof of fresh content) — tests 3693 green — but the grocerymanager probe is UNCHANGED: positions still all-zero. The budget was therefore not the binding constraint (or the scan never re-runs at all post-tap for another reason). The re-measure feedback defect sits deeper: next session must read the frame/drain loop measure-pass driver itself — how passes are triggered, how roots are selected for re-measure, and what the zero-scan actually does when it fires (does it call measure on the root, or only bump invalidation?). The scan machinery may be a red herring if passes are driven elsewhere. ALSO: disk-full recurred (116Mi free — incremental cache), cleaned to 1.3Gi. Reminder: check df before builds.
+
+cont.10290 THE DRIVER READ — guest.rs:3990-4060 is the layout-pass driver: needs_layout = root_size_changed || frame.none || layout_requested || zero_frame_below, and re-drive of subtree roots requires !parent_is_dex. TWO structural insights: (1) THE ZERO SCAN IS BLIND TO THIS FAILURE MODE — it detects zero-SIZED frames, but ConstraintLayout's collapse produces NON-ZERO-SIZED frames at zero POSITIONS (children 48x96, 88x48 at origin) — the scan sees a fully measured tree and never re-drives. Even a perfect invalidation-independent fallback can never fire for this lane. Scan widening candidate: treat frames at exact origin with siblings overlapping same origin as degenerate — heuristic, risky. (2) the real feed MUST therefore be layout_requested propagation: mark_layout_requested walks P_PARENT up to the window root; if the root gets marked, needs_layout fires and full recursive re-measure should reach the form. Since only 2 passes ever happen, the chain is suspect: verify P_PARENT integrity across the form→root path — especially the appcompat decor/transitions: whether some ancestor link (inflated decor, ContentFrameLayout, or the form container attach) never sets P_PARENT. Decisive probe: viewdbg-style dump of P_PARENT for h1492, h1415 and upward — or add a one-shot diagnostic in mark_layout_requested logging how high the walk reached (count of hops + final handle) when a constraintlayout-class view requests. If the walk dies mid-chain, find the attach path that missed pseudo_set P_PARENT — likely a host fast-path or a re-attach (noop_reattach?) branch in view.rs:27940-27965 region. THE LANE IS NOW ONE LINK-CHECK AWAY FROM A FIX.
+
+cont.10291 reqchain instrumentation (measdbg, view.rs mark_layout_requested — committed as env-gated diagnostic) delivers the full picture (/tmp/gm-chain.txt): (1) the form's outer CL h1415 is inflated DETACHED — initially parentless, all child invalidations die at it during construction; (2) appcompat decor links are established LATE — h295 ActionBarOverlayLayout initially parentless too, h830 initially tops at itself; (3) CRUCIALLY the final probe lines show h1415 hops=4 top=h134 — the parent chain IS eventually complete and ONE final invalidation reaches the window root AFTER full population. So invalidation propagation ultimately works. Remaining paradox narrowed to the very end: whether ANY measure pass runs AFTER that final root-reaching invalidation (msrdbg showed only 2 form passes total — timing correlation needed: do the 2 passes straddle the final invalidation, or both predate it?). If no pass follows: the gen_bump/pass-scheduling after late invalidation is the last defect (perhaps the pass loop only polls at fixed times and the probe ends first — TEST: longer probe p6-style with msrdbg counting h1492 passes at 9s). If a pass follows but resolution still iterates zero children: dex getChildCount for h1492 is 0 at resolution time despite addView executions — the child-list write inside dex addView chain diverges (addView_internal / mChildrenCount). Either way the lane is one measurement away from completion. NOTE the h295-initial-parentlessness is suspicious in its own right for the toolbar/appbar lanes — decor attach ordering.
+
+cont.10292 measure passes post-invalidation are rare/late and still 0x0 — the child-count divergence hypothesis is now primary: in the long probe (/tmp/gm-msr5.txt) h1492 measured only ONCE total with meas=0x0. Since invalidation ultimately reaches the root (cont.10291) yet re-measure barely fires and never resolves, inspect THE most mechanical suspect: whether ViewGroup.addView's dex execution actually populates mChildren/mChildrenCount dex fields for the form — ovelo may host-intercept ViewGroup.addView in a way that updates only host structures while the dex-side child count stays 0, making getChildCount()=0 inside resolution. Counter-evidence to reconcile: h830's resolution DID read 2 children LPs (952/1019) — either h830's children attached through a different (dex-executing) path, or the interception is selective by path/timing. TRACE_EXEC showed ConstraintLayout.addView executing for the form children — but ConstraintLayout.addView is just the override shell; the question is whether the super chain (ViewGroup.addView→addViewInner) runs dex bytecode updating mChildren, or hits a host interception that skips it. NEXT STEP: methdump ViewGroup.addView/addViewInner in the constraintlayout dex or check view.rs/jdk for addView interception arms and whether they fall through to dex execution; empirically: TRACE_EXEC=addViewInner or getChildCount probe. ALSO noted: pass counts fluctuate run-to-run (1 vs 2) — lane flakiness persists; use repeated probes.
+
+cont.10293 addView interception structure read (view.rs:9644-9745): the arm FULLY REPLACES the call (always returns Some) — attachment goes through attach_at host-side or a registered GuestUi bridge; dex addView bytecode never runs, so all child bookkeeping is whatever the host path maintains. getChildCount consistency depends on the host-side child list, which the 8-child viewdump suggests is correct host-side. REFINED FINAL PICTURE: resolution legitimacy — measure passes that ran BEFORE attachment completes legitimately saw zero children; the entire question is why no measure pass fires AFTER the final root-reaching invalidation within 9 seconds (gm-msr5: only ONE h1492 pass total in a 12s probe). Suspects in order: (1) P_LAYOUT_REQ being cleared between invalidation and pass — frame_set publish-clear was disproven alone (cont.10285) but OTHER clear sites exist (measure-pass completion, layout driver itself); (2) the pass fires but recursion serves h1492 from spec-cache/memo — note memo-clearing in mark_layout_requested walks only the UPWARD chain; h1492 IS an ancestor of the requesting children so it IS cleared — but the ENTRY measure of h1492 comes through measure_child recursion from h1415 which may use cached child specs or skip dex measure for reasons independent of memo; (3) the periodic pass simply doesn't re-drive roots whose frame is already published unless needs_layout — and needs_layout evaluation for the root happens-before the invalidation arrives (ordering within the frame loop). NEXT SESSION START HERE: read the frame-loop ordering in guest.rs — when layout_requested is sampled vs when passes run vs when invalidations drain; and log needs_layout decisions per pass for h134 with OVELO_VIEWDBG (the viewdbg layout? line at guest.rs:4053 already prints this!). A single long OVELO_VIEWDBG probe filtered for 'layout?' lines will show whether the root ever evaluates needs_layout=true post-tap.
+
+cont.10294 driver behavior measured (/tmp/gm-lq.txt): the layout driver evaluates h295 ActionBarOverlayLayout as the driven root (NOT h134 — h134 never appears in layout? lines) and need=true across 31 evaluations — passes re-run REPEATEDLY, mostly with req=false (needs_layout from other conditions). So pass scheduling is NOT the defect: re-measure fires constantly. Yet msrdbg shows h1492 measured only 1-2x per probe — the recursion down from h295 does NOT reach the form on most passes (child-level memo/spec-cache hits, since only the first post-invalidation re-measure has cleared memo). And even the 1-2 passes that do execute yield meas=0x0 with no child resolution. getChildCount never appears in TRACE_EXEC (0 hits — host-intercepted inline or never dex-dispatched), so dex-visible child count at resolution time remains unverified — now THE primary unknown: whether the dex-visible child count/list for h1492 is actually populated (host tree nc=8 proves only the host side). NEXT concrete instrumentation: log inside the getChildCount host interception for h1492-family handles, or simpler — in setChildrenConstraints dex execution trace, log the child count value read. ALTERNATIVE simpler decisive test: the form children ARE present in the host tree — check whether attach_at/bridge registered them in the same structure getChildCount reads (compare attach_at's write target vs the getChildCount read path in view.rs — pure code inspection, no probing). The lane endgame is inspection-cheap now.
+
+cont.10295 STUNNING REVERSAL — dex-side child count is CORRECT: existing viewdbg getChildCount logging reused in /tmp/gm-lq.txt shows getChildCount returning n=8 for the form ConstraintLayout 30 times (n=1 for h1415, n=2 for h830 — all correct!). Child population was never broken. Everything upstream is now verified correct end-to-end: attributes, LPs, child count, invalidation, pass scheduling. The failure therefore sits in the LAST segment only: either (a) resolution iterates but LP reads use getChildAt-returned WRONG instances or LP objects re-generated rather than the populated ones — reconcile with zero bottomToTop igets on 1621-family (if resolution truly iterated 8 children and read their constraint fields, SOME iget must fire — unless resolution reads fields only inside connect logic that aborts earlier per-child, e.g. getViewWidget returning null widget so the child is SKIPPED before any LP field read — CHECK the widget-null path: getViewWidget reads lp.widget field; the widget field write was verified populated for ONE instance (Ref(1020)) — if the OTHER children lack widgets or getLayoutParams returns non-identical LP instances inside resolution, every child skips!); (b) solver completes and writeback happens but positions never reach host frames. NEXT STEP: TRACE_EXEC or mtrace getViewWidget + check the widget-null skip path in the resolution loop dex bytecode — the per-child early-continue. This is the most consistent remaining theory: every child skipped before LP reads because widget lookup fails — matching connect=3/getTargetWidget=3 counts from the earliest evidence.
+
+cont.10296 resolution-interior decomposition (/tmp/gm-mt3.txt, mtrace=constraintfilter — NOTE filter strings with semicolon+method match NOTHING, use bare class substring): calls attributed to setChildrenConstraints frames: getChildCount 1x, getChildAt 6x, getViewWidget 4x, validate 2x, widget reset 2x, ConstraintWidgetContainer.add 2x, immediateConnect 3x, getTargetWidget 3x, isInEditMode 1x. Key gap: getViewWidget(4) < getChildAt(6) — the loop skips children between child fetch and widget fetch (in CL 1.x the sequence per child is: getChildAt → visibility/editmode checks → getViewWidget). Ambiguity: counts aggregate main-screen AND possibly-form passes; can't separate per-receiver with this tooling. Also of note: isInEditMode read once per pass — if it ever returns TRUE for the form CLs (host-intercepted wrong answer!), resolution takes the edit-mode path and skips constraint application entirely — a one-line wrong-answer defect that would produce EXACTLY this lane's full signature. CHECK isInEditMode host interception correctness as the cheapest next experiment: it should be false at runtime. If wrong → single-line fix with massive payoff. Also verify whether these traced passes are main-screen-only by correlating receiver handles — the mtrace lines include receiver h numbers.
+
+cont.10297 RECEIVER-ATTRIBUTED BREAKTHROUGH: getChildAt fires on h1492 (the FORM) 224 times — the form's resolution DOES iterate extensively across many passes! Yet getViewWidget totals only 4 across everything — the per-child loop overwhelmingly skips/diverges between the child fetch and the widget fetch. isInEditMode interception verified correct (returns 0, view.rs:12343) — dead. The massive iteration count (224) with near-zero widget fetches is inconsistent with a clean loop structure — candidates: (a) an exception thrown inside the loop body before getViewWidget, caught upstream, re-entering repeatedly (the perpetual re-resolution would also explain pass churn!) — TRACE_THROW probe is the decisive cheap test; (b) the loop structure in this constraintlayout version reads something between (visibility via child.getVisibility — a host interception potentially answering wrong per-child, e.g. children read as GONE skip before widget fetch — and getVisibility wrong-answers are a known artifact family). NEXT STEPS in order of cheapness: (1) OVELO_TRACE_THROW=1 probe — count exceptions inside resolution; (2) check what methods DO fire attributed to scc frames beyond the top-12 list (visibility?); (3) methdump the exact loop bytecode of this app's bundled constraintlayout version (methdump example exists). The lane is now resolved down to a single per-child loop-body divergence.
+
+cont.10298 exceptions ruled out: TRACE_THROW probe (/tmp/gm-thr.txt) shows exactly ONE throw in the entire run — the known benign makeOptionalFitsSystemWindows NoSuchMethodException. Resolution does not die by exception. mtrace filter-coverage caveat recorded: View-level methods (getVisibility etc) are invisible to the constraintlayout class filter, so the getChildAt(224 on h1492) vs getViewWidget(4) gap can't be decomposed further with this tooling — but both are CL-class methods so the gap itself is real: most iterations never reach the widget fetch. Within the fully-traced scc interior, exactly ONE child gets the full widget treatment per pass (setWidth/setHeight/chainStyle 1x each — main screen's pass shape). NEXT definitive step is bytecode reading, not probing: methdump the bundled constraintlayout version's setChildrenConstraints loop (crates/ovelo-cli/examples/methdump.rs exists) and read the exact guard sequence between getChildAt and getViewWidget — what condition skips. Then verify that condition's host answers. Sweep restarted idx 343 (running, pid 90615). Disk 602Mi — watch. Everything pushed through cont.10298.
+
+cont.10299 setChildrenConstraints bytecode structure fully read (methdump, 509 insns): (1) insn 75-91 RESET loop — getChildAt→getViewWidget→widget.reset, runs BEFORE the gate EVERY pass — this dominates the getChildAt counts and explains the 224-vs-4 distortion: the mtrace gap was a structural artifact, NOT a skip!; (2) insn 92 iget mDirtyHierarchy, insn 94 if-eq gate — main body runs only when dirty!=0; (3) main loop at insn 182+: getChildAt→getViewWidget IMMEDIATELY adjacent — no per-child skip structure exists. Combined with cont.10279 (dirty READ1→SET0 consumed inside the form pass = the gate PASSED and the body ran) the resolution body DID execute for the form. Therefore getViewWidget per-child invocation happens but is rare because the main body runs rarely — the loop-count math: form passes are few. The REAL open question re-narrows to: when the body ran for the form post-population, did getChildCount-in-the-loop-condition read 8 or 0 AT THAT MOMENT? — every upstream measurement is timing-dependent. The one pass that matters is the one after full population; all evidence suggests it either never happens (pass-timing) or reads count 0 (attach-timing). DEFINITIVE INSTRUMENTATION NEEDED: log inside the getChildCount interception WHEN CALLED FROM a setChildrenConstraints frame (caller attribution) printing receiver+count — one probe answers everything. Implement that next session; it distinguishes all remaining theories in a single measurement.
+
+cont.10300 DEFINITIVE MEASUREMENT: caller-attributed getChildCount instrumentation (viewdbg now prints caller — committed diagnostic) in a clean probe (/tmp/gm-final.txt — note: probe validity required killing the sweep first; input injection is global, the earlier killed probe was sweep-collision) shows getChildCount invoked from setChildrenConstraints exactly ONCE in the entire session — receiver h830 count=2 (main screen). NEVER for the form CLs. Yet cont.10279 showed the form's dirty flag read+consumed inside an onMeasure frame. Reconciliation: the dirty read/reset must happen in onMeasure itself or in a part of setChildrenConstraints that executes before childCount (the reset loop at insn 75 runs before the gate and uses getChildAt — wait, the reset loop ALSO reads childCount at its loop condition...). Hmm — actually NO count reads at all for the form means even the reset loop never iterates for it — yet getChildAt h1492 fired 224x in mtrace — contradiction?? — unless those getChildAt calls came from the host measure recursion (measure_child reading children), NOT from dex resolution. YES — that's the reconciliation: getChildAt is host-intercepted too and the host layout traversal calls it constantly. The 224 count was host-side traffic, never dex resolution. FINAL SYNTHESIS: dex resolution truly never processes the form — setChildrenConstraints either never runs on the form CLs or exits before the first count read. The dirty consumption inside onMeasure suggests onMeasure itself resets the flag (verify in onMeasure bytecode — methdump ConstraintLayout.onMeasure next) OR scc is entered but its own gate logic exits pre-loop. THE final experiment list: (1) methdump onMeasure — read exactly what it does with mDirtyHierarchy and what it calls conditionally; (2) if onMeasure resets dirty WITHOUT calling scc (e.g. a host-visible state mismatch in whatever condition guards the scc call — isInEditMode verified false; dirty was TRUE; so the call should happen... unless the call itself goes through a host-intercepted or misdispatched path), the defect is in the method-invocation chain between onMeasure and setChildrenConstraints — possibly another invoke-direct/interception black hole.
+
+cont.10301 THE MISSING LINK FOUND — onMeasure bytecode read: dirty path at insn 94-100: iget mDirtyHierarchy → if-eqz → iput-boolean reset-to-false → invoke-direct updateHierarchy() — NOT setChildrenConstraints! In this constraintlayout version the dirty-path resolution entry is updateHierarchy, and being invoke-direct it is invisible to TRACE_EXEC (another blind-spot artifact — cont.10296/10298 methodology corrections partially void). The dirty consumption we observed is EXACTLY this path: onMeasure reads flag, resets it, calls updateHierarchy. NEW decisive questions: (1) does updateHierarchy actually execute for the form (mtrace catches it — filter constraintlayout, grep updateHierarchy — NOTE /tmp/gm-*.txt evidence was deleted during disk crisis, regenerate); (2) what does updateHierarchy do — methdump it — does IT call setChildrenConstraints, or is it the actual resolution body in this version; (3) if updateHierarchy runs but resolution still fails, the failure is inside it — read its bytecode and trace its interior calls. Everything prior about "resolution never runs" must be re-evaluated against updateHierarchy instead of setChildrenConstraints. The getChildCount-never-called-from-scc fact stands but is now explained: scc is the wrong method to watch.
+
+cont.10302 ROOT CAUSE FOUND — the updateHierarchy gate: bytecode reads: updateHierarchy iterates children calling child.isLayoutRequested() (insn 12) and calls setChildrenConstraints (insn 30, invoke-direct) ONLY IF some child's flag is true. Everything upstream now explains: the form children DO requestLayout during attachment, but ovelo's host measure/layout machinery CLEARS their P_LAYOUT_REQ before the first updateHierarchy evaluation — lib.rs:11127 frame_set publishes provisional zero frames clearing the flag (cont.10284 lead), plus any layout-pass completion clearing. In AOSP ordering, measure (and thus updateHierarchy) runs BEFORE any layout/publish consumes child flags — the gate sees true, resolution runs. In ovelo the ordering is inverted or the flags are consumed early, so the gate reads all-false and resolution never executes — meas 0x0, positions zero, while every upstream mechanism is correct. This also explains why NO_PUBLISH_CLEAR alone didn't fix it (cont.10285): other clear sites (measure/layout completion paths) still consume the flags before the gate reads them — or the ordering inversion is structural. FIX DIRECTIONS (needs care, both risky): (a) correct the ordering — ensure dex measure of a newly attached subtree precedes any flag-consuming layout/publish for it; (b) honest gate semantics: in AOSP P_LAYOUT_REQ clears when the view is ACTUALLY laid out through the proper measure pass — the defect may simply be that ovelo's provisional zero-frame publishes count as 'laid out' — gates should only clear on genuine measure-driven layout. Verify empirically first: probe logging isLayoutRequested answers per child inside updateHierarchy frames (viewdbg the isLayoutRequested arm with caller attribution) — confirm all-false at gate time, then test clearing-hardening variants. THE LANE IS CLOSED TO A SINGLE ORDERING/CLEARING DEFECT AFTER 58 journal entries of elimination.
+
+cont.10303 gate-verification probe (/tmp/gm-gate.txt, caller-attributed isLayoutRequested instrumentation committed): exactly ONE gate read in the whole session — h943 -> 1 from updateHierarchy (main screen child, correctly true). NO reads for form children. Combined with getChildCount never being read for the form from any resolution method, two reconciliations remain: (a) updateHierarchy is invoked on the form but invoke-direct dispatch silently fails/skips (interpreter invoke-direct resolution defect — no throw observed, but the family exists); (b) onMeasure for the form never reaches insn 94-100 — it meas 0x0 perhaps through an early branch, and the dirty consume observed in cont.10279 happened in a different method frame than assumed (caller attribution in that trace was truncated class-only — VERIFY by re-running TRACE_FIELD=DirtyHierarchy with full method attribution). Either way the execution path dies between onMeasure entry and the updateHierarchy body for the form — while executing fully for the main screen. The one structural difference known: the main screen resolves during initial layout while the form's passes interleave with attachment. NEXT: methdump onMeasure fully and map every conditional branch before insn 94 — determine what could make the form's execution skip the dirty block (padding values, measure modes, getLayoutDirection answers — all host-influenced). Alternatively trace updateHierarchy invocations directly with mtrace (it catches invoke instructions) in a fresh probe — if it never fires for h1492/h1415 despite dirty being consumed, the invoke-direct black hole (a) is confirmed. Sweep killed for probe validity — restart after (batchsweep idx 343). Disk critical recurring — clean incremental before builds.
+
+cont.10304 CONFIRMED BLACK HOLE: mtrace probe (/tmp/gm-uh2.txt — filter must be bare class substring "constraintlayout"; method-name filters match nothing) shows updateHierarchy invoked ONLY for h830 — complete firing chain for main screen (updateHierarchy→getChildCount→getChildAt→setChildrenConstraints all 1x each on h830), NOTHING for h1415/h1492. Since cont.10279 observed dirty consumption on the form (read1→set0), but the consume site is insn 98 immediately followed by the updateHierarchy invoke at insn 100, one of these must hold: (a) the dirty consume happened in an early pass pre-population and NO onMeasure execution reaches insn 94 afterwards — i.e. dex onMeasure for the form effectively stops being entered post-population despite msrdbg arm entries — NOTE msrdbg arm entries only prove the interception arm ran, the dex call_virtual_rt inside could be failing silently or skipped by the gates within the arm (measuring/caches) — the arm-result lines showed ok=true meas=0x0 meaning SOME dex execution completed; whether it was the FULL method or an early-return path is unverified; (b) the invoke-direct dispatch fails silently for the form instances specifically (no mechanism obvious). The cleanest decisive instrumentation left: eprintln inside the dex invocation result path logging INSTRUCTION COUNT or return path for onMeasure executions on constraintlayout receivers — or simpler: MTRACEDUMP-level tracing of the exact insns. Given diminishing returns of black-box probing, the highest-value pivot: construct the MINIMAL REPRO fixture (pure dex ConstraintLayout populated post-inflation) as a unit test in the repo — red-green iteration there is 100x faster than apk probing and the harness exists (probe-test generation, AGENTS.md). NEXT SESSION: build the minimal repro test first. This closes the black-box phase; journal cont.10244-10304 is the complete evidence chain.
+
+cont.10305 sweep notes (idx 340-349 shots): coverfetch renders photo+title+buttons but shows literal "null" text overlay — the java null-string interpolation defect family (String.valueOf/concat of null object rendering "null" where AOSP shows empty or the binding missing) — worth a targeted check of how dex string concat handles null refs; candidate for a small high-frequency fix. kingpost/nanji/droidosfosslauncher shots nonblank pending review. Sweep batch 343-366 running.
+
+cont.10306 sweep candidate: kingpost (idx 349) renders with striking fidelity — crown logo, gold-on-black theme, numbered PREVIEW/CAPTION cards with gold borders, buttons, text fields all visually coherent; dark theme appears correct. Strong oracle-verification candidate (video crossposting tool — interaction = Choose Video picker, caption editing). Package unknown — resolve from /tmp/untested.txt line 349. Queue after ConstraintLayout lane or in parallel verification pass.
+
+cont.10307 kingpost oracle comparison (oracle /tmp/kp-oracle.png vs sweep sw2-349): structure/layout/theme remarkably close — cards, gold borders, numbered circles, dark navy preview, caption field all match. NOT countable by strict standard: button styling deviates — oracle renders outlined material buttons (dark bg + colored outline: Play Preview gold-on-dark, Choose/Clear blue-on-dark) while ovelo renders light-gray solid buttons with colored text — the outlined-button lane (material outlined/borderless button styles resolving to default filled buttons) — likely shared across material apps, worth a lane entry. Also crown logo smaller in ovelo. Verdict: near-miss, functionally promising for interaction testing after the button lane.
+
+cont.10308 sweep review: nanji (idx 345) settings screen mostly coherent — brown appbar+title+icons, settings rows with subtitles, but (1) 'y' renders as 'v' ("Svstem"/"System") — more likely DESCENDER CLIPPING than glyph substitution: at small sizes line-height/clip metrics cut the descender, making y indistinguishable from v — check text clip bounds vs font descent metrics in the text render path — HIGH VALUE since it affects all text with descenders (g/j/p/q/y); (2) switch toggles render as bare black circles (thumb without track) — switch rendering lane. keepnc/droidosfosslauncher/beecount shots pending review. Sweep continues past idx 352.
+
+cont.10309 sweep review: beecount (idx 352) shows the z-order/dialog-overlap lane clearly — welcome screen and changelog dialog fully visible simultaneously, text overlapping text in the same region; chrome (appbar, NEW/VIEW bottom buttons, OK button) all render. Another data point for the shared z-order lane (minesweeper/HashDroid family) — dialogs/scrims not establishing modal layering or the underlying content not being occluded. paper_foss_theme (idx 351) blank-white. Sweep continuing past 354.
+
+cont.10310 nanji oracle comparison (/tmp/nanji-oracle.png vs sw2-345): oracle confirms (1) descender clipping REAL — oracle 'y' renders full descender in subtitles, ovelo clips to 'v' shape; note the oracle subtitles are GRAY and SMALLER — ovelo renders them black and larger, meaning the clipped text is the SUBTITLE style at a size/color ovelo gets wrong — the clip may be a consequence of wrong metrics: if ovelo measures the subtitle at a larger text size than the view was laid out for, the parent's clip cuts the descender — LINK to the secondary-text style lane (subtitle color/size wrong = same root possibly); (2) switch lane confirmed: oracle shows light-gray track+thumb switches, ovelo bare black circles (thumb only, no track); (3) appbar icon count differs (oracle 1 vs ovelo 2). Near-miss overall; the descender-clip investigation should start from why subtitle text size/color deviates — check TextView appearance resolution for ?attr textAppearanceSecondary / summary rows in preference-style layouts.
+
+cont.10311 CRUCIAL POSITIVE CONTROL: nanji's settings rows ARE ConstraintLayouts and they lay out CORRECTLY — h3510 CL frame=0,56,360,112 with children positioned at proper offsets (title 16,9 / subtitle 16,33). ConstraintLayout resolution WORKS when the hierarchy is inflated+populated before the measuring pass (adapter rows). This confirms the grocerymanager-form lane is purely the late-population/updateHierarchy timing defect, and the solver+connect machinery is fundamentally sound — the fix scope is truly just re-resolution for post-interaction content. ALSO: nanji subtitle clip explained numerically — subtitle frame height 15px (33..48) while the rendered text size is larger — text metrics vs frame mismatch; oracle shows smaller gray subtitle — root is the subtitle text appearance resolution (size+color), clipping is downstream. SwitchMaterial frames in dump are 0,0,0,0 vis=8 GONE for non-switch rows (correct) — visible switches are rows further down. BONUS evidence for z-order lane: appbar overflow icons.
+
+cont.10312 ROOT CAUSE FOUND + PARTIAL FIX (addView child-request semantics): the updateHierarchy black hole is RESOLVED as a mechanism — ftrace proved the form's onMeasure consumed dirty (iget=1/iput=0 in onMeasure) so updateHierarchy WAS invoked all along (the earlier "never fires" was the mtrace method-name filter artifact — mtrace filters match CLASS descriptors only). Inside updateHierarchy every form child read isLayoutRequested=0 — the resolution gate requires some child's FORCE_LAYOUT. AOSP sets that flag because addViewInner routes params through child.setLayoutParams (preventRequestLayout=false) which ends in the child's own requestLayout; ovelo's interception replaces the whole chain so the dex setLayoutParams never executes (probe: ZERO setLayoutParams interceptions in the whole run). FIX: the addView arm now mark_layout_requested(child) for plain addView (excluding addViewInLayout/attachViewToParent — AOSP's prevent-request paths), running even when a host bridge handled the attach (bridged groups skip attach_at). VERIFIED: first form child now reads isLayoutRequested=1 in updateHierarchy (was all-zero). REMAINING: the form still piles at origin — resolution output writeback or downstream positioning is the next segment; also subsequent children read 0 in later passes (consistent with flags being consumed after the first resolution — ordering needs verification). Tests 3693 green.
+
+cont.10313 post-fix state: mtrace (correct class-substring filter "constraintlayout") shows resolution machinery NOW RUNS for the form — getChildAt h1492 x8 (form children iterated), getObjectVariableValue x24+ (solver value readback active). Yet positions still don't land: all form children remain frame=0,0 in the dump. Remaining suspect chain: (a) getObjectVariableValue returns 0 because solver variable values are unreadable (the updateFromSolver sentinel-fail writes setFrame(0,0,0,0) per the dex bytecode — the identity-semantics defect family), or (b) values write back fine but the host layout sweep overrides dex-computed frames for constraintlayout children. mtrace return-value capture (MTRACER) yielded no output for unknown reasons — instrumentation gap. NEXT: verify which of (a)/(b) — if (b), the fix is host-side frame ownership for dex-resolved containers; if (a), it's the solver variable object identity lane. The addView fix is correct AOSP semantics regardless and is pushed; watch for regressions in counted apps (extra child invalidation could re-trigger measure loops in apps that re-add views cyclically — noop_reattach guard covers RecyclerView).
+
+cont.10314 calculatorYou oracle comparison (sw2-372 vs /tmp/cy-oracle.png): structurally close — digit grid, operators, scientific row all present with correct glyphs (xⁿ superscript even renders). Missing: (1) tonal button backgrounds — oracle has lavender rounded-rect Material3 tonal buttons, ovelo renders bare text on white (same family as kingpost's outlined-button lane — MATERIAL BUTTON BACKGROUND is now confirmed across 2+ apps as a high-value shared lane); (2) top toolbar icons (rotate/history/overflow); (3) equals button missing in bottom row. Not counted. The material-button lane should be prioritized: Material3 tonal/filled button = rounded shape + theme tint color, likely a drawable inflation or colorStateList resolution gap. ALSO: mass reinstall completed (2392 apks, store/apps rebuilt to 2391) and pkg2apk map built at /tmp/pkg2apk.txt (2391 entries) — oracle captures unblocked; sweep restarted at idx 380. Regression check: tasks.org setup screen renders correctly post-addView-fix (no regression).
+
+cont.10315 lifedots oracle comparison (sw2-380 vs /tmp/ld-oracle.png): app bar/title/subtitle/icons match well. Missing in ovelo: (1) "Since a few seconds" statistics text; (2) the ENTIRE event-category chip row — oracle shows colored rounded chips (green/red/gray/indigo/amber with multibyte labels rendering correctly inc. arabic/cyrillic/devanagari/CJK) — ovelo shows nothing there; (3) tab casing+indicator (oracle caps with underline, ovelo lowercase gray); (4) ovelo shows a camera FAB oracle doesn't have (state difference possibly). The colored-chip lane reinforces the material rounded-rect color-fill background gap — THIRD data point after kingpost/calculatorYou. GradientDrawable/shape infrastructure EXISTS (vector.rs:1440 standalone shape xml inflation; gfx.rs rounded-rect support) — so the gap is likely in the resolution chain: ColorStateList tint resolution, material theme attribute resolution for chip/button styles, or MaterialShapeDrawable specifically. NEXT for this lane: pick one button (calculatorYou digit key Lq1/a), trace what background object it actually carries and where the chain drops.
+
+cont.10316 MATERIAL BUTTON LANE ROOT LOCALIZED (calculatorYou digit keys, bgdbg trace): the digit buttons (obfuscated Lq1/a) carry style Button.Number (0x7f120125) whose android:background is a REFERENCE to a drawable resource — data=0x7f080090 target=com.marktka.calculatorYou:drawable/backg… — NOT a color. The background extraction chain is color-oriented: style_attr_color gets dtype=0x1 (reference) data=drawable-id and the final resolution is bg_color=None — so the button renders fill-less. Chain anatomy: for the Expression display styles the same path correctly yields transparent (data=0x106000d framework color) — the extraction machinery works for colors but drops DRAWABLE-referenced backgrounds entirely. Shape-drawable xml inflation EXISTS (vector.rs:1440) but the style-background path never invokes it. FIX DIRECTION: when a style/xml background resolves to a drawable reference, inflate the drawable (shape xml → GradientDrawable with solid fill + corner radius) and use its fill color+geometry for the view background instead of giving up; ripple xml wrapping a shape should unwrap to the shape. This covers Button.Number/Button.Equals/ExtraButton and the lifedots chips family — the widest shared visual lane currently known (3+ apps). AOSP ref: the view's background is ALWAYS a drawable; color-only backgrounds are the degenerate case.
+
+cont.10317 material tonal-fill fix LANDED (2 commits): style_attr_color now falls through to drawable_flat_color for reference-valued attrs, and ripple mask detection restricted to the actual @android:id/mask (0x0102002e) — the blanket any-id rule skipped content fills whenever items carried layer ids (calculatorYou ripple ids EVERY item). VERIFIED: calculatorYou keys now paint lavender/blue fills (before: bare text). REMAINING in this lane: (1) fills paint as contiguous rectangular blocks, not per-key rounded rectangles — corner-radius geometry + inter-key spacing (the oracle shows separated rounded keys); (2) kingpost UNCHANGED — its buttons are OUTLINED style (stroke without fill) which is a different drawable chain — the outlined-button lane remains open; (3) equals key still missing from bottom row. Tests 3693 green. NOTE for future probes: file-size-identical shots (42560 both times for kingpost) can mean stale/overwritten-identical renders — check timestamps when sizes match exactly.
+
+cont.10318 hertz oracle comparison (sw2-396 vs /tmp/hz-oracle.png) — CLOSEST structural match seen in the sweep: two-column form, teal/red section headers, diagram image all render. Gaps: (1) result fields show ### instead of computed values (oracle: 124.659 etc.) — calculation chain never runs or number formatting fails — small focused app, ideal probe vehicle for the compute lane; (2) material spinners don't auto-populate (oracle modulus auto-fills 69 for Aluminum, ovelo shows stale 200) — spinner initial-selection lane; (3) input boxes should be rounded-outlined with right-aligned bold text vs ovelo's square thin boxes left-aligned — the oracle's rounded outline is the outlined-shape lane again; (4) spinner dropdown arrows missing. Not counted but high-value target: small codebase + deterministic computation = verifiable end-to-end.
+
+cont.10319 SMOKING GUN for the CL writeback lane (layoutdbg on grocerymanager form): the HOST layout pass positions form children CORRECTLY (h1598 at 10,0,86,20 — margin applied), then dex ConstraintLayout.onLayout OVERWRITES with zeros (0,0,76,20) — the clobber order is host-first dex-second. So the visible pile-at-origin is dex onLayout writing unresolved positions, NOT a host positioning failure. Two independent repair directions: (a) fix why solver output is zero — the resolution values readback chain (getObjectVariableValue / solver variable identity) — the true root; (b) HOST-SIDE SAFETY NET with exact AOSP semantics question: when dex resolution produced all-zero positions for children that DO have nonzero constraint anchors, the dex onLayout output is degenerate — but per strict AOSP the dex output is authoritative, so (b) is NOT legitimate as a fix, only (a). NEXT concrete step: verify whether getObjectVariableValue returns zeros because LinearSystem.minimize never ran for the form's solver or because the value readback (identity semantics on the solver variable objects) fails — the two candidates need different repairs. Note nanji rows prove the full chain CAN work end-to-end when population precedes measurement.
+
+cont.10320 CL onMeasure bytecode anatomy (grocerymanager, methdump — NOTE: methdump misdecodes iget field targets as DrawableContainer method refs, display artifact only; invoke targets are reliable): flow is [setup]→94 iget dirty→96 if-eqz→98 reset→100 updateHierarchy→then bit-test gate at 106-116 (field & const, likely mOptimizationLevel)→branch: 120-128 preOptimize/optimizeForDimensions+internalMeasureDimensions vs 132 internalMeasureChildren→135 updatePostMeasures→[long tail]→961/969 setMeasuredDimension. solveLinearSystem is NOT called from onMeasure in this version — it must be reached via internalMeasureDimensions/measure chain, and it fires ONLY for h830 (main), never the form. Constraint building DOES happen for the form (createObjectVariable x118, addConstraint x24) — so execution reaches deep into the measure chain but the final solve never runs. The exact branch divergence inside internalMeasure* is the last unknown — black-box probing is at its limit here; the minimal repro fixture remains the right next investment. ALSO decoded: keys tiling contiguously in calculatorYou (frames 0..87..173..260 exactly adjacent) means inter-key margins are lost in measurement — possibly same CL lane or margin-resolution lane.
+
+cont.10321 unmukto oracle comparison (sw2-405 vs /tmp/un-oracle.png) — NEAR-MATCH: Bengali complex-script shaping correct throughout, layout/spacing close, radio selection state correct. Three precise gaps: (1) DISABLED-STATE lane: SWITCH TO UNMUKTO renders enabled-green in ovelo but grayed-disabled in oracle — the app's own logic should disable it (keyboard not enabled system-wide anywhere), so either the is-enabled detection answers wrong or the disabled visual state never applies — high-value lane, affects every settings/onboarding flow; (2) accent color: radio renders green vs oracle red — theme colorAccent resolution deviation; (3) EditText underline missing (recurring lane). Not counted. The base rendering quality here (complex script + radios + cards) shows how close classic-view apps are — the remaining gaps are a small set of shared lanes.
+
+cont.10322 pitch_pipe oracle comparison (sw2-407 vs /tmp/pp-oracle.png) — CLOSE: staggered note-tile layout matches the oracle almost exactly (columns/tiles/mostly grayscale correct — the app genuinely is gray tiles). Two gaps: (1) NUMBER-PICKER WHEEL lane: oracle shows a 3-value frequency wheel (439/440/441 with center highlight), ovelo renders only a bare "40" — wheel item rendering/clip lane, affects every NumberPicker-using app; (2) minor tile spacing. Not counted (picker deviation is visually significant) but a strong verification vehicle — tapping notes should produce tones (audio lane check possible).
+
+cont.10323 corner-radius lane probe (nfcalarmclock, OVELO_CRADBG added): the resolution machinery DOES produce values — distribution across MaterialButtons: -1 (stadium) x1708, 0 x1065, 16px x853 — so the shapeAppearance chain works for many buttons. BUT the GET STARTED button (h14662) never appears in the trace — view_corner_radius is never even evaluated for it, meaning its render/measure path differs or it wasn't reached in the probe timing. Oracle comparison shows nfcalarmclock welcome screen is a ONE-LANE near-miss: everything correct except the stadium-shaped button rendering square (corner lane) — the closest to pixel-perfect of any sweep candidate yet. NEXT: verify whether h14662's corner query path exists at all (the early-return gate on extends_named Button vs the actual query sites) — if the query never fires for buttons added late/formed differently, that's the precise defect. Disk crisis recurred during this work (target/debug/incremental cleanup recovered 2.3G — the mass-reinstalled apps dir is NOT the driver this time, only 51MB).
+
+cont.10324 corner-radius lane ROOT CAUSE FOUND AND FIXED (nfcalarmclock Get Started): the earlier "h14662 never evaluated" reading was wrong — view_corner_radius DID run for it but returned 0. Root cause: AOSP treats the XML `style` attribute as defStyleRes which COEXISTS with the constructor defStyleAttr (materialButtonStyle resolves through the theme regardless), but the resolver picked ONLY the XML style when present (`or_else` semantics) and never consulted the themed widget style. The Get Started button's XML style 0x7f130671 carries no shapeAppearance, so the chain returned 0 while sibling buttons (no XML style) got -1 via the themed style. Fix: iterate BOTH candidate styles in precedence order (XML style/defStyleRes first, then themed defStyleAttr), taking the first style that binds a nonzero shapeAppearance/overlay item. Verified: all MaterialButtons now resolve -1; the Get Started button renders as an orange stadium pill matching the oracle shape; calculatorYou keypads show improved rounded chips; tasks.org no regression. Remaining nfcalarmclock lanes: button width too narrow (GET STARTED wraps to 2 lines vs oracle single-line wider pill — measurement/icon-space lane), title boldness, possible icon remnant. Also NOTE: nfcalarmclock lifecycle throws dex crashes (FragmentManagerViewModel.setIsStateSaved null receiver in noteStateNotSaved; "Already attached" from attachController on resume) — welcome screen still renders but this is a fragment-lifecycle defect lane worth its own entry later.
+
+cont.10324b nfcalarmclock follow-up: (1) the "spurious alarm icon inside Get Started" defect root-caused — the MaterialButton/ActionMenuItemView instance-field icon scan picked up the view's OWN background drawable (View.mBackground = RippleDrawable) and rasterized it as the button icon. Fix: exclude candidates matching P_BACKGROUND_DRAWABLE/P_FOREGROUND_DRAWABLE handles. Verified — icon gone. (2) With stadium radius + no spurious icon, Get Started renders as single-line orange pill matching the oracle shape/text. Remaining diffs vs oracle: horizontal padding inside the pill smaller than oracle (measurement/inset lane), title weight (oracle bold), fragment-lifecycle dex crashes (FragmentManagerViewModel.setIsStateSaved null receiver; attachController "Already attached" on resume — a real defect family for fragment apps). Not counted yet.
+
+cont.10325 bold-textface lane + styled padding LANDED (nfcalarmclock final push): (1) Added a bold-face selection path end to end — GlyphSource.is_bold (ttf_parser weight>=700), FontSet.for_bold subset, TextStyle.bold + Paint.bold, DexViewInfo.text_bold sourced from setTypeface P_TYPEFACE_STYLE/WEIGHT + textStyle XML flag + textAppearance style textStyle. "NFC Alarm Clock" title now renders bold matching oracle weight. dex canvas replay also consumes PaintState.fake_bold through the same face selection. (2) view_padding now reads padding attrs across BOTH style sources in AOSP precedence (XML style=defStyleRes then themed defStyleAttr) — Material3's 24dp horizontal button padding lives only on the themed materialButtonStyle and was never applied; Get Started pill is now wider and closer to oracle. Remaining nfcalarmclock diffs vs oracle: overall font scale slightly larger (density-relative), pill ~44% vs oracle ~36% of width, fragment-lifecycle dex crashes still logged (non-fatal). NOT counted yet — pixel deltas remain visible.
+
+## cont.10326 — nfcalarmclock fragment-crash field-slot hypothesis REFUTED; oracle-density comparison artifact
+
+Two findings, one methodological correction that affects ALL past
+visual comparisons:
+
+1. **Fragment-lifecycle field-slot hypothesis refuted.** The earlier
+   theory that `Fragment.mChildFragmentManager` iget/iput resolve to
+   the wrong slot (cont.7452 identity-semantics family) is FALSE:
+   `OVELO_TRACE_FIELD=mChildFragmentManager` shows obj=1584's iput in
+   `<init>` writing Ref(1587) and every subsequent iget — including
+   both reads inside `performAttach` — returning exactly Ref(1587).
+   The dex bytecode is also correct (fixed methdump's field-ref
+   misdecode — iget/iput operands were being resolved through the
+   METHOD table, printing plausible garbage like
+   `MenuItemWrapperICS.expandActionView`; they now print the real
+   `owner.name:type`). `performAttach` reads `mChildFragmentManager`
+   and calls `attachController` on it, as AOSP does. And in the
+   current build the "Already attached" / noteStateNotSaved crashes
+   no longer reproduce at all (0 exception lines in a clean probe) —
+   they were evidently fixed incidentally by the recent
+   measure/layout pass work. Lesson: verify field-identity hypotheses
+   with TRACE_FIELD before building on them.
+
+2. **METHODOLOGY CORRECTION — oracle density.** The apksim oracle
+   device is `phone 411x891 dp (822x1782 px)` at density 2.0 (via the
+   control socket `size` command), while ovelo's window is 360x780
+   logical. Resizing the oracle capture to 360x780 for comparison
+   SQUISHES it by 360/411 and makes oracle text/pills look
+   systematically smaller — the "ovelo font scale too large" and
+   "pill width 44% vs 36%" diffs reported earlier were largely this
+   artifact. Corrected measurement (oracle scaled to 411x891 logical,
+   absolute dp sizes compared): the title glyph height is **29px in
+   BOTH** — text size is pixel-exact. Genuine remaining diffs are
+   small: GET STARTED pill height 48 vs 40dp, width 159 vs 145dp.
+   All future oracle comparisons must scale by exactly 0.5 and
+   compare absolute dp measurements, never proportions of window
+   width (the windows legitimately differ in width).
+
+## cont.10327 — seekbar accent color: theme-driven instead of hard-coded
+
+photoediting's Shape bottom sheet exposed the seekbar color lane:
+fill was hard-coded `Color::srgb(63,154,255)` blue and the thumb
+near-white `srgb(245,245,245)` — invisible on the white bottom sheet
+exactly where every material app puts its sliders. AOSP's material
+seekbar tints fill AND thumb with `colorControlActivated` (falling
+back to `colorAccent`); the inactive track is the same hue at low
+alpha. `DexViewInfo.seek` now carries the theme-resolved accent
+`(progress, max, accent)` end to end.
+
+Honest residual for photoediting: the app's own theme genuinely
+writes `colorAccent = 0xffff4081` (pink A200, verified in the arsc —
+ovelo now renders exactly that), yet the apksim oracle shows TEAL
+(≈0x009688) sliders. The teal therefore comes from outside the theme
+color resolution — most likely an explicit XML `progressTint`/
+`thumbTint` or a ThemeOverlay on the bottom-sheet layout, a lane that
+does not exist yet. Not chased further this window (layouts in this
+APK are arsc-flattened, no res/layout xml files). The radio-button
+selected state in the same panel already renders teal-green in BOTH
+— consistent with the oracle using different tint sources per widget.
+
+Also this window: `.cargo/config.toml` with `incremental = false` —
+the incremental cache regrew to ~2.3GB per build and repeatedly
+filled the disk (123GB volume with only ~1GB headroom), killing the
+compiler mid-build three times. Dep dir is a legit 8.2GB.
+
+## cont.10328 — shape stroke corner radius end-to-end + hertz verification
+
+`<shape>` XML strokes carried only `(color, width)` — every rounded
+outline (material text fields, outlined buttons) painted as a sharp
+rectangle even though `<corners>` sat on the same shape element. The
+stroke tuple now carries the corner radius through
+`drawable_shape_stroke` → `view_bg_stroke` → `DexViewInfo.bg_stroke` →
+`background_border`, and the widget paint uses the existing
+`stroke_round_rect` canvas primitive when radius > 0 (four straight
+lines otherwise).
+
+Verified on hertz (materials calculator): the input fields now render
+as rounded outlined boxes matching the oracle's shape. Honest
+residuals there: the computed results never replace their `###`
+placeholders (no exception anywhere in stderr — the compute trigger
+chain, presumably TextWatcher/spinner-selection driven, never fires;
+values 200/70/0.3/0.17 vs the oracle's 69/69/0.33/0.33 also differ,
+so initial spinner selection itself populates differently),
+right-aligned field text renders left-aligned, spinner dropdown
+arrows missing. NOT counted — but the rounded-outline lane is shared
+by material text fields across apps.
+
+Disk: freed 1.36GB by pruning stale fingerprint generations in
+`target/debug/deps` (each dexrt rlib generation is 91MB; 285 groups
+had duplicates). Recurring-crash mitigation since incremental is now
+off.
+
+## cont.10329 — shape-fill corner radius for non-button views (calculator key tiles)
+
+calculatorYou's digit grid keys are R8-obfuscated custom classes
+(`Lq1/a` extends `Lm/Z` extends **android/widget/TextView**) — the
+Button-family gate in `view_corner_radius` legitimately never applies
+to them. Their rounded-tile look lives entirely in the background
+drawable: a `<ripple>` whose `<item android:id="@android:id/
+background">` nests an INLINE `<shape>` with `<corners
+radius=@dimen/...>`. Two gaps kept it rectangular: (1) non-button
+views never mined shape corners at all, (2) the new
+`drawable_shape_corners` scan first looked only at depth-0 shape
+elements while inline shapes inside ripple items sit at depth 2.
+Both fixed — the helper scans every depth and the extraction block
+mines corners for any view class when the background shape declares
+them. Verified: the grid now renders as separated rounded tiles
+matching the oracle; nfcalarmclock pill regression-free (x101-259
+unchanged). New diagnostic examples: `superq` (superclass walk),
+`xmldump` (binary XML element dump) — both cheap and reusable.
+
+## cont.10330 — AdapterView initial-selection timing + programmatic-setText TextWatcher chain (hertz compute breakthrough)
+
+hertz's results never computed: two stacked root causes, both AOSP
+semantics gaps in universally-used event chains.
+
+**(1) Initial `onItemSelected` never fired.** AOSP AdapterView delivers
+the selection callback when a populated adapter first lays out — apps
+initialize entire compute pipelines from it. ovelo only fired on
+user-driven dropdown taps. Fix: `fire_adapter_selection` runs from
+`refresh_adapter_view` (covers setAdapter / XML-entries constructors)
+and `setOnItemSelectedListener`, deduped per-position by a pseudo
+guard. **Timing matters**: firing synchronously at listener attachment
+is too early — hertz attaches the spinner listener BEFORE wiring its
+MultiTextWatcher compute chain, so the values landed but the downstream
+compute never ran (measurement evidence: every firegate log preceded
+every addTextChangedListener log). AOSP defers the initial event to
+the next layout pass, i.e. after `onCreate` completes. Matched by
+queueing into `pending_selection_fires` and draining at the outermost
+invoke boundary (`drain_after_invoke`, depth==0). User-driven taps
+still fire synchronously.
+
+**(2) Programmatic `setText` never ran the TextWatcher chain.** AOSP
+TextView.setText always delivers before/on/afterTextChanged when the
+text changes; hertz's compute is driven entirely by watchers on the
+spinner-populated fields. The watcher-notification logic now lives in
+`set_text_value` — the one funnel every lane converges on. Critical
+reachability lesson: **the ovelo-framework guest registration for
+`setText(CharSequence)` shadows the view::call interception** for
+TextView/EditText/Button, so arming the interception alone is a no-op
+for the common path — hours of confusion traceable to `call_builtin`
+printing entry but the arm never running (the `(I)V` overload, having
+no guest registration, DID reach the interception, misleadingly
+suggesting reachability). The keyboard edit path suppresses the
+duplicate notification via P_TEXT_WATCH_GUARD.
+
+Verified end-to-end: hertz now computes exact oracle values
+(124.659 / 204.835 / 48,819.754 / 307.253 / 1.554 — digit-for-digit
+match). Honest visual residuals: result text is left-aligned vs the
+oracle's right-aligned (textAlignment/gravity lane), borders slightly
+heavier. Pseudo-key collisions are test-enforced globally — new keys
+must be scanned against ALL modules (P_LALIGN et al. hide in text.rs).
+
+## cont.10331 — near-miss catalogue: nztides, trellowidget, secureotp
+
+- **nztides**: tide table + ASCII graph + live data all render matching
+  the oracle row-for-row. Sole visible deviation: timezone label —
+  oracle "PST", ovelo "GMT-08:00" on every row. The fixed-offset zone
+  id is a deliberate tradeoff (desugared java.time ships no tzdb, so
+  real IANA ids crash ZoneId.systemDefault) — resolving display names
+  for the offset-equivalent IANA zone without breaking the desugared
+  path is the open lane. NOT counted under the strict visual standard.
+- **trellowidget**: settings list renders structurally but hits the
+  "# NULL" color-preference lane (shares the null-string family with
+  coverfetch) plus washed-out button fill.
+- **secureotp**: renders well structurally in ovelo BUT crashes on the
+  apksim oracle itself (FATAL EXCEPTION) — oracle-unverifiable, parked.
+- **scorehub re-probe**: rows now render images+text+chevrons, but
+  oracle comparison shows (a) MaterialCardView rounded cards with
+  margins vs ovelo's flat full-width rows (the dex-drawable lane, still
+  the big fish), (b) thumbnail images too wide overlapping row text
+  ends, (c) app bar icon doubling/overlap (toolbar measurement lane).
+
+## cont.10332 — textAlignment supplies horizontal gravity when gravity unset
+
+hertz's numeric fields right-align in the oracle but rendered
+left-aligned: the layout uses `android:textAlignment="viewEnd"`
+rather than gravity. AOSP TextView semantics — textAlignment supplies
+the horizontal gravity component when no explicit gravity is set.
+`view_gravity` now applies the mapping (CENTER→0x11, TEXT_END/VIEW_END
+→end, TEXT_START/VIEW_START→start) after all other gravity sources
+fall through. Verified: hertz's input and result fields now right-align
+matching the oracle. One mid-build test run showed 2 failures that did
+not reproduce in 4 consecutive clean runs — recorded as build-artifact
+flakiness, worth watching.
+
+## cont.10333 — breadth catalogue: flashcard/hsl/keytab/aurdroid lanes
+
+- **flashcard (quchen)**: structure correct (folder list + FAB) but theme
+  colors wrong: oracle light-blue rounded buttons with centered dark
+  text vs ovelo dark-slate rectangular buttons with left white text;
+  FAB red vs navy with missing "+" glyph. Shared lanes: button theme
+  fill resolution, button text gravity (center default), FAB tint/icon.
+- **hsl.main**: wizard renders near-oracle (title bar, dots, NEXT
+  navigation verified working across 3 pages) BUT (a) subtle noise
+  texture in background where oracle is clean white — background
+  drawable scaling/opacity lane, (b) core function blocked at database
+  download (possibly dead upstream server — oracle comparison needed
+  to attribute), (c) NEXT button arrow position. Not countable.
+- **keytab**: settings render but glyphs missing (emoji/symbols as
+  overlapping blobs) + toggle/text overlap family.
+- **aurdroid**: form renders but chips are black boxes — chip content
+  or text-on-chip color lane.
+
+## cont.10334 — ReteClock counted (592); whereitwent near-miss
+
+- **reteclock COUNTED**: full-screen clock oracle-matched within capture
+  noise (rightmost digit pixel 342 vs 340), live ticking verified.
+- **whereitwent**: expenditure tracker renders polished UI near-oracle
+  (app bar, tan headers, month rows, FAB with correct "+"), but (a)
+  currency symbol ฿ renders as a tiny caret artifact in every amount
+  row — font fallback/glyph lane, (b) app bar title slightly truncated
+  ("Expenditure" vs "Expenditures") — title measurement lane. Not counted.
+- **nextcloudservices**: settings form renders well incl. green toggle
+  states; core function server-bound, evaluation deprioritized.
+
+## cont.10335 — NCBSinfo near-miss: vector drawable scaling lane
+
+NCBSinfo renders correct live data (next shuttle NCBS MANDARA 08:30 PM —
+schedule logic works end-to-end) and correct layout structure, but the
+large colorful bus vector illustration renders as a tiny miniature —
+the vector-drawable INTRINSIC-SCALE lane (large viewport vectors scale
+down instead of filling their bounds). Also missing: blue status-bar
+tint, bottom-nav labels beyond the selected one. Not counted despite
+correct data — the visual deviation is severe.

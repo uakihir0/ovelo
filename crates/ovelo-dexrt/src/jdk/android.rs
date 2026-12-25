@@ -65,6 +65,14 @@ pub(crate) fn typeface_with_style(vm: &mut Vm, style: i32) -> V {
     typeface_with_style_weight(vm, style, weight)
 }
 
+/// Whether a Typeface object handle carries the BOLD style bit
+/// (`Typeface.BOLD`/`textStyle=bold` after create-with-style).
+pub(crate) fn typeface_is_bold(vm: &Vm, tf: u32) -> bool {
+    let style = pseudo_get(vm, tf, P_TYPEFACE_STYLE).map(i32v).unwrap_or(0);
+    let weight = pseudo_get(vm, tf, P_TYPEFACE_WEIGHT).map(i32v).unwrap_or(0);
+    style & 1 != 0 || weight >= 600
+}
+
 fn typeface_with_style_weight(vm: &mut Vm, style: i32, weight: i32) -> V {
     let tf = host(vm, "Landroid/graphics/Typeface;", HostState::Empty);
     if let V::Ref(h) = tf {
@@ -20554,7 +20562,22 @@ fn context_call(
             };
             Some(Some(context_resources(vm, cx)))
         }
-        "obtainStyledAttributes" | "obtainAttributes" => Some(Some(view::typed_array(vm, args))),
+        "obtainStyledAttributes" | "obtainAttributes" => {
+            if crate::hotflags().tadbg { eprintln!("[tadbg] obtainStyled LOOSE arm class={class} nargs={}", args.len()); }
+            if crate::hotflags().tadbg {
+                let keys: Vec<String> = args.iter().filter_map(|a| {
+                    if let V::Ref(h) = a {
+                        if let Some(Obj::Host { state: crate::jdk::HostState::Map(m), .. }) = vm.heap.get(*h) {
+                            return Some(m.iter().filter_map(|(k, _)| crate::jdk::sv(vm, *k)).collect::<Vec<_>>().join(","));
+                        }
+                    }
+                    None
+                }).collect();
+                let frames: Vec<String> = vm.describe_stack().into_iter().rev().take(2).collect();
+                eprintln!("[tadbg] obtainStyled keys={keys:?} {}", frames.join(" <- "));
+            }
+            Some(Some(view::typed_array(vm, args)))
+        }
         "getTheme" => {
             // AOSP hands out the same Theme object per context — attribute
             // resolution caches and identity comparisons rely on it.
@@ -26021,7 +26044,32 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                                     if name == "getResourceId" {
                                         V::I32(id)
                                     } else {
-                                        V::I32(i64v(def) as i32)
+                                        // AOSP numeric getters accept
+                                        // TYPE_REFERENCE and answer its
+                                        // data verbatim — the id IS the
+                                        // integer. constraintlayout 1.x
+                                        // reads constraint anchors with
+                                        // getInt (23 sites vs 14 for
+                                        // getResourceId), and view ids
+                                        // carry no arsc entry, so every
+                                        // sibling anchor collapsed to the
+                                        // -1 default and the solver graph
+                                        // never connected (grocerymanager
+                                        // form, cont.10261). Only genuine
+                                        // resource types (id/layout/…)
+                                        // qualify — an unresolved `?attr/`
+                                        // theme reference must still fall
+                                        // to the default (cont.7791).
+                                        let genuine = vm
+                                            .apk_res
+                                            .as_ref()
+                                            .and_then(|r| r.type_name(id as u32))
+                                            .is_some_and(|t| t != "attr");
+                                        if genuine {
+                                            V::I32(id)
+                                        } else {
+                                            V::I32(i64v(def) as i32)
+                                        }
                                     }
                                 }
                             }
@@ -26035,7 +26083,23 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                         // and died in Resources.NotFoundException,
                         // cont.5490). Colors/integers are raw data, not ids.
                         if name == "getResourceId" {
-                            V::I32(i64v(def) as i32)
+                            // Zero is the exception: a reference whose data
+                            // is 0 — ConstraintLayout's `parent` anchor —
+                            // loses its TYPE_REFERENCE tag in the
+                            // AttributeSet value chain and lands here as a
+                            // bare integer. AOSP reads the reference type
+                            // and answers 0 (PARENT_ID), not the default;
+                            // returning def (-1) severed every parent
+                            // anchor in the solver graph and collapsed
+                            // constrained children onto the origin
+                            // (grocerymanager add-item form, cont.10255).
+                            // A genuine integer 0 is equally meaningless
+                            // as a resource id — both readings agree on 0.
+                            if i64v(v) == 0 {
+                                V::I32(0)
+                            } else {
+                                V::I32(i64v(def) as i32)
+                            }
                         } else {
                             V::I32(i64v(v) as i32)
                         }
@@ -26044,7 +26108,7 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                     other => other,
                 })
                 .filter(|v| matches!(v, V::I32(_)));
-            if crate::hotflags().tadbg && name == "getColor" {
+            if crate::hotflags().tadbg && matches!(name, "getColor" | "getInt" | "getResourceId") {
                 let idx = args.get(1).copied().unwrap_or(V::I32(0));
                 let attrinfo = ta_index(vm, args).map(|(h, i)| {
                     let aid = view::ta_attrs(vm, h).get(i).copied().unwrap_or(0) as u32;
@@ -26053,7 +26117,7 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                     format!("attr={aid:#x}/{an:?} nattrs={n_attrs}")
                 }).unwrap_or_else(|| "no-ta".into());
                 let frames: Vec<String> = vm.describe_stack().into_iter().rev().take(4).collect();
-                eprintln!("[tadbg] getColor idx={idx:?} def={def:?} found={found:?} {attrinfo} {}", frames.join(" <- "));
+                eprintln!("[tadbg] {name} idx={idx:?} def={def:?} found={found:?} {attrinfo} {}", frames.join(" <- "));
             }
             Some(Some(found.unwrap_or(def)))
         }
@@ -26351,7 +26415,12 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                 }
                 _ => 0,
             };
-            Some(Some(V::I32(n)))
+            {
+                if crate::hotflags().tadbg {
+                    eprintln!("[tadbg] getIndexCount -> {n} args0={:?}", args.first());
+                }
+                Some(Some(V::I32(n)))
+            }
         }
         ("Landroid/content/res/TypedArray;", "getIndex") => {
             let v = ta_index(vm, args)
@@ -26374,7 +26443,12 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                     }
                 })
                 .unwrap_or(0);
-            Some(Some(V::I32(v)))
+            {
+                if crate::hotflags().tadbg {
+                    eprintln!("[tadbg] getIndex -> {v} arg={:?}", args.get(1));
+                }
+                Some(Some(V::I32(v)))
+            }
         }
         ("Landroid/content/res/TypedArray;", "getType") => Some(Some(V::I32(0))),
         ("Landroid/content/res/TypedArray;", "getValue" | "peekValue") => {
@@ -26760,6 +26834,7 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             _ => Some(None),
         },
         ("Landroid/content/res/Resources$Theme;", "obtainStyledAttributes") => {
+            if crate::hotflags().tadbg { eprintln!("[tadbg] obtainStyled THEME arm nargs={}", args.len()); }
             Some(Some(view::typed_array(vm, args)))
         }
         ("Landroid/content/res/Resources$Theme;", "resolveAttribute") => {

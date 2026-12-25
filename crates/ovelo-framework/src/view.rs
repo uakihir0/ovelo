@@ -123,7 +123,7 @@ pub struct View {
     /// legacy default chrome in widgets.
     pub bg_specified: bool,
     /// Shape drawable border `(color, width_px)`.
-    pub background_border: Option<(Color, i32)>,
+    pub background_border: Option<(Color, i32, i32)>,
     /// Corner radius px for the background fill — oval/rounded shape
     /// drawables (a CTL icon ripple is shape=oval and must paint a
     /// circle, not a box — cont.1053). 0 = square corners.
@@ -140,8 +140,8 @@ pub struct View {
     pub image: Option<(u32, u32, std::rc::Rc<Vec<u8>>)>,
     /// Content padding `(left, top, right, bottom)` in px.
     pub padding: (i32, i32, i32, i32),
-    /// SeekBar `(progress, max)` when this leaf is a seek widget.
-    pub seek: Option<(i32, i32)>,
+    /// SeekBar `(progress, max, accent)` when this leaf is a seek widget.
+    pub seek: Option<(i32, i32, u32)>,
     /// Circular ProgressBar ring spec — re-rendered per frame because
     /// the sweep angle tracks the live progress level.
     pub ring: Option<ovelo_dexrt::RingSpec>,

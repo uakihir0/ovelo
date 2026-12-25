@@ -5428,6 +5428,13 @@ pub struct Vm {
     /// Suppresses only the automatic post-invoke drain while host draw
     /// capture is inside the UI bridge. Explicit frame/park drains still run.
     pub(crate) invoke_drain_inhibit: u32,
+    /// AdapterView initial-selection events awaiting delivery. AOSP fires
+    /// the population-time `onItemSelected` from the next layout pass —
+    /// after `onCreate` finishes — so listeners registered later in the
+    /// same method still see them (hertz registers its MultiTextWatcher
+    /// compute chain after the spinner listener attachment). Drained at
+    /// the outermost invoke boundary.
+    pub(crate) pending_selection_fires: Vec<(u32, i32)>,
     /// Nesting depth of inline drains issued from `park` — bounds the
     /// recursion when a task inside such a drain parks again.
     pub(crate) park_depth: u32,
@@ -6366,6 +6373,7 @@ impl Vm {
             park_depth: 0,
             hostfb_depth: 0,
             invoke_drain_inhibit: 0,
+            pending_selection_fires: Vec::new(),
             compose_measure_active: Vec::new(),
             measure_active: Vec::new(),
             measure_memo: std::collections::HashMap::new(),
@@ -10123,6 +10131,12 @@ impl Vm {
     /// inhibits this because the UI bridge is still borrowed there.
     fn drain_after_invoke(&mut self) {
         if self.depth == 0 && self.invoke_drain_inhibit == 0 {
+            if !self.pending_selection_fires.is_empty() {
+                let due = std::mem::take(&mut self.pending_selection_fires);
+                for (view, pos) in due {
+                    jdk::view::fire_adapter_selection_now(self, view, pos);
+                }
+            }
             self.drain_runnables(8);
         }
     }
@@ -11158,7 +11172,12 @@ impl Vm {
             // the measure/layout cycle itself.
             let _ = changed;
             self.release_view_posts_for_view(h);
-            jdk::view::clear_layout_requested(self, h);
+            // Diagnostic (cont.10284): the publish clearing layout-requested
+            // races dex-side requestLayout — the provisional zero-frame
+            // publish consumes the invalidation before any re-measure runs.
+            if std::env::var("OVELO_NO_PUBLISH_CLEAR").is_err() {
+                jdk::view::clear_layout_requested(self, h);
+            }
         }
     }
 
@@ -15884,6 +15903,9 @@ impl Vm {
     }
 
     fn call_builtin(&mut self, midx: GIdx, args: &[V], has_receiver: bool) -> Rt<Option<V>> {
+        if std::env::var_os("OVELO_CBDBG").is_some() && self.describe_method(midx).contains(";.write") {
+            eprintln!("[cbdbg] call_builtin ENTER {}", self.describe_method(midx));
+        }
         if crate::dbg_flag("OVELO_VISDBG") && self.describe_method(midx).contains("setVisibility") {
             eprintln!(
                 "[visdbg] call_builtin ENTER {} recv={:?} val={:?}",
@@ -15951,6 +15973,9 @@ impl Vm {
         }
         let args = args.as_slice();
         let host = self.hosts.get(&midx).cloned().or(self.host_named(midx)?);
+        if std::env::var_os("OVELO_CBDBG").is_some() && self.describe_method(midx).contains(";.write") {
+            eprintln!("[cbdbg] host lookup found={}", host.is_some());
+        }
         if crate::dbg_flag("OVELO_CTORRES")
             && self.describe_method(midx).contains("<init>") && self.describe_method(midx).contains("widget") {
                 eprintln!("[ctorres] call_builtin {} host_found={}", self.describe_method(midx), host.is_some());
@@ -16197,6 +16222,9 @@ impl Vm {
                 Ok(None)
             }
             _ => {
+                if std::env::var_os("OVELO_CBDBG").is_some() && self.describe_method(midx).contains(";.write") {
+                    eprintln!("[cbdbg] reached catch-all arm");
+                }
                 let ret_desc;
                 {
                     let p = d.proto(mid.proto_idx as u32).map_err(E::Vm)?;
@@ -16249,7 +16277,11 @@ impl Vm {
                 if crate::dbg_flag("OVELO_VISDBG") && name == "setVisibility" {
                     eprintln!("[visdbg] exact-owner try class={class}");
                 }
-                if let Some(r) = jdk::call(self, &class, &name, &sig, args)? {
+                let exact_hit = jdk::call(self, &class, &name, &sig, args)?;
+                if std::env::var_os("OVELO_CBDBG").is_some() && name.as_str() == "write" {
+                    eprintln!("[cbdbg] exact-owner hit={} class={class}", exact_hit.is_some());
+                }
+                if let Some(r) = exact_hit {
                     if crate::dbg_flag("OVELO_VISDBG") && name == "setVisibility" {
                         eprintln!("[visdbg] exact-owner HIT");
                     }
@@ -16272,6 +16304,9 @@ impl Vm {
                 // (OverflowMenuButton.setVisibility never reached the
                 // host: cont.553-557). Continue through the host super
                 // table whenever the dex chain runs out.
+                if std::env::var_os("OVELO_CHAINDBG").is_some() && name.as_str() == "write" {
+                    eprintln!("[chaindbg] write class={class} sig={sig} super={:?}", self.super_desc(&class));
+                }
                 let mut ancestor = self
                     .super_desc(&class)
                     .or_else(|| jdk::host_supers(&class).first().map(|s| s.to_string()));
@@ -16286,7 +16321,11 @@ impl Vm {
                     if crate::dbg_flag("OVELO_FRAGDBG") && name == "getActivity" {
                         eprintln!("[fragdbg]   chain-try {desc}");
                     }
-                    if let Some(r) = jdk::call(self, &desc, &name, &sig, args)? {
+                    let hit = jdk::call(self, &desc, &name, &sig, args)?;
+                    if std::env::var_os("OVELO_CHAINDBG").is_some() && name.as_str() == "write" {
+                        eprintln!("[chaindbg]   try {desc} hit={}", hit.is_some());
+                    }
+                    if let Some(r) = hit {
                         return Ok(r);
                     }
                     ancestor = self
@@ -27376,7 +27415,7 @@ mod tests {
         let (line_h, adv_cd) = crate::jdk::gfx::bitmap_fonts(|fonts| {
             let lay = ovelo_ui::layout(
                 "ab\ncd",
-                ovelo_ui::TextStyle { size_px: 20.0 },
+                ovelo_ui::TextStyle { size_px: 20.0, bold: false },
                 fonts,
                 Some(300),
                 false,
