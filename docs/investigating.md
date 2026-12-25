@@ -75123,3 +75123,18 @@ vs oracle's grey — textColorSecondary lane; (c) appbar title clipped
 'Nois…' with overlapping circle artifacts at the left icon slot;
 (d) button off-center. Not counted. The accent lane is now one of the
 most corroborated shared lanes — prioritize after locale/textAllCaps.
+
+## cont.10407 — osmosis: textAllCaps lane is M3-wide + outlined-button lane
+
+osmosis vs oracle — KEY INSIGHT: oracle's M3 buttons are TITLE-CASE
+('Save logs', 'Rescan') while ovelo renders ALL-CAPS. Material3 button
+styles do NOT declare textAllCaps (caps was a MaterialComponents/M2
+thing) — the blanket class-name default is wrong for the entire M3
+ecosystem, not just Holo. This raises the textAllCaps style-chain fix
+(cont.10402) to top-tier shared impact alongside locale. Other osmosis
+lanes: (b) 'Save logs' should be an OUTLINED button (visible stroke
+border) — ovelo renders bare text: outlined-button stroke lane
+(volumescroll corroboration); (c) surface background cream vs oracle's
+white (surface-color lane, salmontracker family); (d) button leading
+icon (refresh) missing — icon-in-button lane. Not counted despite
+structural correctness.
