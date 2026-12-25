@@ -74514,3 +74514,14 @@ termux-tasker's HTML spans); (c) selected bottom-nav tab lacks the
 purple tint. The checkmark-vs-X status difference is legitimate runtime
 state (battery-whitelist status differs per environment), NOT a defect.
 Close near-miss, not counted.
+
+## cont.10359 — volumescroll catalog: outlined-card/switch/tonal-button lanes
+
+volumescroll settings render richly (seekbar tinted correctly, warning
+text, tip box) but vs oracle: (a) the rounded outlined cards wrapping
+each section are absent — these are stroke-only cards, so the missing
+piece is the card OUTLINE/STROKE lane not the fill (fill fix already
+landed); (b) switches render as tiny misplaced circles overlapping the
+row text instead of right-aligned switch tracks — the switch rendering
+lane; (c) the tonal button paints saturated purple vs oracle's muted
+blue-grey — color-container resolution nuance. Not counted; catalogued.
