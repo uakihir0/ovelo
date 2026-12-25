@@ -159,10 +159,13 @@ fn draw_view_background(c: &mut Canvas, view: &View) {
             c.stroke_round_rect(rect, radius, w, paint);
         } else {
             // Stroke centered on the shape edge; drawing inside is the
-            // visually important part for 1dp cell separators.
+            // visually important part for 1dp cell separators. The
+            // bottom/right edges sit exactly on the clip boundary and
+            // round entirely out of the clip at width 1 — pull every
+            // edge inside (outlined-button stroke lane, cont.10523).
             c.draw_line(rect.x, rect.y, rect.x1, rect.y, w, paint);
-            c.draw_line(rect.x1, rect.y, rect.x1, rect.y1, w, paint);
-            c.draw_line(rect.x1, rect.y1, rect.x, rect.y1, w, paint);
+            c.draw_line(rect.x1 - w, rect.y, rect.x1 - w, rect.y1, w, paint);
+            c.draw_line(rect.x1, rect.y1 - w, rect.x, rect.y1 - w, w, paint);
             c.draw_line(rect.x, rect.y1, rect.x, rect.y, w, paint);
         }
     }

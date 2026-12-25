@@ -1075,6 +1075,68 @@ fn view_corner_radius_inner(vm: &Vm, h: u32, desc: &str) -> i32 {
 }
 
 fn view_bg_stroke(vm: &Vm, h: u32) -> Option<(i32, i32, i32)> {
+    // Material outlined-button lane first: Widget.MaterialComponents.
+    // Button.OutlinedButton carries strokeColor/strokeWidth as direct
+    // style items (material-attr namespace) rather than a shape drawable
+    // the lane below can read. Oracle comparison (sensors2 MULTI-TOUCH,
+    // sosalerter ABOUT PROJECT) shows the 1dp colorPrimary outline these
+    // buttons render on device; without resolving the attrs the buttons
+    // paint naked text. Width is a dimension typed value (0x10/0x05
+    // family); color resolves through the standard color lane.
+    if let Some(res) = vm.apk_res.as_ref() {
+        if let Some(V::I32(style)) = attr_find(vm, h, "style") {
+            if style > 0 {
+                let sw_attr = res.attr_id_named("strokeWidth");
+                let sc_attr = res.attr_id_named("strokeColor");
+                if let (Some(swa), Some(sca)) = (sw_attr, sc_attr) {
+                    let width = res
+                        .style_item(style as u32, swa)
+                        .and_then(|ev| {
+                            // @dimen references must chase to the dimen
+                            // entry — typed_px on the raw reference id
+                            // reads a giant integer (resource ids are
+                            // 0x7fxxxxxx) and floods the stroke.
+                            let chased = if ev.data_type == 0x01 {
+                                res.entry_value(ev.data).unwrap_or(ev)
+                            } else {
+                                ev
+                            };
+                            let w = crate::res::typed_px(&chased).ceil() as i32;
+                            (w > 0 && w <= 8).then_some(w)
+                        });
+                    if let Some(w) = width {
+                        if w > 0 {
+                            if let Some(ev) = res.style_item(style as u32, sca) {
+                                let col = match ev.data_type {
+                                    0x1c..=0x1f | 0x10 | 0x11 => Some(ev.data as i32),
+                                    0x01 => vector::resolve_ref_color(
+                                        vector::rctx(vm)?,
+                                        ev.data,
+                                    )
+                                    .map(|c| c as i32),
+                                    0x02 => crate::theme_color(vm, ev.data).map(|c| c as i32),
+                                    _ => None,
+                                };
+                                if let Some(c) = col {
+                                    if crate::hotflags().bgdbg {
+                                        eprintln!("[bgdbg] outlined-stroke h{h} style={style:#x} w={w} color={c:#x}");
+                                    }
+                                    // mtrl_btn_stroke_color_selector is a
+                                    // stateful list — resolve_ref_color's
+                                    // resting arm answers the resting
+                                    // color exactly. Fully transparent
+                                    // strokes paint nothing by contract.
+                                    if (c as u32) >> 24 != 0 {
+                                        return Some((c, w, 0));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
     let res_id = pseudo_get(vm, h, P_BGRES)
         .and_then(|v| drawable_res_id(vm, v))
         .or_else(|| attr_find(vm, h, "background").and_then(|v| drawable_res_id(vm, v)))

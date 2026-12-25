@@ -2203,6 +2203,27 @@ pub(crate) fn csl_resting_color_depth(
         }
     }
     let item = found?;
+    if std::env::var_os("OVELO_CSLX").is_some() {
+        eprintln!("[cslx] {res_id:#x} item-found alpha={:?} color={:?}", item.android("alpha"), item.android("color"));
+    }
+    // `<item android:alpha>` scales the row's color alpha — the material
+    // stroke selectors (mtrl_btn_stroke_color_selector: colorOnSurface at
+    // alpha 0.12 for the unchecked row) render faint gray outlines on
+    // device; ignoring the alpha painted full-strength dark boxes
+    // (sensors2 outlined buttons, cont.10523).
+    let row_alpha = match item.android("alpha") {
+        Some(ovelo_apk::manifest::Value::Float(f)) => *f as f32,
+        Some(ovelo_apk::manifest::Value::Int(i)) => *i as f32,
+        Some(ovelo_apk::manifest::Value::Other { data_type: 0x04, data }) => f32::from_bits(*data),
+        _ => 1.0,
+    };
+    let apply_alpha = move |c: u32| -> u32 {
+        if row_alpha >= 1.0 {
+            return c;
+        }
+        let a = ((c >> 24) as f32 * row_alpha).round() as u32;
+        (a.min(255) << 24) | (c & 0x00ff_ffff)
+    };
     // Typed attribute values surface as `Other` — color state list items
     // carry attr hops (`?attr/colorPrimary`, data_type 0x02) and resource
     // references (0x01) in that form rather than as Value::Reference.
@@ -2227,12 +2248,12 @@ pub(crate) fn csl_resting_color_depth(
                         || ev.data_type == 0x10
                         || ev.data_type == 0x11 =>
                     {
-                        return Some(ev.data);
+                        return Some(apply_alpha(ev.data));
                     }
                     Some(ev) if ev.data_type == 0x02 => cur = ev.data,
                     Some(ev) if ev.data_type == 0x01 => {
                         if let Some(c) = entry_color_depth(res, &ev, depth + 1, theme) {
-                            return Some(c);
+                            return Some(apply_alpha(c));
                         }
                         return None;
                     }
@@ -2254,7 +2275,7 @@ pub(crate) fn csl_resting_color_depth(
                 let next = res.entry_value(cur).cloned();
                 match next {
                     Some(ev) if (0x1c..=0x20).contains(&ev.data_type) || ev.data_type == 0x10 || ev.data_type == 0x11 => {
-                        out = Some(ev.data);
+                        out = Some(apply_alpha(ev.data));
                         break;
                     }
                     Some(ev) if ev.data_type == 0x01 => cur = ev.data,
@@ -2267,7 +2288,7 @@ pub(crate) fn csl_resting_color_depth(
                                 || tv.data_type == 0x10
                                 || tv.data_type == 0x11 =>
                             {
-                                out = Some(tv.data);
+                                out = Some(apply_alpha(tv.data));
                             }
                             Some(tv) if tv.data_type == 0x01 => {
                                 // One more reference hop through the literal chase.
@@ -2284,8 +2305,8 @@ pub(crate) fn csl_resting_color_depth(
             }
             out
         }
-        Some(ovelo_apk::manifest::Value::Int(c)) => Some(*c as u32),
-        Some(ovelo_apk::manifest::Value::Str(s)) => parse_color(s),
+        Some(ovelo_apk::manifest::Value::Int(c)) => Some(apply_alpha(*c as u32)),
+        Some(ovelo_apk::manifest::Value::Str(s)) => parse_color(s).map(apply_alpha),
         _ => None,
     }
 }
@@ -3247,6 +3268,18 @@ fn accumulate_rule(cov: &mut [u8], polys: &[Vec<(f32, f32)>], w: usize, h: usize
 
 #[cfg(test)]
 mod intrinsic_tests {
+    #[test]
+    fn sensors2_stroke_selector_alpha_probe() {
+        let blob = std::fs::read("/Users/devin/.ovelo/store/apks/b013ea21b280ec6d18c6f7adb7a1a23b6f56a5de48dbfd77649db2bd9384327a").unwrap();
+        let res = crate::res::ApkResources::open(blob).unwrap();
+        // no-theme first: does the resting row even resolve without a theme?
+        let c = super::csl_resting_color_depth(&res, 0x7f0602ef, 0, None);
+        println!("stroke resting no-theme = {c:#x?}");
+        for t in [0x7f11041bu32] {
+            let c2 = super::csl_resting_color_depth(&res, 0x7f0602ef, 0, Some(t));
+            println!("stroke resting theme={t:#x} = {c2:#x?}");
+        }
+    }
     #[test]
     fn compact_decimal_numbers_split_at_the_second_decimal_point() {
         // Path-data compression may omit every separator that the grammar
