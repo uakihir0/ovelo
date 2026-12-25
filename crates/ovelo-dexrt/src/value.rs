@@ -802,6 +802,8 @@ pub struct PaintState {
     pub blend_mode: u8,
     /// `setShader(new BitmapShader(...))`, when one is installed.
     pub bitmap_shader: Option<BitmapShaderRef>,
+    /// Custom-font registry key from the paint's typeface; 0 = platform.
+    pub font_key: u32,
 }
 
 impl PaintState {
@@ -1400,6 +1402,7 @@ mod tests {
             fake_bold: false,
             blend_mode: 0,
             bitmap_shader: None,
+            font_key: 0,
         };
         assert_eq!(p.draw_argb(), 0xFF112233u32 as i32, "untinted verbatim");
         // full-alpha tint over full-alpha paint: tint color, alpha intact
@@ -1414,6 +1417,7 @@ mod tests {
             fake_bold: false,
             blend_mode: 0,
             bitmap_shader: None,
+            font_key: 0,
         } };
         assert_eq!(tinted.draw_argb(), 0xFF00FF00u32 as i32, "full-alpha tint");
         // half-alpha paint + full-alpha tint: alpha halves (128*255/255=128)
@@ -1428,6 +1432,7 @@ mod tests {
             fake_bold: false,
             blend_mode: 0,
             bitmap_shader: None,
+            font_key: 0,
         } };
         let got = half.draw_argb() as u32;
         assert_eq!(got >> 24, 128, "alpha multiplied");

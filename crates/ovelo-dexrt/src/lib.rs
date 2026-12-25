@@ -27415,7 +27415,7 @@ mod tests {
         let (line_h, adv_cd) = crate::jdk::gfx::bitmap_fonts(|fonts| {
             let lay = ovelo_ui::layout(
                 "ab\ncd",
-                ovelo_ui::TextStyle { size_px: 20.0, bold: false },
+                ovelo_ui::TextStyle { size_px: 20.0, bold: false, font_key: 0 },
                 fonts,
                 Some(300),
                 false,

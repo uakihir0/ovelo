@@ -1107,6 +1107,8 @@ pub struct DexViewInfo {
     /// textAppearance textStyle) — the host rasterizer selects bold
     /// faces when set.
     pub text_bold: bool,
+    /// Custom-font registry key from the view typeface (0 = platform).
+    pub text_font_key: u32,
     /// `android:background` / `setBackgroundColor` as ARGB when it is a
     /// plain color (references resolve through the arsc table).
     pub bg_color: Option<i32>,
@@ -1503,14 +1505,18 @@ fn effective_visibility(vm: &Vm, h: u32) -> i32 {
     if let Some(V::I32(v)) = pseudo_get(vm, h, P_VIS) {
         return view_visibility_constant(v);
     }
-    if let Some(V::Ref(r)) = attr_find(vm, h, "visibility") {
-        if let Some(text) = s(vm, r) {
-            return match text.as_str() {
-                "invisible" | "1" => 4,
-                "gone" | "2" => 8,
-                _ => 0,
-            };
+    match attr_find(vm, h, "visibility") {
+        Some(V::I32(n)) => return view_visibility_constant(n),
+        Some(V::Ref(r)) => {
+            if let Some(text) = s(vm, r) {
+                return match text.as_str() {
+                    "invisible" | "1" => 4,
+                    "gone" | "2" => 8,
+                    _ => 0,
+                };
+            }
         }
+        _ => {}
     }
     styled_int_attr(vm, h, "visibility", 0x0101_00dc, false)
         .map(view_visibility_constant)
@@ -4933,6 +4939,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         text_size,
         text_color,
         text_bold: view_text_bold(vm, h),
+        text_font_key: view_text_fontkey(vm, h),
         bg_color,
         bg_specified,
         corner_radius: corner_rad,
@@ -5024,7 +5031,12 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                 })
         },
         padding: (pad_l, pad_t, pad_r, pad_b),
-        scale_type: image_scale_type_index(vm, h),
+        // Compound-icon lanes (TextView-family buttons, action items)
+        // are not ImageViews: AOSP draws compound drawables at intrinsic
+        // size, centered — exactly scaleType CENTER(5). Genuine
+        // ImageViews keep their real scaleType so fitCenter can upscale
+        // lossless vector art (NCBSinfo's bus rendered as a miniature).
+        scale_type: if is_image_view { image_scale_type_index(vm, h) } else { 5 },
         parent: match pseudo_get(vm, h, P_PARENT) {
             Some(V::Ref(p)) => p,
             _ => 0,
@@ -20826,6 +20838,42 @@ fn view_text_size(vm: &mut Vm, this: u32) -> f32 {
     .max(1.0)
 }
 
+fn view_text_fontkey(vm: &Vm, this: u32) -> u32 {
+    if let Some(V::Ref(tf)) = pseudo_get(vm, this, P_TYPEFACE) {
+        if tf != 0 {
+            return crate::jdk::android::typeface_fontkey(vm, tf);
+        }
+    }
+    // XML `fontFamily="@font/x"` — the dominant declared-font lane
+    // (appcompat reads the same attribute). Resolved lazily; the font
+    // registry is content-deduplicated so repeat resolution is cheap.
+    resolve_fontfamily_attr(vm, this)
+}
+
+fn resolve_fontfamily_attr(vm: &Vm, this: u32) -> u32 {
+    let v = match attr_find(vm, this, "fontFamily") {
+        Some(v) => v,
+        None => return 0,
+    };
+    let res_id = match v {
+        V::I32(id) if id > 0 => id as u32,
+        _ => return 0,
+    };
+    let Some(res) = vm.apk_res.as_ref() else {
+        return 0;
+    };
+    let Some(fp) = res.file_path(res_id) else {
+        return 0;
+    };
+    if !(fp.ends_with(".ttf") || fp.ends_with(".otf") || fp.ends_with(".ttc")) {
+        return 0;
+    }
+    let Some(bytes) = res.read(fp) else {
+        return 0;
+    };
+    ovelo_ui::font::register_custom_font(&bytes)
+}
+
 /// Whether the view's effective typeface is bold: an explicitly set
 /// typeface (P_TYPEFACE carries its style/weight pseudos), the
 /// `textStyle` XML flag (bit 1 = bold), or `textAppearance` resolving
@@ -24914,12 +24962,12 @@ fn tap_text_offset(vm: &mut Vm, view: u32, x: i32, y: i32) -> Option<i32> {
         (
             ovelo_ui::layout(
                 &text,
-                ovelo_ui::TextStyle { size_px: size, bold: text_bold },
+                ovelo_ui::TextStyle { size_px: size, bold: text_bold, font_key: view_text_fontkey(vm, view) },
                 fonts,
                 wrap_w,
                 false,
             ),
-            fonts.for_bold(text_bold).char_advances(&text, size),
+            fonts.for_bold(text_bold).for_custom(view_text_fontkey(vm, view)).char_advances(&text, size),
         )
     });
     if lay.lines.is_empty() {
@@ -30057,7 +30105,7 @@ fn legacy_chrome_text_view(vm: &mut Vm, key: u32, ab: u32, size: f32, color: i32
     pseudo_set(vm, h, P_IS_VIEW, V::I32(1));
     pseudo_set(vm, h, P_TSIZE, V::F32(size));
     pseudo_set(vm, h, P_TCOLOR, V::I32(color));
-    pseudo_set(vm, h, P_BGCOLOR, V::I32(0xff22_2222u32 as i32));
+    pseudo_set(vm, h, P_BGCOLOR, V::I32(0x0000_0000));
     pseudo_set(vm, ab, key, V::Ref(h));
     attach(vm, ab, V::Ref(h));
     h
@@ -30340,7 +30388,7 @@ fn sync_legacy_action_bar_width(vm: &mut Vm, activity: u32, bar_width: i32) {
             .filter(|v| !matches!(v, V::Ref(0) | V::I32(0)))
             .filter(|v| image_pixels(vm, *v).is_some());
         let width = if icon.is_some() {
-            40
+            48
         } else {
             (gfx::measure_text(&title.to_uppercase(), 14.0).ceil() as i32 + 20).max(48)
         };
@@ -30368,9 +30416,27 @@ fn sync_legacy_action_bar_width(vm: &mut Vm, activity: u32, bar_width: i32) {
         };
     let base_overflow = entries.iter().any(|e| e.show_as & 0x3 == 0);
     let mut has_overflow = base_overflow;
+    // AOSP shares the bar between the left-aligned title and the
+    // right-aligned actions: the menu only gets what the title leaves.
+    // The chrome sync frames the title view first, so read its right
+    // edge back — without this the IF_ROOM math uses the full bar width
+    // and every optional action fits even when the title occupies half
+    // the bar (feinstaubwidget: all six ifRoom icons promoted where the
+    // oracle admits two).
+    let title_right = match pseudo_get(vm, ab, P_AB_TITLE_VIEW) {
+        Some(V::Ref(tv)) if tv != 0 => {
+            let r = pint(vm, tv, P_RIGHT) + 8;
+            if r > 8 {
+                r
+            } else {
+                action_left
+            }
+        }
+        _ => action_left,
+    };
     for _ in 0..2 {
         let reserve = if has_overflow { 40 } else { 0 };
-        let available = bar_width - action_left - 4 - reserve;
+        let available = bar_width - title_right.max(action_left) - 4 - reserve;
         let mut always_used = 0;
         let mut forced_overflow = false;
         for e in &mut entries {
@@ -30472,7 +30538,7 @@ fn sync_legacy_action_bar_width(vm: &mut Vm, activity: u32, bar_width: i32) {
             }),
         );
         pseudo_set(vm, b, P_TSIZE, V::F32(14.0));
-        pseudo_set(vm, b, P_BGCOLOR, V::I32(0xff22_2222u32 as i32));
+        pseudo_set(vm, b, P_BGCOLOR, V::I32(0x0000_0000));
         let lp = frame_layout_params(vm, e.width, -1, 0);
         pseudo_set(vm, b, P_LP, lp);
         frame_set(vm, b, e.x, 6, e.x + e.width, 50);
@@ -30489,7 +30555,7 @@ fn sync_legacy_action_bar_width(vm: &mut Vm, activity: u32, bar_width: i32) {
         pseudo_set(vm, b, P_TEXT_DISPLAY, text);
         pseudo_set(vm, b, P_TCOLOR, V::I32(0xffff_ffffu32 as i32));
         pseudo_set(vm, b, P_TSIZE, V::F32(18.0));
-        pseudo_set(vm, b, P_BGCOLOR, V::I32(0xff22_2222u32 as i32));
+        pseudo_set(vm, b, P_BGCOLOR, V::I32(0x0000_0000));
         let width = 36;
         let bx = bar_width - width - 4;
         let lp = frame_layout_params(vm, width, -1, 0);
@@ -38348,6 +38414,19 @@ mod tests {
             effective_visibility(&vm, plain),
             8,
             "string-form visibility=gone must keep its legacy mapping"
+        );
+
+        let intbacked = vm.alloc_host("Landroid/view/View;", HostState::Empty);
+        let key = jstr(&mut vm, "visibility");
+        let map = vm.alloc_host(
+            "Ljava/util/HashMap;",
+            HostState::Map(vec![(key, V::I32(2))]),
+        );
+        pseudo_set(&mut vm, intbacked, P_ATTRS, V::Ref(map));
+        assert_eq!(
+            effective_visibility(&vm, intbacked),
+            8,
+            "integer XML visibility enum must map to View.GONE"
         );
     }
 

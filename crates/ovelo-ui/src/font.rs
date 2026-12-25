@@ -87,6 +87,69 @@ pub trait GlyphSource {
     }
 }
 
+/// App-provided font bytes registry (APK assets/resources/files loaded
+/// through Typeface.createFrom*). Keys are 1-based; 0 means "no custom
+/// font". Bytes live behind a global mutex because dex worker threads
+/// register while the UI thread rasterizes.
+static CUSTOM_FONT_BYTES: std::sync::Mutex<Vec<std::sync::Arc<FontBytes>>> =
+    std::sync::Mutex::new(Vec::new());
+
+/// Register app-bundled font bytes; returns the key (nonzero) or 0 when
+/// the bytes do not parse as a font face.
+pub fn register_custom_font(bytes: &[u8]) -> u32 {
+    if bytes.is_empty() {
+        return 0;
+    }
+    // Content-deduplicated: view lanes resolve font resources lazily on
+    // every info rebuild, and re-registering the same bytes must not
+    // grow the registry or lose the constructed-face cache.
+    let hash = {
+        use std::hash::Hasher;
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        h.write(bytes);
+        h.finish()
+    };
+    {
+        let reg = CUSTOM_FONT_BYTES.lock().unwrap();
+        for (i, arc) in reg.iter().enumerate() {
+            if arc.as_slice().len() == bytes.len() && arc.as_slice() == bytes {
+                return (i + 1) as u32;
+            }
+        }
+        let _ = hash;
+    }
+    let arc = std::sync::Arc::new(FontBytes::Owned(bytes.to_vec()));
+    if TtfFont::from_arc(arc.clone(), 0).is_err() {
+        return 0;
+    }
+    let mut reg = CUSTOM_FONT_BYTES.lock().unwrap();
+    reg.push(arc);
+    reg.len() as u32
+}
+
+thread_local! {
+    /// Per-thread constructed-face cache: registration and rasterization
+    /// can happen on different threads, so only the bytes are global.
+    static CUSTOM_FACE_CACHE: std::cell::RefCell<std::collections::HashMap<u32, std::rc::Rc<TtfFont>>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+fn custom_face_cached(key: u32) -> Option<std::rc::Rc<TtfFont>> {
+    if key == 0 {
+        return None;
+    }
+    if let Some(f) = CUSTOM_FACE_CACHE.with(|c| c.borrow().get(&key).cloned()) {
+        return Some(f);
+    }
+    let arc = {
+        let reg = CUSTOM_FONT_BYTES.lock().unwrap();
+        reg.get(key as usize - 1).cloned()
+    }?;
+    let face = std::rc::Rc::new(TtfFont::from_arc(arc, 0).ok()?);
+    CUSTOM_FACE_CACHE.with(|c| c.borrow_mut().insert(key, face.clone()));
+    Some(face)
+}
+
 /// One glyph of a shaped run: coverage bitmap plus pen position data in px.
 #[derive(Clone)]
 pub struct ShapedGlyph {
@@ -467,6 +530,21 @@ impl FontSet {
         }
         b.extend(r);
         FontSet { fonts: b }
+    }
+
+    /// Custom-typeface view of the set: the app-provided face first,
+    /// then the platform chain for glyph fallback — Minikin's exact
+    /// family+fallback semantics. Key 0 (or unparseable bytes) is the
+    /// plain set.
+    pub fn for_custom(&self, key: u32) -> FontSet {
+        match custom_face_cached(key) {
+            Some(f) => {
+                let mut v: Vec<std::rc::Rc<dyn GlyphSource>> = vec![f];
+                v.extend(self.fonts.iter().cloned());
+                FontSet { fonts: v }
+            }
+            None => FontSet { fonts: self.fonts.clone() },
+        }
     }
 
     /// Load one font file, registering every face of a collection.

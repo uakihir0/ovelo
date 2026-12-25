@@ -74451,3 +74451,1192 @@ the vector-drawable INTRINSIC-SCALE lane (large viewport vectors scale
 down instead of filling their bounds). Also missing: blue status-bar
 tint, bottom-nav labels beyond the selected one. Not counted despite
 correct data — the visual deviation is severe.
+
+## cont.10336 — vector/ImageView upscale lane: root cause localized
+
+NCBSinfo's tiny-bus root cause localized to `ovelo-framework/src/
+widget.rs` (~line 339): the image draw path computes
+`fit = min(cw/iw, ch/ih).min(1.0)` — the `.min(1.0)` NEVER-UPSCALE
+guard (introduced cont.1013 against toolbar icons stretching to fill
+their buttons). AOSP `fitCenter` (the default scaleType) DOES upscale
+drawables to fit the view bounds — large illustration ImageViews
+(NCBSinfo's bus, most onboarding art) rely on it. Tension: toolbar
+icons must not stretch — but per AOSP that correctness comes from the
+icon views being intrinsic-sized, not from a draw-path cap; in the 1x
+world the cap is load-bearing for those cases because vector rasters
+are supersized for crispness. Implementation options for next window:
+(a) upscale only when the source drawable is a vector (lossless —
+needs origin tagging through the image tuple), (b) upscale for
+fitCenter but keep the cap for centerInside/center, (c) fix the icon
+cases at the measurement layer so the cap can go entirely. Needs the
+NCBSinfo scaleType + drawable-type facts gathered first (xmldump on
+the layout/vector).
+
+## cont.10337 — scaleType upscale lane fixed (pushed)
+
+AOSP fitCenter/fitStart/fitEnd upscale drawable content to the view
+bounds; the host image lanes hard-capped the fit factor at 1.0
+(cont.1013's toolbar-icon guard), so small-intrinsic vector art in
+large ImageViews rendered as tiny miniatures (NCBSinfo's bus: 24x24
+in a 100x100 view). Fix: (a) non-ImageView compound-icon lanes pin
+scale_type to CENTER(5) at transfer — AOSP draws compound drawables
+at intrinsic size — while genuine ImageViews keep their real
+scaleType; (b) both host image lanes upscale for scaleType 2..=4.
+Verified: bus art renders large; tasks.org onboarding intact.
+Residual lanes: the bus view measures 100x100 vs oracle ~240dp
+(measurement lane), and upscaled 24px rasters pixelate — the crisp
+fix is re-rasterizing vectors at target size (deep).
+
+## cont.10338 — babyphone near-miss: photo/font/theme lanes
+
+babyphone renders a rich screen (purple bg, tiles with icons, live
+timer, red phone button) but vs oracle: (a) the baby's PHOTO inside
+the yellow frame is missing — bundled image-asset loading lane;
+(b) "Baby" should be a handwritten script font — custom asset-font
+lane; (c) app bar renders green vs oracle purple — theme color lane;
+(d) phone button square vs circle FAB. Not counted. The tiles, icons,
+timer and layout all match.
+
+## cont.10339 — kifossk catalogued
+
+kifossk (kiosk setup, landscape): dark form renders with URL field
+pre-filled, but the switch overlaps its label text — the known
+toggle-overlap positioning family — and the text field is oversized.
+Not oracle-compared (landscape kiosk, low count value).
+
+## cont.10340 — custom-font lane root cause (implementation-ready)
+
+Every `Typeface.createFrom*` interception (android.rs ~27726:
+createFromAsset/createFromFile/createFromFamilies/
+createFromFamiliesWithDefault/createFromResources) returns
+`typeface_with_style(vm, 0)` — the DEFAULT typeface — discarding the
+font source entirely. Apps with bundled fonts (babyphone's res/Jw.ttf
+script font, extremely common in polished apps) silently render in the
+system font. Implementation sketch for the fix lane: (1) resolve the
+asset/file/resource path argument to APK bytes (asset manager lane +
+res/ table for createFromResources); (2) register the bytes into the
+ovelo-ui font system as a named family; (3) carry a family/face key on
+the Typeface object pseudo (alongside P_TYPEFACE_STYLE/WEIGHT) and
+thread it through both text lanes (host-widget text + dex Canvas
+drawText) into FontSet/GlyphSource selection. babyphone facts: font at
+`res/Jw.ttf` (compiled resource, likely referenced as @font/jw or via
+ResourcesCompat.getFont); the baby photo is `assets/baby.jpg` — app
+logs show sound/timer running fine, no decode errors in probe stderr,
+so the photo failure is silent (either decodeStream from assets or the
+setImageBitmap→image pipeline — unverified which).
+
+## cont.10341 — messagefinder near-miss: circular image clipping lane
+
+messagefinder onboarding matches the oracle remarkably: red-waves
+background, orange title/description text, page dots, NEXT button,
+the phone illustration bitmap — all correct. The one deviation: the
+oracle clips the illustration to a CIRCLE (rounded-image clipping —
+ViewOutlineProvider/clipToOutline or a circular ImageView lane),
+ovelo renders it square. Minor vertical offsets otherwise. Not
+counted. Circle/rounded clipping of image content is the lane.
+
+## cont.10342 — breadth catalog batch (idx 504-541)
+
+- **batchuninstaller**: lists real installed apps with icons/sizes —
+  the package-manager query lane works end-to-end. Deviations: doubled
+  appbar title text, two overlapping green FABs, row checkbox lane.
+  Oracle comparison blocked: apksim never opens its control port for
+  this APK (two attempts) — possibly the package scan hangs the oracle
+  too. Parked as oracle-unverifiable for now.
+- **linkdroid**: settings + dialog render (server-bound app);
+  deviations: garbled/doubled appbar icons top-left, dialog title
+  overlapping its close icon, truncated buttons. Catalogued.
+- **wirelessdebuggingswitch**: permission onboarding renders with
+  rounded welcome card, pill buttons, sectioned descriptions;
+  deviation: card text clipped at the right edge. Root-access core
+  function is inherently unavailable — onboarding-only count potential.
+
+## cont.10343 — custom-font lane LANDED (babyphone script face renders)
+
+End-to-end custom font support pushed: (1) Typeface.createFromAsset/
+File/Resources capture real bytes into a content-deduplicated
+ovelo-ui registry; (2) the androidx Font$Builder→Font→FontFamily→
+CustomFallbackBuilder chain threads the registry key through the
+object graph (the dominant lane — babyphone reaches it via
+TypefaceCompatBaseImpl.createFromResourcesFontFile); (3) XML
+fontFamily="@font/x" resolves lazily per view; (4) the key rides
+P_TYPEFACE_FONTKEY → PaintState/TextStyle/Paint into both text lanes
+with platform-chain glyph fallback. Verified: babyphone's "Baby" and
+timer render in the handwritten face like the oracle; hertz unchanged
+(3693+43+49 tests green). Honest residuals: (a) ByteBuffer-sourced
+Font.Builder bytes not yet extracted (the less common variant);
+(b) measurement lanes still use platform metrics for custom-face text
+(second-order width error); (c) babyphone top-left appbar icons render
+as boxes — possibly the script face now technically "covers" the PUA
+icon chars with empty glyphs; needs the coverage-vs-.notdef question
+answered (unclear whether regression or pre-existing instability, the
+icons varied across probes before this lane too). The photo asset,
+appbar color and circular-FAB lanes are still open for babyphone.
+
+## cont.10344 — babyphone photo lane: silent non-load, parked
+
+The frame ImageView never receives any bitmap transfer; no
+BitmapFactory.decode fires, no asset open of baby.jpg fires, no
+exceptions in probe stderr. The photo load path is silent — either a
+resource-bitmap resolution failure or a path that never executes.
+Parked as single-app depth; the ovelo-side evidence is in
+/tmp/bperr7.txt imgdraw logs (16x16 icon only, no large bitmaps).
+
+## cont.10345 — salmontracker: live network data end-to-end, one surface lane from count
+
+salmontracker renders a rich live-data screen (real fish counts:
+8,227 daily passage, season total 1,111,781, trend pills, activity
+cards) after dismissing the notification-permission dialog — network
++ parsing + layout all work. ONE dominant visual deviation vs oracle:
+the header's dark-teal surface background is missing, so the white
+"Salmon Tracker" title/subtitle render white-on-white (invisible).
+The oracle header is a dark teal block spanning the full width above
+the content cards. This is the Compose-ish surface/background-color
+lane — likely shared across modern apps. Not counted. Evidence:
+/tmp/st-main.png vs /tmp/st-oracle-c.png.
+
+## cont.10346 — termux-tasker + sharetoclipboard near-miss catalog
+
+- **termux-tasker**: full info screen renders, but oracle shows rich
+  HTML styled text (blue links, monospace code spans with highlight
+  boxes) — ovelo flattens to plain text; appbar red vs white; the
+  DISABLE button is bordered-outline in oracle, bare text in ovelo.
+  The Html.fromHtml SPAN-STYLING lane is the shareable root.
+- **sharetoclipboard**: cards render BLACK with grey text where the
+  oracle is light — NOT the uiMode lane (this Mac is light-mode and
+  day_mode resolves correctly); the app's theme color resolution
+  itself mis-resolves. Parked pending a cleaner reproduction.
+
+## cont.10347 — possin near-miss + bundled-bitmap lane forming
+
+possin (LCTerm) renders a rich main screen (red banner, settings grid
+with colored icons, transactions). Vs oracle: (a) the maneki-neko
+bitmap in the red banner is MISSING — second instance of the
+bundled-bitmap-missing pattern after babyphone's photo (both are PNG/
+WebP/JPG bitmaps that never transfer to their ImageViews; messagefinder's
+illustration DID transfer, so the lane is conditional — format?
+size? load path?); (b) oracle shows a tutorial overlay ovelo doesn't;
+(c) minor truncations. Probe-investigation of the cat transfer was
+inconclusive (flaky probe output — worth redoing with OVELO_IMGDRAW=1
+on com.vermont.possin). send2car catalogued: overlapping form layout,
+not near-miss. NOTE: sweep keeps dying — restarted at 589; check
+pgrep batchsweep when probes come back empty.
+
+## cont.10348 — vesandroidimagecompare catalog: circular-picker lane
+
+Oracle shows two large circular grey image-pickers with embedded
+icons plus rows of orange action buttons; ovelo renders only the
+title/gear/bare text — the entire circular-picker content missing.
+The circular grey ImageButton lane (large rounded image buttons with
+vector content) is the shared root candidate — same family as the
+MaterialCardView/icon-background cluster. Not near-miss; catalogued.
+
+## cont.10349 — satstat near-miss: custom-view compass lettering lane
+
+satstat's custom-drawn GPS radar renders remarkably close to oracle:
+orange concentric rings, crosshairs, red north needle, toolbar icons,
+data grid — the custom-canvas pipeline is strong. Deviations: (a) the
+cardinal letters N/E/S/W around the compass are missing in ovelo —
+custom-view drawText positioning or color lane; (b) the radar sits
+lower/larger than oracle (measurement offset); (c) minor chrome
+differences. Not counted under the strict standard, but a strong
+near-miss data point for custom-view apps.
+
+## cont.10350 — voltagedrop catalog
+
+voltagedrop: engineering form renders populated (input fields, units,
+wire constants) but with label crowding/overlap artifacts — the
+form-layout overlap family, visibly deviating without needing oracle.
+Catalogued.
+
+## cont.10351 — acardemulator near-miss: colored appbar surface lane
+
+acardemulator: oracle shows the indigo appbar with title and the FAB
+anchored to its bottom edge; ovelo renders the FAB and the text body
+well but the colored appbar surface is entirely absent (title drawn
+white-on-white). This is the same missing-colored-surface lane as
+salmontracker's teal header — now confirmed on a classic-views app,
+so it is NOT Compose-specific: collapsing-toolbar/appbar backgrounds
+in general. High-value shared lane; investigate the appbar
+background drawable resolution path (collapsing toolbar layout uses
+a plain color background that should transfer as a solid fill).
+
+## cont.10352 — ROOT FIX: ColorDrawable.getColor/<init> — the M3 appbar surface lane
+
+Root cause chain, fully evidence-backed: Material3/MaterialComponents
+AppBarLayout constructors read the styled `android:background`
+(`?attr/colorSurface` etc.), then hand the drawable to
+`DrawableUtils.getColorStateListOrNull`, which for a ColorDrawable does
+`ColorStateList.valueOf(((ColorDrawable) d).getColor())`. ovelo had NO
+interception for `ColorDrawable.getColor` or the `<init>(int)` color
+ctor — the getter fell through to zero, the fill CSL was rebuilt as
+transparent (`valueOf(0)` captured via OVELO_CSLDBG stack), and the
+replacement MaterialShapeDrawable painted nothing. Every Material
+appbar surface in every M3/MaterialComponents app died at this single
+missing getter (salmontracker's teal header and acardemulator's indigo
+appbar were both this lane — NOT Compose-specific).
+
+Fix: intercept ColorDrawable `<init>` (record the int color into
+P_DRAW_COLOR) and `getColor` (read it back). Verified end-to-end:
+acardemulator now renders the indigo appbar with title, overflow and
+FAB anchored to its edge — matching oracle; babyphone's appbar also
+corrected to green. Tests 3693+43+49 green.
+
+## cont.10353 — salmontracker header confirmed Compose-side, not ColorDrawable
+
+Post-fix probe (hash bd95a72f5): salmontracker's Compose content renders
+richly (fish icon, cards, live 8,227 count, season total, trend chips,
+recent-activity rows) but the dark-teal header surface is still absent —
+the white title stays invisible-on-light. The ColorDrawable lane fixed
+classic-views appbars (acardemulator verified) but not this one:
+salmontracker's header is a Compose surface, confirming the remaining
+lane is Compose surface/background color resolution, distinct from the
+classic lane. Still a near-miss, not counted.
+
+## cont.10354 — ROOT FIX: framework-attr dead-end in typed_array_color — the black card lane
+
+share-to-clipboard/simple_random_stock cards painted opaque black.
+Chain: the stock androidx `CardView` style binds
+`cardBackgroundColor` = `?android:attr/colorBackgroundFloating` — a
+TYPE_ATTRIBUTE reference to a FRAMEWORK attr. `typed_array_color`'s
+theme chase dead-ended there (framework attrs are never in the app
+arsc) and returned nothing; the androidx constructor's
+`getColorStateList` then yielded null/zero, the RoundRectDrawable
+fill paint kept its AOSP default color — which is opaque BLACK.
+Two-part fix, both AOSP-exact: (1) the chase now falls back to
+`framework_attr_color` at a framework-attr dead-end, mirroring the
+resolveAttribute dead-end repair; (2) added the missing
+`colorBackgroundFloating` light-theme value (flat white per AOSP
+`background_floating_material_light`). Verified: sharetoclipboard
+cards render white with correct text; oracle diff remaining is the
+missing settings checkboxes + bold headers (separate lanes). Tests
+3693 green.
+
+## cont.10355 — verification: simple_random_stock cards white post-fix
+
+simple_random_stock cards now paint white (were opaque black) —
+the framework-attr dead-end fix generalizes as predicted. Remaining
+deviations there: tab row misplaced to bottom (TabLayout-in-coordinator
+lane), card rounded corners/elevation absent, title clip. Not counted;
+the lanes are catalogued.
+
+## cont.10356 — simpill near-miss: gradient background lane isolated
+
+simpill main screen (post welcome-dismissal, tap-interaction working):
+layout, magnifier illustration, ADD pill button all match oracle almost
+exactly — but the oracle's full-window dark-blue GRADIENT background is
+absent in ovelo (white), which also renders the white "No pills found."
+text invisible. Minor secondary: droplet tint black vs light-blue.
+The dominant lane is gradient-fill backgrounds (window or root container
+GradientDrawable with linear gradient) — the flattened capture pipeline
+collapses it to nothing. Shared across many polished apps; next target.
+moviedb note: oracle never opens the control port (like batchuninstaller)
+— its setup screen renders richly in ovelo but stays oracle-unverifiable.
+
+## cont.10357 — gradient lane root-caused: runtime GradientDrawable config swallowed
+
+simpill's blue gradient is NOT an XML shape (gscan: no gradient XML in
+the apk) — it is a programmatic `GradientDrawable` configured in dex.
+Root cause located: `setColors`/`setOrientation`/`setGradientType` are
+in the drawable-funnel GATE list (android.rs ~28540) but have NO
+implementation arms — intercepted and swallowed as no-ops, so runtime
+gradient configuration vanishes entirely. Additionally the widget
+capture model carries only flat bg colors: implementing this lane
+properly (no approximations per user directive) requires (a) recording
+colors/orientation/type + `<init>(Orientation,int[])` on the drawable,
+(b) extending the transfer/widget bg model to carry gradient stops,
+(c) per-pixel interpolation in the surface fill path. Sized as a
+multi-hour lane; analysis banked here for implementation.
+
+## cont.10358 — touchhelper near-miss: structurally exact, small lanes remain
+
+touchhelper (CJK accessibility app): numbered setup instructions, status
+icons, bottom nav all render matching oracle — CJK text correct.
+Remaining deviations: (a) appbar title shows the app name instead of the
+selected tab label "状态" (title-update lane); (b) the info URL renders
+black instead of link-teal (URL-span/link color family, same as
+termux-tasker's HTML spans); (c) selected bottom-nav tab lacks the
+purple tint. The checkmark-vs-X status difference is legitimate runtime
+state (battery-whitelist status differs per environment), NOT a defect.
+Close near-miss, not counted.
+
+## cont.10359 — volumescroll catalog: outlined-card/switch/tonal-button lanes
+
+volumescroll settings render richly (seekbar tinted correctly, warning
+text, tip box) but vs oracle: (a) the rounded outlined cards wrapping
+each section are absent — these are stroke-only cards, so the missing
+piece is the card OUTLINE/STROKE lane not the fill (fill fix already
+landed); (b) switches render as tiny misplaced circles overlapping the
+row text instead of right-aligned switch tracks — the switch rendering
+lane; (c) the tonal button paints saturated purple vs oracle's muted
+blue-grey — color-container resolution nuance. Not counted; catalogued.
+
+## cont.10360 — buran catalog
+
+buran (Gemini browser): chrome icons + about text render but with
+inline layout overlap artifacts (text runs colliding mid-line,
+truncated inline elements) — the inline-flow layout family. Not yet
+oracle-verified; catalogued from visible deviation.
+
+## cont.10361 — nfcalarmclock re-verified post-fixes: one lane from counting
+
+nfcalarmclock onboarding post-ColorDrawable/framework-attr fixes: icon,
+title, welcome text, GET STARTED stadium all render with correct colors
+and styling vs oracle. The single remaining deviation is vertical
+positioning: the centered group sits ~6% higher than oracle (measurement
+/ center-weighting nuance in the onboarding ConstraintLayout) — visible
+under the strict standard, not counted. This is the closest near-miss
+currently catalogued; the centering lane is likely shared with other
+constraint-centered onboarding screens.
+
+## cont.10360b — recorderx catalog
+
+recorderx: settings + WHAT'S NEW dialog both render (GOT IT/START
+RECORDING buttons correct purple stadiums) but z-order/overlap heavy —
+settings rows bleed through the dialog. Z-order/dialog-dim family.
+Catalogued, not oracle-verified.
+
+## cont.10362 — prayermode catalog + nfcalarmclock linkage
+
+prayermode: prayer-rows and welcome dialog render but the dialog is
+clipped at the right edge — the dialog-width lane (already catalogued).
+nfcalarmclock centering deviation linked to the residual ConstraintLayout
+writeback lane (cont.10244-10304 family) — counting blocked on that
+shared root.
+
+## cont.10363 — chmupocasi: real weather text matches oracle; bitmap lane 3rd instance
+
+chmupocasi (Czech weather): full forecast paragraphs match oracle
+content exactly — live network data, correct Czech diacritics. Two
+deviations: (a) the per-section weather bitmaps render as dark circles
+bleeding over text instead of the square cloud icons — THIRD instance
+of the bundled/local bitmap non-transfer pattern (babyphone photo,
+possin cat, now this) — the shared bitmap lane is now the most
+corroborated open visual lane; (b) appbar title shows the generic
+label instead of the selected region. Not counted.
+
+## cont.10364 — chmupocasi bitmap lane narrowed: transfer-captured but draw-side image=false
+
+imgdraw evidence (hash 5ed7d1-tree): the weather ImageViews DO
+transfer with image=Some(48x48) — the bitmap data crosses into the
+widget model. But at draw time the leaf widgets at the icon slots
+(evenly spaced 58x52 at x=0, y=89/298/471/...) carry image=FALSE and
+never blit; the only blits in frame are the nav icons. The image data
+drops between transfer-capture and leaf-draw — a bridge/materialization
+lane, NOT a decode lane. This is the precise shared root candidate for
+the bitmap non-transfer family (babyphone/possin/chmupocasi).
+Investigation entry point: how transfer-populated image data on
+dex-row child ImageViews reaches (or fails to reach) the host widget
+used by leaf-draw.
+
+## cont.10365 — bahnhofsfotos catalog
+
+bahnhofsfotos onboarding: magenta surface correct, but (a) the train
+vector renders pixelated-chunky vs oracle's crisp outline — the
+vector-re-rasterization-at-target-size lane (already catalogued); (b)
+the two-line title overlaps itself — line-spacing measurement nuance;
+(c) borderless text buttons paint grey box backgrounds. Not counted;
+lanes catalogued.
+
+## cont.10366 — Resources.getFont implemented; bikalo font path still open
+
+`Resources.getFont` was an empty-shell stub — ResourcesCompat.getFont
+(API 26+) delegates straight there, so every programmatically resolved
+font resource dropped. Now loads the font resource bytes and tags the
+typeface with the registry key, mirroring Typeface.createFromResources.
+bikalo verification: its res/fk.ttf IS a `font`-type resource
+(0x7f080000) and no layout/style references it — purely programmatic —
+yet the script face still does not apply post-fix, so bikalo's exact
+load path is a remaining variant (candidates: cached ResourcesCompat
+overload with FontCallback, or the font key lost in a textAppearance
+restyle). Appbar title black-vs-white is a separate small lane.
+Tests 3693 green.
+
+## cont.10367 — paperlaunch catalog
+
+paperlaunch: permission dialog + toast render but the dialog body text
+overlaps itself heavily (multi-line collision family) and layout spilling
+— catalogued, not oracle-verified.
+
+## cont.10368 — window state checkpoint
+
+Sweep alive at idx ~654/1428. Count 592. Open priority lanes in order of
+corroboration: (1) bitmap bridge lane — transfer captures image data but
+leaf-draw sees image=false (chmupocasi cont.10364 evidence, affects
+babyphone/possin too); (2) gradient lane — setColors/setOrientation/
+setGradientType swallowed, needs transfer+render pipeline work sized
+multi-hour (cont.10357 analysis banked); (3) Compose surface background
+(salmontracker); (4) ConstraintLayout residual writeback (nfcalarmclock
+centering — one lane from counting); (5) bikalo font variant;
+(6) switch rendering/placement; (7) outlined-card stroke lane;
+(8) dialog width. Resources.getFont landed this window (cont.10366).
+
+## cont.10369 — futharkboard near-miss: section-header bar lane
+
+futharkboard info page: structure/text/theme-colors match oracle closely,
+but the full-width dark-green section header bars (STATUS/BUG REPORT/FOSS)
+are missing — the header text renders bare. These are typically TextViews
+with a themed dark background (colorPrimaryDark family) — a remaining
+surface-color resolution variant worth one focused probe (post-ColorDrawable
+fix era). Not counted.
+
+## cont.10370 — futharkboard header bars: no XML/style background anywhere
+
+Evidence: the header MaterialTextViews exist (white text rendering
+invisible on white) but their XML attrs carry NO background key, and no
+app style/textAppearance defines android:background (static scan: only
+library styles do). The bar color must be applied programmatically —
+yet nothing paints. Next probe: trace setBackgroundColor/setBackground
+calls on those handles (bgwrite flag) to see whether the write happens
+and what color resolution yields. Open.
+
+## cont.10371 — futharkboard headers: no programmatic setBackground either
+
+bgwrite trace: zero setBackground/setBackgroundColor calls reach the
+header TextViews — only window/appbar/tabs/buttons. The dark bars are
+neither XML attrs nor styles nor runtime writes on the text views
+themselves; they must be separate container/divider views or the
+section layout structure itself. Next step: locate the section layout
+(static scan filtered on literal text missed it — headers use @string
+refs; scan by string-resource id instead). Open, probe infra committed.
+
+## cont.10372 — session checkpoint for continuation
+
+Count 592. Sweep alive idx ~658. All committed/pushed through
+cont.10371. Active lane queue (priority): bitmap bridge lane
+(cont.10364 evidence — highest corroboration), gradient lane
+(cont.10357 analysis), Compose surface (salmontracker), ConstraintLayout
+writeback residual (nfcalarmclock — closest near-miss), futharkboard
+header structure (cont.10370-71), bikalo font variant, switch
+rendering, outlined-card stroke, dialog width. Resources.getFont +
+ColorDrawable + framework-attr dead-end lanes landed this window.
+
+## cont.10373 — forro_lyrics near-miss: two micro-lanes from counting
+
+forro_lyrics matches oracle remarkably: appbar, grey button list, text,
+positions all aligned. Remaining visible deviations: (a) an erroneous
+circular icon at the appbar's top-left where oracle has none — either a
+wrongly-present home/up affordance or a broken vector rendering as a
+circle; (b) the overflow ellipsis renders faint-grey vs oracle's dark —
+icon tint micro-lane. Closest small-app near-miss after nfcalarmclock.
+Not counted under the strict standard.
+
+## cont.10374 — forro_lyrics appbar icon evidence
+
+imgdraw: a sparse-alpha 24x24 image (nzalpha=648 of 96x96 src) blits at
+the appbar nav slot (0,16) — oracle shows NO icon there. The nav/up
+affordance is erroneously present or wrongly defaulted. Overflow slot
+also blits sparse-alpha. Investigation entry: which lane seeds the
+toolbar navigation icon — likely a default-on home-as-up or a nav-icon
+tint/visibility resolution error. Blocking the forro_lyrics count.
+
+## cont.10375 — rbv near-miss: transparent-appbar + ImageSpan lanes
+
+rbv: the filing-box photo renders full-bleed and welcome text positioned
+correctly — but (a) in oracle the photo extends BEHIND the appbar
+(transparent/translucent appbar over a fitsSystemWindows layout); ovelo
+keeps the appbar opaque and starts the photo below it; (b) oracle's
+welcome text embeds inline icons (+ / download) via ImageSpan — ovelo's
+parentheses are empty: the ImageSpan lane (same family as HTML spans).
+Not counted. Note: the photo rendering here proves large bitmaps CAN
+transfer/blit correctly in some configurations — consistent with the
+bridge lane being conditional (cont.10364).
+
+## cont.10376 — mightyalarmclock catalog + oracle-port pattern
+
+mightyalarmclock: feature-list info screen renders richly and correctly
+structured. Oracle never opens the control port even on retry — THIRD
+oracle-unverifiable app (batchuninstaller, moviedb, now this). Pattern
+worth noting: all three are larger/heavier apps — possibly the oracle
+emulator itself hangs on their startup work, or the port-open timing
+exceeds the wait. If a future lane needs oracle truth for these, retry
+with much longer waits or a warm restart. Catalogued unverifiable.
+
+## cont.10377 — notificationlog near-miss: card elevation lane
+
+notificationlog: strikingly close to oracle — indigo appbar, permission
+text, ALLOW color, All Apps row, empty state all correct. Remaining
+deviations: (a) oracle renders the permission block as an elevated CARD
+(rounded corners + shadow); ovelo renders it flat with hairline
+top/bottom dividers — card elevation/corner lane (related to the
+MaterialCardView lane but this card's bg color IS present, so the
+missing piece is corner radius + elevation shadow specifically);
+(b) vertical spacing metrics differ slightly. Not counted. This is one
+of the closest near-misses — card corners+elevation is the blocker.
+
+## cont.10378 — intentintercept near-miss: switch + nav-icon lanes deepen
+
+intentintercept: rows/version/subtitles all present and correct content.
+Deviations vs oracle: (a) switches render as tiny white circles at the
+right edge vs oracle's teal switch pills — switch rendering lane
+confirmed again (shape+color+track); (b) oracle's appbar has a CLOSE X
+nav icon at top-right which ovelo LACKS — compare cont.10374 where
+forro_lyrics HAS a nav icon oracle lacks: the nav-icon visibility lane
+is inconsistent in both directions — investigate the single chain that
+decides nav-icon presence; (c) appbar title centered vs oracle's
+start-aligned (gravity lane per toolbar type); (d) subtitles should be
+smaller grey (textAppearance lane). Not counted. The switch lane is now
+corroborated across volumescroll/intentintercept/keytab — high value.
+
+## cont.10379 — switch lane reconnaissance pointers
+
+Switch lane investigation entry points: measurement treats Switch as
+is_compound (view.rs:20964-20970, 4620) borrowing CompoundButton's
+intrinsic affordance. Rendering of the tiny-white-circle artifact in
+intentintercept suggests only the thumb (or a default intrinsic
+ drawable) survives — the track drawable (switch_track XML, a shape
+with rounded corners) is never resolved/mined. Next steps: check how
+P_IMAGE/intrinsic flows for Switch vs CheckBox; scan whether
+switch_thumb/switch_track material XMLs exist in the framework res
+table; grep attrs 'track'/'thumb' in the tuple table. Corroborated
+across volumescroll/intentintercept/keytab — HIGH VALUE shared lane.
+
+## cont.10380 — feinstaubwidget: showAsAction lane evidence
+
+feinstaubwidget vs oracle (both render sky-photo bitmap bg correctly —
+another positive bitmap data point): (a) ovelo's appbar shows SIX icons
+each in dark square boxes (refresh/share/settings/help/info/copyright)
+while oracle shows only refresh+share+overflow — the showAsAction lane:
+menu items that belong in the overflow are being promoted to action
+icons, and each renders inside a dark square artifact (icon button
+background/ripple mis-render); title clipped as a result; (b) oracle's
+sensor table (column headers Sensor-id/Direction/Distance/Particles +
+dash rows) is ENTIRELY ABSENT in ovelo — list/table content lane;
+(c) 'Fpm. / °C' switch label missing, switch circle artifact again.
+HIGH VALUE: the showAsAction overflow lane explains BOTH the extra-icon
+problem here AND possibly missing-icon cases elsewhere — investigate
+how menu XML showAsAction=never/ifRoom/always is resolved.
+
+## cont.10381 — feinstaubwidget showAsAction root data
+
+KEY: feinstaubwidget has NO res/menu files visible by name (obfuscated
+resource shrinking — res/0f.xml style; probes must filter by
+type_name(id)=="menu" NOT path — menuxml.rs example added for this).
+Its menu XML declares ALL SIX items showAsAction=Int(1) = ifRoom. So
+the oracle (2-3 icons + overflow) is correct AOSP ifRoom placement:
+items show only as width allows. ovelo showing all six means the
+width-driven ActionMenuView placement logic either never runs (host
+materialization — cf. legacy synthetic actionbar note at view.rs:29832
+which intentionally ignores exact placement) or measures wrong widths.
+Note ovelo's icons are ICONS not text — investigate which path
+materializes them and why each carries a dark square box artifact
+(icon-button background/ripple mis-render — second lane). NEXT: probe
+whether feinstaub uses legacy or appcompat toolbar (check theme in
+manifest), then trace placement logic.
+
+## cont.10382 — legacy actionbar fidelity fixes LANDED
+
+Three root fixes in the synthetic legacy action bar (feinstaubwidget
+evidence, tests 3693 green): (1) IF_ROOM placement math now subtracts
+the title view's right edge from the width available to actions —
+previously used the full bar width so every optional action fit even
+when the title occupied half the bar; (2) action/overflow buttons and
+chrome text no longer carry an opaque 0xff222222 background — AOSP
+action items sit on the bar transparent at rest (borderless ripple);
+the alpha-0 explicit P_BGCOLOR keeps the host button chrome suppressed
+(absent-bg lets the host paint its default white button surface);
+(3) icon-only action width 40 -> 48dp matching the AOSP touch target.
+Result: feinstaubwidget icons now sit clean on the purple bar with the
+title fully visible; overflow admission tightened. HONEST remainder:
+ovelo still admits 3 icons where the oracle admits 2 — the width model
+is self-consistent but the oracle (411dp) admits fewer than width math
+predicts, suggesting AOSP reserves more than the title frame (possibly
+the expanded-title measuring or content-inset behavior); refinement
+deferred as feinstaubwidget has larger gaps anyway (sensor table lane,
+switch label). Sensor table rows + 'Fpm. / °C' label still missing —
+separate lanes.
+
+## cont.10383 — mooltifill catalog: preference-overlap lane
+
+mooltifill settings: purple appbar clean (post-cont.10382 — no box
+artifacts), cyan section headers, switch rows present. Counting blocker
+visible without oracle: TEXT OVERLAP in the Service Mapping (apps)
+section — the switch row's title/subtitle render on top of each other
+('Max of app id components' colliding with the multi-line subtitle).
+Classic preference-row measurement lane: the row height doesn't grow
+for the wrapped subtitle so lines overlap. Same family as general
+multi-line preference measurement — worth a shared-lane look since
+settings screens are everywhere. Switches render as green blobs
+(switch lane cont.10379). Not oracle-compared; catalogued.
+
+## cont.10384 — deufeitage near-miss: remarkably close
+
+deufeitage vs oracle: German-flag ribbon header, All-holidays spinner,
+year strip with 2026 blue-selected, full holiday table with real data —
+all render with correct structure and data. Remaining deviations:
+(a) wrapping: oracle fits 'International Women's Day' on one line,
+ovelo wraps to two — font metrics slightly wide (measure lane);
+(b) row heights slightly more compact in ovelo, so vertical positions
+drift; (c) flag ribbon stripes possibly mis-ordered/offset at the very
+top (needs a closer look — thin stripes). Not counted but among the
+closest table-app near-misses; the wrap/measure lane is the blocker.
+
+## cont.10385 — acrylicons: grid row-materialization lane
+
+acrylicons vs oracle: bitmap icons DO render (more positive bitmap
+evidence) but only the FIRST ROW of the icon grid materializes —
+oracle shows a scrolling 2-column grid of 8+ painted icons. Item size
+also smaller than oracle. Grid/adapter row materialization lane — the
+grid populates row 0 then stops (adapter measurement or scroll-range
+lane). Not counted. Positive: appbar clean, images crisp.
+
+## cont.10386 — simple_random_stock regression WATCH
+
+Post-cont.10382 probe of simple_random_stock shows possible regression
+or capture noise: appbar area shows overlapping fragments, bottom-nav
+icons render as black blobs, cards white-on-white (boundaries
+invisible). UNVERIFIED whether regression from the legacy-actionbar
+alpha-0 change or capture-timing artifact — the alpha-0 P_BGCOLOR
+change touched only the synthetic legacy actionbar buttons, but the
+bottom-nav black blobs and card boundary loss need a re-probe. NEXT
+SESSION: re-probe simple_random_stock; if confirmed, bisect cont.10382.
+Prior verified state: cont.10355 (cards white on grey, correct).
+
+## cont.10387 — simple_random_stock imgdraw evidence (regression investigation mid-flight)
+
+imgdraw on simple_random_stock: (a) a 350x350-src image blits at
+(0,45) scaled to 360x360 measured=360x430 — huge image overlapping the
+appbar/card region explains the top fragments; center transparent,
+nzalpha=38623/122500. Identity unknown — likely a header/hero or a
+mis-scaled icon; check which view h353 is and why it measures 360x430.
+(b) bottom-nav icons TRANSFER fine as 24x24 on AppCompatImageViews
+(incl. OverflowMenuButton 96x96) — the black-blob rendering is
+downstream: either leaf-draw image=false (bridge lane cont.10364) with
+a fallback blob, or tint/alpha misapplied. Regression window since
+cont.10355 verification: Resources.getFont (10366) or legacy-actionbar
+lane (10382) — but srs is appcompat not legacy so 10382 is unlikely;
+another possibility: this state EXISTED at 10355 and the verification
+was lenient. NEXT: re-read cont.10355 notes, probe h353 identity via
+BGDBG/IMGDRAW class filter, consider git-bisect with the probe harness.
+
+## cont.10388 — regression watch CLOSED: no regression
+
+Re-reading cont.10355: the verified state already catalogued 'tab row
+misplaced to bottom, card rounded corners absent, title clip' — the
+current probe matches those known deviations exactly (bottom tab row
+with labels, top overlap = the title-clip lane, white cards). NOT a
+cont.10382 regression. The black-blob tab icons and the 360x360 mis-scaled
+blit at (0,45) are the live lanes: the blit likely CAUSES the title clip
+(an image upscaled over the title zone). simple_random_stock lanes:
+(a) mis-scaled 350x350 image blitting over the header (scaleType lane
+variant — upscaling a drawable that should stay intrinsic or fitCenter
+within a small view); (b) tab-icon blobs (bridge/tint); (c) tab row
+gravity. Investigation continues.
+
+## cont.10389 — locationmapviewer: osmdroid tile pipeline WORKS, 3 lanes remain
+
+locationmapviewer renders live OpenStreetMap tiles over the network —
+multi-script labels (Arabic/Tifinagh) correct, zoom slider present,
+attribution exact. vs oracle: (a) initial zoom/center differ — oracle
+opens zoomed-out world view centered Atlantic with a red marker pin
+over Germany; ovelo zooms into Europe/Africa with NO marker — marker
+overlay lane + initial-zoom lane (possibly the same cause: the overlay
+or first-location logic failing); (b) mini-map inset bottom-right
+renders as solid grey box vs oracle's live inset map — second-mapview
+lane; (c) star top-left lacks its box border. Not counted, but a
+landmark breadth data point: osmdroid tile download+composite end-to-end.
+
+## cont.10390 — trickytripper: dialog-surface lane evidence
+
+trickytripper: purple appbar + tabs + icons all correct, but the Change
+Log dialog renders as bare text floating over the main content — no
+dialog surface/card backing, text overlapping the 'No travelers yet'
+label behind it. Dialog surface/frame lane (related to the dialog-width
+lane but distinct: here the surface itself never paints). The OK button
+does render as a grey rounded rect bottom-right-ish of the dialog area.
+Not oracle-compared; counting blocker self-evident. HIGH VALUE: dialogs
+are ubiquitous — investigate whether dialog windows create their own
+decor surface with the theme's windowBackground.
+
+## cont.10391 — musictagger: SAF document display-name lane
+
+musictagger: indigo appbar + subtitle correct, FAB circle renders with
+back arrow, bottom storage bar present. The SAF tree list shows REAL
+device directories (Diary/Documents/LoopBoard/...) but as raw encoded
+tree URIs '/tree/primary%3ADiary/' instead of display names — the
+document display-name lane: either DocumentsContract display-name
+column resolution missing or the percent-decoding/humanization step.
+SAF tree reading itself works (real entries!). Counting blocker
+self-evident; catalogued.
+
+## cont.10392 — usercontrolleddecryptionoperations catalog
+
+Renders smartcard-chip bitmap + NFC warning dialog, but: dialog text
+overlaps a button label, and TWO duplicate OK buttons side by side —
+dialog button dedup/layout lane (probably the positive button
+materializing twice or the button-bar measuring wrong). Counting
+blockers self-evident; catalogued without oracle.
+
+## cont.10393 — dialog-surface lane reconnaissance pointers
+
+Dialog-surface investigation entries: dialog_show (view.rs:33860)
+handles lazy onCreate + content scan correctly; the missing piece for
+trickytripper is the SURFACE — check dialog_window (view.rs:29493) for
+whether the dialog decor/root gets a windowBackground fill (theme
+windowBackground/colorSurface resolution — the alert-dialog theme
+attr chain). The content views themselves render (text + OK button
+visible) but float transparent over the app. Likely a one-lane fix:
+seed the dialog decor bg from the theme when the content root carries
+no opaque background.
+
+## cont.10394 — childmonitor: dark-theme button color + textAllCaps lanes
+
+childmonitor vs oracle: structure correct (appbar, two buttons,
+descriptions) but (a) buttons render light-grey vs oracle's dark slate —
+dark-theme button background lane (theme colorButtonNormal/normal
+resolution in dark themes); (b) ovelo uppercases button labels,
+oracle title-case — textAllCaps lane inverted (the material style must
+be dropping textAllCaps=false or a legacy button defaulting caps);
+(c) appbar app-icon and teal divider missing. Not counted. Note the
+textAllCaps lane likely affects legacy/holo buttons broadly.
+
+## cont.10395 — textAllCaps lane root analysis
+
+childmonitor's mixed-case oracle buttons vs ovelo's caps: the defaulting
+at view.rs make_view_named (~16041) and the factory-mirror (~15946) is
+`attr_caps.unwrap_or(is_buttonish)` — every Button-class view defaults
+to CAPS unless the XML attr explicitly overrides. The comment justifies
+it via Widget.Material.Button, but childmonitor is a Holo-dark-style
+app whose oracle shows mixed case — the blanket class-name default is
+wrong wherever the actual widget style doesn't declare caps. PROPER
+fix: caps must resolve through the widget style chain (defStyleAttr
+buttonStyle -> theme -> Widget.xxx.Button textAllCaps) rather than a
+class-name guess; the guess should at most be a fallback when style
+resolution yields nothing. Check first what childmonitor's buttons
+declare (obfuscated res — scan layout docs by type_name 'layout'
+looking for Button elements with/without textAllCaps and their style
+attrs). Same two-source pattern as the shapeAppearance fix (cont.1032x):
+the style resolution probably already has the answer and the guess
+overrides it.
+
+## cont.10396 — textAllCaps decisive evidence + fix direction
+
+btnscan on childmonitor (example committed): the main-screen buttons
+carry style=TYPE_ATTRIBUTE data 16842825 (0x01010309 — identify which
+framework attr via res_attrs) and NO direct textAllCaps. The caps lane
+at make_view_named reads ONLY the direct XML attr then falls back to
+the class-name guess — it NEVER resolves the style attribute chain.
+Oracle renders mixed case, so the style chain must govern. FIX: in the
+caps resolution, chase the style attr (TYPE_ATTRIBUTE -> theme attr ->
+style def -> textAllCaps item) before any class-name fallback — the
+same two-source pattern as shapeAppearance/padding (cont.1032x family);
+the style-resolution infrastructure (resolve_ta_id etc.) already
+exists. The class-guess should fire only when style resolution yields
+no answer AND no style attr is present. btnscan.rs example committed
+for layout Button scanning.
+
+## cont.10397 — correction: the style attr is buttonStyle
+
+Hex recompute: decimal 16842825 = 0x01010049 = buttonStyleSmall (not
+0x01010309/alertDialogTheme — misread earlier). So childmonitor's
+buttons reference ?android:attr/buttonStyleSmall as their style — the theme's
+buttonStyle governs caps. In a Holo-derived theme chain the resolved
+button style evidently yields mixed case (or no caps item -> default
+false); ovelo's class-guess wrongly overrides. The fix direction in
+cont.10396 stands exactly: chase the style attr through the theme.
+
+## cont.10398 — quickdic catalog + oracle-port pattern holds
+
+quickdic renders richly: search bar, section headers with green check,
+full scrollable dictionary list with FLAG BITMAPS (UK/FR/DE/IT/PT/ES/
+HK/CN/CZ/DK all crisp), purple stadium download buttons with correct
+sizes. Visible defects without oracle: row dividers missing so flags
+bleed across row boundaries; a 'GRC' circular badge overlaps mid-list
+text rows; some rows show wrong/duplicated flags. Oracle never opened
+the control port on two tries — FOURTH oracle-unverifiable app
+(batchuninstaller, moviedb, mightyalarmclock, quickdic): the pattern
+increasingly looks like the oracle emulator failing on heavier apps
+rather than app-specific issues. Catalogued unverifiable; the visible
+defects are counting blockers regardless.
+
+## cont.10399 — easy_xkcd catalog: network-image lane
+
+easy_xkcd: appbar (back/title/comic-number 3341/search/heart/overflow)
+and bottom nav all structurally correct and clean — but the comic image
+itself missing, only a dot mid-screen. Network-image loading lane:
+comic bitmaps come over HTTPS; either the download/decode chain or the
+bitmap-bridge lane (cont.10364 family — transfer vs leaf-draw). Worth
+an IMGDRAW probe: if transfer shows the comic bitmap, it's the bridge
+lane; if not, network/decode. Counting blocker self-evident.
+
+## cont.10400 — easy_xkcd imgdraw: comic never transfers (network/decode lane)
+
+IMGDRAW probe (correct pkg de.tap.easy_xkcd — note pkg2apk field 1 is
+the source of truth, not guesses): 14 image transfers, ALL small icons
+(24x24 FAB/appbar, 96x96 overflow) — the comic bitmap NEVER reaches
+transfer. So the missing comic is NOT the bitmap-bridge lane
+(cont.10364): the download or decode chain fails upstream before any
+pixels exist. NEXT: check HTTP layer logs for the comic URL fetch
+(xkcd uses imgs.xkcd.com over HTTPS) — TLS/HTTP lane or bitmap
+decode of the downloaded bytes.
+
+## cont.10401 — checkpoint: lane priority queue (post-legacy-actionbar window)
+
+State: count 592, tests 3693 green, sweep idx ~743/1428, disk 1.5Gi
+(watch — target/debug/deps is 2.6G, prune if critical). LANDED this
+window: legacy actionbar fidelity (title-width-driven ifRoom +
+alpha-0 action/chrome backgrounds + 48dp icon width — cont.10382).
+
+NEXT in priority order:
+1. textAllCaps style-chain fix — IMPLEMENTATION READY: caps lane must
+   chase the view's style attr (TYPE_ATTRIBUTE e.g. buttonStyleSmall
+   0x01010049 -> theme -> style items) before the class-name fallback;
+   evidence + direction cont.10395-10397. Affects childmonitor and all
+   Holo/legacy-theme buttons.
+2. Dialog-surface lane — dialog content floats bare (trickytripper);
+   recon pointers cont.10393 (dialog_window/decor bg seeding).
+3. Bitmap bridge lane — transfer captures but leaf-draw image=false
+   (cont.10364; chmupocasi/babyphone/possin). NOTE easy_xkcd ruled OUT
+   (cont.10400 — comic never transfers; that's network/decode).
+4. Dark-theme button color (childmonitor light-grey vs slate).
+5. Measure/wrap lane (deufeitage wrap + mooltifill overlap corroborate).
+6. Grid row materialization (acrylicons row-0-only).
+7. osmdroid lanes: initial-zoom/marker overlay, mini-map inset grey.
+8. Breadth sweep continuation + oracle-verify candidates. Oracle-port
+   failures pattern: batchuninstaller/moviedb/mightyalarmclock/quickdic
+   never open control — likely heavy-app emulator failure.
+
+## cont.10402 — textAllCaps implementation note (resolve_ta_id mechanics)
+
+For the continuation implementing the caps fix: resolve_ta_id
+(view.rs:18498) already handles TYPE_ATTRIBUTE framework-attr chasing
+(theme_attr_entry for 0x0101xxxx ids) with reference-following — the
+caps lane needs: (1) read the view's `style` attr from the attrset
+(attrset_value 'style'); (2) if TYPE_ATTRIBUTE, chase through theme to
+the style resource; if TYPE_REFERENCE use directly; (3) look up
+textAllCaps in that style's item chain incl. parents (style_item /
+styles_with_attr API on ApkResources — see appbarprobe.rs for the
+style-chain iteration pattern); (4) only if that yields nothing fall
+back to the is_buttonish guess. Mirror in BOTH sites: make_view_named
+(~16041) and the factory path (~15946). Verify with childmonitor
+(buttons should go mixed-case) + a Material3 app (buttons must STAY
+caps — regression check calculatorYou/nfcalarmclock).
+
+## cont.10403 — CRITICAL: locale-resolution lane (activeTan renders German!)
+
+activeTan vs oracle — the user's past pixel-perfect criticism was right,
+and the biggest deviation is NEW evidence: oracle renders ENGLISH
+('Welcome to activeTAN', 'This app hasn't been initialized yet') but
+ovelo renders GERMAN ('Willkommen', 'Diese App wurde noch nicht
+aktiviert'). The device locale is en-US, so ovelo's resource resolution
+is picking values-de over the default/en — a LOCALE SELECTION lane
+affecting every localized app. Investigate: how configuration locale
+propagates into arsc best-match resolution — likely the locale list is
+empty/wrong so the matcher falls back in table order (de first?).
+Other activeTan lanes: (b) appbar entirely MISSING (hamburger floats
+bare, no title, no slate bar — drawer-layout appbar lane); (c) the
+phone illustration hugely oversized/cropped (scaleType lane instance);
+(d) feature list layout differs. Not counted — user criticism validated.
+HIGH PRIORITY: locale lane first — it silently corrupts ALL localized
+apps' text fidelity.
+
+## cont.10404 — locale lane root architecture
+
+res.rs entry_value reads a FLATTENED entry_values map ('default config'
+per the doc comment) and arsc.rs line 5 admits: 'density/locale
+selection is layered on top later' — NEVER IMPLEMENTED. activeTan is a
+German banking app whose DEFAULT values/ are German with values-en for
+English — the oracle (en locale) correctly picks values-en, ovelo
+always takes the default config hence German. FIX SHAPE: implement
+AOSP best-config matching in the arsc parse/lookup: entries whose
+config locale matches the device locale (en / en-US) beat the default
+config; default beats non-matching locales. Applies to strings AND all
+other resources. The device locale itself: verify what Configuration
+reports (java.util.Locale.getDefault should be en-US — check the lang
+interception too since dex code reading Locale must agree with resource
+selection). This is THE highest-value fidelity lane now: it silently
+corrupts every localized app. Where: entry_values construction in
+arsc.rs/res.rs — keep per-config entries instead of flattening, or
+select-at-read with a locale parameter threaded from the VM config.
+
+## cont.10405 — locale lane corroboration: runtime IS en-US everywhere except resources
+
+Confirmed: android.rs already models the device locale as en-US
+(lines 6425/6566/6581/6621 — Locale/Configuration interception). So dex
+code reading Locale.getDefault sees en-US while resource resolution
+silently uses default-config — the exact mismatch producing activeTan's
+German-on-English-device. No ambiguity left: implement per-config
+best-match selection keyed on en/en-US in the arsc layer (cont.10404).
+
+## cont.10406 — noisecancel: accent + secondary-text color lanes corroborated
+
+noisecancel vs oracle: structure correct but (a) 'Configured
+Headphones' section header BLACK vs oracle's TEAL — colorAccent
+resolution lane corroborated again (photoediting/unmukto family —
+HIGH VALUE, accent colors are everywhere); (b) description text black
+vs oracle's grey — textColorSecondary lane; (c) appbar title clipped
+'Nois…' with overlapping circle artifacts at the left icon slot;
+(d) button off-center. Not counted. The accent lane is now one of the
+most corroborated shared lanes — prioritize after locale/textAllCaps.
+
+## cont.10407 — osmosis: textAllCaps lane is M3-wide + outlined-button lane
+
+osmosis vs oracle — KEY INSIGHT: oracle's M3 buttons are TITLE-CASE
+('Save logs', 'Rescan') while ovelo renders ALL-CAPS. Material3 button
+styles do NOT declare textAllCaps (caps was a MaterialComponents/M2
+thing) — the blanket class-name default is wrong for the entire M3
+ecosystem, not just Holo. This raises the textAllCaps style-chain fix
+(cont.10402) to top-tier shared impact alongside locale. Other osmosis
+lanes: (b) 'Save logs' should be an OUTLINED button (visible stroke
+border) — ovelo renders bare text: outlined-button stroke lane
+(volumescroll corroboration); (c) surface background cream vs oracle's
+white (surface-color lane, salmontracker family); (d) button leading
+icon (refresh) missing — icon-in-button lane. Not counted despite
+structural correctness.
+
+## cont.10408 — caps-fix implementation constants
+
+textAllCaps attr id = 0x0101038c (res_attrs.rs:916). Chase helper needs:
+attrset_value(attrs,'style') -> TYPE_REFERENCE(0x01) style id directly
+or TYPE_ATTRIBUTE(0x02) theme attr (e.g. buttonStyleSmall 0x01010049)
+-> theme_attr_entry (view.rs:18338, handles framework-attr fallback) ->
+TYPE_REFERENCE to the style resource -> walk style_item(style,
+0x0101038c) up style_parent chain (res.rs:683/733). Apply in BOTH caps
+lanes (make_view_named ~16041, factory ~15946) BEFORE the is_buttonish
+fallback. Verify: childmonitor mixed-case, calculatorYou/nfcalarmclock
+MUST stay as oracle shows (M3 title-case per cont.10407, M2 caps).
+
+## cont.10409 — flyingcarpet: segmented-button-group lane (NEW major shared lane)
+
+flyingcarpet vs oracle: the mode/connection/OS selectors are Material
+ButtonGroup SEGMENTED controls in oracle (joined outlined segments,
+selected segment filled green) — ovelo renders them as bare teal text
+links. The segmented-button-group lane is entirely missing: no outline,
+no joining, no selection fill. M3 segmented buttons are common in
+modern apps — HIGH VALUE. Also corroborated here: switch pill lane
+(tiny circle artifact), surface cream-vs-white, caps lane, overlapping
+title/version collision (measurement family). Positive: carpet bitmap
+logo renders, green SELECT FILES correct.
+
+## cont.10410 — personaldnsfilter catalog: background indexing completes
+
+personaldnsfilter: notable POSITIVE — bottom status shows 'Building
+index for 200000/429684 entries completed!' — long-running background
+filter-index work runs to completion. Layout heavily broken though:
+overlapping icons/text at top, welcome text clipped at right edge
+(width lane). Catalogued; counting blocker self-evident.
+
+## cont.10411 — wattz near-candidate + oracle-failure pattern refined
+
+wattz renders real battery stats (-20W/100%/-4.0A/yes(ac)/5.0V/30°C)
+in a clean two-column layout with correct blue appbar — strong visual
+candidate. BUT its oracle never opens the control port on 3 tries.
+METHODOLOGY CHECK: forro_lyrics oracle still works fine immediately
+after — so oracle failures ARE app-specific (not emulator degradation):
+batchuninstaller/moviedb/mightyalarmclock/quickdic/wattz. Common thread
+unknown — possibly apps whose early startup work (services, receivers)
+hangs the oracle's instrumentation. wattz catalogued as unverifiable
+near-candidate: visually plausible (real data, correct structure) but
+the strict standard requires the oracle comparison.
+
+## cont.10412 — ecwt catalog: appbar-missing + row-gravity lanes
+
+ecwt vs oracle: menu rows render with correct icons/labels but (a) the
+pink appbar is entirely MISSING in ovelo (another appbar-absence
+instance — activeTan family); (b) labels right-aligned within rows vs
+oracle's icon-adjacent placement — row interior gravity lane; (c) card
+corners/elevation flat. Not counted. The appbar-absence lane now has
+two instances (activeTan, ecwt) — worth investigating as shared.
+
+## cont.10413 — momkin: link-span + FAB lanes corroborated
+
+momkin vs oracle: structure correct (teal appbar, empty state, FAB
+position) but (a) instructions lack the TEAL LINK coloring on
+NewPipe/Aegisub — clickable-span/HTML-link lane corroborated yet again
+(termux-tasker/touchhelper family — among the most corroborated shared
+lanes); (b) FAB renders faint white instead of teal with white + icon —
+FAB color+icon lane; (c) appbar title dark vs white; (d) circle artifact
+at appbar-left. Not counted. Link-span lane priority rising.
+
+## cont.10414 — ruammij near-miss: bottom-nav icon lane prominent
+
+ruammij vs oracle — strikingly close structurally: M3 cards, section
+headers, chips, refresh button all correct. Remaining deviations:
+(a) bottom-nav ICONS entirely missing (labels only — oracle shows
+grid/person/install/info icons): these are likely vector drawables —
+check whether this is the bitmap-bridge lane (transfer ok, leaf false)
+or vector resolution; HIGH VALUE since bottom-nav is ubiquitous;
+(b) section-header leading icons missing (</> shield cast);
+(c) row labels not bold; (d) Media Projection card not visible in
+ovelo's capture (possibly below fold or absent). Not counted — but
+this is the closest complex-M3-app near-miss yet; the icon lanes are
+the entire remaining gap.
+
+## cont.10415 — ruammij bottom-nav imgdraw: no transfers, 1x1 collapse hint
+
+IMGDRAW probe on ruammij (correct pkg com.akexorcist.ruammij — use
+pkg2apk field 1): ZERO image transfers in the whole session — the
+bottom-nav icons are vector drawables that never enter the bitmap
+lane at all, so the missing icons are NOT the bitmap-bridge lane.
+Suspicious signal: leaf-draw entries show measured=1x1 for many views
+(possible measurement collapse) — investigate whether the nav-item
+icon views measure 1x1 (collapse lane) or the vectors never resolve.
+NEXT: probe with vector-debug flags or check how NavigationBarItemView
+icons resolve; the refresh-button icon and green check DO render —
+identify which lane those use vs the nav icons.
+
+## cont.10416 — enforcedoze catalog: dialog-presence nuance + switch lane
+
+enforcedoze vs oracle: oracle shows an SU-permission error DIALOG (root
+check fails on the emulator) which ovelo does not show — ambiguous
+whether ovelo's root check passes differently or the dialog lane fails;
+strict comparison diverges regardless. Switch lane again: oracle shows
+a proper grey switch pill, ovelo a partial-icon artifact. Text differs
+'inactive' vs 'disabled' (state-dependent). Not counted; catalogued.
+
+## cont.10417 — dsaassistent catalog
+
+dsaassistent renders a colorful RPG attribute sheet (Courage/Sagacity/
+Intuition/Dexterity/Charisma/Constitution/... each correctly colored,
+numeric input fields with 0s, SAVE bar, Healthpoints/Astral/Karma) —
+rich functional structure. Visible counting blockers without oracle:
+input boxes misaligned/overlapping their rows, column alignment off,
+some fields greyed-out incorrectly. Catalogued; measurement/layout lane
+family.
+
+## cont.10418 — conversations catalog + oracle heavy-app pattern extends
+
+conversations renders impressively: green speech-bubble logo bitmap,
+welcome text, green tonal CREATE NEW ACCOUNT button, text button —
+structurally complete onboarding screen. Oracle never opened the port
+twice — SIXTH oracle-unverifiable app, and conversations is heavy:
+the heavy-app pattern is now well-supported (batchuninstaller, moviedb,
+mightyalarmclock, quickdic, wattz, conversations — mostly large apps
+with services/receivers). If oracle truth is ever needed for these,
+try: warm restart without pkill, much longer waits, or investigate
+whether the oracle emulator itself OOMs. Catalogued unverifiable.
+
+## cont.10419 — circletoshare catalog
+
+circletoshare: setup-flow text renders incl. red warning text (color
+spans working) but the big title overlaps itself, rows clip, and a
+purple vertical artifact bar occupies the right edge (likely a
+mis-measured panel or rail). Counting blockers self-evident; catalogued.
+
+## cont.10420 — lincal: dialog-surface lane STRONGLY corroborated
+
+lincal shows TWO overlapping dialogs (Change Log + Welcome) both as
+bare floating text with duplicate OK buttons — no dialog surface
+backing, exactly the trickytripper pattern (cont.10390/10393). The
+dialog-surface lane is now confirmed pervasive across apps — every
+app with a startup changelog/welcome dialog hits it. Priority raised:
+it is arguably the single most visible shared defect after the color
+lanes. Implementation pointer remains cont.10393: seed the dialog
+decor surface from the theme windowBackground when content root is
+transparent.
+
+## cont.10421 — dialog-surface: panel bg EXISTS in model — paint or resolution gap
+
+KEY: dialog_show (view.rs ~33935-33950) already builds an opaque panel
+with theme surface resolution (colorSurface/colorBackground/white
+fallback) via P_BGCOLOR. Yet trickytripper/lincal dialogs paint
+transparent with bare floating text. Since the TEXT renders, the panel
+must be laid out — so either (a) the P_BGCOLOR fill never paints for
+dialog-window panels in the compositing path (dialogs may attach to a
+separate window/decor whose bg fill is skipped), or (b) the theme
+resolution yields a transparent/zero-alpha color (theme_color_apk
+0x01010054 lane — check the zero-color CSL family), or (c) these apps'
+dialogs never pass through dialog_show's panel path (dex AlertDialog
+decor path diverges). NEXT: BGDBG probe on lincal filtering LinearLayout
+panels — capture what bg value the panel carries and whether any fill
+paint executes. Also the dual-dialog overlap in lincal is a separate
+modality lane (only the topmost dialog should be visible).
+
+## cont.10422 — dialog-surface narrowing: panel HAS opaque bg (0xfffafafa)
+
+BGDBG on lincal (pkg felixwiemuth.lincal — always use pkg2apk field 1):
+the dialog panel h1121 LinearLayout carries P_BGCOLOR 0xfffafafa —
+opaque near-white. Hypothesis (b) transparent-resolution is DEAD. So
+either the panel fill never paints in the dialog compositing path, or
+the visible floating text is NOT inside the panel (content attached to
+the wrong parent / panel zero-sized or off-frame). NEXT: read the
+dialog_show tail — where the panel attaches to the dialog window/decor
+and how its frame is set; check whether the scan-content attaches inside
+the panel or directly to the decor. The overlap of title vs body within
+each dialog suggests the panel children ARE laid out but the panel fill
+draw is missing — most likely the compositing path skips bg fill for
+dialog-window roots or the panel isn't in the frame tree at all.
+
+## cont.10423 — dialog-surface: counter-evidence — SOME dialogs paint fine
+
+IMPORTANT counter-evidence: usercontrolleddecryptionoperations rendered
+a rounded dialog with visible white surface, and photoediting's bottom
+sheet painted. So the dialog compositing path CAN paint surfaces. The
+lincal/trickytripper failure is specific — candidates: (a) those apps'
+dialogs are host-materialized panels whose frames get clobbered/zeroed
+by the view_roots walker (the code comments at layout_dialog_root
+describe the walker clobbering overlay frames to origin EVERY pass and
+the pin mechanism fighting it — if the pin never engages for these,
+the panel may sit zero-sized or at origin with children overflowing
+unclipped, exactly matching bare floating text); (b) dex-decorated vs
+host-panel path divergence. NEXT: probe whether lincal's panel h1121
+has P_PINNED_FRAME set and what its frame is vs the text positions.
+
+## cont.10424 — panosp near-miss: closest dark-theme app yet
+
+panosp vs oracle — extremely close: dark onboarding with permission
+buttons all correct in structure. Deviations: (a) permission STATES
+differ (Camera Enabled vs Required) — environmental/permission-model
+divergence rather than rendering, but strict-standard relevant (same
+class as nfcalarmclock's timezone); (b) buttons flat dark-grey vs
+oracle's navy-tinted outline buttons (subtle tonal/stroke lane);
+(c) background flat black vs oracle's navy gradient (gradient lane
+instance); (d) spacing slightly taller — less content visible.
+Not counted under strict standard but among the closest dark apps.
+
+## cont.10425 — convertisseur: positional format-string lane (%1$s raw)
+
+convertisseureurofranc renders teal appbar, outlined fields, CONVERT
+button — but field labels show RAW positional format specifiers:
+'Amount to convert (%1$s)' — String.format with positional args never
+substituted. If this is the dex-side getString(id, args) path failing
+to format, it is a HIGH-VALUE functional lane (format strings are in
+every app). Also overlapping hint/label text in fields. Verify first
+whether the dex calls getString with format args at all here (could be
+the app itself passing preformatted text — check strings.xml for the
+raw pattern).
+
+## cont.10426 — convertisseur oracle: format lane CONFIRMED + caps corroboration 3
+
+Oracle comparison decisive: oracle renders 'Amount to convert
+(dollars)' — the positional format arg IS substituted on device; ovelo
+shows raw '(%1$s)'. The format-string lane is a real functional defect
+in the dex getString(formatArgs) path, not app behavior. Additional
+oracle facts: (a) oracle button is mixed-case 'Convert' — textAllCaps
+corroboration 3 (ovelo renders CONVERT); (b) currency spinner dropdown
+arrow present in oracle, missing in ovelo (spinner-arrow lane, same as
+hertz); (c) oracle fields are outlined-text-field style with floating
+notch labels ('Currency', 'From (year), between 1913 and 2025') —
+ovelo overlaps label/hint/value text (floating-label lane).
+
+## cont.10427 — CORRECTION: format-string lane does NOT exist — TextInputLayout lane instead
+
+Probe evidence (fmtdbg on convertisseureurofranc): the resource layer
+formats PERFECTLY — 'res.getText id=0x7f1100c0 ok=Amount to convert
+(dollars)', 'between 1913 and 2025' etc all correct. Yet the UI shows
+raw '(%1$s)'. The raw template comes from the LAYOUT XML hint
+(android:hint=@string/... never carries format args). On device the
+app's programmatic setHint(formatted) replaces/manages it through the
+TextInputLayout component — which oracle shows as floating notch
+labels in the field borders. ovelo has no TextInputLayout machinery:
+XML hints render raw and overlap. THE REAL LANE is TextInputLayout —
+the Material text field wrapper (floating label notch, hint
+management, error/counter text). Pervasive in every modern form UI —
+high value. Verify: whether com.google.android.material.textfield
+classes are host-modeled at all, and whether dex-side setHint calls
+land anywhere.
+
+## cont.10428 — LOCALE LANE FIXED: en/en-US resource config matching landed
+
+bucket_rank in res.rs now scores locale qualifiers: `en` language match
+ranks 128, exact `en-rUS` 192, region-mismatched same-language 64 —
+all positive so they override the default bucket (previously every
+locale-qualified bucket hit the `_ => return 0` fallback arm and could
+never beat default). VERIFIED on activeTan: 'Welcome to activeTAN®' +
+full English onboarding where German rendered before (the exact app
+whose fidelity criticism motivated the lane). Tests 3693 green.
+convertisseur regression-checked pixel-identical. Lenient deviation
+journaled in-code: non-matching foreign-language buckets stay
+fallback-only rather than being eliminated outright (AOSP eliminates)
+so a string missing from default still resolves. Applies to ALL
+resource types uniformly (strings/layouts/drawables/styles/plurals).

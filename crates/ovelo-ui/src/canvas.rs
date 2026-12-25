@@ -102,6 +102,9 @@ pub struct Paint {
     /// Bold face selection for text runs (Typeface.BOLD). Non-text
     /// paints ignore it.
     pub bold: bool,
+    /// App-provided typeface key (Typeface.createFrom* registry);
+    /// 0 = platform fallback chain only.
+    pub font_key: u32,
 }
 
 impl Paint {
@@ -113,6 +116,7 @@ impl Paint {
             clear: false,
             dst_out: false,
             bold: false,
+            font_key: 0,
         }
     }
 }
@@ -673,8 +677,8 @@ impl<'a> Canvas<'a> {
         let mut pen = pen_start;
         let base = baseline.saturating_add(self.dy);
         let owned;
-        let fonts: &FontSet = if p.bold {
-            owned = self.fonts.for_bold(true);
+        let fonts: &FontSet = if p.bold || p.font_key != 0 {
+            owned = self.fonts.for_bold(p.bold).for_custom(p.font_key);
             &owned
         } else {
             self.fonts
@@ -1008,7 +1012,7 @@ mod tests {
             crate::font::TtfFont::from_bytes(include_bytes!("../tests/geneva.ttf")).expect("font parses"),
         ));
         let mut c = Canvas::new(&mut s, &fonts);
-        let black = Paint { color: Color::srgb(255, 255, 255), text_size: 20.0, clear: false, dst_out: false, bold: false };
+        let black = Paint { color: Color::srgb(255, 255, 255), text_size: 20.0, clear: false, dst_out: false, bold: false, font_key: 0, };
         // rotation 180 degrees about origin, then translated: x' = -x + 100, y' = -y + 50
         let m = [-1.0f32, 0.0, 100.0, 0.0, -1.0, 50.0];
         c.draw_text_affine("A", 10, 30, black, m);

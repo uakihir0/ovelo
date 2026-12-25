@@ -16,6 +16,8 @@ pub struct TextStyle {
     pub size_px: f32,
     /// Bold weight requested (Typeface.BOLD / textStyle=bold).
     pub bold: bool,
+    /// App-provided typeface key; 0 = platform chain only.
+    pub font_key: u32,
 }
 
 /// One laid-out line.
@@ -76,8 +78,8 @@ pub fn layout(
             .unwrap_or(false)
     };
     let owned_set;
-    let fonts: &FontSet = if style.bold {
-        owned_set = fonts.for_bold(true);
+    let fonts: &FontSet = if style.bold || style.font_key != 0 {
+        owned_set = fonts.for_bold(style.bold).for_custom(style.font_key);
         &owned_set
     } else {
         fonts
@@ -317,7 +319,7 @@ mod tests {
         f
     }
     fn st() -> TextStyle {
-        TextStyle { size_px: 10.0, bold: false }
+        TextStyle { size_px: 10.0, bold: false, font_key: 0, }
     }
 
     #[test]
@@ -394,7 +396,7 @@ mod newline_tests {
     #[test]
     fn leading_newline_yields_empty_first_line_plus_content() {
         let fonts = FontSet::default();
-        let t = layout("\n0.", TextStyle { size_px: 16.0, bold: false }, &fonts, Some(360), false);
+        let t = layout("\n0.", TextStyle { size_px: 16.0, bold: false, font_key: 0 }, &fonts, Some(360), false);
         eprintln!("lines: {:?}", t.lines.iter().map(|l| (l.range, l.width)).collect::<Vec<_>>());
         assert_eq!(t.lines.len(), 2, "leading newline must split even when content fits");
         assert!(t.lines[1].width > 0, "second line carries the digits");
@@ -408,7 +410,7 @@ mod newline_tests {
         // plausible size/width — pinning the measure lane's correctness
         // so the visible clip is isolated to the draw lane (positioning
         // or size mismatch), not the height arithmetic (cont.1685).
-        let t = layout(body, TextStyle { size_px: 15.0, bold: false }, &fonts, Some(328), false);
+        let t = layout(body, TextStyle { size_px: 15.0, bold: false, font_key: 0 }, &fonts, Some(328), false);
         assert_eq!(t.lines.len(), 3, "intro body wraps to 3 lines at 15px/328w");
         assert_eq!(t.height, 54, "3 lines at 15px pitch measure 54px");
     }

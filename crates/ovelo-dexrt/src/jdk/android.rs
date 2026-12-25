@@ -86,6 +86,94 @@ fn typeface_with_style_weight(vm: &mut Vm, style: i32, weight: i32) -> V {
 /// requested style already matches, and carry its exact weight into any
 /// derived object. Ovelo has one backing family, but these identity and
 /// weight bits are observable by guests.
+/// App-provided typeface key (`Typeface.createFromAsset/File/…`); the
+/// font bytes live in ovelo-ui's custom registry.
+const P_TYPEFACE_FONTKEY: u32 = u32::MAX - 1003;
+/// Font/FontFamily/builder-object font key — the androidx chain moves
+/// the key builder→font→family→builder→typeface.
+pub(crate) const P_FONT_FONTKEY: u32 = u32::MAX - 1005;
+
+/// Extract the font source bytes from a `Font$Builder.<init>` call:
+/// (AssetManager, path) assets, (Resources, resId) resource fonts,
+/// File/String host paths. ByteBuffer sources are not yet extracted.
+fn font_builder_source_bytes(vm: &mut Vm, args: &[V]) -> Option<Vec<u8>> {
+    // (AssetManager, String) — the asset path string is the tell.
+    for (i, a) in args.iter().enumerate() {
+        if let Some(path) = sv(vm, *a) {
+            if path.ends_with(".ttf") || path.ends_with(".otf") || path.ends_with(".ttc") {
+                // Prefer the asset-manager lane: any object arg before
+                // the string that isn't itself a string.
+                let mgr = args[..i].iter().find_map(|x| match x {
+                    V::Ref(h) if *h != 0 => Some(*h),
+                    _ => None,
+                });
+                if let Some(mgr) = mgr {
+                    if let Some(b) = asset_file_bytes(vm, mgr, &path) {
+                        return Some(b);
+                    }
+                }
+                if let Ok(b) = std::fs::read(&path) {
+                    return Some(b);
+                }
+            }
+        }
+    }
+    // (Resources, int resId) — resource fonts live as files in res/.
+    for a in args.iter() {
+        if let V::I32(id) = a {
+            if *id > 0 {
+                if let Some(res) = vm.apk_res.as_ref() {
+                    if let Some(fp) = res.file_path(*id as u32) {
+                        if fp.ends_with(".ttf") || fp.ends_with(".otf") || fp.ends_with(".ttc") {
+                            if let Some(b) = res.read(fp) {
+                                return Some(b);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // java.io.File host paths.
+    for a in args.iter() {
+        if let V::Ref(h) = a {
+            if *h != 0 {
+                if let Some(Obj::Host {
+                    state: HostState::Path(pb),
+                    ..
+                }) = vm.heap.get(*h)
+                {
+                    if let Ok(b) = std::fs::read(pb) {
+                        if b.len() > 16 {
+                            return Some(b);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Typeface object carrying a custom-font registry key.
+pub(crate) fn typeface_with_fontkey(vm: &mut Vm, key: u32) -> V {
+    let tf = typeface_with_style(vm, 0);
+    if key != 0 {
+        if let V::Ref(h) = tf {
+            pseudo_set(vm, h, P_TYPEFACE_FONTKEY, V::I32(key as i32));
+        }
+    }
+    tf
+}
+
+/// The custom-font registry key carried by a typeface (0 = platform).
+pub(crate) fn typeface_fontkey(vm: &Vm, tf: u32) -> u32 {
+    pseudo_get(vm, tf, P_TYPEFACE_FONTKEY)
+        .map(i32v)
+        .unwrap_or(0)
+        .max(0) as u32
+}
+
 pub(crate) fn typeface_create_with_style(vm: &mut Vm, family: V, style: i32) -> V {
     let style = if (style & !3) != 0 { 0 } else { style };
     let V::Ref(fh) = family else {
@@ -98,11 +186,18 @@ pub(crate) fn typeface_create_with_style(vm: &mut Vm, family: V, style: i32) -> 
     if old_style == style {
         return family;
     }
+    let fk = typeface_fontkey(vm, fh);
     // Android derives a different style from the family's base weight,
     // not from the exact weight of the input face. Ovelo models one
     // normal-weight backing family, so a changed style starts at the
     // nominal 400/700 weights even when the input was an exact 800 face.
-    typeface_with_style(vm, style)
+    let out = typeface_with_style(vm, style);
+    if fk != 0 {
+        if let V::Ref(h) = out {
+            pseudo_set(vm, h, P_TYPEFACE_FONTKEY, V::I32(fk as i32));
+        }
+    }
+    out
 }
 
 fn flt32(v: V) -> f32 {
@@ -19085,6 +19180,15 @@ fn typed_array_color(vm: &mut Vm, h: u32, index: i32) -> Option<i32> {
             if ev.data_type != 0x02 {
                 return typed_entry_color(vm, &ev);
             }
+            // Dead-end at a framework attr (`?android:attr/x` the app's
+            // own theme never rebinds): AOSP resolves it through the
+            // framework theme — `cardBackgroundColor` in the stock
+            // CardView style is exactly `?android:colorBackgroundFloating`,
+            // and without this arm every unstyled card fell back to the
+            // paint-default opaque black.
+            if let Some(c) = crate::res::framework_attr_color(ev.data) {
+                return Some(c as i32);
+            }
         }};
     }
     if let Some(V::I32(style)) = pseudo_get(vm, h, view::P_TA_STYLE) {
@@ -25092,11 +25196,25 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 HostState::Slot(V::I32(color)),
             )))
         }
-        "getFont" => Some(Some(host(
-            vm,
-            "Landroid/graphics/Typeface;",
-            HostState::Empty,
-        ))),
+        "getFont" => {
+            // ResourcesCompat.getFont on API 26+ delegates straight here.
+            // Load the font resource bytes and tag the typeface with the
+            // registry key exactly like Typeface.createFromResources —
+            // the empty-shell predecessor dropped every programmatically
+            // resolved font resource (bikalo's script face).
+            let id = i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32;
+            let mut key = 0u32;
+            if id != 0 {
+                if let Some(res) = vm.apk_res.as_ref() {
+                    if let Some(fp) = res.file_path(id) {
+                        if let Some(b) = res.read(fp) {
+                            key = ovelo_ui::font::register_custom_font(&b);
+                        }
+                    }
+                }
+            }
+            Some(Some(typeface_with_fontkey(vm, key)))
+        }
         "getLayout"
         | "obtainTypedArray"
         | "obtainAttributes"
@@ -27668,10 +27786,38 @@ fn graphics_call(
         // degrade to the default typeface here anyway (createFromAsset
         // posture), so the chain just has to produce live objects
         // instead of stubbing out (3 apps/wave in the census mine).
-        ("Landroid/graphics/fonts/Font$Builder;", "<init>")
-        | ("Landroid/graphics/fonts/FontFamily$Builder;", "<init>")
+        ("Landroid/graphics/fonts/Font$Builder;", "<init>") => {
+            // Capture the font source bytes at construction: the
+            // androidx ResourcesCompat chain (the dominant custom-font
+            // lane) builds Typefaces exclusively through these builders,
+            // so the key must enter the object graph here.
+            if let Some(V::Ref(bh)) = args.first().copied() {
+                if let Some(bytes) = font_builder_source_bytes(vm, args) {
+                    let key = ovelo_ui::font::register_custom_font(&bytes);
+                    if key != 0 {
+                        pseudo_set(vm, bh, P_FONT_FONTKEY, V::I32(key as i32));
+                    }
+                }
+            }
+            Some(None)
+        }
+        ("Landroid/graphics/fonts/FontFamily$Builder;", "<init>")
         | ("Landroid/graphics/Typeface$Builder;", "<init>")
-        | ("Landroid/graphics/Typeface$CustomFallbackBuilder;", "<init>") => Some(None),
+        | ("Landroid/graphics/Typeface$CustomFallbackBuilder;", "<init>") => {
+            // CustomFallbackBuilder(FontFamily) — carry the family's
+            // font key onto the typeface builder so build() can tag the
+            // resulting typeface object.
+            if name == "<init>" {
+                if let (Some(V::Ref(bh)), Some(V::Ref(fam))) = (args.first().copied(), args.get(1).copied()) {
+                    if fam != 0 {
+                        if let Some(k) = pseudo_get(vm, fam, P_FONT_FONTKEY) {
+                            pseudo_set(vm, bh, P_FONT_FONTKEY, k);
+                        }
+                    }
+                }
+            }
+            Some(None)
+        }
         // The setter family is FLUENT — every one returns the builder
         // receiver for chaining (AOSP signatures). Answering void drops
         // the chain at the first move-result-object and kills custom-
@@ -27710,6 +27856,15 @@ fn graphics_call(
                 cur.push(font);
                 let lst = host(vm, "Ljava/util/ArrayList;", HostState::List(cur));
                 pseudo_set(vm, bh, u32::MAX - 5304, lst);
+                if let V::Ref(fh) = font {
+                    if fh != 0 {
+                        if let Some(k) = pseudo_get(vm, fh, P_FONT_FONTKEY) {
+                            if pseudo_get(vm, bh, P_FONT_FONTKEY).is_none() {
+                                pseudo_set(vm, bh, P_FONT_FONTKEY, k);
+                            }
+                        }
+                    }
+                }
             }
             Some(Some(args.first().copied().unwrap_or(V::Ref(0))))
         }
@@ -27739,11 +27894,20 @@ fn graphics_call(
             Some(Some(fonts.get(idx).copied().unwrap_or(V::Ref(0))))
         }
         ("Landroid/graphics/fonts/Font$Builder;", "build") => {
-            Some(Some(host(vm, "Landroid/graphics/fonts/Font;", HostState::Empty)))
+            let f = host(vm, "Landroid/graphics/fonts/Font;", HostState::Empty);
+            if let (Some(V::Ref(bh)), V::Ref(fh)) = (args.first().copied(), f) {
+                if let Some(k) = pseudo_get(vm, bh, P_FONT_FONTKEY) {
+                    pseudo_set(vm, fh, P_FONT_FONTKEY, k);
+                }
+            }
+            Some(Some(f))
         }
         ("Landroid/graphics/Typeface$Builder;", "build") => {
-            // Same createFromAsset posture — the default typeface.
-            Some(Some(host(vm, "Landroid/graphics/Typeface;", HostState::Empty)))
+            let key = match args.first().copied() {
+                Some(V::Ref(bh)) => pseudo_get(vm, bh, P_FONT_FONTKEY).map(i32v).unwrap_or(0).max(0) as u32,
+                _ => 0,
+            };
+            Some(Some(typeface_with_fontkey(vm, key)))
         }
         ("Landroid/graphics/fonts/Font;", "getWeight")
         | ("Landroid/graphics/fonts/Font;", "getSlant")
@@ -27763,19 +27927,85 @@ fn graphics_call(
                 if let Some(v) = pseudo_get(vm, bh, u32::MAX - 5304) {
                     pseudo_set(vm, fh, u32::MAX - 5304, v);
                 }
+                if let Some(k) = pseudo_get(vm, bh, P_FONT_FONTKEY) {
+                    pseudo_set(vm, fh, P_FONT_FONTKEY, k);
+                }
             }
             Some(Some(fam))
         }
         ("Landroid/graphics/Typeface$CustomFallbackBuilder;", "build") => {
-            Some(Some(typeface_with_style(vm, 0)))
+            let key = match args.first().copied() {
+                Some(V::Ref(bh)) => pseudo_get(vm, bh, P_FONT_FONTKEY).map(i32v).unwrap_or(0).max(0) as u32,
+                _ => 0,
+            };
+            Some(Some(typeface_with_fontkey(vm, key)))
         }
         ("Landroid/graphics/fonts/Font;", "getBuffer")
         | ("Landroid/graphics/fonts/Font;", "getFile") => Some(Some(V::Ref(0))),
-        ("Landroid/graphics/Typeface;", "createFromAsset")
-        | ("Landroid/graphics/Typeface;", "createFromFile")
-        | ("Landroid/graphics/Typeface;", "createFromFamilies")
-        | ("Landroid/graphics/Typeface;", "createFromFamiliesWithDefault")
-        | ("Landroid/graphics/Typeface;", "createFromResources") => {
+        ("Landroid/graphics/Typeface;", "createFromAsset") => {
+            // Real bundled-font loading: resolve the asset path to APK
+            // bytes and register the face so text rendering can select
+            // it — apps shipping script/display fonts (babyphone's
+            // res/Jw.ttf) are silent without this.
+            let mgr = match args.first() {
+                Some(V::Ref(h)) => *h,
+                _ => 0,
+            };
+            let path = sv(vm, args.get(1).copied().unwrap_or(V::I32(0))).unwrap_or_default();
+            let key = asset_file_bytes(vm, mgr, &path)
+                .map(|b| ovelo_ui::font::register_custom_font(&b))
+                .unwrap_or(0);
+            Some(Some(typeface_with_fontkey(vm, key)))
+        }
+        ("Landroid/graphics/Typeface;", "createFromFile") => {
+            // Variants take a String path or a java.io.File.
+            let path = args
+                .first()
+                .copied()
+                .and_then(|v| {
+                    sv(vm, v).or_else(|| match v {
+                        V::Ref(h) if h != 0 => match vm.heap.get(h) {
+                            Some(Obj::Host {
+                                state: HostState::Path(pb),
+                                ..
+                            }) => Some(pb.clone()),
+                            _ => None,
+                        },
+                        _ => None,
+                    })
+                })
+                .unwrap_or_default();
+            let key = std::fs::read(&path)
+                .ok()
+                .map(|b| ovelo_ui::font::register_custom_font(&b))
+                .unwrap_or(0);
+            Some(Some(typeface_with_fontkey(vm, key)))
+        }
+        ("Landroid/graphics/Typeface;", "createFromResources") => {
+            // ResourcesCompat/font-resource path: any int argument that
+            // resolves to an APK resource file of font bytes wins.
+            let mut key = 0u32;
+            for a in args.iter() {
+                if let V::I32(id) = a {
+                    if *id > 0 {
+                        if let Some(res) = vm.apk_res.as_ref() {
+                            if let Some(fp) = res.file_path(*id as u32) {
+                                if let Some(b) = res.read(fp) {
+                                    let k = ovelo_ui::font::register_custom_font(&b);
+                                    if k != 0 {
+                                        key = k;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Some(Some(typeface_with_fontkey(vm, key)))
+        }
+        ("Landroid/graphics/Typeface;", "createFromFamilies")
+        | ("Landroid/graphics/Typeface;", "createFromFamiliesWithDefault") => {
             Some(Some(typeface_with_style(vm, 0)))
         }
         ("Landroid/graphics/Typeface;", "create")
@@ -27843,6 +28073,26 @@ fn graphics_call(
         ("Landroid/graphics/drawable/AnimationDrawable;", "isRunning") => Some(Some(V::I32(0))),
         ("Landroid/graphics/drawable/AnimationDrawable;", "setOneShot") => Some(None),
         ("Landroid/graphics/drawable/AnimationDrawable;", "addFrame") => Some(None),
+        // ColorDrawable: the color IS the drawable's whole state. Without
+        // the constructor/getter wiring, dex code reading the color back
+        // (material's DrawableUtils.getColorStateListOrNull in every
+        // AppBarLayout constructor) saw zero and rebuilt the fill as
+        // transparent — the entire M3 appbar surface lane.
+        ("Landroid/graphics/drawable/ColorDrawable;", "<init>") => {
+            if let (Some(V::Ref(this)), Some(V::I32(c))) =
+                (args.first().copied(), args.get(1).copied())
+            {
+                pseudo_set(vm, this, P_DRAW_COLOR, V::I32(c));
+            }
+            Some(None)
+        }
+        ("Landroid/graphics/drawable/ColorDrawable;", "getColor") => {
+            let c = match args.first() {
+                Some(V::Ref(h)) => pseudo_get(vm, *h, P_DRAW_COLOR).unwrap_or(V::I32(0)),
+                _ => V::I32(0),
+            };
+            Some(Some(c))
+        }
         ("Landroid/graphics/drawable/Drawable;", "getState") => {
             Some(Some(vm.alloc_array("I", vec![])))
         }

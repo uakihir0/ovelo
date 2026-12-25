@@ -150,6 +150,18 @@ impl ApkResources {
             let (mut sw, mut w, mut h) = (0i64, 0i64, 0i64);
             let (mut has_sw, mut has_w, mut has_h) = (0i64, 0i64, 0i64);
             let mut misc = 0i64;
+            // The runtime models an en-US device everywhere (android.rs
+            // Locale/Configuration interception), so resource config
+            // selection must match the same locale or every localized
+            // app renders its default-bucket language instead — a
+            // German app with `values-en` rendered German before this
+            // (cont.10404 activeTan). AOSP eliminates non-matching
+            // locale buckets entirely; here they stay fallback-only
+            // (rank 0 via the `_` arm), which is the lenient deviation
+            // — a string missing from default still resolves rather
+            // than throwing ResourceNotFound.
+            let mut locale_rank = 0i64;
+            let mut locale_lang_seen = false;
             for part in config.split('-') {
                 let num = |p: &str, pre: &str, suf: &str| -> Option<u32> {
                     p.strip_prefix(pre)?.strip_suffix(suf)?.parse().ok()
@@ -240,9 +252,42 @@ impl ApkResources {
                             }
                         }
                         "land" | "square" => false,
-                        // Qualifiers we can't evaluate (lang, dpi,
-                        // small/large, car/watch/tv) — keep the bucket
-                        // as a fallback candidate only.
+                        // Locale language token: the device locale is
+                        // en-US. A matching language makes the bucket
+                        // outrank the default (locale-less) bucket —
+                        // more-specific-wins per AOSP. Non-`en`
+                        // languages fall through to the fallback arm.
+                        "en" => {
+                            locale_lang_seen = true;
+                            locale_rank = locale_rank.max(128);
+                            true
+                        }
+                        // Locale region token (`rUS` in `en-rUS` — the
+                        // dash split separates it from its language).
+                        // Exact region outranks the language-only
+                        // bucket; a foreign region still beats the
+                        // default because the language itself matched
+                        // (AOSP locale fallback keeps same-language
+                        // resources eligible).
+                        r if r.len() >= 3
+                            && r.len() <= 4
+                            && r.starts_with('r')
+                            && r[1..]
+                                .chars()
+                                .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit()) =>
+                        {
+                            if locale_lang_seen {
+                                locale_rank = if r == "rUS" {
+                                    locale_rank.max(192)
+                                } else {
+                                    locale_rank.max(64)
+                                };
+                            }
+                            true
+                        }
+                        // Qualifiers we can't evaluate (other langs,
+                        // dpi, small/large, car/watch/tv) — keep the
+                        // bucket as a fallback candidate only.
                         _ => return 0,
                     }
                 };
@@ -250,8 +295,13 @@ impl ApkResources {
                     return 0; // understood qualifier, doesn't match
                 }
             }
-            // Keep bit 63 clear — the key must stay positive so a
-            // fully-matching bucket sorts above every fallback (0).
+            // Locale strength folds into misc — the bit budget holds:
+            // misc tops at port(32)+night(16)+anydpi(9)=57 and locale
+            // at 192, keeping the sum under the 256 ceiling the
+            // `misc << 1` / `h << 9` packing leaves. Keep bit 63 clear
+            // — the key must stay positive so a fully-matching bucket
+            // sorts above every fallback (0).
+            misc += locale_rank;
             (has_sw << 62)
                 | (sw << 45)
                 | (has_w << 44)
@@ -1218,6 +1268,10 @@ pub fn framework_attr_color(attr_id: u32) -> Option<u32> {
         0x0101042c => Some(0x1f00_0000), // colorControlHighlight
         0x0101042a => Some(0xde00_0000), // colorControlNormal (light)
         0x0101042b => Some(0xff96_968f), // colorControlActivated fallback
+        // AOSP light material theme: floating surfaces (dialogs, cards)
+        // paint over `@android:color/background_floating_material_light`
+        // which is flat white.
+        0x010104e2 => Some(0xffff_ffff), // colorBackgroundFloating (light)
         _ => None,
     }
 }
