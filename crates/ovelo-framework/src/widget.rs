@@ -166,7 +166,7 @@ fn draw_view_background(c: &mut Canvas, view: &View) {
 fn draw_spinner_caret(c: &mut Canvas, v: &View) {
     let Some(tint) = v.spinner_caret else { return };
     let s = v.measured;
-    let (pad_l, pad_t, pad_r, pad_b) = v.padding;
+    let (_pad_l, pad_t, pad_r, pad_b) = v.padding;
     let content_h = (s.h - pad_t - pad_b).max(1);
     let box_w = 24.min(s.w.max(1));
     let scale = box_w as f32 / 24.0;

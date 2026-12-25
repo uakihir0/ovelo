@@ -18867,7 +18867,7 @@ pub(crate) fn theme_attr_entry(vm: &Vm, attr_id: u32) -> Option<ovelo_apk::arsc:
         // Dark themes read the dark framework palette (blitzmail lane,
         // cont.10450): theme_chain_is_dark walks the chain names — the
         // light table stays for everything else.
-        let fw_color: Option<u32> = crate::res::framework_attr_color_themed(res, vm.theme_id, ev.data).or_else(|| match ev.data {
+        let fw_color: Option<u32> = crate::res::framework_attr_color_themed(res, vm.theme_id, ev.data).or(match ev.data {
             0x01010030 => Some(0xff00_0000), // colorForeground
             0x01010206 => Some(0xffff_ffff), // colorForegroundInverse
             0x01010031 => Some(0xffff_ffff), // colorBackground
@@ -30526,9 +30526,10 @@ fn legacy_chrome_text_view(vm: &mut Vm, key: u32, ab: u32, size: f32, color: i32
 /// resources.arsc) costs hundreds of milliseconds and title resolution
 /// runs on the first-paint path. Keyed by package so multi-app sessions
 /// stay correct; entries never change within a process lifetime.
-fn label_cache() -> std::sync::MutexGuard<'static, std::collections::HashMap<String, (Option<String>, Option<String>)>> {
-    static M: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, (Option<String>, Option<String>)>>> =
-        std::sync::OnceLock::new();
+type LabelCache = std::collections::HashMap<String, (Option<String>, Option<String>)>;
+
+fn label_cache() -> std::sync::MutexGuard<'static, LabelCache> {
+    static M: std::sync::OnceLock<std::sync::Mutex<LabelCache>> = std::sync::OnceLock::new();
     M.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
         .lock()
         .unwrap()
