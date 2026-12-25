@@ -76901,3 +76901,27 @@ cont.10498 — breadth adjudication round 6 (bottomnav lane hits 5 corroboration
   gap belongs to the tonal lane (sgaod/binaryeye family), not a simple
   resource miss. Implementing material-color-utilities HCT fidelity is
   the correct non-approximate fix; scoped as its own lane.
+
+cont.10499 — bottomnav lane DECOMPOSED: structure healthy, defect is tonal surface
+===================================================================================
+viewdump forensics on ftpclient's BottomNavigationView: the entire
+component structure inflates CORRECTLY — BottomNavigationView at the
+right frame (0,747,411,827), both BottomNavigationItemViews with
+content descriptions, icon ImageViews present, and the dual-label
+BaselineLayout pairs in correct selected/unselected visibility states
+(one vis=0 one vis=4 per item, exactly the material large/small label
+design). The defect is purely presentational: (1) the bar background
+never resolves the material surface color (renders as a black strip),
+(2) item icons/label tints render dark-on-dark. CONSOLIDATION: this is
+the SAME root lane as the tonal-button family (sgaod/binaryeye) and
+the math tonal-row gap — material component color resolution
+(colorSurface/colorOnSurface and the tonal elevation overlays), not a
+BottomNavigationView-specific defect. The 'bottomnav lane' is retired
+as a separate lane; fixing material tonal surface resolution addresses
+all five corroborating apps plus the tonal buttons. Implementation
+target: Widget.MaterialComponents.BottomNavigationView style chain
+resolution + the colorSurface/colorOnSurface theme attributes, then
+verification on ftpclient (light lavender bar) and sgaod.
+Secondary observation: BottomNavigationMenuView measures 338 wide
+inside a 411 bar — the menu view should span the full width with
+items distributed; minor compared to the tonal gap.
