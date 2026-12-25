@@ -75972,3 +75972,25 @@ layout result computed at a different size than the render pass, or
 (c) two sibling text views overlapping (layout lane, not text lane).
 Needs a minimal repro probe — high value: metronome, monocles mail and
 memento all corroborate this family.
+
+## cont.10459 — line-overlap ROOT CAUSE: density-quantization wrap overflow, proven
+
+memento subtitle posdbg evidence: the string itself carries one `\n`
+("Create a new category to start\ntaking notes" — 2 logical lines) but
+the layout wraps it into **3 lines** because measured text width at
+density-1.0 px sizes exceeds the view width, and the fixed-height view
+(h=34 for 2 lines) then overflows — the overlapping visual. Draw
+positions print non-monotonic baselines across passes (483/513/498) as
+line count flips between frames.
+
+Conclusion: the line-overlap family (memento/metronome/monocles) and the
+wrap/truncation family (deufeitage/mooltifill/mobileledger/intentintercept)
+share ONE root: density-1.0 measure quantization (cont.10457 hypothesis
+now confirmed with direct evidence). **The density-2.0 internal rendering
+lane is the single highest-value remaining change** — it fixes both
+families plus glyph sharpness in one architectural move. Implementation
+sketch for continuation: render backing at 720x1560 (density 2.0), report
+densityDpi 420/440-class metrics or keep 160-with-scaled-dimension
+semantics per AOSP density contract, scale the final composite to the
+360x780 window. Blast radius: every px-comparison in measure/layout
+code, input coordinates inverse-scaling, bitmap intrinsic sizes.
