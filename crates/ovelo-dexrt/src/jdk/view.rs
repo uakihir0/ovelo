@@ -2393,7 +2393,11 @@ pub(crate) fn view_content_image(
                     iter.filter_map(|c| {
                         let px = image_pixels(vm, *c);
                         if px.is_some() && crate::hotflags().imgdbg2 {
-                            eprintln!("[micon] h{h} scan hit via {c:?}");
+                            let cd = match c {
+                                V::Ref(fh) if *fh != 0 => class_of(vm, V::Ref(*fh)),
+                                _ => String::new(),
+                            };
+                            eprintln!("[micon] h{h} scan hit via {c:?} {cd}");
                         }
                         px
                     })
@@ -2405,12 +2409,23 @@ pub(crate) fn view_content_image(
                 // (cont.1361: a padlock glyph in the pencil slot — the
                 // resid lane is the precise binding, drawable refs are
                 // the legitimate secondary, everything else is noise).
+                // The view's own background/foreground live in dex
+                // instance fields too (View.mBackground &c) — a button
+                // with no icon must not paint its ripple as one
+                // (nfcalarmclock Get Started, cont.10324).
+                let self_drawable = |c: &V| {
+                    matches!(c, V::Ref(fh) if *fh != 0 && {
+                        [P_BACKGROUND_DRAWABLE, P_FOREGROUND_DRAWABLE].iter().any(|key| {
+                            matches!(pseudo_get(vm, h, *key), Some(V::Ref(bh)) if bh == *fh)
+                        })
+                    })
+                };
                 let drawable_ref = |c: &V| matches!(c, V::Ref(fh) if *fh != 0
                     && vm.extends_named(&class_of(vm, V::Ref(*fh)), "Drawable"));
                 let hit = tryhit(Box::new(candidates.iter().filter(|c| is_resid(c) && not_self(c))))
                     .or_else(|| {
                         tryhit(Box::new(candidates.iter().filter(|c| {
-                            !is_resid(c) && not_self(c) && drawable_ref(c)
+                            !is_resid(c) && not_self(c) && drawable_ref(c) && !self_drawable(c)
                         })))
                     });
                 if hit.is_none() && crate::hotflags().imgdbg2 {
