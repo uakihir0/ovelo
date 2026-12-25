@@ -74877,3 +74877,16 @@ blit at (0,45) are the live lanes: the blit likely CAUSES the title clip
 variant — upscaling a drawable that should stay intrinsic or fitCenter
 within a small view); (b) tab-icon blobs (bridge/tint); (c) tab row
 gravity. Investigation continues.
+
+## cont.10389 — locationmapviewer: osmdroid tile pipeline WORKS, 3 lanes remain
+
+locationmapviewer renders live OpenStreetMap tiles over the network —
+multi-script labels (Arabic/Tifinagh) correct, zoom slider present,
+attribution exact. vs oracle: (a) initial zoom/center differ — oracle
+opens zoomed-out world view centered Atlantic with a red marker pin
+over Germany; ovelo zooms into Europe/Africa with NO marker — marker
+overlay lane + initial-zoom lane (possibly the same cause: the overlay
+or first-location logic failing); (b) mini-map inset bottom-right
+renders as solid grey box vs oracle's live inset map — second-mapview
+lane; (c) star top-left lacks its box border. Not counted, but a
+landmark breadth data point: osmdroid tile download+composite end-to-end.
