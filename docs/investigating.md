@@ -76967,3 +76967,25 @@ silent no-op for these host views. All three are independently testable
 with OVELO_THEMEDBG on ftpclient — next investigation step. This lane
 now carries 8+ adjudicated near-miss apps, making it the highest-value
 single measurement-fidelity target ahead of density-2.0.
+
+cont.10502 — tonal lane forensics: resolution machinery healthy, query never fires
+==================================================================================
+ftpclient OVELO_THEMEDBG evidence: Theme.FTPClient (0x7f1302ad) is a
+Material3 theme; the theme-attr resolution machinery itself WORKS —
+attr hits land, references chase, color-to-color iteration exists in
+entry_color_depth, and the MaterialComponents base-theme fallback is
+implemented. Decisive negative: colorSurface NEVER appears in the log
+at all — the material constructor's own obtainStyledAttributes chain
+(which reads directly through the styleable lane, not theme_attr_entry)
+is where the surface color must be mined, and the failure lives inside
+that lane or in what the mined value becomes (reference-typed
+TypedValue not dereferenced to a color int, or backgroundTint applied
+to a lane the host background paint never consults). The MISS lines on
+color ids (m3_ref_palette_neutral10 family) are a secondary anomaly:
+something re-queries COLOR ids as theme attrs — harmless if covered by
+fallbacks, but a real resolution-order smell worth one instrumented
+look. Next exact steps: (1) instrument the obtainStyledAttributes lane
+to log styleable resolutions for BottomNavigationView construction,
+(2) verify TypedArray.getColor/backgroundTint reference dereferencing,
+(3) confirm whether the mined tint reaches P_BGCOLOR-equivalent state
+the host paint lane reads.
