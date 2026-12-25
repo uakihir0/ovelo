@@ -74251,3 +74251,10 @@ the yellow frame is missing — bundled image-asset loading lane;
 lane; (c) app bar renders green vs oracle purple — theme color lane;
 (d) phone button square vs circle FAB. Not counted. The tiles, icons,
 timer and layout all match.
+
+## cont.10339 — kifossk catalogued
+
+kifossk (kiosk setup, landscape): dark form renders with URL field
+pre-filled, but the switch overlaps its label text — the known
+toggle-overlap positioning family — and the text field is oversized.
+Not oracle-compared (landscape kiosk, low count value).
