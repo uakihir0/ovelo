@@ -75150,3 +75150,15 @@ TYPE_REFERENCE to the style resource -> walk style_item(style,
 lanes (make_view_named ~16041, factory ~15946) BEFORE the is_buttonish
 fallback. Verify: childmonitor mixed-case, calculatorYou/nfcalarmclock
 MUST stay as oracle shows (M3 title-case per cont.10407, M2 caps).
+
+## cont.10409 — flyingcarpet: segmented-button-group lane (NEW major shared lane)
+
+flyingcarpet vs oracle: the mode/connection/OS selectors are Material
+ButtonGroup SEGMENTED controls in oracle (joined outlined segments,
+selected segment filled green) — ovelo renders them as bare teal text
+links. The segmented-button-group lane is entirely missing: no outline,
+no joining, no selection fill. M3 segmented buttons are common in
+modern apps — HIGH VALUE. Also corroborated here: switch pill lane
+(tiny circle artifact), surface cream-vs-white, caps lane, overlapping
+title/version collision (measurement family). Positive: carpet bitmap
+logo renders, green SELECT FILES correct.
