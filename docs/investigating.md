@@ -74525,3 +74525,10 @@ landed); (b) switches render as tiny misplaced circles overlapping the
 row text instead of right-aligned switch tracks — the switch rendering
 lane; (c) the tonal button paints saturated purple vs oracle's muted
 blue-grey — color-container resolution nuance. Not counted; catalogued.
+
+## cont.10360 — buran catalog
+
+buran (Gemini browser): chrome icons + about text render but with
+inline layout overlap artifacts (text runs colliding mid-line,
+truncated inline elements) — the inline-flow layout family. Not yet
+oracle-verified; catalogued from visible deviation.
