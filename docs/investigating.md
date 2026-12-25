@@ -74550,3 +74550,11 @@ recorderx: settings + WHAT'S NEW dialog both render (GOT IT/START
 RECORDING buttons correct purple stadiums) but z-order/overlap heavy —
 settings rows bleed through the dialog. Z-order/dialog-dim family.
 Catalogued, not oracle-verified.
+
+## cont.10362 — prayermode catalog + nfcalarmclock linkage
+
+prayermode: prayer-rows and welcome dialog render but the dialog is
+clipped at the right edge — the dialog-width lane (already catalogued).
+nfcalarmclock centering deviation linked to the residual ConstraintLayout
+writeback lane (cont.10244-10304 family) — counting blocked on that
+shared root.
