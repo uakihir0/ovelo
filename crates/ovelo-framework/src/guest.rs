@@ -742,11 +742,15 @@ fn update_dex_view(g: &mut GuestView, info: &ovelo_dexrt::DexViewInfo, dh: u32) 
         let bg_transparent = matches!(info.bg_color, Some(c) if c as u32 >> 24 == 0);
         let bg_eff = if bg_transparent { None } else { bg };
         if border.is_none() && bg_eff.is_none() && info.desc.contains("EditText") {
-            // Platform themes give EditText a visible frame/underline
-            // even with no explicit background; without a default the
-            // input is invisible when empty (legacy holo apps like
-            // HashDroid). Only when nothing else paints the field.
-            border = Some((argb(0xFF99_9999u32 as i32), 1, 0));
+            // Platform themes give EditText a visible underline even
+            // with no explicit background; without a default the input
+            // is invisible when empty. The material-era resting frame
+            // (edit_text_material / abc_edit_text_material alike) is a
+            // BOTTOM line only — oracle capture comparison (ocelot,
+            // ttleditor) shows the full-box outline this fallback used
+            // to paint never matches a real device. radius=-2 encodes
+            // the bottom-edge-only stroke in the draw lane.
+            border = Some((argb(0xFF99_9999u32 as i32), 1, -2));
         }
         if v.background_border != border {
             v.background_border = border;

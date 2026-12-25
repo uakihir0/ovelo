@@ -145,6 +145,14 @@ fn draw_view_background(c: &mut Canvas, view: &View) {
     if let Some((border, width, radius)) = view.background_border {
         let paint = Paint::color(border);
         let w = width.max(1);
+        if radius == -2 {
+            // Bottom-edge-only stroke — the material EditText resting
+            // underline (edit_text_material family). Centered-on-edge
+            // rounds half the stroke out of the clip; pull it inside.
+            let y = rect.y1 - w;
+            c.draw_line(rect.x, y, rect.x1, y, w, paint);
+            return;
+        }
         if radius > 0 {
             // Rounded outline (material text fields, outlined buttons)
             // — the shape's corner radius rides the stroke tuple.
