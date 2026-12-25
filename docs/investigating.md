@@ -76287,3 +76287,17 @@ match probe wait times when comparing against sweep evidence.
 
 Verification: hoc-verify.png at 8s — title 'Lobby', star/trophy/phone menu buttons,
 6 Cards/Jokers green check rows all present.
+
+cont.10473 — batterycalibrate first-frame hang: app-specific, NOT the label lane, NOT sweep interference
+======================================================================================================
+After the geometry/gradient/label lanes, batterycalibrate reaches onPostResume + 'dispatch done —
+opening window' then never produces a frame; probe input scripts never advance (frame-driven),
+no exceptions thrown. Evidence collected: (1) process sample shows all threads IDLE-parked —
+a wait deadlock or lost wakeup, not a busy loop; (2) OVELO_NOLABEL=1 (env gate added to the
+activity-label lane) does NOT cure it — label lane exonerated; (3) reproduces with the sweep
+fully killed — input-injection interference exonerated; (4) hertz renders fine on the same
+binary — harness healthy. The app rendered correctly in the bc-compare era (pre-dark-theme).
+Suspect window: dark-theme lane, spinner caret, TabLayout textAppearance, 411dp geometry,
+AOSP Roboto fonts, textSize chain resolution, gradient lane. Bisect deferred — each probe
+build is ~6min and the lane is app-specific (sweep population healthy). Env gate OVELO_NOLABEL
+kept as a permanent bisect tool. fitdbg line cap raised 6→60 for image-lane forensics.

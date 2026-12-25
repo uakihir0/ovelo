@@ -30560,12 +30560,17 @@ pub(crate) fn activity_title(vm: &mut Vm, activity: u32) -> V {
         }
     };
     let pkg_name = vm.guest_package.clone().unwrap_or_default();
-    let resolved = activity_class.as_deref().and_then(|cls| {
-        activity_label_cached(vm, &pkg_name, cls)
-    });
+    let label_off = std::env::var_os("OVELO_NOLABEL").is_some();
+    let resolved = if label_off {
+        None
+    } else {
+        activity_class.as_deref().and_then(|cls| {
+            activity_label_cached(vm, &pkg_name, cls)
+        })
+    };
     let label = resolved
         .filter(|l| !l.is_empty())
-        .or_else(|| package_label_cached(vm, &pkg_name))
+        .or_else(|| if label_off { None } else { package_label_cached(vm, &pkg_name) })
         .unwrap_or_else(|| {
             vm.guest_package
                 .as_deref()

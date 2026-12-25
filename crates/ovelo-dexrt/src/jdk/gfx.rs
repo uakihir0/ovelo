@@ -6705,7 +6705,7 @@ fn guest_draw_ops_impl(vm: &mut Vm, view: u32, w: i32, h: i32, expand: bool) -> 
         let scale_type = super::view::image_scale_type_index(vm, view);
         if crate::hotflags().fitdbg && cw > 100 {
             static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-            if N.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 6 {
+            if N.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 60 {
                 let vd = super::class_of(vm, V::Ref(view));
                 let dd = super::class_of(vm, V::Ref(d));
                 eprintln!(
