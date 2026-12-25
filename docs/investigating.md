@@ -77081,3 +77081,27 @@ slightly (dynamic-color lane); nav item icons still missing; FAB green
 vs lavender (dynamic-color). hertz regression probe clean, 3729 tests
 green. sgaod/binaryeye tonal buttons + math rows are re-adjudication
 candidates through this same lane.
+
+cont.10507 — bottom-band black: NOT a tonal failure, window-base lane
+=====================================================================
+Post-10506 re-adjudication: the ctor seeding generalized — ipcalc AND
+bluetoothlespam now paint their BottomNavigationView surfaces lavender
+(254,247,255) in the bar zone. The residual black band below y~827 is
+shared by all three apps and is NOT the nav bar: view frames are
+correct full-height (decor chain 0,0,411,891, nav bar correctly inset
+at 747-827 — oracle shows the same geometry with WHITE below), the
+coordinator/decor chain all resolve bg=None (transparent, correct),
+and winbg debug shows the window background correctly resolved light
+lavender 0xFFFEF7FF. Yet the capture's 828-891 region is raw black —
+UNPAINTED surface. Exact open question: the composited render root
+apparently does not cover the window bottom 64px (or the surface is
+891 tall while the compositing height is 827). Next step: trace the
+presenter/root frame height — verify whether the guest logical height
+excludes phantom chrome or the root compositing clips at the nav bar.
+math re-adjudication: keypad/layout/nav icons all render now — the sole
+systematic deviation left is the pink-vs-lavender hue family (dynamic
+color HCT lane, cont.10505) plus minor display-row styling.
+bluetoothlespam: permissions green-vs-red is environmental (ovelo
+auto-grants runtime permissions; oracle device denies) — recorded as
+oracle-inadequate for counting purposes; database-empty red-vs-green is
+a functional init gap (database lane).
