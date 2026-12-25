@@ -75238,3 +75238,13 @@ whether ovelo's root check passes differently or the dialog lane fails;
 strict comparison diverges regardless. Switch lane again: oracle shows
 a proper grey switch pill, ovelo a partial-icon artifact. Text differs
 'inactive' vs 'disabled' (state-dependent). Not counted; catalogued.
+
+## cont.10417 — dsaassistent catalog
+
+dsaassistent renders a colorful RPG attribute sheet (Courage/Sagacity/
+Intuition/Dexterity/Charisma/Constitution/... each correctly colored,
+numeric input fields with 0s, SAVE bar, Healthpoints/Astral/Karma) —
+rich functional structure. Visible counting blockers without oracle:
+input boxes misaligned/overlapping their rows, column alignment off,
+some fields greyed-out incorrectly. Catalogued; measurement/layout lane
+family.
