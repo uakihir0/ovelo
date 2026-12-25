@@ -75802,3 +75802,34 @@ cont.10448: TabLayout inverse-caps lane — setTextAppearance interception imple
 cont.10449: spinner-arrow lane root cause CONFIRMED with AOSP-verified truth — hertz uses android.support.v7 AppCompatSpinner under Theme.AppCompat.Light.DarkActionBar. The appcompat v21+ chain legitimately aliases app-ns spinnerStyle dt=0x2 to the framework attr, so real devices resolve through Widget.Material.Spinner(.DropDown) whose background is the FRAMEWORK asset spinner_background_material — never in any APK. AOSP exact geometry fetched: layer-list paddingEnd=48dp stacking (1) control_background_40dp_material — a bare ripple, TRANSPARENT AT REST — and (2) ic_spinner_caret vector 24dp gravity end|center_vertical, pathData M7,10l5,5,5-5z fill white (tinted downstream). Resting visual = ONLY the caret flush at the right edge — confirmed by oracle hertz evidence. Also found: ovelo's framework seed binds spinnerStyle to LEGACY Widget.Spinner 0x01030028 instead of the Material chain — needs correction per themes_material.xml (spinnerStyle→?attr/dropDownSpinnerStyle→Widget.Material.Spinner.DropDown). Implementation design constraint: the caret is gravity-positioned end|center_vertical, so a stretch-fill bitmap background cannot represent it faithfully — needs either bounds-aware rasterization in the bg draw path or layer-list composite support for framework handles. Robolectric jar confirmed as legitimate asset source (7413 drawable files incl. btn_dropdown 9-patches) if byte-exact assets become necessary.
 
 cont.10450: dark-theme lane root cause identified — blitzmail oracle evidence: app uses Theme.AppCompat (the DARK variant; oracle renders dark grey background + white text + orange section accents) but ovelo renders the full light palette. Cause: framework_attr_color (res.rs:1260) and the fw_color fallback tables are hardcoded to LIGHT framework-theme readings — the comment at res.rs:1243 says it outright. Dark themes need the AOSP dark palette for the same attrs (colorBackground, textColorPrimary/Secondary, colorControlNormal…). Design requirement: dark-vs-light must be decided per resolving theme — chain passes through Theme.AppCompat/Theme.Material (dark) vs .Light variants; appcompat dark/light differ mostly in the framework parent, not declared items, so name-chain inspection is the pragmatic discriminator. High blast radius — every dark-themed app in the corpus renders inverted today. Other blitzmail lanes logged: back nav arrow missing (nav-icon lane corroboration), preference disabled-state greying absent, section-header accent color not applied.
+
+## cont.10451 — dark-theme lane LANDED: blitzmail settings renders dark with accent headers
+
+Root causes fixed in one lane:
+1. `framework_attr_color` hardcoded light-theme values regardless of the active
+   theme. Added `framework_attr_color_dark` (AOSP-verified palette:
+   colorBackground #ff303030 material_grey_850, textColorPrimary #ffffffff,
+   textColorSecondary #b3ffffff, colorBackgroundFloating #ff424242
+   material_grey_800) plus `theme_chain_is_dark` (conservative chain walk —
+   any "Light" anywhere keeps light) and `framework_attr_color_themed`
+   dispatching at every framework color resolution site (android.rs x3,
+   vector.rs x2, view.rs theme_attr_entry fallback).
+2. The synthetic preference materializer (preference_fragment_view) painted an
+   opaque white P_BGCOLOR over the window and hardcoded light text colors.
+   AOSP truth: preference containers paint no background — the themed window
+   background shows through. Removed the white fill; titles/summaries/category
+   headers now resolve textColorPrimary/textColorSecondary/colorAccent from
+   the theme with the original light values as fallback (light-theme apps
+   unchanged).
+
+Evidence (blitzmail, theme 0x7f0c0005 AppTheme → Theme.AppCompat dark):
+dark grey #303030 rows, white titles, grey summaries, orange accent section
+headers ("Sending"/"Mail Server Settings") — all matching the apksim oracle.
+Verified visually vs oracle shot.
+
+Remaining honest deviations in blitzmail (separate lanes):
+- disabled rows (Encryption/Username/Password) not greyed in ovelo
+- oracle shows real summary strings under SMTP Auth; ovelo shows hardcoded
+  blue ON/OFF state text — the SwitchPreference/CheckBoxPreference state
+  rendering lane needs real preference-value binding
+- row dividers missing

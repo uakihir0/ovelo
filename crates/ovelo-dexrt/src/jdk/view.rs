@@ -18776,14 +18776,17 @@ pub(crate) fn theme_attr_entry(vm: &Vm, attr_id: u32) -> Option<ovelo_apk::arsc:
         // primary/secondary_text_light constants. Apps referencing
         // `?android:attr/colorForeground` for text/ripple colors
         // otherwise dead-end into NotFoundException spam.
-        let fw_color: Option<u32> = match ev.data {
+        // Dark themes read the dark framework palette (blitzmail lane,
+        // cont.10450): theme_chain_is_dark walks the chain names — the
+        // light table stays for everything else.
+        let fw_color: Option<u32> = crate::res::framework_attr_color_themed(res, vm.theme_id, ev.data).or_else(|| match ev.data {
             0x01010030 => Some(0xff00_0000), // colorForeground
             0x01010206 => Some(0xffff_ffff), // colorForegroundInverse
             0x01010031 => Some(0xffff_ffff), // colorBackground
             0x01010036 => Some(0xde00_0000), // textColorPrimary
             0x01010038 => Some(0x8a00_0000), // textColorSecondary
             _ => None,
-        };
+        });
         if let Some(color) = fw_color {
             return Some(ovelo_apk::arsc::EntryValue {
                 data_type: 0x1c,

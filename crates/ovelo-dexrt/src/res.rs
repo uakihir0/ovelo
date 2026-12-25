@@ -1255,6 +1255,86 @@ pub fn framework_attr_color_res(attr_id: u32) -> Option<u32> {
     }
 }
 
+/// Default ARGB values for the same framework theme attributes under the
+/// platform DARK theme — AOSP themes_material.xml truth: colorBackground is
+/// material_grey_850 (#ff303030), text colors flip to the white alphas,
+/// colorControlNormal is ?textColorSecondary in both material themes.
+/// Without these every dark-themed app (Theme.AppCompat non-Light,
+/// Theme.Material dark) renders with the inverted light palette
+/// (blitzmail lane, cont.10450).
+pub fn framework_attr_color_dark(attr_id: u32) -> Option<u32> {
+    match attr_id {
+        0x01010030 => Some(0xffff_ffff), // colorForeground (dark: white-ish)
+        0x01010206 => Some(0xff00_0000), // colorForegroundInverse
+        0x01010031 => Some(0xff30_3030), // colorBackground = material_grey_850
+        0x01010036 => Some(0xffff_ffff), // textColorPrimary = #ffffffff
+        0x01010038 => Some(0xb3ff_ffff), // textColorSecondary = #b3ffffff
+        0x0101042c => Some(0x1fff_ffff), // colorControlHighlight (dark ripple)
+        0x0101042a => Some(0xb3ff_ffff), // colorControlNormal (dark)
+        0x0101042b => Some(0xff96_968f), // colorControlActivated fallback
+        0x010104e2 => Some(0xff42_4242), // colorBackgroundFloating = material_grey_800
+        _ => None,
+    }
+}
+
+/// Dark-vs-light discriminator for a theme chain. Conservative by design:
+/// any "Light" marker anywhere in the chain keeps the light reading (a
+/// false dark flip inverts a light app's entire palette — the worse
+/// failure). Dark only when an explicit dark root appears — bare
+/// `Theme.AppCompat`/`Theme.Material`/`Theme.Holo` (the dark platform
+/// themes) with no Light anywhere. DayNight themes read light because
+/// the host device runs light mode.
+pub fn theme_chain_is_dark(res: &ApkResources, theme: u32) -> bool {
+    const DARK_ROOTS: [&str; 4] = [
+        "Theme.AppCompat",
+        "Theme.Material",
+        "Theme.Holo",
+        "Theme.Black",
+    ];
+    let mut cur = theme;
+    let mut light = false;
+    let mut dark = false;
+    for _ in 0..24 {
+        let Some(name) = res.entry_names.get(&cur) else {
+            // Chain walked into a framework id or nowhere — stop here.
+            if cur == 0 { break }
+            let Some((par, _items)) = res.styles.get(&cur).map(|s| (s.parent, ())) else { break };
+            if par == 0 || par == cur { break }
+            cur = par;
+            continue;
+        };
+        let name = name.clone();
+        if name.contains("Light") {
+            light = true;
+        }
+        let base = name.rsplit('.').next().unwrap_or(&name);
+        let is_dark_root = DARK_ROOTS.iter().any(|r| {
+            // Match exact root or the root with a suffix that is not a
+            // Light variant: "Theme.AppCompat" / "Theme.AppCompat.NoActionBar"
+            // are dark; the Light variants already set the light flag.
+            base == *r || name == *r || (name.starts_with(*r) && !name[ r.len()..].contains("Light"))
+        });
+        if is_dark_root && !name.contains("Light") {
+            dark = true;
+        }
+        let Some(s) = res.styles.get(&cur) else { break };
+        let par = s.parent;
+        if par == 0 || par == cur { break }
+        cur = par;
+    }
+    dark && !light
+}
+
+/// Theme-aware framework attr color: dark palette when the theme chain
+/// is a dark platform theme, light otherwise.
+pub fn framework_attr_color_themed(res: &ApkResources, theme: u32, attr_id: u32) -> Option<u32> {
+    if theme_chain_is_dark(res, theme) {
+        framework_attr_color_dark(attr_id).or_else(|| framework_attr_color(attr_id))
+    } else {
+        framework_attr_color(attr_id)
+    }
+}
+
 /// Default ARGB values for framework theme attributes used by the emulated
 /// platform light theme.
 pub fn framework_attr_color(attr_id: u32) -> Option<u32> {
