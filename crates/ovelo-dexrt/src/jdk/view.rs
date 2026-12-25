@@ -2607,25 +2607,49 @@ fn caps_from_style_chain(vm: &mut Vm, h: u32, desc: &str, attrs: V) -> Option<bo
 }
 
 fn themed_widget_style_in(vm: &Vm, desc: &str, theme: u32) -> Option<u32> {
-    let attr = if vm.extends_named(desc, "CheckBox") {
-        0x0101_006c
+    let (attr, compat_attr_name) = if vm.extends_named(desc, "CheckBox") {
+        (0x0101_006c, "checkboxStyle")
     } else if vm.extends_named(desc, "RadioButton") {
-        0x0101_007e
+        (0x0101_007e, "radioButtonStyle")
     } else if vm.extends_named(desc, "Switch") {
-        0x0101_043f
+        (0x0101_043f, "switchStyle")
     } else if vm.extends_named(desc, "ImageButton") {
-        0x0101_0072
+        (0x0101_0072, "imageButtonStyle")
     } else if vm.extends_named(desc, "EditText") {
-        0x0101_006e
+        (0x0101_006e, "editTextStyle")
+    } else if vm.extends_named(desc, "Spinner") {
+        // Framework spinnerStyle — absent from the map entirely until
+        // cont.10438, which is why appcompat spinners never received
+        // their arrow-bearing abc background (hertz lane).
+        (0x0101_0081, "spinnerStyle")
     } else if vm.extends_named(desc, "Button") {
-        0x0101_0048
+        (0x0101_0048, "buttonStyle")
     } else if vm.extends_named(desc, "TextView") {
-        0x0101_0084
+        (0x0101_0084, "textViewStyle")
     } else {
         return None;
     };
     let res = vm.apk_res.as_ref()?;
-    let mut out = theme_style_ref(res, theme, attr);
+    // Appcompat/widget-library constructors pass the LIBRARY-namespace
+    // attr as defStyleAttr, not the framework one — verified against
+    // compiled theme tables: Base.V7 binds the app-namespace buttonStyle
+    // directly to Widget.AppCompat.Button while the framework key is only
+    // ever bound by framework themes (jrbpsurvey themechain, cont.10435).
+    // For library widget classes the app-namespace binding must win;
+    // framework classes keep the framework attr.
+    let lower = desc.to_ascii_lowercase();
+    let is_compat = lower.contains("appcompat")
+        || lower.contains("support/v7")
+        || lower.contains("material");
+    let mut out = None;
+    if is_compat {
+        if let Some(aid) = res.attr_id_named(compat_attr_name) {
+            out = theme_style_ref(res, theme, aid);
+        }
+    }
+    if out.is_none() {
+        out = theme_style_ref(res, theme, attr);
+    }
     // MaterialComponentsViewInflater inflates `<Button>` as a MaterialButton
     // whose defStyleAttr is `materialButtonStyle` — a library attr merged into
     // the app namespace (per-apk id, hence the by-name lookup). When the theme
