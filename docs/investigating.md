@@ -74415,3 +74415,24 @@ so it is NOT Compose-specific: collapsing-toolbar/appbar backgrounds
 in general. High-value shared lane; investigate the appbar
 background drawable resolution path (collapsing toolbar layout uses
 a plain color background that should transfer as a solid fill).
+
+## cont.10352 — ROOT FIX: ColorDrawable.getColor/<init> — the M3 appbar surface lane
+
+Root cause chain, fully evidence-backed: Material3/MaterialComponents
+AppBarLayout constructors read the styled `android:background`
+(`?attr/colorSurface` etc.), then hand the drawable to
+`DrawableUtils.getColorStateListOrNull`, which for a ColorDrawable does
+`ColorStateList.valueOf(((ColorDrawable) d).getColor())`. ovelo had NO
+interception for `ColorDrawable.getColor` or the `<init>(int)` color
+ctor — the getter fell through to zero, the fill CSL was rebuilt as
+transparent (`valueOf(0)` captured via OVELO_CSLDBG stack), and the
+replacement MaterialShapeDrawable painted nothing. Every Material
+appbar surface in every M3/MaterialComponents app died at this single
+missing getter (salmontracker's teal header and acardemulator's indigo
+appbar were both this lane — NOT Compose-specific).
+
+Fix: intercept ColorDrawable `<init>` (record the int color into
+P_DRAW_COLOR) and `getColor` (read it back). Verified end-to-end:
+acardemulator now renders the indigo appbar with title, overflow and
+FAB anchored to its edge — matching oracle; babyphone's appbar also
+corrected to green. Tests 3693+43+49 green.

@@ -28002,6 +28002,26 @@ fn graphics_call(
         ("Landroid/graphics/drawable/AnimationDrawable;", "isRunning") => Some(Some(V::I32(0))),
         ("Landroid/graphics/drawable/AnimationDrawable;", "setOneShot") => Some(None),
         ("Landroid/graphics/drawable/AnimationDrawable;", "addFrame") => Some(None),
+        // ColorDrawable: the color IS the drawable's whole state. Without
+        // the constructor/getter wiring, dex code reading the color back
+        // (material's DrawableUtils.getColorStateListOrNull in every
+        // AppBarLayout constructor) saw zero and rebuilt the fill as
+        // transparent — the entire M3 appbar surface lane.
+        ("Landroid/graphics/drawable/ColorDrawable;", "<init>") => {
+            if let (Some(V::Ref(this)), Some(V::I32(c))) =
+                (args.first().copied(), args.get(1).copied())
+            {
+                pseudo_set(vm, this, P_DRAW_COLOR, V::I32(c));
+            }
+            Some(None)
+        }
+        ("Landroid/graphics/drawable/ColorDrawable;", "getColor") => {
+            let c = match args.first() {
+                Some(V::Ref(h)) => pseudo_get(vm, *h, P_DRAW_COLOR).unwrap_or(V::I32(0)),
+                _ => V::I32(0),
+            };
+            Some(Some(c))
+        }
         ("Landroid/graphics/drawable/Drawable;", "getState") => {
             Some(Some(vm.alloc_array("I", vec![])))
         }
