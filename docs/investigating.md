@@ -75013,3 +75013,14 @@ comic bitmaps come over HTTPS; either the download/decode chain or the
 bitmap-bridge lane (cont.10364 family — transfer vs leaf-draw). Worth
 an IMGDRAW probe: if transfer shows the comic bitmap, it's the bridge
 lane; if not, network/decode. Counting blocker self-evident.
+
+## cont.10400 — easy_xkcd imgdraw: comic never transfers (network/decode lane)
+
+IMGDRAW probe (correct pkg de.tap.easy_xkcd — note pkg2apk field 1 is
+the source of truth, not guesses): 14 image transfers, ALL small icons
+(24x24 FAB/appbar, 96x96 overflow) — the comic bitmap NEVER reaches
+transfer. So the missing comic is NOT the bitmap-bridge lane
+(cont.10364): the download or decode chain fails upstream before any
+pixels exist. NEXT: check HTTP layer logs for the comic URL fetch
+(xkcd uses imgs.xkcd.com over HTTPS) — TLS/HTTP lane or bitmap
+decode of the downloaded bytes.
