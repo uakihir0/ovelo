@@ -75279,3 +75279,20 @@ it is arguably the single most visible shared defect after the color
 lanes. Implementation pointer remains cont.10393: seed the dialog
 decor surface from the theme windowBackground when content root is
 transparent.
+
+## cont.10421 — dialog-surface: panel bg EXISTS in model — paint or resolution gap
+
+KEY: dialog_show (view.rs ~33935-33950) already builds an opaque panel
+with theme surface resolution (colorSurface/colorBackground/white
+fallback) via P_BGCOLOR. Yet trickytripper/lincal dialogs paint
+transparent with bare floating text. Since the TEXT renders, the panel
+must be laid out — so either (a) the P_BGCOLOR fill never paints for
+dialog-window panels in the compositing path (dialogs may attach to a
+separate window/decor whose bg fill is skipped), or (b) the theme
+resolution yields a transparent/zero-alpha color (theme_color_apk
+0x01010054 lane — check the zero-color CSL family), or (c) these apps'
+dialogs never pass through dialog_show's panel path (dex AlertDialog
+decor path diverges). NEXT: BGDBG probe on lincal filtering LinearLayout
+panels — capture what bg value the panel carries and whether any fill
+paint executes. Also the dual-dialog overlap in lincal is a separate
+modality lane (only the topmost dialog should be visible).
