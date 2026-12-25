@@ -77249,3 +77249,29 @@ net.i2p FloatingActionsMenu measuring to ZERO WIDTH (frame=395,856,395,875,
 children 0-wide) — custom ViewGroup measure lane; passandroid also shows
 an ACRA crash-report dialog in its view tree (something crashes in-app
 under ovelo — uninvestigated).
+
+## cont.10516 — adjudication round 10 (idx 1827-1856 post-fontfix sweep)
+
+- **org.ocsinventoryng.android.agent**: NEAREST miss of the round — logo
+  pixel-perfect, all three purple buttons correct color/text/positions,
+  Ready status line, overflow icon. NOT counted: (1) title reads
+  "OCS-NG Agent" vs oracle "OCS-NG Agent v.2.7" (runtime versioned title
+  — programmatic setTitle lane); (2) buttons square vs oracle
+  rounded+elevated (minor); (3) slight vertical offsets.
+- **org.mcxa.zephyrlogger**: rows+icons correct. NOT counted: CONNECT
+  button GRAY vs oracle RED — another dex-side theme color resolution
+  failure instance (same family as cont.10515 nav black: note the
+  fallback in resource_or_attr_color is literally 0xff000000 opaque
+  black when theme_color returns None); toolbar/status layout offsets;
+  row spacing tight.
+- **org.noise_planet.noisecapture**: privacy screen close — checkboxes,
+  labels, CONTINUE present. NOT counted: (1) first checkbox label wraps
+  and its lines OVERLAP vertically (multiline line-height/measure lane);
+  (2) CONTINUE button white vs oracle dark-gray disabled state;
+  (3) toolbar title weight.
+
+Key positive control: agent's buttons resolve purple correctly — the
+theme color lane is not universally broken; failures are path-specific
+(zephyr red, ftpclient nav lavender both fail while agent purple works).
+Bisecting WHICH resolution path (flat color vs reference vs attr chain)
+fails is the next forensic step for the color lane.
