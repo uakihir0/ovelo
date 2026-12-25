@@ -26917,6 +26917,25 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                     let frames: Vec<String> = vm.describe_stack().into_iter().rev().take(6).collect();
                     eprintln!("[tcin] getColorForState h{h} ss={state_set:?} -> {out:?} {}", frames.join(" <- "));
                 }
+                if crate::dbg_flag("OVELO_CSLDUMP") && matches!(out, V::I32(-16777216) | V::I32(0)) {
+                    let rows = match pseudo_get(vm, h, P_CSL_STATES) {
+                        Some(V::Ref(outer)) => match vm.heap.get(outer) {
+                            Some(Obj::Array { data, .. }) => data.len(),
+                            _ => 0,
+                        },
+                        _ => 0,
+                    };
+                    let colors: Vec<String> = match pseudo_get(vm, h, P_CSL_COLORS) {
+                        Some(V::Ref(arr)) => match vm.heap.get(arr) {
+                            Some(Obj::Array { data, .. }) => data.iter().take(8).map(|v| format!("{:?}", v)).collect(),
+                            _ => vec!["not-array".into()],
+                        },
+                        _ => vec!["no-colors".into()],
+                    };
+                    let slot = slot_of(vm, h);
+                    let frames: Vec<String> = vm.describe_stack().into_iter().rev().take(4).collect();
+                    eprintln!("[csldump] h{h} rows={rows} colors={colors:?} slot={slot:?} {}", frames.join(" <- "));
+                }
                 out
             }
             _ => V::I32(0),

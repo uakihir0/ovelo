@@ -77307,3 +77307,46 @@ highest-corroborated blocker across the breadth sweep.
 Positive control stands: agent (ocsinventory) buttons resolve correct
 purple — the lane works when colors are flat literals, fails on
 attr/selector indirections.
+
+## cont.10518 — nav-black CSL pinned: flat slot, opaque black, no state rows
+
+OVELO_CSLDUMP decisive evidence (ftpclient): the nav tint CSL h9213 is
+`rows=0 colors=["no-colors"] slot=Some(I32(-16777216))` — a FLAT
+valueOf-style ColorStateList carrying literal opaque black. Same shape
+for the MaterialButton-lane CSLs (h6648/h7124/h7514) except those are
+slot=0 transparent (from material code passing literal 0 for unresolved
+backgroundTint/strokeColor attrs — MaterialButtonHelper.createBackground
+reads zero when the styleable attr fails to resolve).
+
+Architectural confirmation: P_CSL_STATES/P_CSL_COLORS pseudofields are
+ONLY ever populated by the `ColorStateList(int[][],int[])` constructor
+intercept — XML selector inflation NEVER produces state rows. Every
+resource-loaded CSL in ovelo is a flat single-color slot (the
+Resources.getColorStateList lane comment admits "until stateful
+resolution exists"). Two independent defects therefore compound:
+(1) statefulness is lost universally — pressed/disabled colors never
+apply; (2) the flat resolution itself resolves black for the
+surface-container family — meaning the single-color resolution chain
+(TypedArray.getColorStateList → typed_array_color → theme chain) yields
+black where the extraction lane (chain_attr_entry + context overlay
+chain) yields correct lavender. The extraction lane is the reference
+implementation of the correct answer; the dex TypedArray lane diverges
+from it — most probably in the theme-chain/overlay walk, since
+extraction consults the context overlay chain and the dex lane's
+typed_array_color falls back to vm.theme_id directly.
+
+Fix direction (root, no approximation): implement real stateful XML
+selector inflation for color resources — parse the selector XML into
+state rows + per-row colors (resolving ?attr/ references per item
+against the inflating context's theme chain), construct the dex CSL
+with populated state rows. The selector XML parsing infrastructure
+already exists for drawables (vector.rs render_selector,
+csl_resting_color_depth) and the mtrl_fab_bg_color_selector test
+documents the expected chain. This single lane subsumes: bottomnav
+black band (5+ apps), zephyr CONNECT gray, noisecapture CONTINUE white,
+gauguin invisible cell fills, and the tonal-button family broadly.
+
+Diagnostics added this window (all env-gated, zero-cost when off):
+OVELO_BGSYNC (host bg sync), OVELO_FILLDBG lavenderfill trace,
+OVELO_ATTRDBG (theme_color None tracer), OVELO_CSLDUMP (black/transparent
+CSL provenance dump).
