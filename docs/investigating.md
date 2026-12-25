@@ -75162,3 +75162,11 @@ modern apps — HIGH VALUE. Also corroborated here: switch pill lane
 (tiny circle artifact), surface cream-vs-white, caps lane, overlapping
 title/version collision (measurement family). Positive: carpet bitmap
 logo renders, green SELECT FILES correct.
+
+## cont.10410 — personaldnsfilter catalog: background indexing completes
+
+personaldnsfilter: notable POSITIVE — bottom status shows 'Building
+index for 200000/429684 entries completed!' — long-running background
+filter-index work runs to completion. Layout heavily broken though:
+overlapping icons/text at top, welcome text clipped at right edge
+(width lane). Catalogued; counting blocker self-evident.
