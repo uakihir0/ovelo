@@ -76925,3 +76925,25 @@ verification on ftpclient (light lavender bar) and sgaod.
 Secondary observation: BottomNavigationMenuView measures 338 wide
 inside a 411 bar — the menu view should span the full width with
 items distributed; minor compared to the tonal gap.
+
+cont.10500 — breadth adjudication round 7
+=========================================
+- io.github.samcrow.jrbpsurvey (1646): near-miss — START/RESUME/TEST
+  rows render in matching positions; deviations: (1) RESUME renders
+  ENABLED (black text) while oracle correctly disables it gray-on-gray
+  when no previous route exists — a widget enabled/disabled state lane
+  corroboration (bluetoothlespam's state gap was the same family),
+  (2) 'Start new route' section label missing, (3) title truncation +
+  missing ABOUT toolbar action (toolbar icon row lane).
+- io.github.vipaol.mobapp.game (1664): NOT adjudicable — oracle capture
+  is a black screen (game surface/oracle race); ovelo renders a full
+  menu (Play/Load Structures/Levels/Editor/Records/Settings/Exit).
+- de.felixnuesse.timedsilence (1200): oracle capture FAILED twice —
+  recorded as oracle-inadequate, deprioritized.
+Adjudication throughput state: 34 oracle captures processed, sweep at
+idx ~1670/2391 with 433 shots accumulated. Dominant lanes by blocked-
+app count after cont.10499 consolidation: (1) material tonal surface
+resolution (bottomnav 5 + tonal buttons 2 + math rows 1 = 8 apps),
+(2) measure family / density-linked text metrics (6+ apps),
+(3) toolbar icon row + activity label (4+), (4) CardView rounded card
+surfaces (3+), (5) enabled-state rendering (2+).
