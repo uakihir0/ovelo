@@ -74543,3 +74543,10 @@ positioning: the centered group sits ~6% higher than oracle (measurement
 under the strict standard, not counted. This is the closest near-miss
 currently catalogued; the centering lane is likely shared with other
 constraint-centered onboarding screens.
+
+## cont.10360b — recorderx catalog
+
+recorderx: settings + WHAT'S NEW dialog both render (GOT IT/START
+RECORDING buttons correct purple stadiums) but z-order/overlap heavy —
+settings rows bleed through the dialog. Z-order/dialog-dim family.
+Catalogued, not oracle-verified.
