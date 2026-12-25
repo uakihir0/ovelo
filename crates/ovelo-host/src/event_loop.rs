@@ -211,9 +211,9 @@ impl HostWindow {
                 (size.height as f64 / scale).round() as i32,
             )
         } else if self.landscape {
-            (640, 360)
+            (891, 411)
         } else {
-            (360, 640)
+            (411, 891)
         }
     }
 
@@ -308,9 +308,9 @@ impl ApplicationHandler for HostWindow {
             // landscape desktop default, which squeezes vertical
             // RecyclerViews out of existence before apps even run.
             .with_inner_size(if self.landscape {
-                LogicalSize::new(640.0, 360.0)
+                LogicalSize::new(891.0, 411.0)
             } else {
-                LogicalSize::new(360.0, 780.0)
+                LogicalSize::new(411.0, 891.0)
             })
             // Long-running background probes (multi-minute repository
             // parses, soak tests) die whenever the window they pop up

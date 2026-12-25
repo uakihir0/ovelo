@@ -2563,7 +2563,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                         .activity_orientations
                         .get(&launcher)
                         .is_some_and(|o| *o == 0 || *o == 6 || *o == 8);
-                    let (iw, ih) = if land { (640, 360) } else { (360, 780) };
+                    let (iw, ih) = if land { (891, 411) } else { (411, 891) };
                     v.set_window_size(iw, ih);
                 }
                 v.guest_root = data_dir.join("files");
@@ -2966,7 +2966,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
         .get(&launcher)
         .is_some_and(|o| *o == 0 || *o == 6 || *o == 8);
     let mut presenter = ovelo_host::Presenter::new();
-    let (pw, ph) = if landscape { (640, 360) } else { (360, 780) };
+    let (pw, ph) = if landscape { (891, 411) } else { (411, 891) };
     let sid = presenter.attach(3, pw, ph)?;
     let win = ovelo_host::HostWindow::new(&disp(&rec.app.package), sid, presenter, landscape);
     // Fallback demo tree when the Activity wasn't dispatched (e.g. class
