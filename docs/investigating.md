@@ -76654,3 +76654,19 @@ empirically against several .9.png files whose correct padding is known
 (good oracle: AOSP btn_default.9.png padding is documented). The
 getPadding interception (android.rs:28696) and bitmap decode resource
 lane (android.rs:31745) remain the wiring points per cont.10487.
+
+cont.10489 — npTc empirical decode data (for layout resolution)
+================================================================
+rb.9.png (54x72 png): header bytes 00 02 04 06, chunk len 80 (12 bytes
+beyond documented 68). LE int scan from offset 4:
+[32, 40, BE48, 0, 0, 0, 56, BE48, BE54, 0, BE5, BE66, BE72, 0, 0, BE1, 0, 0, 0]
+(BE## = value when read big-endian). Patterns: 32/40 fit horizontal
+stretch coordinates inside width 54; BE-read values include 54 (=png
+width!), 66/72 (near png height 72), 48. Mixed-endian or
+aligned/padded serialization suspected. First byte 00 contradicts
+AOSP serialize() writing wasDeserialized=1 — either aapt2 emits a
+different structure or the runtime-reserialized form differs.
+Resolution path: read frameworks/base/libs/androidfw/ResourceTypes.cpp
+Res_png9patch::serialize + aapt2 compile png pipeline source, or
+cross-correlate 3+ known .9.png files. Parser tests remain green on
+the synthetic documented layout; do not wire until resolved.
