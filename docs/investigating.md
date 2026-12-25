@@ -74825,3 +74825,12 @@ ovelo wraps to two — font metrics slightly wide (measure lane);
 drift; (c) flag ribbon stripes possibly mis-ordered/offset at the very
 top (needs a closer look — thin stripes). Not counted but among the
 closest table-app near-misses; the wrap/measure lane is the blocker.
+
+## cont.10385 — acrylicons: grid row-materialization lane
+
+acrylicons vs oracle: bitmap icons DO render (more positive bitmap
+evidence) but only the FIRST ROW of the icon grid materializes —
+oracle shows a scrolling 2-column grid of 8+ painted icons. Item size
+also smaller than oracle. Grid/adapter row materialization lane — the
+grid populates row 0 then stops (adapter measurement or scroll-range
+lane). Not counted. Positive: appbar clean, images crisp.
