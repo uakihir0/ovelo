@@ -76391,3 +76391,21 @@ boundary rendering. This is a shared lane for all legacy-chrome apps.
 3729 lib tests green + pseudo-slot uniqueness green. Slot note: first
 pick u32::MAX-1180 collided with P_STATS_EXTERNAL_CODE_SIZE — caught by
 manual audit before the uniqueness test ran; landed on MAX-1188.
+
+cont.10478 — skytube legacy: rich feed near-miss (evidence sw3-1498 + oracle)
+=============================================================================
+Biggest breadth surprise yet: free.rm.skytube.legacy.oss renders the full
+YouTube-style trending feed — network thumbnails, titles, view counts,
+durations, three-dot menus, dark theme, tab strip, PLUS the first-run
+Privacy features dialog with OK/Details/Solution tonal buttons all
+rendering correctly. Oracle comparison confirms the underlying feed
+matches closely. Honest remaining gaps blocking the count:
+(1) app-bar title shows a spurious leading dash and truncates
+    "—SkyTube Leg…" vs "SkyTube Legacy" — title measure lane;
+(2) tab-strip selected-tab underline missing (oracle shows the white
+    indicator under TRENDING) — TabLayout indicator lane;
+(3) tab label text slightly clipped vertically;
+(4) hamburger icon alignment margins slightly off.
+All four are already-cataloged shared lanes (measure family + tab lane).
+The dialog itself renders well — the tonal-button lane visibly works here.
+Git hash at capture: db6979571.
