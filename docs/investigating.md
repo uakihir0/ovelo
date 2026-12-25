@@ -76831,3 +76831,27 @@ Oracle-verified:
   all present; missing tab selected-indicator + rounded card.
 - de.taymaerz.cubit (1313): NOT close — onboarding content mostly
   missing (black screen, only header text) — separate investigation.
+
+cont.10496 — blockpuzzle adjudication + nine-patch draw lane scoped
+===================================================================
+- de.mwvb.blockpuzzle (1270): re-probed at oracle geometry with the
+  current binary — EXTREMELY close: starfield, yellow title, both
+  orange buttons (position/size/text) match. Remaining deviations:
+  (1) the footer strip — oracle is a full-height orange band with
+  dark text, ovelo renders dark with orange text and a thin orange
+  bottom edge (background-fill/height resolution gap on the footer
+  TextView), (2) device-chrome differences (oracle status bar gray —
+  comparison artifact, not counted as a defect). Not counted (strict).
+- de.kromke.andreas.opus1musicplayer (1237): NOT adjudicable — the
+  oracle capture shows an empty blue screen (capture raced app load);
+  ovelo's render is actually richer (album list + vinyl icons). Oracle
+  retry with longer wait queued.
+Nine-patch draw lane scope (from overflow evidence + source read):
+`drawPatch` in the canvas lane is currently a NO-OP (gfx.rs drawVertices
+family arm), BitmapDrawable.draw on real Android routes nine-patches
+through it; decode_image_rgba8 never strips the 1px marker frame, so
+every naive-stretch fill renders the markers as visible border lines
+(the double-border inset look on legacy game cells). Correct
+implementation order: (1) strip markers + parse/store x/y divs at
+decode for .9.png, (2) 9-slice fill in the host background/ImageView
+fill paths, (3) drawPatch proper for dex-side draws.
