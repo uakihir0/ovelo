@@ -68816,7 +68816,6 @@ mod cnf_probe_tests {
     /// overwrite). The atomic-creation contract lockfiles depend on.
     #[test]
     fn probe_createnewfile_oracle() {
-        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -68829,7 +68828,11 @@ mod cnf_probe_tests {
         let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
         const F: &str = "Ljava/io/File;";
         let path = format!("/tmp/ovelo-cnf-{}-probe", std::process::id());
-        let _ = std::fs::remove_file(&path);
+        let hostp = super::fspath(&vm, &path);
+        if let Some(parent) = hostp.parent() {
+            std::fs::create_dir_all(parent).unwrap();
+        }
+        let _ = std::fs::remove_file(&hostp);
         let ps = crate::jdk::jstr(&mut vm, &path);
         let f = crate::jdk::host(&mut vm, F, crate::value::HostState::Empty);
         let _ = crate::jdk::call(&mut vm, F, "<init>", "(Ljava/lang/String;)V", &[f, ps]);
@@ -68843,7 +68846,7 @@ mod cnf_probe_tests {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "existing file false — never overwrites"),
             other => panic!("createNewFile unresolved — non-vacuous: {}", other.is_err()),
         }
-        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(&hostp);
     }
 }
 
