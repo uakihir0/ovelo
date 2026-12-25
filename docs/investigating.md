@@ -74206,3 +74206,23 @@ the vector-drawable INTRINSIC-SCALE lane (large viewport vectors scale
 down instead of filling their bounds). Also missing: blue status-bar
 tint, bottom-nav labels beyond the selected one. Not counted despite
 correct data — the visual deviation is severe.
+
+## cont.10336 — vector/ImageView upscale lane: root cause localized
+
+NCBSinfo's tiny-bus root cause localized to `ovelo-framework/src/
+widget.rs` (~line 339): the image draw path computes
+`fit = min(cw/iw, ch/ih).min(1.0)` — the `.min(1.0)` NEVER-UPSCALE
+guard (introduced cont.1013 against toolbar icons stretching to fill
+their buttons). AOSP `fitCenter` (the default scaleType) DOES upscale
+drawables to fit the view bounds — large illustration ImageViews
+(NCBSinfo's bus, most onboarding art) rely on it. Tension: toolbar
+icons must not stretch — but per AOSP that correctness comes from the
+icon views being intrinsic-sized, not from a draw-path cap; in the 1x
+world the cap is load-bearing for those cases because vector rasters
+are supersized for crispness. Implementation options for next window:
+(a) upscale only when the source drawable is a vector (lossless —
+needs origin tagging through the image tuple), (b) upscale for
+fitCenter but keep the cap for centerInside/center, (c) fix the icon
+cases at the measurement layer so the cap can go entirely. Needs the
+NCBSinfo scaleType + drawable-type facts gathered first (xmldump on
+the layout/vector).
