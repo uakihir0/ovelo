@@ -76237,3 +76237,14 @@ NEW LANE (dominant in modern apps): MaterialShapeDrawable — scorehub
 cards flush white-on-white because the shadow layer is the only visible
 delimiter and shadow blur is unimplemented. Rounded corners may already
 render via solid path fills but are invisible without the shadow.
+
+## cont.10469 — breadth: learndigits oracle comparison (bottom-nav lane instance)
+
+learndigits oracle-verified: scenic image pixel-close, info text
+identical position/content — VERY close. Two residual lanes, both known
+catalogue: (1) bottom navigation bar (Home/Game/About with icons) missing
+entirely — bottom-nav lane instance; (2) purple status-bar strip at top —
+status-bar tint lane. The app bar itself is absent by design here.
+
+batterycalibrate first screen plausible (onboarding text, swipe
+instruction, circular page control) — oracle verification pending.
