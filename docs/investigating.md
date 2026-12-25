@@ -74675,3 +74675,12 @@ wrongly-present home/up affordance or a broken vector rendering as a
 circle; (b) the overflow ellipsis renders faint-grey vs oracle's dark —
 icon tint micro-lane. Closest small-app near-miss after nfcalarmclock.
 Not counted under the strict standard.
+
+## cont.10374 — forro_lyrics appbar icon evidence
+
+imgdraw: a sparse-alpha 24x24 image (nzalpha=648 of 96x96 src) blits at
+the appbar nav slot (0,16) — oracle shows NO icon there. The nav/up
+affordance is erroneously present or wrongly defaulted. Overflow slot
+also blits sparse-alpha. Investigation entry: which lane seeds the
+toolbar navigation icon — likely a default-on home-as-up or a nav-icon
+tint/visibility resolution error. Blocking the forro_lyrics count.
