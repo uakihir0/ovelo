@@ -32213,6 +32213,9 @@ fn menu_item_visible(vm: &mut Vm, ih: u32, vis: i32) {
 /// Forward showAsAction to a real dex MenuItemImpl. The host fallback
 /// store alone is invisible to ActionMenuPresenter's item partitioning.
 fn menu_item_show_as(vm: &mut Vm, ih: u32, flags: i32) {
+    if crate::hotflags().measdbg {
+        eprintln!("[measdbg] showAsAction h{ih} flags={flags}");
+    }
     pseudo_set(vm, ih, P_MENU_SHOW_AS, V::I32(flags));
     if let Some(V::Ref(parent)) = pseudo_get(vm, ih, P_SUBMENU_ITEM) {
         if parent != 0 {

@@ -76181,3 +76181,33 @@ Bonus finding: getEmbeddedMenuWidthLimit uses PHYSICAL widthPixels — under
 a density-2.0 internal rendering lane this limit would DOUBLE in dp terms
 and change fitting behavior; the lane interacts with menu fitting and must
 be validated together.
+
+## cont.10467 — easyxkcd toolbar: ovelo's collapse is CORRECT — oracle gap, not ovelo defect
+
+Decisive evidence chain closed:
+
+1. Runtime showAsAction flags (measdbg): two items flags=10
+   (ALWAYS|COLLAPSE_ACTION_VIEW — search etc.), three items flags=1
+   (IF_ROOM).
+2. androidx flagActionItems math at widthDp 411: maxActions=3; required(2)
+   + requested(3) = 5 > 3 triggers overflow reservation -> maxActions=2,
+   minus 2 required = 0 -> NO ifRoom item may promote. Correct rendering:
+   exactly 2 icons + overflow — WHAT OVELO SHOWS.
+3. Oracle device verified via control port: "phone 411x891 dp (822x1782
+   px)" — same logical geometry as ovelo. Yet oracle shows FOUR icons with
+   no overflow — impossible under the same appcompat math. Inference: the
+   Robolectric-based oracle resolves Configuration.screenWidthDp or the
+   width-limit inputs differently than the visual geometry implies
+   (apksim/oracle-side configuration artifact) — an ORACLE GAP, not an
+   ovelo defect. ovelo's toolbar rendering is correct for the device
+   geometry it reports.
+4. easyxkcd residual real deviations (small): comic image renders in an
+   inset bordered frame instead of edge-to-edge bleed; bottom nav row
+   composition. App remains near-miss, now with the toolbar lane CLOSED
+   as correct behavior.
+
+Methodology note: oracle comparisons can diverge because the oracle's own
+configuration pipeline (Robolectric) reports metrics inconsistent with its
+visual geometry — density/widthDp-sensitive logic (menu fitting,
+measure-spec math) must be validated against SOURCE-LEVEL math, not just
+oracle pixels.
