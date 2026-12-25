@@ -123,7 +123,7 @@ pub struct View {
     /// legacy default chrome in widgets.
     pub bg_specified: bool,
     /// Shape drawable border `(color, width_px)`.
-    pub background_border: Option<(Color, i32)>,
+    pub background_border: Option<(Color, i32, i32)>,
     /// Corner radius px for the background fill — oval/rounded shape
     /// drawables (a CTL icon ripple is shape=oval and must paint a
     /// circle, not a box — cont.1053). 0 = square corners.

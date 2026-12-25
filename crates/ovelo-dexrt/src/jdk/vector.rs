@@ -2184,7 +2184,7 @@ pub(crate) fn csl_resting_color_depth(
 /// unqualified `<selector>` item when needed. Shape fills are already
 /// approximated as flat backgrounds; the stroke is spatial and cannot be
 /// represented by that fill color.
-pub(crate) fn drawable_shape_stroke(rv: RCtx<'_>, res_id: u32) -> Option<(u32, i32)> {
+pub(crate) fn drawable_shape_stroke(rv: RCtx<'_>, res_id: u32) -> Option<(u32, i32, i32)> {
     if rv.depth >= 16 {
         return None;
     }
@@ -2196,7 +2196,16 @@ pub(crate) fn drawable_shape_stroke(rv: RCtx<'_>, res_id: u32) -> Option<(u32, i
             .unwrap_or(1.0)
             .round()
             .max(1.0) as i32;
-        return Some((color, width));
+        // `<corners>` rides the same shape element as the fill — a
+        // rounded outline (material text fields, outlined buttons)
+        // loses every corner when the stroke lane drops it.
+        let radius = els
+            .iter()
+            .find(|e| e.name == "corners")
+            .and_then(|e| xml_dimen_attr(rv, e, "radius"))
+            .unwrap_or(0.0)
+            .round() as i32;
+        return Some((color, width, radius));
     }
     if els.iter().any(|e| e.depth == 0 && e.name == "selector") {
         for el in els.iter().filter(|e| e.depth == 1 && e.name == "item") {

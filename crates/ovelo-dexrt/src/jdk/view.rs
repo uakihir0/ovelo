@@ -1062,7 +1062,7 @@ fn view_corner_radius_inner(vm: &Vm, h: u32, desc: &str) -> i32 {
     }
 }
 
-fn view_bg_stroke(vm: &Vm, h: u32) -> Option<(i32, i32)> {
+fn view_bg_stroke(vm: &Vm, h: u32) -> Option<(i32, i32, i32)> {
     let res_id = pseudo_get(vm, h, P_BGRES)
         .and_then(|v| drawable_res_id(vm, v))
         .or_else(|| attr_find(vm, h, "background").and_then(|v| drawable_res_id(vm, v)))
@@ -1076,7 +1076,8 @@ fn view_bg_stroke(vm: &Vm, h: u32) -> Option<(i32, i32)> {
             }
             _ => None,
         })?;
-    vector::drawable_shape_stroke(vector::rctx(vm)?, res_id).map(|(c, w)| (c as i32, w))
+    vector::drawable_shape_stroke(vector::rctx(vm)?, res_id)
+        .map(|(c, w, r)| (c as i32, w, r))
 }
 
 /// What a host renderer needs from one node of the dex view tree —
@@ -1115,10 +1116,10 @@ pub struct DexViewInfo {
     /// Button corner radius px; `-1` means half-height (stadium), the M3
     /// shapeAppearance cornerSize fraction encoding.
     pub corner_radius: i32,
-    /// Shape drawable stroke `(ARGB, width_px)` when the background is a
-    /// shape/selector shape. Strokes are spatial and cannot be folded
-    /// into `bg_color`.
-    pub bg_stroke: Option<(i32, i32)>,
+    /// Shape drawable stroke `(ARGB, width_px, corner_radius_px)` when
+    /// the background is a shape/selector shape. Strokes are spatial
+    /// and cannot be folded into `bg_color`.
+    pub bg_stroke: Option<(i32, i32, i32)>,
     /// Bitmap-backed background pixels (`w`, `h`, RGBA8). Android's
     /// BitmapDrawable fills the view bounds by default.
     pub bg_image: Option<(u32, u32, std::rc::Rc<Vec<u8>>)>,

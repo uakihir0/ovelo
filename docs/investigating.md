@@ -74045,3 +74045,30 @@ Also this window: `.cargo/config.toml` with `incremental = false` —
 the incremental cache regrew to ~2.3GB per build and repeatedly
 filled the disk (123GB volume with only ~1GB headroom), killing the
 compiler mid-build three times. Dep dir is a legit 8.2GB.
+
+## cont.10328 — shape stroke corner radius end-to-end + hertz verification
+
+`<shape>` XML strokes carried only `(color, width)` — every rounded
+outline (material text fields, outlined buttons) painted as a sharp
+rectangle even though `<corners>` sat on the same shape element. The
+stroke tuple now carries the corner radius through
+`drawable_shape_stroke` → `view_bg_stroke` → `DexViewInfo.bg_stroke` →
+`background_border`, and the widget paint uses the existing
+`stroke_round_rect` canvas primitive when radius > 0 (four straight
+lines otherwise).
+
+Verified on hertz (materials calculator): the input fields now render
+as rounded outlined boxes matching the oracle's shape. Honest
+residuals there: the computed results never replace their `###`
+placeholders (no exception anywhere in stderr — the compute trigger
+chain, presumably TextWatcher/spinner-selection driven, never fires;
+values 200/70/0.3/0.17 vs the oracle's 69/69/0.33/0.33 also differ,
+so initial spinner selection itself populates differently),
+right-aligned field text renders left-aligned, spinner dropdown
+arrows missing. NOT counted — but the rounded-outline lane is shared
+by material text fields across apps.
+
+Disk: freed 1.36GB by pruning stale fingerprint generations in
+`target/debug/deps` (each dexrt rlib generation is 91MB; 285 groups
+had duplicates). Recurring-crash mitigation since incremental is now
+off.

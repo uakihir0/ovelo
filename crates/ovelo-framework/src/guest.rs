@@ -728,7 +728,7 @@ fn update_dex_view(g: &mut GuestView, info: &ovelo_dexrt::DexViewInfo, dh: u32) 
             v.bg_specified = info.bg_specified;
             changed = true;
         }
-        let mut border = info.bg_stroke.map(|(c, w)| (argb(c), w));
+        let mut border = info.bg_stroke.map(|(c, w, r)| (argb(c), w, r));
         // A fully transparent captured background paints nothing — treat
         // it as absent so the platform-frame fallback still fires. TIL
         // edit fields carry exactly such a transparent bg: the box is
@@ -742,7 +742,7 @@ fn update_dex_view(g: &mut GuestView, info: &ovelo_dexrt::DexViewInfo, dh: u32) 
             // even with no explicit background; without a default the
             // input is invisible when empty (legacy holo apps like
             // HashDroid). Only when nothing else paints the field.
-            border = Some((argb(0xFF99_9999u32 as i32), 1));
+            border = Some((argb(0xFF99_9999u32 as i32), 1, 0));
         }
         if v.background_border != border {
             v.background_border = border;

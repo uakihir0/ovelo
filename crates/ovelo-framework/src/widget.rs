@@ -139,15 +139,21 @@ fn draw_view_background(c: &mut Canvas, view: &View) {
             c.draw_rect(rect, Paint::color(bg));
         }
     }
-    if let Some((border, width)) = view.background_border {
+    if let Some((border, width, radius)) = view.background_border {
         let paint = Paint::color(border);
         let w = width.max(1);
-        // Stroke centered on the shape edge; drawing inside is the
-        // visually important part for 1dp cell separators.
-        c.draw_line(rect.x, rect.y, rect.x1, rect.y, w, paint);
-        c.draw_line(rect.x1, rect.y, rect.x1, rect.y1, w, paint);
-        c.draw_line(rect.x1, rect.y1, rect.x, rect.y1, w, paint);
-        c.draw_line(rect.x, rect.y1, rect.x, rect.y, w, paint);
+        if radius > 0 {
+            // Rounded outline (material text fields, outlined buttons)
+            // — the shape's corner radius rides the stroke tuple.
+            c.stroke_round_rect(rect, radius, w, paint);
+        } else {
+            // Stroke centered on the shape edge; drawing inside is the
+            // visually important part for 1dp cell separators.
+            c.draw_line(rect.x, rect.y, rect.x1, rect.y, w, paint);
+            c.draw_line(rect.x1, rect.y, rect.x1, rect.y1, w, paint);
+            c.draw_line(rect.x1, rect.y1, rect.x, rect.y1, w, paint);
+            c.draw_line(rect.x, rect.y1, rect.x, rect.y, w, paint);
+        }
     }
 }
 
