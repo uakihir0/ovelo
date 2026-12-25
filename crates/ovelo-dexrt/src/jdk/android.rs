@@ -25148,11 +25148,25 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 HostState::Slot(V::I32(color)),
             )))
         }
-        "getFont" => Some(Some(host(
-            vm,
-            "Landroid/graphics/Typeface;",
-            HostState::Empty,
-        ))),
+        "getFont" => {
+            // ResourcesCompat.getFont on API 26+ delegates straight here.
+            // Load the font resource bytes and tag the typeface with the
+            // registry key exactly like Typeface.createFromResources —
+            // the empty-shell predecessor dropped every programmatically
+            // resolved font resource (bikalo's script face).
+            let id = i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32;
+            let mut key = 0u32;
+            if id != 0 {
+                if let Some(res) = vm.apk_res.as_ref() {
+                    if let Some(fp) = res.file_path(id) {
+                        if let Some(b) = res.read(fp) {
+                            key = ovelo_ui::font::register_custom_font(&b);
+                        }
+                    }
+                }
+            }
+            Some(Some(typeface_with_fontkey(vm, key)))
+        }
         "getLayout"
         | "obtainTypedArray"
         | "obtainAttributes"

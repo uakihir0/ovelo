@@ -74592,3 +74592,17 @@ vector-re-rasterization-at-target-size lane (already catalogued); (b)
 the two-line title overlaps itself — line-spacing measurement nuance;
 (c) borderless text buttons paint grey box backgrounds. Not counted;
 lanes catalogued.
+
+## cont.10366 — Resources.getFont implemented; bikalo font path still open
+
+`Resources.getFont` was an empty-shell stub — ResourcesCompat.getFont
+(API 26+) delegates straight there, so every programmatically resolved
+font resource dropped. Now loads the font resource bytes and tags the
+typeface with the registry key, mirroring Typeface.createFromResources.
+bikalo verification: its res/fk.ttf IS a `font`-type resource
+(0x7f080000) and no layout/style references it — purely programmatic —
+yet the script face still does not apply post-fix, so bikalo's exact
+load path is a remaining variant (candidates: cached ResourcesCompat
+overload with FontCallback, or the font key lost in a textAppearance
+restyle). Appbar title black-vs-white is a separate small lane.
+Tests 3693 green.
