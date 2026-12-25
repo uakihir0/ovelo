@@ -74502,3 +74502,15 @@ colors/orientation/type + `<init>(Orientation,int[])` on the drawable,
 (b) extending the transfer/widget bg model to carry gradient stops,
 (c) per-pixel interpolation in the surface fill path. Sized as a
 multi-hour lane; analysis banked here for implementation.
+
+## cont.10358 — touchhelper near-miss: structurally exact, small lanes remain
+
+touchhelper (CJK accessibility app): numbered setup instructions, status
+icons, bottom nav all render matching oracle — CJK text correct.
+Remaining deviations: (a) appbar title shows the app name instead of the
+selected tab label "状态" (title-update lane); (b) the info URL renders
+black instead of link-teal (URL-span/link color family, same as
+termux-tasker's HTML spans); (c) selected bottom-nav tab lacks the
+purple tint. The checkmark-vs-X status difference is legitimate runtime
+state (battery-whitelist status differs per environment), NOT a defect.
+Close near-miss, not counted.
