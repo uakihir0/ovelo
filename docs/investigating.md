@@ -74963,3 +74963,19 @@ looking for Button elements with/without textAllCaps and their style
 attrs). Same two-source pattern as the shapeAppearance fix (cont.1032x):
 the style resolution probably already has the answer and the guess
 overrides it.
+
+## cont.10396 — textAllCaps decisive evidence + fix direction
+
+btnscan on childmonitor (example committed): the main-screen buttons
+carry style=TYPE_ATTRIBUTE data 16842825 (0x01010309 — identify which
+framework attr via res_attrs) and NO direct textAllCaps. The caps lane
+at make_view_named reads ONLY the direct XML attr then falls back to
+the class-name guess — it NEVER resolves the style attribute chain.
+Oracle renders mixed case, so the style chain must govern. FIX: in the
+caps resolution, chase the style attr (TYPE_ATTRIBUTE -> theme attr ->
+style def -> textAllCaps item) before any class-name fallback — the
+same two-source pattern as shapeAppearance/padding (cont.1032x family);
+the style-resolution infrastructure (resolve_ta_id etc.) already
+exists. The class-guess should fire only when style resolution yields
+no answer AND no style attr is present. btnscan.rs example committed
+for layout Button scanning.
