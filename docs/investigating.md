@@ -75461,3 +75461,16 @@ height. Either a visibility/binding lane (a view that should collapse
 renders) or a data-semantics difference in demo mode. Data values
 themselves (IOB/COB numbers, mmol delta) differ but tick live in both
 — noise, not deviation. Not counted under strict standard.
+
+## cont.10433 — slideshowwallpaper near-miss: first preference row missing
+
+slideshowwallpaper vs oracle — very close: appbar, all visible rows,
+icons, checkbox states match. Divergences: (a) the FIRST preference
+row 'Images (0 images selected, max. 512)' is entirely absent in
+ovelo — the list starts at Ordering; structural lane (dynamic-summary
+row collapse? measure/visibility?); (b) back arrow present in ovelo
+but absent in oracle — nav-icon lane in the suppress direction;
+(c) checkbox green hue slightly brighter than oracle teal.
+Not counted. This plus de1984 confirms the dialog-surface lane's
+pervasiveness (de1984's Start Firewall dialog renders bare text
+without panel/scrim).
