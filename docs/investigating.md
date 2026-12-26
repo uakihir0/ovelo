@@ -78407,3 +78407,21 @@ field: coverage = clamp(0.5 - d) over the 1px boundary band, interior
 fast path unchanged. Unit tests green; circle raster sanity-checked as
 a smooth 1px-blended edge ring. Verification against oracle probes
 pending the batch.
+
+## cont.10542g — extended m3 role colors: real framework ids extracted from apksim's own android/R$color
+
+The mystery ids in catima's m3_sys dynamic references resolved: apksim's
+flattened framework (android-all-flat.jar inside the cask) carries
+android/R$color.class WITH ConstantValue attributes — 194 system color
+ids including the full API-35-era m3 role table:
+primary_container_light=0x0106005e, primary_light=0x01060060,
+secondary_light=0x01060064, outline_variant_light=0x010600c0, the full
+container/surface/error/inverse role set through 0x010600c0+. Seeded
+corrections validated against android-14 framework colors.xml defaults:
+on-container roles are tone10 (framework #001A41 for default seed) —
+the prior seeds were tone~30, too light; secondary_light byte-matches
+the framework default exactly. tertiary rotation target hue329 (+60)
+kept per spec, oracle hue-309 artifact still unexplained (probably not
+an accent3 role). This unblocks the m3_sys reference chain: app themes
+binding colorPrimaryContainer → m3_sys_color_dynamic_light_primary_container
+→ framework system_primary_container_light now resolve end-to-end.
