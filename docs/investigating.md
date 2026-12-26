@@ -78218,3 +78218,27 @@ Implementation plan (multi-stage):
   contactevents chevron should both collapse to single clean glyphs.
   Regression watch: apps where dex captures are partial would lose the
   image — none known; batch refresh will measure.
+
+## cont.10541v — positional light proven + ambient component exact
+
+- POSITIONAL LIGHT CONFIRMED by oracle pixel forensics: vibrato FAB
+  (right of display center) casts a shadow reaching further RIGHT than
+  left (right spill darkness 14 vs left 8 adjacent to the edges,
+  device px) — the shadow displaces away from display center, matching
+  hwui's lightX=displayWidth/2 positional light. Directional light
+  would be symmetric.
+- Skia exact algorithm extracted (external/skia android-12.1.0_r1
+  SkDrawShadowInfo.h + SkShadowUtils.cpp): spot scale=L/(L-e) about
+  the light axis with blurRadius=R*e/(L-e) — the effective penumbra
+  full width 2*R*e/(L-e) matches the physical derivation already
+  implemented. Ambient: outset=min(e/2,150), oneOverA=1+e/128,
+  blurRadius=0.5*outset*oneOverA, strokeWidth=0.5*(outset-blurRadius),
+  sigma=0.57735*blurRadius+0.5, alpha 0.039, no shift — IMPLEMENTED
+  exactly (stroke dilation halved for centering).
+- REMAINING exactness gap: hwui's GPU path uses tessellated meshes
+  whose penumbra alpha falls LINEARLY across the band (vertex
+  interpolation), while the implementation uses the circular-segment
+  occlusion S-curve. Oracle FAB profile shows near-linear decay
+  (deltas 6,5,5,6,7,6,4 device-px) supporting the tessellated shape;
+  the button profile is more curved. Sub-perceptual either way —
+  deferred unless visual verification shows it matters.

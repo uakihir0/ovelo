@@ -269,6 +269,111 @@ impl Surface {
         let x1 = (sx0.max(sx1) + margin as f32).ceil() as i32;
         let y0 = (sy0.min(sy1) - margin as f32).floor() as i32;
         let y1 = (sy0.max(sy1) + margin as f32).ceil() as i32;
+        // Ambient component (Skia SkDrawShadowMetrics exact): outset
+        // = min(e/2, 150) px, oneOverA = 1 + e/128; drawn as the
+        // UNSCALED silhouette stroked+filled at outset and blurred
+        // with sigma = 0.57735*blurRadius+0.5 where
+        // blurRadius = 0.5*outset*oneOverA, at ambient alpha 0.039.
+        // No directional shift — the ambient light is overhead.
+        {
+            let outset = (e / 2.0).min(150.0);
+            let one_over_a = 1.0 + e / 128.0;
+            let blur_radius = 0.5 * outset * one_over_a;
+            let stroke_half = 0.5 * (outset - blur_radius);
+            let sigma = 0.57735 * blur_radius + 0.5;
+            let ambient_alpha = 0.039f32;
+            if sigma > 0.3 && outset > 0.0 {
+                let am = (outset + 3.0 * sigma).ceil() as i32 + 1;
+                let abw = (r.x1 - r.x) + am * 2;
+                let abh = (r.y1 - r.y) + am * 2;
+                if abw > 0 && abh > 0 {
+                    let (abwu, abhu) = (abw as usize, abh as usize);
+                    // Silhouette expanded by stroke_half+outset/2 — the
+                    // stroke+fill union is the shape dilated by
+                    // stroke_half + outset/2 ≈ outset/2 + small; use
+                    // Skia's geometry directly: fill covers the shape,
+                    // stroke extends stroke_width outward centered on
+                    // the edge; the stroke is centered on it, so the
+                    // outward dilation is half the stroke width.
+                    let dilate = stroke_half / 2.0;
+                    let mut mask = vec![0f32; abwu * abhu];
+                    let rr2 = rad as f32;
+                    for by in 0..abh {
+                        for bx in 0..abw {
+                            let x = (r.x - am + bx) as f32 + 0.5;
+                            let y = (r.y - am + by) as f32 + 0.5;
+                            let ccx = (r.x + r.x1) as f32 / 2.0;
+                            let ccy = (r.y + r.y1) as f32 / 2.0;
+                            let hw2 = (r.x1 - r.x) as f32 / 2.0;
+                            let hh2 = (r.y1 - r.y) as f32 / 2.0;
+                            let qx = (x - ccx).abs() - (hw2 - rr2);
+                            let qy = (y - ccy).abs() - (hh2 - rr2);
+                            let ax = qx.max(0.0);
+                            let ay = qy.max(0.0);
+                            let d = (ax * ax + ay * ay).sqrt() + qx.max(qy).min(0.0) - rr2;
+                            if d <= dilate {
+                                mask[by as usize * abwu + bx as usize] = 1.0;
+                            }
+                        }
+                    }
+                    let kr = (2.5 * sigma).ceil() as i32;
+                    let mut kernel = Vec::with_capacity((kr * 2 + 1) as usize);
+                    let mut ksum = 0f32;
+                    for k in -kr..=kr {
+                        let w = (-0.5 * (k as f32 / sigma).powi(2)).exp();
+                        kernel.push(w);
+                        ksum += w;
+                    }
+                    for w in kernel.iter_mut() {
+                        *w /= ksum;
+                    }
+                    let mut tmp = vec![0f32; abwu * abhu];
+                    let mut blurred = vec![0f32; abwu * abhu];
+                    for by in 0..abhu {
+                        for bx in 0..abwu {
+                            let mut acc = 0f32;
+                            for (ki, w) in kernel.iter().enumerate() {
+                                let sx = bx as i32 + ki as i32 - kr;
+                                if sx >= 0 && sx < abw {
+                                    acc += mask[by * abwu + sx as usize] * w;
+                                }
+                            }
+                            tmp[by * abwu + bx] = acc;
+                        }
+                    }
+                    for by in 0..abhu {
+                        for bx in 0..abwu {
+                            let mut acc = 0f32;
+                            for (ki, w) in kernel.iter().enumerate() {
+                                let sy = by as i32 + ki as i32 - kr;
+                                if sy >= 0 && sy < abh {
+                                    acc += tmp[sy as usize * abwu + bx] * w;
+                                }
+                            }
+                            blurred[by * abwu + bx] = acc;
+                        }
+                    }
+                    let black2 = Color { r: 0, g: 0, b: 0, a: 255 };
+                    for by in 0..abhu {
+                        for bx in 0..abwu {
+                            let m = blurred[by * abwu + bx];
+                            if m <= 0.002 {
+                                continue;
+                            }
+                            let x = r.x - am + bx as i32;
+                            let y = r.y - am + by as i32;
+                            if x >= r.x && x < r.x1 && y >= r.y && y < r.y1 {
+                                continue;
+                            }
+                            let a = (m * ambient_alpha * 255.0).round() as u32;
+                            if a > 0 {
+                                self.blend_pixel(x, y, black2, a as u8);
+                            }
+                        }
+                    }
+                }
+            }
+        }
         let black = Color { r: 0, g: 0, b: 0, a: 255 };
         let rr = srad.max(0.0);
         for y in y0..y1 {
