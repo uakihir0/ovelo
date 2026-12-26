@@ -1439,6 +1439,14 @@ fn view_theme_chain(vm: &Vm, h: u32) -> Vec<u32> {
         {
             saw_activity = true;
         }
+        // Theme.applyStyle overlays (material's DynamicColors and
+        // MaterialThemeOverlay wraps) live in context_apply_layers —
+        // the same tier context_theme_chain composites (cont.10542i).
+        if let Some(layers) = vm.context_apply_layers.get(&cx) {
+            for theme in layers.iter().rev() {
+                push_theme_once(&mut out, *theme);
+            }
+        }
         if let Some(layers) = vm.activity_theme_layers.get(&cx) {
             for theme in layers.iter().rev() {
                 push_theme_once(&mut out, *theme);
@@ -2578,6 +2586,22 @@ fn overlay_aware_style_color(vm: &Vm, style: u32, color_res: u32) -> Option<u32>
     } else {
         &vm.theme_layers
     };
+    overlay_aware_style_color_in(vm, style, color_res, themes)
+}
+
+/// Chain-aware variant: the DynamicColors overlay material applies
+/// per-activity (Theme.applyStyle) lives in the view's context chain,
+/// not the global theme layers — resolving `colorRes`'s `?attr` hops
+/// without it yields the app's static theme color (catima's FAB stayed
+/// the shipped peach instead of the dynamic primary_container,
+/// cont.10542i).
+fn overlay_aware_style_color_in(vm: &Vm, style: u32, color_res: u32, themes: &[u32]) -> Option<u32> {
+    let res = vm.apk_res.as_ref()?;
+    let overlay_attr = res.attr_id_named("materialThemeOverlay")?;
+    let overlay = match res.style_item(style, overlay_attr) {
+        Some(ev) if ev.data_type == 0x01 => Some(ev.data),
+        _ => None,
+    }?;
     let out = themed_color_resource(res, themes, Some(overlay), color_res, 0);
     if crate::hotflags().fabdbg2 {
         let nm = res.entry_name(style).unwrap_or("?");
@@ -3208,16 +3232,22 @@ fn style_attr_color_in_chain(vm: &Vm, style: u32, attr_id: u32, chain: &[u32]) -
         }
         return match next.data_type {
             0x1c..=0x1f | 0x10 | 0x11 => Some(next.data as i32),
-            0x01 => vector::resolve_ref_color(
-                vector::RCtx {
-                    res,
-                    theme: vm.theme_id,
-                    depth: 0,
-                },
-                next.data,
-            )
-            .map(|c| c as i32)
-            .or_else(|| crate::theme_color(vm, next.data).map(|c| c as i32)),
+            0x01 => {
+                overlay_aware_style_color_in(vm, style, next.data, chain)
+                    .map(|c| c as i32)
+                    .or_else(|| {
+                        vector::resolve_ref_color(
+                            vector::RCtx {
+                                res,
+                                theme: vm.theme_id,
+                                depth: 0,
+                            },
+                            next.data,
+                        )
+                        .map(|c| c as i32)
+                    })
+                    .or_else(|| crate::theme_color(vm, next.data).map(|c| c as i32))
+            }
             0x03 => next
                 .string
                 .as_deref()
@@ -4957,8 +4987,9 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                                         let style = vm.apk_res.as_ref().and_then(|r| {
                                             theme_style_ref(r, theme, def_attr)
                                         });
+                                        let cx_chain = view_theme_chain(vm, h);
                                         style
-                                            .and_then(|st| overlay_aware_style_color(vm, st, ev.data))
+                                            .and_then(|st| overlay_aware_style_color_in(vm, st, ev.data, &cx_chain))
                                             .map(|c| c as i32)
                                             .or_else(|| color_v(vm, V::I32(ev.data as i32)))
                                     }

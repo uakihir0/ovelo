@@ -78444,3 +78444,46 @@ format the parsers don't yet read; runtime probe needed to see whether
 catima's DynamicColors overlay even applies in ovelo (applyStyle intercept
 exists; resolution of system ids now seeded to spec values).
 Also new tools: fabstyle, themedump, findbind examples.
+
+## cont.10542i — M3 DynamicColors resolution end-to-end (catima FAB)
+
+**Root cause chain (three stacked defects)**: catima's FAB stayed the
+shipped static peach `#FFDAD6` instead of the DynamicColors
+primary_container. Decoded end-to-end:
+
+1. **Ownerless themes were baseless**: material's
+   `MaterialThemeOverlay` wrap inflates the FAB under a v7
+   `ContextThemeWrapper` whose `initializeTheme` builds its theme with
+   `Resources.newTheme()` + `setTo(base.getTheme())` +
+   `applyStyle(overlay)`. ovelo's `newTheme` minted an empty theme and
+   `setTo` was a no-op, so the overlay theme's resolution chain was
+   `[materialThemeOverlay]` only — `colorContainer` →
+   `?attr/colorPrimaryContainer` missed every table and fell through to
+   the global static AppTheme binding (the peach). Fix: `setTo` copies
+   the source theme's chain stamp; `newTheme` additionally seeds the
+   chain from the resources' owning context (backref
+   `P_RESOURCES_OWNER_CX` stamped by `context_resources`).
+   Probe evidence after fix: `[tcin] setTo dest=1590 src=1038` and the
+   CSL inflation chase resolved with
+   `chain=[0x7f1303b8, 0x7f1303b3, 0x7f13000b, 0x7f1302c1, 0x7f1302cf]`
+   — the dynamic overlay `0x7f1303b3` present.
+2. **Framework color ids are not attrs**: the chase
+   `colorPrimaryContainer` → `@color/m3_sys_color_dynamic_light_…`
+   (apk `0x7f060260`) → `@android:color/system_primary_container_light`
+   (`0x0106005e`) landed on a framework COLOR id; the chain walker
+   re-looked it up as an attr, missed, and the fill collapsed to the
+   magenta unresolved marker. Fix: `theme_color_apk_in_chain` consults
+   `res::framework_color` both when the attr lookup misses and when the
+   reference target is outside the apk table.
+3. Result: FAB measured `#D9E2FF` (dynamic primary_container light,
+   tone-90) — pixel-probed at FAB center.
+
+**Honest remainder**: the apksim oracle shows `#B4C6FA` (≈tone 80 of a
+blue hue) not the spec tone-90 `#D9E2FF` — the oracle palette
+divergence (apksim/Robolectric seeds) stays open from cont.10542h; the
+lane itself is now correct and chain-complete. FAB "+" icon tint and
+the exact tone question tracked there.
+
+Files: `jdk/android.rs` (newTheme seed, setTo copy,
+theme_color_apk_in_chain framework-color fallbacks,
+P_RESOURCES_OWNER_CX backref).

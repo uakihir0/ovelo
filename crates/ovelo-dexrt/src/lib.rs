@@ -6078,6 +6078,9 @@ pub fn theme_color_apk(vm: &Vm, attr_id: u32) -> Option<u32> {
 /// Resolve a theme attribute to an ARGB color, supplying the platform
 /// theme's color when the APK does not carry the referenced resource.
 pub fn theme_color(vm: &Vm, attr_id: u32) -> Option<u32> {
+    if crate::hotflags().fabdbg2 && matches!(attr_id, 0x7f04012c | 0x7f04010b | 0x7f040114) {
+        eprintln!("[fabdbg2] theme_color attr={attr_id:#x} theme={:#x} layers={:?}", vm.theme_id, vm.theme_layers);
+    }
     theme_color_apk(vm, attr_id).or_else(|| framework_theme_color(attr_id, theme_is_dark(vm)))
 }
 

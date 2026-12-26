@@ -811,6 +811,9 @@ fn context_resource_owner(vm: &Vm, mut h: u32) -> u32 {
     h
 }
 
+/// Backref from a per-context Resources object to its owning context.
+const P_RESOURCES_OWNER_CX: u32 = u32::MAX - 1009;
+
 fn context_resources(vm: &mut Vm, cx: u32) -> V {
     let cx = context_resource_owner(vm, cx);
     if cx != 0 {
@@ -826,6 +829,11 @@ fn context_resources(vm: &mut Vm, cx: u32) -> V {
         if let V::Ref(rh) = resources {
             inherit_package(vm, cx, rh);
             pseudo_set(vm, cx, P_CONTEXT_RESOURCES, V::Ref(rh));
+            // Owning context backref: Resources.newTheme() mints ownerless
+            // theme objects that must still resolve attrs beneath the
+            // overlays applied to them — the owner context supplies the
+            // base chain (cont.10542i).
+            pseudo_set(vm, rh, P_RESOURCES_OWNER_CX, V::Ref(cx));
         }
     }
     resources
@@ -19438,6 +19446,9 @@ fn resolve_color_id_impl(vm: &mut Vm, res_id: u32, chain: Option<&[u32]>) -> u32
     let mut id = res_id;
     let mut data = 0xFF00_0000u32;
     let dbg_fail = crate::hotflags().coldbg;
+    if crate::hotflags().fabdbg2 {
+        eprintln!("[fabdbg2] rci res_id={res_id:#x} chain={chain:?} theme={:#x}", vm.theme_id);
+    }
     for _ in 0..8 {
         let Some(res) = vm.apk_res.as_ref() else {
             break;
@@ -19662,9 +19673,22 @@ fn ta_theme_chain(vm: &Vm, h: u32) -> Option<Vec<u32>> {
 }
 
 fn theme_color_apk_in_chain(vm: &Vm, chain: &[u32], attr_id: u32) -> Option<u32> {
+    if crate::hotflags().fabdbg2 && matches!(attr_id, 0x7f04012c | 0x7f04010b | 0x7f040114) {
+        let frames: Vec<String> = vm.describe_stack().into_iter().rev().take(4).collect();
+        eprintln!("[fabdbg2] tcaic attr={attr_id:#x} chain={chain:?} {}", frames.join(" <- "));
+    }
     let mut cur = attr_id;
     for _ in 0..8 {
         let Some(ev) = chain_attr_entry(vm, Some(chain), cur) else {
+            // A reference chase can land on a framework COLOR id — those
+            // are not attrs, so no style table binds them, but the
+            // framework seeds hold their values (the DynamicColors
+            // primary_container chase ?colorPrimaryContainer ->
+            // @color/... -> @android:color/system_primary_container_light,
+            // catima FAB, cont.10542i).
+            if let Some(c) = crate::res::framework_color(cur) {
+                return Some(c);
+            }
             break;
         };
         match ev.data_type {
@@ -19684,6 +19708,15 @@ fn theme_color_apk_in_chain(vm: &Vm, chain: &[u32], attr_id: u32) -> Option<u32>
                             continue;
                         }
                     }
+                }
+                // Framework colors live outside the apk table — the
+                // DynamicColors overlays reference
+                // @android:color/m3_sys_color_dynamic_* directly, so the
+                // chain chase must consult the framework seeds before
+                // giving up (catima FAB resolving to the magenta
+                // fallback, cont.10542i).
+                if let Some(c) = crate::res::framework_color(ev.data) {
+                    return Some(c);
                 }
                 break;
             }
@@ -25501,6 +25534,23 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 if let (V::Ref(th), Some(V::Ref(res))) = (t, args.first().copied()) {
                     const P_THEME_RES: u32 = u32::MAX - 940;
                     crate::jdk::pseudo_set(vm, th, P_THEME_RES, V::Ref(res));
+                    // Ownerless but not baseless: material's wrap path
+                    // (FAB materialThemeOverlay) does newTheme() +
+                    // applyStyle(overlay) and then resolves attrs through
+                    // theme.obtainStyledAttributes — an empty chain falls
+                    // off colorPrimaryContainer et al into the global
+                    // static theme (catima's FAB stayed the shipped peach
+                    // instead of the DynamicColors primary_container,
+                    // cont.10542i). Seed the chain from the context that
+                    // owns these resources.
+                    if let Some(V::Ref(cx)) = crate::jdk::pseudo_get(vm, res, P_RESOURCES_OWNER_CX) {
+                        let chain = view::context_theme_chain(vm, cx);
+                        if !chain.is_empty() {
+                            let vals: Vec<V> = chain.iter().map(|t| V::I32(*t as i32)).collect();
+                            let arrv = arr(vm, "I", vals);
+                            crate::jdk::pseudo_set(vm, th, view::P_TA_THEME_CHAIN, arrv);
+                        }
+                    }
                 }
                 Some(Some(t))
             }
@@ -27329,9 +27379,32 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             }
             Some(None)
         }
+        ("Landroid/content/res/Resources$Theme;", "setTo") => {
+            // v7 ContextThemeWrapper.initializeTheme copies the base
+            // context's theme into its ownerless overlay theme with
+            // `mTheme.setTo(getBaseContext().getTheme())` BEFORE applying
+            // the overlay — the copy is the only thing putting the
+            // activity's DynamicColors overlay (and every other applied
+            // layer) into resolution reach for the wrapped theme
+            // (catima FAB staying the shipped peach, cont.10542i).
+            // Model the copy as a chain-stamp replacement.
+            if let (Some(V::Ref(dest)), Some(V::Ref(src))) =
+                (args.first().copied(), args.get(1).copied())
+            {
+                if let Some(chain) =
+                    crate::jdk::pseudo_get(vm, src, view::P_TA_THEME_CHAIN)
+                {
+                    crate::jdk::pseudo_set(vm, dest, view::P_TA_THEME_CHAIN, chain);
+                }
+                if crate::hotflags().tcdbg {
+                    eprintln!("[tcin] setTo dest={dest} src={src}");
+                }
+            }
+            Some(None)
+        }
         (
             "Landroid/content/res/Resources$Theme;",
-            "setTo" | "rebase" | "dump" | "getKey" | "newTheme",
+            "rebase" | "dump" | "getKey" | "newTheme",
         ) => Some(None),
         ("Landroid/content/res/Configuration;", "isNightModeActive") => {
             // fossify's isSystemInDarkMode → this; answer from the
