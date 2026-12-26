@@ -78307,3 +78307,27 @@ Implementation plan (multi-stage):
   (3.58→5.24, needs investigation), openchaoschess +0.55, blockpuzzle
   +1.30 (star noise). NOSHOT brainstonz/oeffi/packageexplorer —
   regression suspects, probe next.
+
+## cont.10542a — clipChildren self-clip killed every elevation shadow (root cause)
+
+Evidence chain: vibrato FAB elevation mined correctly at runtime
+(elev=6, cont.10541z fallback: when the view theme does not bind the
+constructor attr at all, mine the style that library themes bind it to —
+the material default widget style the device constructor reaches through
+its dex-internal defStyleRes, invisible at runtime). The shadow pass
+FIRED (SHDBG rect=(339,795,395,851) rad=10000 elev=6) yet scan below
+the FAB was pure background. With OVELO_NO_CLIP the exact oracle-like
+decay profile appeared (199,205,208,211,…). Root cause: the child draw
+clip intersected the PARENT bounds with the CHILD'S OWN rect — but AOSP
+clipChildren constrains children to the parent bounds only. Any content
+spilling outside a view's own rect is legal in Android, and elevation
+shadows spill by design (hwui draws the mesh in the parent's space), so
+the self-clip left zero shadow pixels system-wide. Fix: drop the self
+clip, keep the parent clip (which already constrains the ViewPager bleed
+the self clip papered over). Verification: vibrato FAB shadow now
+visually matches oracle including bottom-right positional-light spread;
+metric spot-checks — killcamera 0.40→0.29, catima 2.95→2.09,
+contactevents 1.68→1.38, wadoku 1.38→1.60 (visual inspection: metric
+rise is the tofu/actionbar lanes, not the clip change; no new bleed
+observed). Honest residuals: FAB icon is smaller than oracle (icon
+sizing lane), circle edges aliased (AA lane).

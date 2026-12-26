@@ -636,13 +636,14 @@ impl Drawable for ViewGroup {
                 c.save();
                 c.clip_rect(Rect::new(self.view.left, self.view.top, s.w, s.h));
                 c.translate(-self.scroll_x, -self.scroll_y);
-                let (cl, ct) = ch.origin();
-                let cs = ch.measured();
-                // Child bounds scroll with the child content. Clipping
-                // before applying that translation keeps the clip in the
-                // unscrolled coordinate space and makes a fully scrolled
-                // page intersect nothing.
-                c.clip_rect(Rect::new(cl, ct, cs.w, cs.h));
+                // cont.10542a: no self-bounds clip — AOSP clipChildren
+                // constrains a child to the PARENT's bounds only, never
+                // the child's own. The self clip killed every elevation
+                // shadow in the system: the shadow mesh spills outside
+                // the view rect by design (hwui draws it in the parent's
+                // space), so intersecting with the child rect left
+                // nothing. The ViewPager bleed the self clip papered
+                // over is already constrained by the parent clip above.
                 ch.draw(c);
                 c.restore();
             } else {

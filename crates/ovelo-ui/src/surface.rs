@@ -237,6 +237,9 @@ impl Surface {
         if elev <= 0.0 {
             return;
         }
+        if std::env::var_os("OVELO_SHDBG").is_some() {
+            eprintln!("[shdbg] shadow rect=({},{},{},{}) rad={rad} elev={elev}", r.x, r.y, r.x1, r.y1);
+        }
         // Physical hwui model (cont.10541s, AOSP android-12.1.0_r1
         // dimens.xml): the light is a disk of radius 800dp centered
         // 600dp above the display top-center, spot alpha 0.19. The

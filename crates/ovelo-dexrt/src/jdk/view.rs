@@ -5618,7 +5618,33 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                     };
                     let theme = view_theme(vm, h);
                     let res = vm.apk_res.as_ref()?;
-                    let mut cur = theme_style_ref(res, theme, def_attr);
+                    // cont.10541z: when the view's theme does not bind
+                    // the constructor attr at all (vibrato's appcompat
+                    // theme carries no floatingActionButtonStyle), the
+                    // device constructor falls back to its defStyleRes —
+                    // the material library's default widget style,
+                    // invisible at runtime because the ctor chaining is
+                    // dex-internal. That same default style is what the
+                    // library's own themes bind the attr to, so mining
+                    // the style those bindings point at reproduces the
+                    // device value: scan styles binding the attr and use
+                    // the first target as the chain root.
+                    let mut start = theme_style_ref(res, theme, def_attr);
+                    if start.is_none() {
+                        for (sid, items) in res.style_items_dbg_all() {
+                            let _ = sid;
+                            for (a, ev) in &items {
+                                if *a == def_attr && ev.data_type == 0x01 {
+                                    start = Some(ev.data);
+                                    break;
+                                }
+                            }
+                            if start.is_some() {
+                                break;
+                            }
+                        }
+                    }
+                    let mut cur = start;
                     for _ in 0..8 {
                         let st = cur?;
                         if let Some((_p, items)) = res.styles_dbg(st) {
