@@ -78519,3 +78519,22 @@ decisions against oracle PIXELS, not static resource correctness —
 the oracle runtime is generative, not static, for dynamic roles.
 ovelo navbar in the same shot measured #141218 (dark) vs oracle
 #EEF0FF — a separate surface-role resolution defect under investigation.
+
+## cont.10542j — calculator dark bottomnav lane (open) + edge-to-edge bar fallback
+
+calculator (Compose M3) renders its bottom navigation surface as
+#141218 (dark tone) where the oracle shows light #EEF0FF. Evidence
+gathered: not system night mode (OVELO_DAYMODE=1 forced — unchanged);
+not ovelo's painted system nav strip (the strip fallback is pure black,
+the measured tone is a dark purple surface); the revert of the AOSP
+static reseed fixed the actionbar (#EEF0FF exact oracle match) but not
+the bottomnav. Working theory: the compose colorScheme resolution picks
+a dark-variant surface for the NavigationBar container — either
+isSystemInDarkTheme answering wrong inside the compose composition
+(despite the uiMode lane reading day_mode correctly) or the surface
+role resolves a dark tonal id. Open.
+
+Landed adjacent: the system nav/status bar fallback is now transparent
+for edge-to-edge apps (decorFitsSystemWindows=false) per AOSP instead
+of opaque black — correct in principle, no measured oracle movement
+(calculator's bar is app content, not the strip).

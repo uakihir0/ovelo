@@ -2750,10 +2750,16 @@ impl GuestUi {
             .or_else(|| ovelo_dexrt::theme_color_named(vm, "colorPrimaryDark"))
             .or(Some(0xff00_0000))
             .and_then(bar_argb);
+        // Edge-to-edge apps (decorFitsSystemWindows=false) get transparent
+        // system bars on device — the app draws its own surface behind
+        // them; painting the opaque black fallback covers exactly the
+        // bottom-navigation surface the oracle shows (calculator's black
+        // bottom strip, cont.10542j).
+        let bar_fallback = if vm.decor_fits { Some(0xff00_0000) } else { None };
         self.root.nav_bar = vm
             .nav_bar_color
             .or_else(|| ovelo_dexrt::theme_color_apk(vm, 0x0101_0452))
-            .or(Some(0xff00_0000))
+            .or(bar_fallback)
             .and_then(bar_argb);
         // Dialogs/popups are separate windows in Android: composite
         // their independent roots as overlay layers above the
