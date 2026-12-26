@@ -341,9 +341,32 @@ impl Surface {
                     let x = r.x - margin + bx as i32;
                     let y = r.y - margin + by as i32 + shift_i;
                     // Pixels the opaque shape will cover are skipped so
-                    // the shadow never darkens the shape face itself.
+                    // the shadow never darkens the shape face itself —
+                    // the skip must mirror the rounded coverage test:
+                    // corner cutouts stay shadowed because the shape
+                    // does not paint them.
                     if x >= r.x && x < r.x1 && y >= r.y && y < r.y1 {
-                        continue;
+                        let mut inside = true;
+                        if rad > 0 {
+                            let (mut dx, mut dy) = (0, 0);
+                            if x < r.x + rad && y < r.y + rad {
+                                dx = r.x + rad - x - 1;
+                                dy = r.y + rad - y - 1;
+                            } else if x >= r.x1 - rad && y < r.y + rad {
+                                dx = x - (r.x1 - rad);
+                                dy = r.y + rad - y - 1;
+                            } else if x < r.x + rad && y >= r.y1 - rad {
+                                dx = r.x + rad - x - 1;
+                                dy = y - (r.y1 - rad) + 1;
+                            } else if x >= r.x1 - rad && y >= r.y1 - rad {
+                                dx = x - (r.x1 - rad);
+                                dy = y - (r.y1 - rad) + 1;
+                            }
+                            inside = dx * dx + dy * dy <= r2;
+                        }
+                        if inside {
+                            continue;
+                        }
                     }
                     let cov = (m * alpha * 255.0).min(255.0) as u8;
                     self.blend_pixel(x, y, black, cov);
