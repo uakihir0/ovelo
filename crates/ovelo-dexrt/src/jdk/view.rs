@@ -18903,9 +18903,34 @@ pub(crate) fn ta_lookup_state(vm: &mut Vm, h: u32, index: usize) -> TaLookup {
     };
     // The receiver's theme overlay is only the top layer: attrs it does
     // not define continue through the activity theme stack underneath.
+    // The captured per-context chain walks overlay-first exactly like
+    // AOSP's composited applyStyle layers — the support-v7 action bar's
+    // dark overlay (textColorPrimary=white) only exists in that chain,
+    // and resolving against the bare activity theme produced the black
+    // killcamera/snd action-bar titles (cont.10540).
+    let chain: Vec<u32> = match pseudo_get(vm, h, P_TA_THEME_CHAIN) {
+        Some(V::Ref(ah)) => match vm.heap.get(ah) {
+            Some(Obj::Array { data, .. }) if !data.is_empty() => {
+                data.iter().map(|v| crate::jdk::i32v(*v) as u32).collect()
+            }
+            _ => Vec::new(),
+        },
+        _ => Vec::new(),
+    };
     let theme_item = |attr: u32| {
-        res.style_item(ta_theme, attr)
-            .or_else(|| crate::theme_style_item(vm, attr))
+        let mut hit = res.style_item(ta_theme, attr);
+        if hit.is_none() {
+            for t in &chain {
+                if *t == ta_theme {
+                    continue;
+                }
+                hit = res.style_item(*t, attr);
+                if hit.is_some() {
+                    break;
+                }
+            }
+        }
+        hit.or_else(|| crate::theme_style_item(vm, attr))
     };
     // A style hit may itself be `?attr/x` (TYPE_ATTRIBUTE) — chase it
     // through the theme chain so `indicatorColor=?attr/colorPrimary`
