@@ -1323,6 +1323,11 @@ fn attr_map(vm: &Vm, h: u32) -> Option<&Vec<(V, V)>> {
     }
 }
 
+
+fn bg_image_debug_present(vm: &Vm, h: u32) -> bool {
+    pseudo_get(vm, h, P_BGRES).is_some() || matches!(pseudo_get(vm, h, P_BACKGROUND_DRAWABLE), Some(V::Ref(d)) if d != 0)
+}
+
 pub(crate) fn attr_find(vm: &Vm, h: u32, name: &str) -> Option<V> {
     for (k, v) in attr_map(vm, h)? {
         if let V::Ref(kh) = k {
@@ -5628,6 +5633,11 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
             }
         }
     };
+    if std::env::var_os("OVELO_ELEVDBG").is_some() && (elevation > 0.0 || desc.contains("Button") || desc.contains("Fab") || desc.contains("FAB")) {
+        let pev = pseudo_get(vm, h, P_ELEVATION_VAL);
+        let aev = attr_find(vm, h, "elevation");
+        eprintln!("[elevdbg] h{h} {desc} elev={elevation} pseudo={pev:?} attr={aev:?} bg_color={bg_color:?} corner={corner_rad} has_bgimg={}", bg_image_debug_present(vm, h));
+    }
     Some(DexViewInfo {
         desc,
         is_group,
