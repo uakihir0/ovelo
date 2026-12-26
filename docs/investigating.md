@@ -78017,3 +78017,39 @@ Legacy material buttons across all appcompat/framework apps drew their rounded-r
   honest for direct dex use of `resources.newTheme()`.
 - Tests: 3738 pass. Verification of behavioral delta is probe-queued
   behind the inset batch.
+
+## cont.10541n — elevation-shadow oracle forensics (lane design record)
+
+Measured oracle shadow profiles (apksim output is the comparison
+ground truth — matching it IS exactness, not approximation):
+
+- killcamera framework material button (elevation = button_elevation_material
+  via stateListAnimator, AOSP-verified mechanism: the animator's base state
+  sets elevation with duration 0 — styles_material.xml android-12.1.0_r1
+  confirms Widget.Material.Button carries NO elevation item itself):
+  fill ends y982, shadow below bottom edge darkness deltas (250-value)
+  t=0..10: 41,31,24,19,14,9,6,3,2,1,0. Side reach ~6px symmetric,
+  top reach only ~2px — consistent with a silhouette shifted DOWN and
+  uniformly blurred (shift eats the top shadow under the opaque shape).
+- vibrato FAB (elevation 6dp): much deeper/longer — darkness 51 near
+  edge, still 11 at 29px out — nonlinear elevation scaling.
+- Model fit: single blurred gaussian silhouette CANNOT reproduce the
+  profile (err 1301) — the near-edge plateau + slow decay needs TWO
+  components, matching hwui's ambient+spot structure. Two-component
+  erfc fit converges to err 6.2 (sub-unit per-pixel):
+  ambient A=56/255 S=0.23 sigma=3.44, spot A=13/255 S=3.2 sigma=3.9
+  (button elevation). Elevation scaling of parameters needs the FAB
+  profile as second calibration point.
+
+Implementation plan (multi-stage):
+1. Elevation plumbing: XML android:elevation extraction, dex
+   setElevation/getElevation, constructor style-chain elevation, and
+   the stateListAnimator base-state elevation=2dp semantics for
+   framework material buttons (AOSP-exact: animator applied at
+   inflation; duration-0 setters apply immediately).
+2. Renderer: rasterize shape silhouette into a small mask, separable
+   gaussian blur per component, composite shifted-down black beneath
+   the shape before painting it. Round-rect/circle first (covers
+   buttons/FAB/cards).
+3. Calibration: iterate against oracle byte profiles; elevation
+   scaling from the two measured points (2dp button, 6dp FAB).
