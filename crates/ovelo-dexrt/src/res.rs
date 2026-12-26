@@ -4732,7 +4732,35 @@ mod chain_probe {
     }
 
     #[test]
-    fn killcamera_btn_inset_mining_probe() {
+    fn contactevents_chevron_raster_probe() {
+        // cont.10542k: parse is exonerated — does the standalone raster of
+        // the chevron vector show the staircase artifact already?
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/d67b313701c4d792b815f1a9f4e1b9da536dce6fae9765776e28302d06ec021b");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let res = &res;
+        for id in [0x7f08006du32, 0x7f08006e] {
+            let rv = crate::jdk::vector::rctx_standalone(res, 0);
+            match crate::jdk::vector::drawable_bitmap(rv, id) {
+                Some((w, h, px)) => {
+                    let mut rows = [0u32; 64];
+                    let mut cols = [0u32; 64];
+                    for y in 0..h.min(64) {
+                        for x in 0..w.min(64) {
+                            let a = px[((y * w + x) * 4 + 3) as usize];
+                            if a > 8 { rows[y as usize] += 1; cols[x as usize] += 1; }
+                        }
+                    }
+                    eprintln!("chevron {id:#x}: {w}x{h} rows={:?} cols={:?}", &rows[..(h as usize).min(24)], &cols[..(w as usize).min(24)]);
+                }
+                None => eprintln!("chevron {id:#x}: no raster"),
+            }
+        }
+    }
+
+    #[test]
+        fn killcamera_btn_inset_mining_probe() {
         // cont.10541l: does drawable_insets resolve abc_btn_default_mtrl_shape's
         // compile-time insets (4dp horizontal reference-chased, 6dp vertical)?
         let home = std::env::var("HOME").unwrap();
@@ -4807,39 +4835,7 @@ mod chain_probe {
         assert_eq!(found, Some(6.0), "FAB elevation should mine to 6dp");
     }
 
-    #[test]
-    fn contactevents_chevron_raster_probe() {
-        // cont.10541k: the onboarding chevron renders ~2x oversized with
-        // jagged grey fringe in-app while the oracle shows a small crisp
-        // glyph — is the standalone raster itself clean (scaling bug in
-        // the host draw lane) or already oversized (raster lane)?
-        let home = std::env::var("HOME").unwrap();
-        let path = format!("{home}/.ovelo/store/apks/d67b313701c4d792b815f1a9f4e1b9da536dce6fae9765776e28302d06ec021b");
-        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
-        let res = crate::res::ApkResources::open(bytes).expect("open");
-        let res = &res;
-        let rv = crate::jdk::vector::rctx_standalone(res, 0);
-        match crate::jdk::vector::drawable_bitmap(rv, 0x7f08006d) {
-            Some((w, h, px)) => {
-                let mut count = 0u32;
-                let mut rowhist = [0u32; 96];
-                let mut xmin = 999u32; let mut xmax = 0u32; let mut ymin = 999u32; let mut ymax = 0u32;
-                for y in 0..h.min(96) {
-                    for x in 0..w {
-                        let a = px[((y * w + x) * 4 + 3) as usize];
-                        if a > 8 {
-                            count += 1; rowhist[y as usize] += 1;
-                            xmin = xmin.min(x); xmax = xmax.max(x);
-                            ymin = ymin.min(y); ymax = ymax.max(y);
-                        }
-                    }
-                }
-                eprintln!("chevron raster {w}x{h} opaque={count} bbox x{xmin}..{xmax} y{ymin}..{ymax}");
-                eprintln!("  rowhist: {:?}", &rowhist[..(h as usize).min(48)]);
-            }
-            None => eprintln!("chevron: no raster"),
-        }
-    }
+    
 
     fn visibility_selector_render_probe() {
         // cont.1030: is the selector-rendered raster a thin glyph or a

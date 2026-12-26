@@ -78546,3 +78546,12 @@ path `M10,6L8.59,7.41 13.17,12l-4.58,4.59L10,18l6,-6z` — all six
 vertices present, subpath closed. The staircase rendering is therefore
 downstream of parsing: rasterization or the parent-capture/double-draw
 lane, not the path decoder.
+
+## cont.10542k-2 — chevron standalone raster exonerated too
+
+`contactevents_chevron_raster_probe`: both chevron vectors raster a
+clean arrowhead silhouette standalone (rows 6-17, column profile
+2-6-8-8-8-6-4-2 taper) — no staircase. Parse AND rasterization both
+exonerated: the in-app staircase must come from the compositing lane
+(offset double-draw copies or the in-context scale/tint path), not the
+vector pipeline.
