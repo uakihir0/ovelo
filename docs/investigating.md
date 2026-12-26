@@ -78619,3 +78619,20 @@ chain order preferring a base dark layer over the dynamic overlay.
 New tool: crates/ovelo-cli/examples/colorhunt.rs scans arsc color
 entries by target rgb. Next: THEMEDBG probe of the bottomnav resolution
 chain once the probe channel frees.
+
+## cont.10542o — real WindowInsets dispatch (boss lane root fix)
+
+Root cause of the universal ~24px vertical shift in edge-to-edge
+near-misses (noter measured exactly 27px top / 24px bottom vs oracle):
+ovelo NEVER dispatched WindowInsets — getRootWindowInsets minted empty
+objects, dispatchApplyWindowInsets was a passthrough with no fan-out,
+and the measure-time padding lane only covered fitsSystemWindows views,
+which compose apps do not use. Implemented: (1) per-instance insets
+state (window_insets_obj, P_RECT_T/B slots; all getters read instance
+values instead of hardcoded 24); (2) AOSP dispatch semantics in the
+dispatchApplyWindowInsets arm — fitsSystemWindows consumers pad once
+(u32::MAX-5174 marker shared with the measure lane, no double-pad) and
+return consumed insets, ViewGroups fan out to children; (3) initiation
+in window_attached — decor_fits content sees consumed-zero insets,
+edge-to-edge sees full 24/24, exactly AOSP performTraversals ordering.
+Tests 3740 green. Verification pending probe-channel free (batch).

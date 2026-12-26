@@ -12747,13 +12747,63 @@ pub(crate) fn call(
             }
             Some(Some(args.get(1).copied().unwrap_or(V::Ref(0))))
         }
-        // View.dispatchApplyWindowInsets / onApplyWindowInsets — the
-        // default View implementation applies fitsSystemWindows padding
-        // and returns the (possibly consumed) insets. Insets are zero
-        // here, so the padding is zero and the truthful result is the
-        // insets argument passed through — androidx WindowInsetsCompat
-        // chains break when this shells out instead.
-        "dispatchApplyWindowInsets" | "onApplyWindowInsets" => {
+        // View.dispatchApplyWindowInsets: AOSP semantics host-side.
+        // A fitsSystemWindows consumer takes the insets as padding and
+        // the subtree sees the consumed (empty) remainder; a ViewGroup
+        // that does not consume fans the same insets out to every
+        // child. This is what carries system-bar insets into compose's
+        // WindowInsets pipeline — before this arm recursed, edge-to-edge
+        // compose apps (noter/calculator/catima family) received zero
+        // insets and rendered their content shifted ~24px top/bottom
+        // against the oracle. The measure-time padding lane (cont.10534)
+        // already covers the outermost consumer; the u32::MAX - 5174
+        // marker suppresses double-padding here.
+        "dispatchApplyWindowInsets" => {
+            let insets_v = args.get(1).copied().unwrap_or(V::Ref(0));
+            let ih = match insets_v {
+                V::Ref(h) => h,
+                _ => 0,
+            };
+            let it = pint(vm, ih, P_RECT_T);
+            let ib = pint(vm, ih, P_RECT_B);
+            if view_fits_system_windows(vm, this) {
+                if pseudo_get(vm, this, u32::MAX - 5174).is_none() && (it != 0 || ib != 0) {
+                    pseudo_set(vm, this, u32::MAX - 5174, V::I32(1));
+                    let pl = pint(vm, this, P_PAD_L);
+                    let pt = pint(vm, this, P_PAD_T) + it;
+                    let pr = pint(vm, this, P_PAD_R);
+                    let pb = pint(vm, this, P_PAD_B) + ib;
+                    set_padding_state(vm, this, pl, pt, pr, pb);
+                }
+                return Ok(Some(Some(window_insets_obj(vm, 0, 0))));
+            }
+            let is_group = vm.assignable_desc(&class_of(vm, V::Ref(this)), "Landroid/view/ViewGroup;");
+            if is_group {
+                for c in children(vm, this) {
+                    if let V::Ref(ch) = c {
+                        if ch != 0 {
+                            let ci = vm.heap.class_of(ch).unwrap_or(0);
+                            if let Ok(Some(midx)) = vm.find_method_on_chain_sig(
+                                ci,
+                                "dispatchApplyWindowInsets",
+                                &["Landroid/view/WindowInsets;"],
+                            ) {
+                                let _ = vm.invoke_pub(
+                                    midx,
+                                    vec![V::Ref(ch), insets_v],
+                                    crate::InvokeKind::Virtual,
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+            Some(Some(insets_v))
+        }
+        // onApplyWindowInsets is the leaf listener callback — the
+        // default View implementation is the same fitsSystemWindows
+        // consumption; passthrough keeps androidx compat chains alive.
+        "onApplyWindowInsets" => {
             Some(Some(args.get(1).copied().unwrap_or(V::Ref(0))))
         }
         // Notes typing-interaction census (cont.559) — high-frequency
@@ -12826,7 +12876,10 @@ pub(crate) fn call(
             let wi = match pseudo_get(vm, this, P_ROOT_INSETS) {
                 Some(v) => v,
                 None => {
-                    let w = host(vm, "Landroid/view/WindowInsets;", HostState::Empty);
+                    // AOSP getRootWindowInsets answers the ORIGINAL
+                    // (unconsumed) system insets regardless of decor
+                    // consumption down-tree — always the full bars.
+                    let w = window_insets_obj(vm, 24, 24);
                     pseudo_set(vm, this, P_ROOT_INSETS, w);
                     w
                 }
@@ -16225,12 +16278,18 @@ pub(crate) fn call(
         // it (libretrack camera-inset branching).
         "getDisplayCutout" if class == "Landroid/view/WindowInsets;" => Some(Some(V::Ref(0))),
         // Legacy Insets-returning getters (pre-API30 androidx still uses
-        // them) — uniformly zero insets, same truth as the Type-based
-        // getInsets arm.
+        // them) — the instance's own values, same truth as the
+        // Type-based getInsets arm.
         "getSystemWindowInsets" | "getStableInsets"
             if class == "Landroid/view/WindowInsets;" =>
         {
-            Some(Some(super::android::system_bar_insets(vm)))
+            let t = pint(vm, this, P_RECT_T);
+            let b = pint(vm, this, P_RECT_B);
+            if t == 0 && b == 0 {
+                Some(Some(super::android::insets_none(vm)))
+            } else {
+                Some(Some(super::android::insets_obj(vm, 0, t, 0, b)))
+            }
         }
         "getSystemGestureInsets" | "getMandatorySystemGestureInsets"
         | "getTappableElementInsets"
@@ -16241,12 +16300,12 @@ pub(crate) fn call(
         "getSystemWindowInsetTop" | "getStableInsetTop"
             if class == "Landroid/view/WindowInsets;" =>
         {
-            Some(Some(V::I32(24)))
+            Some(Some(V::I32(pint(vm, this, P_RECT_T))))
         }
         "getSystemWindowInsetBottom" | "getStableInsetBottom"
             if class == "Landroid/view/WindowInsets;" =>
         {
-            Some(Some(V::I32(24)))
+            Some(Some(V::I32(pint(vm, this, P_RECT_B))))
         }
         "getSystemWindowInsetLeft" | "getSystemWindowInsetRight"
         | "getStableInsetLeft" | "getStableInsetRight"
@@ -16285,8 +16344,10 @@ pub(crate) fn call(
             if class == "Landroid/view/WindowInsets;" =>
         {
             let mask = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
-            let t = if mask & 1 != 0 { 24 } else { 0 };
-            let b = if mask & 2 != 0 { 24 } else { 0 };
+            let it = pint(vm, this, P_RECT_T);
+            let ib = pint(vm, this, P_RECT_B);
+            let t = if mask & 1 != 0 { it } else { 0 };
+            let b = if mask & 2 != 0 { ib } else { 0 };
             Some(Some(match ret(sig) {
                 "Z" => V::I32(if mask & 3 != 0 { 1 } else { 0 }),
                 "Landroid/graphics/Insets;" => {
@@ -30198,6 +30259,20 @@ pub(crate) fn deliver_attach_callbacks(vm: &mut Vm) {
     }
 }
 
+/// Mint a WindowInsets host object carrying per-instance system-bar
+/// values (top/bottom in px). The instance state is what consumption
+/// rewrites: the legacy `insets are uniformly zero` model could not
+/// represent dispatch consumption, so every compose edge-to-edge app
+/// saw zero system insets regardless of the decor mode.
+pub(crate) fn window_insets_obj(vm: &mut Vm, top: i32, bottom: i32) -> V {
+    let w = host(vm, "Landroid/view/WindowInsets;", HostState::Empty);
+    if let V::Ref(h) = w {
+        pseudo_set(vm, h, P_RECT_T, V::I32(top));
+        pseudo_set(vm, h, P_RECT_B, V::I32(bottom));
+    }
+    w
+}
+
 /// First window attachment for a materialized view: ViewRootImpl
 /// attaches the whole decor subtree, not just the node the renderer
 /// happened to materialize. Climb to the highest recorded parent and
@@ -30213,6 +30288,25 @@ pub(crate) fn window_attached(vm: &mut Vm, h: u32) {
         hops += 1;
     }
     mark_attached(vm, root, 0);
+    // ViewRootImpl dispatches the system window insets down the tree on
+    // attachment (AOSP performTraversals → dispatchApplyInsets). The
+    // decor consumes them when decorFitsSystemWindows is true — the
+    // content subtree then sees the consumed zero remainder; edge-to-edge
+    // content receives the full 24px bars. Once-ever matches the
+    // measure-time padding lane's model of ovelo's unchanging insets.
+    if root != 0 && pseudo_get(vm, root, u32::MAX - 7062).is_none() {
+        pseudo_set(vm, root, u32::MAX - 7062, V::I32(1));
+        let (top, bottom) = if vm.decor_fits { (0, 0) } else { (24, 24) };
+        let insets = window_insets_obj(vm, top, bottom);
+        let ci = vm.heap.class_of(root).unwrap_or(0);
+        if let Ok(Some(midx)) = vm.find_method_on_chain_sig(
+            ci,
+            "dispatchApplyWindowInsets",
+            &["Landroid/view/WindowInsets;"],
+        ) {
+            let _ = vm.invoke_pub(midx, vec![V::Ref(root), insets], crate::InvokeKind::Virtual);
+        }
+    }
 }
 
 /// `dispatchDetachedFromWindow` bookkeeping: clear the attach mark on
