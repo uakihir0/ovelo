@@ -4665,15 +4665,11 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
             );
         }
     }
-    let text_size = match pseudo_get(vm, h, P_TSIZE) {
-        Some(V::F32(f)) => Some(f),
-        Some(V::I32(b)) => Some(f32::from_bits(b as u32)),
-        _ => attr_find(vm, h, "textSize").and_then(|v| match v {
-            V::F32(f) => Some(f),
-            V::I32(id) if id > 0 => vm.apk_res.as_ref().and_then(|r| r.dimen(id as u32)),
-            _ => None,
-        }),
-    };
+    // Unified with the measure path: the textAppearance lane resolves
+    // sizes carried on appearance styles (vibrato 22sp heading measured
+    // at 22 but drawn at the small default because this path stopped at
+    // the raw textSize attr, cont.10540).
+    let text_size = Some(view_text_size(vm, h));
     let text_color = match pseudo_get(vm, h, P_TCOLOR) {
         // P_TCOLOR only carries setTextColor args — packed ARGB.
         Some(V::I32(c)) => {
@@ -21614,7 +21610,7 @@ fn view_text_layout(vm: &mut Vm, this: u32) -> V {
 /// it sits on their textAppearance (Material textSize is 14sp there) — so
 /// the hop goes style → textAppearance reference → appearance's textSize,
 /// with TYPE_ATTRIBUTE appearance references resolved against the theme.
-fn tsize_from_widget_style(vm: &mut Vm, this: u32, desc: &str) -> Option<f32> {
+fn tsize_from_widget_style(vm: &Vm, this: u32, desc: &str) -> Option<f32> {
     const TEXT_SIZE_FW: u32 = 0x0101_0095;
     const TEXT_APPEARANCE: u32 = 0x0101_0034;
     let theme = view_theme(vm, this);
@@ -21652,7 +21648,7 @@ fn tsize_from_widget_style(vm: &mut Vm, this: u32, desc: &str) -> Option<f32> {
     }
 }
 
-fn view_text_size(vm: &mut Vm, this: u32) -> f32 {
+fn view_text_size(vm: &Vm, this: u32) -> f32 {
     match pseudo_get(vm, this, P_TSIZE) {
         Some(V::F32(f)) => Some(f),
         Some(V::I32(b)) => Some(f32::from_bits(b as u32)),
@@ -21732,11 +21728,10 @@ fn view_text_size(vm: &mut Vm, this: u32) -> f32 {
             || desc.contains("EditText")
             || vm.assignable_desc(&desc, "Landroid/widget/TextView;");
         if textish {
-            let px = tsize_from_widget_style(vm, this, &desc);
-            if let Some(px) = px {
-                pseudo_set(vm, this, P_TSIZE, V::F32(px));
-            }
-            px
+            // No P_TSIZE memo write: view_text_size is also consulted
+            // from immutable &Vm draw paths, and the resolution is
+            // cheaper than the mutability split it would force.
+            tsize_from_widget_style(vm, this, &desc)
         } else {
             None
         }
