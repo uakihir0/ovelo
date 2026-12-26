@@ -5603,6 +5603,52 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         match direct {
             Some(f) => f,
             None => {
+                // Constructor style-chain mining (cont.10541r): material
+                // widgets declare elevation through their library attr —
+                // FAB styles bind `elevation`=@dimen/mtrl_fab_elevation —
+                // which dex constructors apply from styleable reads. When
+                // the dex path never reaches setElevation the style chain
+                // still carries the true resting value; mine any chain
+                // item NAMED elevation (covers both android:elevation and
+                // the app-namespace material attr) and decode its dimen.
+                let mined = (|| {
+                    let def_attr = match pseudo_get(vm, h, P_CTOR_DEF_ATTR) {
+                        Some(V::I32(a)) if a > 0 => a as u32,
+                        _ => return None,
+                    };
+                    let theme = view_theme(vm, h);
+                    let res = vm.apk_res.as_ref()?;
+                    let mut cur = theme_style_ref(res, theme, def_attr);
+                    for _ in 0..8 {
+                        let st = cur?;
+                        if let Some((_p, items)) = res.styles_dbg(st) {
+                            for (attr, ev) in &items {
+                                if res.attr_name(*attr) == Some("elevation") && ev.data_type == 0x05 {
+                                    let px = crate::res::typed_px(ev);
+                                    if px > 0.0 {
+                                        return Some(px);
+                                    }
+                                }
+                                // reference form: elevation=@dimen/...
+                                if res.attr_name(*attr) == Some("elevation") && ev.data_type == 0x01 {
+                                    if let Some(de) = res.entry_value(ev.data) {
+                                        if de.data_type == 0x05 {
+                                            let px = crate::res::typed_px(de);
+                                            if px > 0.0 {
+                                                return Some(px);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        cur = res.style_parent(st);
+                    }
+                    None
+                })();
+                if let Some(px) = mined {
+                    px
+                } else {
                 // Framework material-button animator semantic
                 // (cont.10541n): Widget.Material.Button's
                 // stateListAnimator applies elevation=
@@ -5630,6 +5676,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                     cur = vm.apk_res.as_ref().and_then(|r| r.style_parent(st));
                 }
                 if found { 2.0 } else { 0.0 }
+                }
             }
         }
     };
