@@ -969,7 +969,9 @@ fn view_corner_radius_inner(vm: &Vm, h: u32, desc: &str) -> i32 {
     let mut styles: Vec<u32> = Vec::with_capacity(2);
     if let Some(V::I32(sid)) = attr_find(vm, h, "style") {
         if sid > 0 {
-            styles.push(sid as u32);
+            if let Some(resolved) = xml_style_resolved(vm, sid as u32, theme) {
+                styles.push(resolved);
+            }
         }
     }
     if let Some(themed) = themed_widget_style_in(vm, desc, theme) {
@@ -2797,22 +2799,18 @@ pub(crate) fn view_theme(vm: &Vm, h: u32) -> u32 {
 fn caps_from_style_chain(vm: &mut Vm, h: u32, desc: &str, attrs: V) -> Option<bool> {
     const TEXT_ALL_CAPS: u32 = 0x0101_038c;
     let style_attr = attrset_value(vm, attrs, "style");
+    let theme = view_theme(vm, h);
     let mut styles: Vec<u32> = Vec::with_capacity(2);
     if let Some(V::I32(sid)) = style_attr {
-        let sid = sid as u32;
-        if sid >= 0x7f00_0000 {
-            styles.push(sid);
-        } else if (0x0101_0000..0x0102_0000).contains(&sid) {
-            // `style="@android:attr/buttonStyleSmall"` compiles to the
-            // bare framework attr id — chase it through the theme.
-            if let Some(ev) = theme_attr_entry(vm, sid) {
-                if ev.data_type == 0x01 && ev.data >= 0x7f00_0000 {
-                    styles.push(ev.data);
-                }
+        if sid > 0 {
+            // The XML style value may be an attr indirection in either
+            // app or framework space — resolve through the theme before
+            // treating it as a style id.
+            if let Some(resolved) = xml_style_resolved(vm, sid as u32, theme) {
+                styles.push(resolved);
             }
         }
     }
-    let theme = view_theme(vm, h);
     let themed_hit = themed_widget_style_in(vm, desc, theme);
     if let Some(themed) = themed_hit {
         if !styles.contains(&themed) {
@@ -19691,6 +19689,39 @@ fn min_dim(vm: &mut Vm, this: u32, key: u32, attr: &str) -> i32 {
         }
     }
     xml.unwrap_or(0)
+}
+
+
+/// The XML `style` attribute compiles to either a direct style reference
+/// (`@style/Foo` — TYPE_REFERENCE, data = style id) or an attr indirection
+/// (`?attr/borderlessButtonStyle` — TYPE_ATTRIBUTE, data = attr id). The
+/// binary-XML type byte is erased before values reach host code, so both
+/// arrive as bare ints — but attr and style entries are disjoint types in
+/// the arsc, and the type lookup restores the distinction. An attr-typed
+/// id must be chased through the theme first; pushing it as-if-it-were a
+/// style resolves nothing and the widget falls back to defaults
+/// (redreader's borderless-button lane: `?attr/borderlessButtonStyle`
+/// never resolved, so the button kept the default pill background
+/// instead of the borderless ripple — cont.10521/10539).
+fn xml_style_resolved(vm: &Vm, raw: u32, theme: u32) -> Option<u32> {
+    if raw == 0 {
+        return None;
+    }
+    let res = vm.apk_res.as_ref()?;
+    let is_attr = match res.type_name(raw) {
+        Some(t) => t == "attr",
+        // Framework attr ids are never packaged — the 0x0101xxxx range
+        // is attr-space by convention (framework styles live in
+        // 0x0103xxxx, so anything below 0x0102 in framework space that
+        // reaches here is an attr indirection).
+        None => (0x0101_0000..0x0102_0000).contains(&raw),
+    };
+    if is_attr {
+        let chained = theme_style_ref(res, theme, raw)
+            .or_else(|| theme_attr_entry(vm, raw).and_then(|ev| (ev.data_type == 0x01 && ev.data != 0).then_some(ev.data)));
+        return chained;
+    }
+    Some(raw)
 }
 
 fn theme_style_ref(res: &crate::res::ApkResources, theme_id: u32, attr_id: u32) -> Option<u32> {
