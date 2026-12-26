@@ -78378,3 +78378,21 @@ suffix→tone mapping 100-N/10 confirmed against measured default tones.
 neutral2 was already byte-exact against Hct(269,8,tone); neutral1 was
 1-3 units too blue — reseeded all ten mid tones to Hct(269,4,tone) from
 the validated material-color-utilities pipeline.
+
+## cont.10542e — m3_sys dynamic colors reference extended framework ids absent from public.xml
+
+catima's m3_sys_color_dynamic_light_primary resolves to framework id
+0x01060060, primary_container→0x0106005e, secondary→0x01060064,
+outline_variant→0x010600c0 — none exist in android-12.1..15 public.xml
+(accent blocks end at 0x0106005d, and API-15 public.xml restructures
+away the system color entries entirely). Since the oracle device renders
+dynamic colors correctly, its framework must carry these extended ids —
+consistent with apksim shipping a newer API surface. Resolution path for
+ovelo: these ids need a semantic mapping table to the tonal roles they
+denote (the m3 spec role→tone mapping), which requires identifying the
+API-35 system color id assignments — public.xml archaeology on
+googlesource did not yield them; the ids may be discoverable from an
+android-15 android.jar or the runtime itself. veldsoft blank-content
+note: dice.overflow renders a blank white content area in ovelo while
+the oracle shows the full game grid — real functional defect shared
+across veldsoft titles (same author framework), not noise.
