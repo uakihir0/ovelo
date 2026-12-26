@@ -1701,14 +1701,46 @@ fn seed_framework_styles(res: &mut ApkResources) {
     //     appcompat's own resources.
     res.styles.entry(0x0103_0258).or_insert(StyleDef {
         parent: 0x0103_0014, // Widget.Button
-        items: vec![(
-            0x0101_0034,
-            EntryValue {
-                data_type: 0x02, // TYPE_ATTRIBUTE ?attr/textAppearanceButton
-                data: 0x0101_0207,
-                string: None,
-            },
-        )],
+        // API-32 arsc items beyond the appearance wiring: gravity center
+        // (0x11), focusable+clickable true, minWidth 88dp / minHeight
+        // 48dp (data (v<<8)|unit, unit 1=dp) — AOSP Material buttons
+        // measure no smaller than the touch target even when their text
+        // is short. stateListAnimator references unpackaged framework
+        // animator resources and is intentionally omitted.
+        items: vec![
+            (
+                0x0101_0034,
+                EntryValue {
+                    data_type: 0x02, // TYPE_ATTRIBUTE ?attr/textAppearanceButton
+                    data: 0x0101_0207,
+                    string: None,
+                },
+            ),
+            (
+                0x0101_00af,
+                EntryValue {
+                    data_type: 0x11,
+                    data: 0x11, // gravity center
+                    string: None,
+                },
+            ),
+            (
+                0x0101_013f,
+                EntryValue {
+                    data_type: 0x05,
+                    data: (88 << 8) | 1, // minWidth 88dp
+                    string: None,
+                },
+            ),
+            (
+                0x0101_0140,
+                EntryValue {
+                    data_type: 0x05,
+                    data: (48 << 8) | 1, // minHeight 48dp
+                    string: None,
+                },
+            ),
+        ],
     });
     res.styles.entry(0x0103_0215).or_insert(StyleDef {
         parent: 0x0103_01ee,
