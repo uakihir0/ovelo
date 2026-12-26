@@ -1914,6 +1914,14 @@ fn seed_framework_styles(res: &mut ApkResources) {
                     *v = reference(0x0103_0258); // buttonStyle → Widget.Material.Button
                 }
             }
+            // borderlessButtonStyle → Widget.Material.Button.Borderless —
+            // ids verified against AOSP android-12.1.0_r1 public.xml
+            // (attr 0x0101032b, style 0x01030259). Appcompat generations
+            // that forward their compat borderlessButtonStyle to the
+            // framework attr (redreader's themes, dt=0x2 data=0x0101032b)
+            // resolve nowhere without this binding and the borderless
+            // button falls back to the tinted pill (cont.10540c).
+            items.push((0x0101_032b, reference(0x0103_0259)));
         }
         res.styles.entry(id).or_insert(StyleDef { parent: 0, items });
     }
