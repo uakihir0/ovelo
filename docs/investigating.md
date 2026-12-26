@@ -77853,3 +77853,20 @@ setDisplayHomeAsUpEnabled/setDisplayOptions/setNavigationIcon
 (findcall-scanned, multidex-inclusive). legacy-chrome instrumentation
 committed (687a78b08) logs nav_icon vs home_up branch; single probe
 post-batch decides the branch.
+
+### cont.10539b — dynamic color architecture correction: no host HCT needed
+
+Correction to the tonal-palette lane scope: math's dex never calls
+dynamicLightColorScheme (findcall-verified) — its colors come from the
+compose baseline/static scheme path, yet oracle and ovelo render
+measurably different tones (oracle #E0C7F7 vs ovelo #FDD7FA vs M3
+baseline #EADDFF — three distinct values). Two implications: (1) when
+apps DO use dynamic color, androidx compose runs its own Cam/HCT math
+dex-side — ovelo only needs correct system_accent/system_neutral seed
+values, no host HCT implementation; the HCT port started this window
+was deleted as scope error before commit. (2) ovelo's accent seeds were
+verified correct for the API-16 generation (#D9E2FF = accent1_100
+matches aosp-mirror android-16.0.0_r2 colors.xml exactly) — so the pink
+divergence is NOT a seed-value problem; candidates narrowed to
+elevation-overlay compositing differences or a resolution-reach defect
+in the compose surface color path. Lane re-scoped accordingly.
