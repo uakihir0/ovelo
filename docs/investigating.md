@@ -78260,3 +78260,18 @@ Implementation plan (multi-stage):
   the bbox measurements. Ambient adds up to 10/255 at full overlap,
   covering the oracle's above-spot-alpha edge values (52 vs spot-only
   max 48.5).
+
+## cont.10541x — batch mid-run offline rv-analysis findings
+
+- passandroid (3.06%) is a FUNCTIONAL defect not visual: ovelo shows
+  the ACRA crash-report dialog ("A Problem with this App was
+  detected") — a startup crash kills the main flow; oracle shows the
+  "No pass yet" empty state with pink FAB. High-priority probe lane:
+  capture the crash trace. Earlier cold-boot-flake hypothesis is now
+  doubtful — the dialog appeared in the batch probe too.
+- locationMapViewer +1.13 regression is measurement noise, not a
+  shadow/inset regression: the diff is dominated by map zoom-level
+  state mismatch (ovelo zoomed in vs oracle zoomed out) — tile
+  content differs spatially. Real small lanes found incidentally:
+  overview minimap renders as a grey box (missing content), star
+  toggle lacks its grey button background.
