@@ -78582,3 +78582,17 @@ explain the oracle's deeper FAB tone: the container role itself resolves
 deeper (expressive-scheme tone mapping, or oracle-side scheme variant).
 Elevation overlay remains an unimplemented M3 lane for dark-theme
 surface lightening, but it is not the catima FAB answer.
+
+## cont.10542m — elevation-overlay mechanism: dex-internal, not host lane
+
+Key structural finding: MaterialShapeDrawable is a dex class and the
+elevation-overlay composition happens inside its dex draw logic
+(maybeApplyElevationOverlay / paint preparation), so a fully correct
+runtime would produce the tint by EXECUTION, not by host emulation.
+ovelo bypasses the dex draw path by mining getFillColor() — the raw
+ColorStateList before any elevation composition — which is why even a
+correct overlay formula would have to be re-implemented host-side with
+the owning view elevation (the drawable elevation property or parent),
+the elevationOverlayEnabled theme attr, and the elevationOverlayColor
+(surfaceTint/colorPrimary) attr. Parked as a defined lane; dark-theme
+M3 surfaces are the expected beneficiaries.
