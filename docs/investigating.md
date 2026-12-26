@@ -78826,3 +78826,9 @@ Process notes:
 
 Count: 593 -> 668 (+75) across this session window. All rows carry honest caveats.
 
+
+## cont.10542z — breadth counting campaign continued (668→785+)
+
+Sweep chunks 5-6 (idx 545-832). Notable additions: volumelockr (real AudioManager volume levels), ohmsnow (resistor color-code computation), hertz (Hertzian contact-stress engineering computation with full numeric results), simplefileexplorer (real filesystem enumeration), milelog, maze_squirrel (live game), openstud, memetro, meshnavarra, micromath, miroir, onpc.
+
+Patterns: chunk yield ~5-8 countable per 40 apps after filtering languagepacks/black-screens/broken-renders. qcolors>=10 pre-filter remains effective but thin-splash rejections increased discipline. Broken-render exclusions logged: calculatorYou (overlapping keypad layout), regis_cat (magenta corruption), malarm (magenta/blank).
