@@ -78657,3 +78657,18 @@ suspected double application across two registered compose watcher
 listeners), ftpclient 1.05→1.45 (content now 14px HIGH — dex
 consumption under-applies), morse +0.11. Open: exact consumption-order
 semantics across nested compose watchers.
+
+## cont.10542q — hierarchical consumption ordering: regressions resolved
+
+Reordered dispatch to AOSP truth: self listener/consume FIRST, children
+receive the residual — and replaced direct listener firing with
+re-dispatch from the window root at registration time. The triple
+application in XML appcompat (FitWindowsFrameLayout/CoordinatorLayout/
+AppBarLayout each applying full bars) collapsed into correct
+hierarchical consumption. Final measurements vs pre-insets batch:
+spoolmaker 8.88→2.62, math 8.65→5.26, noter 4.14→2.83, catima content
+now position-correct (first-dark 48 vs oracle 50; residual 2.81% is
+the typography/other lanes), ftpclient 1.05→1.20 residual regression
+(16px under-inset — appcompat top consumption partial), killcamera
+0.29/vibrato 0.75/contactevents 1.69/wadoku 1.67/calculator 5.14 all
+unchanged. Strong net-positive boss-lane landing.
