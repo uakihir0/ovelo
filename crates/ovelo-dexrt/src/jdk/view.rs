@@ -21691,16 +21691,23 @@ fn view_text_bold(vm: &Vm, this: u32) -> bool {
     if attr_find(vm, this, "textStyle").is_some_and(style_flags) {
         return true;
     }
-    if let Some(V::I32(id)) = attr_find(vm, this, "textAppearance") {
-        if id > 0 {
-            if let Some(res) = vm.apk_res.as_ref() {
-                // android:textStyle = 0x0101003f in every styleable.
-                if res
-                    .style_item(id as u32, 0x0101_003f)
-                    .is_some_and(|e| e.data & 1 != 0)
-                {
-                    return true;
-                }
+    let appearance = match attr_find(vm, this, "textAppearance") {
+        Some(V::I32(id)) if id > 0 => Some(id as u32),
+        // Programmatic setTextAppearance (Toolbar titles, tab labels) —
+        // recorded at application time.
+        _ => match pseudo_get(vm, this, u32::MAX - 5177) {
+            Some(V::I32(id)) if id > 0 => Some(id as u32),
+            _ => None,
+        },
+    };
+    if let Some(sid) = appearance {
+        if let Some(res) = vm.apk_res.as_ref() {
+            // android:textStyle = 0x0101003f in every styleable.
+            if res
+                .style_item(sid, 0x0101_003f)
+                .is_some_and(|e| e.data & 1 != 0)
+            {
+                return true;
             }
         }
     }
