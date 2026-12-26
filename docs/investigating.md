@@ -77939,3 +77939,23 @@ in which case the white comes from a v7-internal default the host
 does not reproduce. Parked pending a cheaper decisive experiment:
 dumping which TypedArray index the v7 Toolbar reads for the title
 color and what value resolution yields per chain tier.
+
+### cont.10540d — setTextAppearance context blindness: the killcamera title-color mechanism
+
+Decisive trace evidence (tcin logging): the black title is written
+inside AppCompatTextView.setTextAppearance(Context, int) called from
+Toolbar.setTitle ← ToolbarWidgetWrapper.setWindowTitle ← MainActivity
+onCreate — P_TCOLOR-write h276 = 0xde000000 (87% black). The same log
+shows TA-create chains captured overlay-included (cx=225 chain=
+[7f01006a, 7f0800a3]) and a ContextThemeWrapper hostinit carrying
+themeResId 0x7f120017 — the overlay mechanism exists in the app, but
+the appearance resolution path never consulted the passed context at
+all. Fixed: the legacy overload's context chain now leads color
+resolution overlay-first (style_attr_color_in_chain split; merged
+context+view chain). Verification pending post-batch — the running
+batch binary predates the fix.
+
+Earlier findcall false-negative corrected: scanning for the class name
+string misses constructor invocations because constructors are named
+`<init>` in the dex — the "no ContextThemeWrapper invokers" conclusion
+was a scan artifact, not evidence about the app.
