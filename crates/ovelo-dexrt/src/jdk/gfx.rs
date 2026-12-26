@@ -88,8 +88,8 @@ const PK_SHADER_TILEX: u32 = 0xFFFD_FF44;
 /// (consecutive keys), stops array/scalars.
 const PK_GRAD_KIND: u32 = 0xFFFD_FF46;
 const PK_GRAD_GEO: u32 = 0xFFFD_FF47;
-const PK_GRAD_COLORS: u32 = 0xFFFD_FF4c;
-const PK_GRAD_POS: u32 = 0xFFFD_FF4d;
+const PK_GRAD_COLORS: u32 = 0xFFFD_FF4C;
+const PK_GRAD_POS: u32 = 0xFFFD_FF4D;
 const PK_SHADER_TILEY: u32 = 0xFFFD_FF45;
 
 fn flt(v: V) -> f32 {
@@ -615,7 +615,7 @@ fn paint_argb_at(
             let base = g.color_at(t) as u32;
             let paint_a = (paint.draw_argb() as u32) >> 24;
             let a = (base >> 24) * paint_a / 255;
-            return (((a << 24) | (base & 0x00ff_ffff)) as i32) as i32;
+            return ((a << 24) | (base & 0x00ff_ffff)) as i32;
         }
         return paint.draw_argb();
     };
@@ -5949,10 +5949,7 @@ fn capture_gradient(vm: &mut Vm, class: &str, this: u32, args: &[V]) {
 /// Resolve a gradient shader object's pseudo state into a copyable
 /// snapshot, or None when the object is not a captured gradient.
 fn gradient_of(vm: &Vm, sh: u32) -> Option<crate::value::GradientRef> {
-    let kind = match pseudo_get(vm, sh, PK_GRAD_KIND) {
-        Some(v) => i32v(v),
-        None => return None,
-    };
+    let kind = i32v(pseudo_get(vm, sh, PK_GRAD_KIND)?);
     if kind == 0 {
         return None;
     }
@@ -5965,9 +5962,9 @@ fn gradient_of(vm: &Vm, sh: u32) -> Option<crate::value::GradientRef> {
         has_pos: false,
         tile: i32v(pseudo_get(vm, sh, PK_SHADER_TILEX).unwrap_or(V::I32(0))).clamp(0, 2) as u8,
     };
-    for k in 0..4 {
+    for (k, slot) in out.geo.iter_mut().enumerate() {
         if let Some(V::F32(g)) = pseudo_get(vm, sh, PK_GRAD_GEO + k as u32) {
-            out.geo[k] = g;
+            *slot = g;
         }
     }
     let ints = |v: V, cap: usize| -> Vec<i32> {
