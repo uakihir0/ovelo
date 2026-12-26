@@ -77715,3 +77715,48 @@ tint (stateful bg CSL lane); openchaoschess italic tagline ghosting;
 noter in-field/in-button icons; redreader borderless-button face
 (the ?attr style-ref chain resolves but the resting ripple needs the
 transparent-not-gray treatment verified); spoolmaker residual shift.
+
+cont.10537 — framework text-appearance chain + end-to-end font weight
+
+Two chained landings, both verified against AOSP android-12.1.0_r1
+sources (public.xml / styles_material.xml / dimens_material.xml fetched
+from aosp-mirror):
+
+1. Framework TextAppearance seeding (commit 6714f6e24): appcompat's
+   Base.TextAppearance.Widget.AppCompat.Toolbar.Title parents directly
+   to framework 0x0103020f (TextAppearance.Material.Widget.ActionBar.Title)
+   — framework styles are never packaged in the app arsc, so the parent
+   walk dead-ended and toolbar titles received neither the
+   fontFamily=@string/font_family_title_material (sans-serif-medium) nor
+   textSize=@dimen/text_size_title_material_toolbar (20dp) that
+   TextAppearance.Material.Title (0x01030209) / ActionBar.Title carry.
+   Seeded the chain (0209 items fontFamily+textSize, 020f parent+20dp,
+   0222 Toolbar.Title → 020f) ahead of the generic missing-framework
+   filler. Also: setTextAppearance has two overloads and appcompat
+   Toolbar still calls the legacy (Context, int) one — the interception
+   read args[1] (the Context) and no-oped; now scans for the first
+   resource-id-shaped int argument.
+2. End-to-end weight plumbing (commit b0877b38c): the weight lane
+   resolved correctly at measure time but rendering dropped it at three
+   independent points — the ovelo-ui canvas Paint carried only a bold
+   bool, the widget TextView draw never passed text_weight into it, and
+   the dex PaintState snapshot never extracted the typeface weight.
+   Wired: Typeface.create(String, int) now derives the AOSP system
+   family base weight (sans-serif-medium 500 / -light 300 / -black 900);
+   paint_state snapshots weight off PK_TYPEFACE; Canvas::draw_text /
+   draw_text_affine weight-match through for_weight; the widget draw
+   feeds the resolved weight. Regression test in font.rs pins that
+   for_weight(500) reaches a measurably different face than 400.
+
+Verification (vibrato, probe vs oracle): toolbar title went from
+thin-stroke 49px-wide regular to medium-weight 61-62px against the
+oracle's 63px; strict diff 0.89% with residuals in vertical title
+position and the unrelated "Schedules" heading size. Re-probed
+killcamera 0.73% / painlessmesh 2.41% / passandroid 3.15% — no
+regressions; their residuals are different lanes (killcamera: actionbar
+title COLOR black vs oracle white — the actionbar theme-overlay /
+textColorPrimaryInverse lane, NOT weight; confirmed the legacy chrome
+title is hardcoded white and killcamera's bar is dex/appcompat-rendered).
+
+Evidence artifacts: /tmp/rv-vibrato.png side-by-side, /tmp/tzoom.png
+6x glyph-stroke comparison (before: thin vs thick; after: matching).
