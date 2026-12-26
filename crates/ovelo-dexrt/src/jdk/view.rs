@@ -21704,6 +21704,17 @@ fn view_text_size(vm: &mut Vm, this: u32) -> f32 {
                         // indirection through style_dimen_px already.
                         None
                     })
+                    .inspect(|px| {
+                        if std::env::var("OVELO_WGTDBG").is_ok() {
+                            eprintln!("[wgtdbg] xml-appear-size h{this} style={style_id:#x} px={px}");
+                        }
+                    })
+                    .or_else(|| {
+                        if std::env::var("OVELO_WGTDBG").is_ok() {
+                            eprintln!("[wgtdbg] xml-appear-size-MISS h{this} style={style_id:#x}");
+                        }
+                        None
+                    })
             }
             _ => None,
         }
