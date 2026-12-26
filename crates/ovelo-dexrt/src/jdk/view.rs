@@ -12766,39 +12766,149 @@ pub(crate) fn call(
             };
             let it = pint(vm, ih, P_RECT_T);
             let ib = pint(vm, ih, P_RECT_B);
-            if view_fits_system_windows(vm, this) {
-                if pseudo_get(vm, this, u32::MAX - 5174).is_none() && (it != 0 || ib != 0) {
-                    pseudo_set(vm, this, u32::MAX - 5174, V::I32(1));
-                    let pl = pint(vm, this, P_PAD_L);
-                    let pt = pint(vm, this, P_PAD_T) + it;
-                    let pr = pint(vm, this, P_PAD_R);
-                    let pb = pint(vm, this, P_PAD_B) + ib;
-                    set_padding_state(vm, this, pl, pt, pr, pb);
+            // AOSP ViewGroup.dispatchApplyWindowInsets fans out to the
+            // children first; each child's own dispatch then applies
+            // its listener-or-consume logic recursively.
+            let is_group = vm.assignable_desc(&class_of(vm, V::Ref(this)), "Landroid/view/ViewGroup;");
+            if std::env::var_os("OVELO_INSETDBG").is_some() {
+                eprintln!(
+                    "[insetdbg] walk h{this} cls={} group={} nkids={} t={it} b={ib}",
+                    class_of(vm, V::Ref(this)),
+                    is_group,
+                    children(vm, this).len()
+                );
+            }
+            if is_group {
+                // AOSP reads the dex-truth child list: ViewGroup's own
+                // mChildren via getChildCount/getChildAt. The host
+                // P_CHILDREN mirror misses dex-populated containers
+                // (obfuscated compose/AndroidComposeView hierarchies),
+                // which stranded the fan-out one level below the root.
+                let c_cls = class_of(vm, V::Ref(this));
+                let ci_self = vm.heap.class_of(this).unwrap_or(0);
+                let nkids = vm
+                    .find_method_on_chain_sig(ci_self, "getChildCount", &[])
+                    .ok()
+                    .flatten()
+                    .and_then(|m| {
+                        vm.invoke_pub(m, vec![V::Ref(this)], crate::InvokeKind::Virtual)
+                            .ok()
+                            .flatten()
+                    })
+                    .map(i32v)
+                    .unwrap_or(0)
+                    .min(512);
+                let mut kid_handles: Vec<u32> = Vec::new();
+                for k in 0..nkids {
+                    let ch = vm
+                        .find_method_on_chain_sig(ci_self, "getChildAt", &["I"])
+                        .ok()
+                        .flatten()
+                        .and_then(|m| {
+                            vm.invoke_pub(
+                                m,
+                                vec![V::Ref(this), V::I32(k)],
+                                crate::InvokeKind::Virtual,
+                            )
+                            .ok()
+                            .flatten()
+                        });
+                    if let Some(V::Ref(ch)) = ch {
+                        if ch != 0 {
+                            kid_handles.push(ch);
+                        }
+                    }
                 }
+                if kid_handles.is_empty() {
+                    for c in children(vm, this) {
+                        if let V::Ref(ch) = c {
+                            if ch != 0 {
+                                kid_handles.push(ch);
+                            }
+                        }
+                    }
+                }
+                let _ = c_cls;
+                for ch in kid_handles {
+                    let _ = vm.call_virtual(ch, "dispatchApplyWindowInsets", &[insets_v]);
+                }
+            }
+            // A registered OnApplyWindowInsetsListener replaces the
+            // default consumption (AOSP View.dispatchApplyWindowInsets):
+            // compose's WindowInsetsWatcher and androidx ViewCompat
+            // wrappers hook exactly here.
+            if let Some(V::Ref(listener)) = pseudo_get(vm, this, u32::MAX - 7063) {
+                if listener != 0 {
+                    if std::env::var_os("OVELO_INSETDBG").is_some() {
+                        eprintln!("[insetdbg] fire listener h{this} cls={}", class_of(vm, V::Ref(this)));
+                    }
+                    if let Ok(Some(out)) =
+                        vm.call_virtual(listener, "onApplyWindowInsets", &[V::Ref(this), insets_v])
+                    {
+                        return Ok(Some(Some(out)));
+                    }
+                }
+            }
+            if view_fits_system_windows(vm, this) {
+                // Consumption is reported but the PADDING is owned by
+                // the measure-time lane (cont.10534): applying it here
+                // as well double-inset fitsSystemWindows content in
+                // XML apps (ftpclient actionbar shifted +24px).
+                let _ = (it, ib);
                 return Ok(Some(Some(window_insets_obj(vm, 0, 0))));
             }
-            let is_group = vm.assignable_desc(&class_of(vm, V::Ref(this)), "Landroid/view/ViewGroup;");
-            if is_group {
-                for c in children(vm, this) {
-                    if let V::Ref(ch) = c {
-                        if ch != 0 {
-                            let ci = vm.heap.class_of(ch).unwrap_or(0);
-                            if let Ok(Some(midx)) = vm.find_method_on_chain_sig(
-                                ci,
-                                "dispatchApplyWindowInsets",
-                                &["Landroid/view/WindowInsets;"],
-                            ) {
-                                let _ = vm.invoke_pub(
-                                    midx,
-                                    vec![V::Ref(ch), insets_v],
-                                    crate::InvokeKind::Virtual,
-                                );
+            Some(Some(insets_v))
+        }
+        // View.setOnApplyWindowInsetsListener — the registration point
+        // compose's WindowInsetsWatcher and androidx ViewCompat use.
+        // Recording the listener is what lets dispatch reach dex-side
+        // insets consumers at all.
+        "setOnApplyWindowInsetsListener" => {
+            let listener = args.get(1).copied().unwrap_or(V::Ref(0));
+            if std::env::var_os("OVELO_INSETDBG").is_some() {
+                eprintln!(
+                    "[insetdbg] reg listener h{this} cls={} listener={listener:?}",
+                    class_of(vm, V::Ref(this))
+                );
+            }
+            pseudo_set(vm, this, u32::MAX - 7063, listener);
+            // AOSP listeners fire at the NEXT dispatch traversal — but
+            // ovelo's insets never change, so the registration-time
+            // steady state IS the next-traversal state: compose's
+            // WindowInsetsWatcher registers after the initial dispatch
+            // already walked by (the watcher attaches inside dex-side
+            // composition setup, strictly after window attach), and a
+            // once-ever dispatch never reaches it. Fire the listener
+            // with the insets this view would see in the steady state —
+            // the full bars edge-to-edge, consumed-zero under decorFits.
+            if let V::Ref(lh) = listener {
+                if lh != 0 {
+                    let (top, bottom) = if vm.decor_fits { (0, 0) } else { (24, 24) };
+                    if top != 0 || bottom != 0 {
+                        let insets = window_insets_obj(vm, top, bottom);
+                        if std::env::var_os("OVELO_INSETDBG").is_some() {
+                            eprintln!("[insetdbg] reg-fire h{this} tb=({top},{bottom})");
+                        }
+                        match vm.call_virtual(
+                            lh,
+                            "onApplyWindowInsets",
+                            &[V::Ref(this), insets],
+                        ) {
+                            Ok(out) => {
+                                if std::env::var_os("OVELO_INSETDBG").is_some() {
+                                    eprintln!("[insetdbg] reg-fire result h{this} -> {out:?}");
+                                }
+                            }
+                            Err(e) => {
+                                if std::env::var_os("OVELO_INSETDBG").is_some() {
+                                    eprintln!("[insetdbg] reg-fire ERR h{this} {e}");
+                                }
                             }
                         }
                     }
                 }
             }
-            Some(Some(insets_v))
+            Some(None)
         }
         // onApplyWindowInsets is the leaf listener callback — the
         // default View implementation is the same fitsSystemWindows
@@ -13672,7 +13782,7 @@ pub(crate) fn call(
                 // double-inset.
                 vm.legacy_actionbar_decor(vm.current_activity()).is_none()
                     && vm.activity_content(vm.current_activity()) == Some(this)
-            } else {
+            } else if std::env::var_os("OVELO_MEASURE_INSET").is_some() {
                 // Edge-to-edge: the OUTERMOST fitsSystemWindows view
                 // consumes the insets — in AOSP a consuming parent's
                 // children see the residual (zero), so padding nested
@@ -13694,6 +13804,11 @@ pub(crate) fn call(
                     }
                     !claimed
                 }
+            } else {
+                // Insets dispatch (cont.10542o) now carries edge-to-edge
+                // consumption dex-side; the measure-time padding lane is
+                // env-gated pending oracle revalidation.
+                false
             };
             if inset_target
                 && pseudo_get(vm, this, u32::MAX - 5174).is_none()
@@ -13782,6 +13897,7 @@ pub(crate) fn call(
                     }
                     if reaches_root {
                         mark_attached(vm, top, 0);
+                        dispatch_attach_insets(vm, top);
                     }
                 }
                 if vm.pending_attach_callbacks.is_empty() {
@@ -30288,25 +30404,31 @@ pub(crate) fn window_attached(vm: &mut Vm, h: u32) {
         hops += 1;
     }
     mark_attached(vm, root, 0);
-    // ViewRootImpl dispatches the system window insets down the tree on
-    // attachment (AOSP performTraversals → dispatchApplyInsets). The
-    // decor consumes them when decorFitsSystemWindows is true — the
-    // content subtree then sees the consumed zero remainder; edge-to-edge
-    // content receives the full 24px bars. Once-ever matches the
-    // measure-time padding lane's model of ovelo's unchanging insets.
-    if root != 0 && pseudo_get(vm, root, u32::MAX - 7062).is_none() {
-        pseudo_set(vm, root, u32::MAX - 7062, V::I32(1));
-        let (top, bottom) = if vm.decor_fits { (0, 0) } else { (24, 24) };
-        let insets = window_insets_obj(vm, top, bottom);
-        let ci = vm.heap.class_of(root).unwrap_or(0);
-        if let Ok(Some(midx)) = vm.find_method_on_chain_sig(
-            ci,
-            "dispatchApplyWindowInsets",
-            &["Landroid/view/WindowInsets;"],
-        ) {
-            let _ = vm.invoke_pub(midx, vec![V::Ref(root), insets], crate::InvokeKind::Virtual);
-        }
+    dispatch_attach_insets(vm, root);
+}
+
+/// ViewRootImpl dispatches the system window insets down the tree on
+/// attachment (AOSP performTraversals → dispatchApplyInsets). The
+/// decor consumes them when decorFitsSystemWindows is true — the
+/// content subtree then sees the consumed zero remainder; edge-to-edge
+/// content receives the full 24px bars. Once-ever matches the
+/// measure-time padding lane's model of ovelo's unchanging insets.
+pub(crate) fn dispatch_attach_insets(vm: &mut Vm, root: u32) {
+    if root == 0 || pseudo_get(vm, root, u32::MAX - 7062).is_some() {
+        return;
     }
+    pseudo_set(vm, root, u32::MAX - 7062, V::I32(1));
+    let (top, bottom) = if vm.decor_fits { (0, 0) } else { (24, 24) };
+    if std::env::var_os("OVELO_INSETDBG").is_some() {
+        eprintln!(
+            "[insetdbg] dispatch root=h{root} cls={} decor_fits={} tb=({top},{bottom}) nkids={}",
+            class_of(vm, V::Ref(root)),
+            vm.decor_fits,
+            children(vm, root).len()
+        );
+    }
+    let insets = window_insets_obj(vm, top, bottom);
+    let _ = vm.call_virtual(root, "dispatchApplyWindowInsets", &[insets]);
 }
 
 /// `dispatchDetachedFromWindow` bookkeeping: clear the attach mark on

@@ -78636,3 +78636,24 @@ return consumed insets, ViewGroups fan out to children; (3) initiation
 in window_attached — decor_fits content sees consumed-zero insets,
 edge-to-edge sees full 24/24, exactly AOSP performTraversals ordering.
 Tests 3740 green. Verification pending probe-channel free (batch).
+
+## cont.10542p — insets dispatch landed: hierarchical truth, mixed measurements
+
+Full window-insets dispatch now works end-to-end: initiation at window
+attach (decor_fits content sees consumed-zero, edge-to-edge full 24/24),
+ViewGroup fan-out to children, OnApplyWindowInsetsListener interception
++ registration-time firing (compose WindowInsetsWatcher registers after
+the initial dispatch — once-ever misses it otherwise; ovelo insets are
+static so registration-time fire IS the steady state). Key routing fix:
+call_virtual not invoke_pub — host-intercepted framework methods have
+no dex method resolution. Measure padding ownership stays in the
+measure lane for decor_fits; edge-to-edge measure padding env-gated
+off (dispatch/dex consumption owns it). Oracle measurements vs
+pre-insets batch: spoolmaker 8.88→2.62, math 8.65→5.23, noter
+4.14→2.83 (content now 3px from oracle alignment), wadoku/killcamera/
+vibrato/contactevents/calculator unchanged. REGRESSIONS being worked:
+catima 2.12→3.79 (double top inset — first-dark 72 vs oracle 50,
+suspected double application across two registered compose watcher
+listeners), ftpclient 1.05→1.45 (content now 14px HIGH — dex
+consumption under-applies), morse +0.11. Open: exact consumption-order
+semantics across nested compose watchers.
