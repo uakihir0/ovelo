@@ -21807,6 +21807,15 @@ fn view_text_weight(vm: &Vm, this: u32) -> u16 {
     }
     fn family_weight(name: &str) -> Option<u16> {
         let n = name.trim().to_ascii_lowercase();
+        // sans-serif-condensed* families carry no weight signal usable
+        // here: nothing in the provisioned font set matches them, the
+        // oracle renders every condensed-family appearance chain in the
+        // normal regular grade, and parsing their "-light" suffix as a
+        // weight request would select Roboto Light — the opposite of
+        // the oracle evidence (cont.10538).
+        if n.contains("condensed") {
+            return None;
+        }
         if n.contains("black") {
             Some(900)
         } else if n.contains("-medium") || n.contains("medium") {

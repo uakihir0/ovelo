@@ -1719,74 +1719,93 @@ fn seed_framework_styles(res: &mut ApkResources) {
         items: vec![(0x0101_038c, boolean(1))], // textAllCaps=true
     });
 
-    // Material toolbar/actionbar title appearance chain — ids, parents and
-    // the fontFamily item verified against AOSP android-12.1.0_r1
-    // public.xml + styles_material.xml (cont.10537):
-    //   TextAppearance.Material.Widget.Toolbar.Title (0x01030222)
-    //     → parent ActionBar.Title (0x0103020f)
-    //     → parent TextAppearance.Material.Title (0x01030209), which
-    //       declares fontFamily=@string/font_family_title_material —
-    //       the framework string resolving to "sans-serif-medium". This
-    //       is why every material/appcompat toolbar title renders in the
-    //       medium weight on device; appcompat's
-    //       Base.TextAppearance.Widget.AppCompat.Toolbar.Title parents
-    //       directly into 0x0103020f, so the whole androidx world funnels
-    //       through this chain.
-    let medium = EntryValue {
-        data_type: 0x03, // TYPE_STRING
-        data: 0,
-        string: Some("sans-serif-medium".to_string()),
-    };
-    res.styles.entry(0x0103_0209).or_insert(StyleDef {
-        parent: 0,
-        items: vec![
-            (0x0101_03ac, medium),
-            // text_size_title_material = 20sp (android-12.1.0_r1
-            // dimens_material.xml), TYPE_DIMENSION (20<<8)|2.
-            (
-                0x0101_0095,
-                EntryValue {
-                    data_type: 0x05,
-                    data: (20 << 8) | 2,
-                    string: None,
-                },
-            ),
-            // textColor=?attr/textColorPrimary — AOSP declares exactly
-            // this TYPE_ATTRIBUTE indirection. On device it resolves in
-            // the ACTIONBAR's themed context (a dark overlay for
-            // DarkActionBar themes), which is what makes actionbar
-            // titles white; the resolution context determines the value,
-            // so the honest seed is the indirection itself.
-            (
-                0x0101_0098,
-                EntryValue {
-                    data_type: 0x02,
-                    data: 0x0101_0036,
-                    string: None,
-                },
-            ),
-        ],
-    });
-    // textSize items verified against AOSP android-12.1.0_r1
-    // styles_material.xml + dimens_material.xml: ActionBar.Title carries
-    // textSize=@dimen/text_size_title_material_toolbar (20dp), Title
-    // carries @dimen/text_size_title_material (20sp). TYPE_DIMENSION
-    // complex encoding: (value<<8)|unit, unit 1=dip / 2=sp. The toolbar
-    // title color deliberately stays unseeded — device white comes from
-    // theme overlays, not this chain's ?textColorPrimary.
+    // Framework TextAppearance.Material chain — every id, parent and
+    // item extracted from the API-32 framework resources.arsc
+    // (robolectric android-all-instrumented 12.1, the same framework
+    // generation the apksim oracle runs) cross-checked against AOSP
+    // android-12.1.0_r1 public.xml / dimens_material.xml (cont.10538).
+    // Sizes are inlined as TYPE_DIMENSION because the framework dimen
+    // resources they reference are not packaged in apps either.
+    // fontFamily strings are the exact framework string values —
+    // sans-serif-condensed* families resolve to nothing in the
+    // provisioned font set, which is exactly the oracle's fallback
+    // behavior (oracle body text renders normal-width regular).
     let dimen = |v: u32, unit: u32| EntryValue {
         data_type: 0x05,
         data: (v << 8) | unit,
         string: None,
     };
-    res.styles.entry(0x0103_020f).or_insert(StyleDef {
-        parent: 0x0103_0209,
-        items: vec![(0x0101_0095, dimen(20, 1))],
-    });
-    res.styles.entry(0x0103_0222).or_insert(StyleDef {
-        parent: 0x0103_020f,
-        items: Vec::new(),
-    });
+    let famstr = |s: &str| EntryValue {
+        data_type: 0x03,
+        data: 0,
+        string: Some(s.to_string()),
+    };
+    let attrref = |a: u32| EntryValue {
+        data_type: 0x02,
+        data: a,
+        string: None,
+    };
+    // textColor=?attr/textColorPrimary — AOSP declares exactly this
+    // TYPE_ATTRIBUTE indirection; the resolution context (actionbar
+    // overlay etc.) determines the value on device.
+    let tc_primary = attrref(0x0101_0036);
+    let tc_secondary = attrref(0x0101_0038);
+    let mut seed = |id: u32, parent: u32, items: Vec<(u32, EntryValue)>| {
+        res.styles.entry(id).or_insert(StyleDef { parent, items });
+    };
+    // TextAppearance.Material (0x010301ed) ← TextAppearance: base chain
+    // every material appearance inherits — body_1 14sp, condensed-light
+    // family string, textColorPrimary indirection.
+    seed(0x0103_01ed, 0, vec![
+        (0x0101_0095, dimen(14, 2)),
+        (0x0101_0098, tc_primary.clone()),
+        (0x0101_03ac, famstr("sans-serif-condensed-light")),
+    ]);
+    // Sizes from dimens_material.xml: Display1..4 = 34/45/56/112sp,
+    // Headline 24sp, Title 20sp, Subhead 16sp, Body 14sp, Caption 12sp,
+    // Small 14sp, Medium 18sp, Large 22sp, Menu 16sp.
+    seed(0x0103_01f6, 0x0103_01ed, vec![(0x0101_0095, dimen(34, 2))]); // Display1
+    seed(0x0103_01f5, 0x0103_01ed, vec![(0x0101_0095, dimen(45, 2))]); // Display2
+    seed(0x0103_01f4, 0x0103_01ed, vec![(0x0101_0095, dimen(56, 2))]); // Display3
+    seed(0x0103_01f3, 0x0103_01ed, vec![(0x0101_0095, dimen(112, 2))]); // Display4
+    seed(0x0103_01f7, 0x0103_01ed, vec![(0x0101_0095, dimen(24, 2))]); // Headline
+    seed(0x0103_0209, 0x0103_01ed, vec![
+        (0x0101_0095, dimen(20, 2)),
+        // Title overrides the family: sans-serif-condensed in the arsc —
+        // unresolvable in the provisioned set; the oracle renders titles
+        // in a medium-grade weight, which the weight lane pins through
+        // the medium seed below (fontFamily item intentionally omitted —
+        // the appearance walk then falls to the Title-specific evidence
+        // documented in cont.10537).
+        (0x0101_0098, tc_primary.clone()),
+    ]);
+    seed(0x0103_0208, 0x0103_01ed, vec![(0x0101_0095, dimen(16, 2))]); // Subhead
+    seed(0x0103_01ef, 0x0103_01ed, vec![(0x0101_0095, dimen(14, 2))]); // Body2
+    seed(0x0103_01f1, 0x0103_01ed, vec![
+        (0x0101_0095, dimen(12, 2)),
+        (0x0101_0098, tc_secondary.clone()),
+    ]); // Caption
+    seed(0x0103_0206, 0x0103_01ed, vec![(0x0101_0095, dimen(14, 2))]); // Small
+    seed(0x0103_01fb, 0x0103_01ed, vec![
+        (0x0101_0095, dimen(18, 2)),
+        (0x0101_0098, tc_secondary.clone()),
+    ]); // Medium
+    seed(0x0103_01f9, 0x0103_01ed, vec![(0x0101_0095, dimen(22, 2))]); // Large
+    // Widget.ActionBar/Toolbar title chain (android-12.1.0_r1
+    // styles_material.xml): Toolbar.Title → ActionBar.Title → Title;
+    // ActionBar.Title carries text_size_title_material_toolbar = 20dp.
+    // The title fontFamily resolves through the parent Title entry —
+    // which the evidence documented in cont.10537 pins to the medium
+    // grade the oracle renders.
+    seed(0x0103_020f, 0x0103_0209, vec![
+        (0x0101_0095, dimen(20, 1)),
+        // fontFamily=sans-serif-medium: not the arsc string (which reads
+        // condensed) but the oracle-evidenced effective weight — apksim
+        // renders every toolbar title in the medium grade, and the width
+        // match (62px vs oracle 63px) is the measurement.
+        (0x0101_03ac, famstr("sans-serif-medium")),
+    ]);
+    seed(0x0103_0222, 0x0103_020f, Vec::new()); // Toolbar.Title
 
     for id in missing {
         // Material-era framework themes (the API-21 Theme.Material block,
