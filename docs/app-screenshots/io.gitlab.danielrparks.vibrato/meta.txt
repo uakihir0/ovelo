@@ -1,5 +1,5 @@
 package: io.gitlab.danielrparks.vibrato
-captured: 2026-12-09
-hash: dc2645b4
-colors: 400
-note: batch15 harvest (12s boot capture)
+captured: 2026-12-25
+hash: 4a33e3a6b
+colors: 374
+note: boot+4s oracle-candidate refresh (revall batch v3 lane)

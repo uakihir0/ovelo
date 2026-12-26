@@ -1,0 +1,5 @@
+package: de.qwerty287.ftpclient
+captured: 2026-12-25
+hash: 4a33e3a6b
+colors: 542
+note: boot+4s oracle-candidate refresh (revall batch v3 lane)

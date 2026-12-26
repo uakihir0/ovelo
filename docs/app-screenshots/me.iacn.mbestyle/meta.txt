@@ -1,1 +1,5 @@
-final-census capture
+package: me.iacn.mbestyle
+captured: 2026-12-25
+hash: 4a33e3a6b
+colors: 929
+note: boot+4s oracle-candidate refresh (revall batch v3 lane)
