@@ -78672,3 +78672,22 @@ the typography/other lanes), ftpclient 1.05→1.20 residual regression
 (16px under-inset — appcompat top consumption partial), killcamera
 0.29/vibrato 0.75/contactevents 1.69/wadoku 1.67/calculator 5.14 all
 unchanged. Strong net-positive boss-lane landing.
+
+cont.10542r — calculator dark bottomnav EXONERATED as resolution bug;
+app-specific runtime recolor lane. Evidence chain (static, probe-free):
+bottomnav pixel #141218 exactly = color/m3_ref_palette_neutral6
+(0x7f06017b); refhunt: neutral6 ← m3_sys_color_dark_surface/dim
+(0x7f060229/230); Base.Widget.Material3.BottomNavigationView background
+= ?attr/colorSurfaceContainer (0x10100d4 → 0x7f040130); the app's OWN
+AppTheme (0x7f13000d) defines colorSurfaceContainer =
+m3_sys_color_dark_surface_container DIRECTLY, and pwalk shows the
+parent chain is Theme.Material3.Dark.NoActionBar — the app's default
+XML theme is genuinely DARK. ovelo renders the static resources
+correctly; the oracle's light bottomnav must come from runtime recolor
+logic (per-app theme selection / compose-level coloring) — an
+app-specific lane, not a shared resolution defect. Deprioritized vs
+breadth. Tools added: examples/refhunt.rs (arsc reference scan),
+pwalk.rs (style parent chain), colq.rs (color entry dump), attrscan.rs
+(style item scan), namecheck.rs. NOTE the residual pixel puzzle:
+neutral12 (container) vs observed neutral6 — the exact paint source
+inside the dark family was not fully isolated before parking.
