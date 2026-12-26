@@ -2987,20 +2987,10 @@ fn themed_widget_style_in(vm: &Vm, desc: &str, theme: u32) -> Option<u32> {
 /// (pcinpact actionbar: style read as 0x7f040007 — the actionBarStyle
 /// ATTR — instead of Widget.AppCompat.Light.ActionBar.Solid, cont.1508).
 pub(crate) fn resolve_xml_style(vm: &Vm, sid: u32) -> u32 {
-    // Style ids in the app namespace share the 0x7f range with attrs —
-    // distinguish by type: only `attr`-typed ids take the theme hop.
-    let is_attr = vm
-        .apk_res
-        .as_ref()
-        .and_then(|r| r.type_name(sid))
-        .is_some_and(|t| t == "attr");
-    if !is_attr {
-        return sid;
-    }
-    match theme_attr_entry(vm, sid) {
-        Some(ev) if ev.data_type == 0x01 && ev.data != 0 => ev.data,
-        _ => sid,
-    }
+    // Shares the attr/type discrimination with xml_style_resolved; on a
+    // failed theme hop this legacy form keeps the raw id (attr ids
+    // resolve no style items either way, so callers see no-style).
+    xml_style_resolved(vm, sid, vm.theme_id).unwrap_or(sid)
 }
 
 /// AOSP TextView.setTextAppearance application: textAllCaps, textSize
