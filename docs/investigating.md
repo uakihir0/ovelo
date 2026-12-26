@@ -77959,3 +77959,10 @@ Earlier findcall false-negative corrected: scanning for the class name
 string misses constructor invocations because constructors are named
 `<init>` in the dex — the "no ContextThemeWrapper invokers" conclusion
 was a scan artifact, not evidence about the app.
+
+## cont.10541 — batch v3 revalidation + setTextAppearance context fix verification
+Batch v3 (97 apps, binary with draw/measure unification + theme-chain consumption + borderlessButtonStyle seed; pre-setTextAppearance-fix) completed with REVALL-DONE. Compared against the pre-unification baseline (revall-prev2): zero regressions beyond state noise — the only +>0.5 movers are bluetoothlespam +6.38 (dominated by app STATE divergence: oracle shows permission-missing red rows vs ovelo granted-perms state, plus pre-existing wrong-chrome toolbar, not a rendering regression), funktrainer +1.67, myhackerspace +0.74, newpipe +0.66 (all same noise class). Improvements: qonvert -3.85 (16.99→13.14), poker -1.09 (8.09→7.00). Top of the board unchanged in ordering: killcamera 0.69, vibrato 0.85, wadoku 1.38, calculator 1.53, contactevents 1.68, ftpclient 1.88.
+
+setTextAppearance-context-fix verification (post-batch binary): killcamera title STILL black — the fix does not reach this support-v7-era app, consistent with the cont.10540d finding that killcamera never creates a ContextThemeWrapper (its actionbar overlay propagates through a different v7 path). Lane remains parked pending identification of that mechanism. Counter-evidence of the fix working in the intended class: painlessmesh (appcompat-era) now renders its toolbar with WHITE title and correct action icons, and the previously-spurious back arrow is gone — needs oracle confirmation next round.
+
+Open verifications queued: redreader borderless button runtime check, passandroid crash capture, contactevents chevron doubling.
