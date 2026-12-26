@@ -1956,7 +1956,7 @@ mod tests {
             blend_mode: 0,
             bitmap_shader: None,
             gradient: None,
-            font_key: 0,
+            font_key: 0, weight: 0,
         };
         let ops = vec![
             CanvasOp::Save,
@@ -2004,7 +2004,7 @@ mod tests {
             blend_mode: 0,
             bitmap_shader: None,
             gradient: None,
-            font_key: 0,
+            font_key: 0, weight: 0,
         };
         let ops = vec![
             CanvasOp::Path {
@@ -2102,7 +2102,7 @@ mod stroke_probe_tests {
                     blend_mode: 0,
                     bitmap_shader: None,
                     gradient: None,
-                    font_key: 0,
+                    font_key: 0, weight: 0,
                 },
             },
         ];

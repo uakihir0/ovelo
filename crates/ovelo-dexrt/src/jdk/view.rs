@@ -1354,6 +1354,38 @@ pub(crate) fn context_theme_chain(vm: &Vm, cx0: u32) -> Vec<u32> {
                 push_theme_once(&mut out, *theme);
             }
         }
+        // support-v7 ContextThemeWrapper lane (cont.10541j): the v7
+        // wrapper extends ContextWrapper directly, builds its theme
+        // lazily through Resources.newTheme() — an ownerless theme
+        // object in ovelo's owner-keyed model — and applies the action
+        // bar overlay onto it. AOSP resolves through that theme object;
+        // ovelo's resolution is context-keyed, so the overlay never
+        // enters the chain unless the object the wrapper carries in its
+        // mTheme field is consulted here. Read both the overlay chain
+        // snapshot the theme accumulated and the mThemeResource
+        // fallback the constructor recorded.
+        let cxcls = class_of(vm, V::Ref(cx));
+        if cxcls.ends_with("ContextThemeWrapper;") {
+            if let Some(V::Ref(th)) = vm.get_object_field(cx, &cxcls, "mTheme") {
+                if th != 0 {
+                    if let Some(V::Ref(ah)) = pseudo_get(vm, th, P_TA_THEME_CHAIN) {
+                        if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(ah) {
+                            for v in data.iter() {
+                                let t = crate::jdk::i32v(*v) as u32;
+                                if t != 0 {
+                                    push_theme_once(&mut out, t);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if let Some(V::I32(tr)) = vm.get_object_field(cx, &cxcls, "mThemeResource") {
+                if tr != 0 {
+                    push_theme_once(&mut out, tr as u32);
+                }
+            }
+        }
         if let Some(V::I32(t)) = pseudo_get(vm, cx, P_THEME_ID) {
             push_theme_once(&mut out, t as u32);
         }

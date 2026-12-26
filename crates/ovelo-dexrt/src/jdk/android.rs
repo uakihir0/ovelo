@@ -20691,6 +20691,9 @@ fn context_call(
                     (args.first().copied(), args.get(2).copied())
                 {
                     let res_id = i32v(v);
+                    if crate::hotflags().tcdbg {
+                        eprintln!("[tcin] CTW-record this={this} res={res_id:#x} argc={}", args.len());
+                    }
                     if res_id != 0 {
                         pseudo_set(vm, this, view::P_THEME_ID, V::I32(res_id));
                     }
@@ -27229,6 +27232,9 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                         }
                     }
                     if let Some(tv) = args.get(2).copied() {
+                        if crate::hotflags().coldbg {
+                            eprintln!("[coldbg] resolveAttribute-fill tv={tv:?} attr={attr:#x} res_id={res_id:#x}");
+                        }
                         fill_typed_value_ev(vm, tv, &ev, res_id);
                     }
                     Some(Some(V::I32(1)))

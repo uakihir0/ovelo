@@ -1098,6 +1098,9 @@ impl GuestUi {
                         (a.first().copied(), a.get(2).copied())
                     {
                         if res_id != 0 {
+                            if ovelo_dexrt::dbg_flag_pub("OVELO_TCDBG") {
+                                eprintln!("[tcin] CTW-record-host this={this} res={res_id:#x}");
+                            }
                             ovelo_dexrt::pseudo_set(vm, this, ovelo_dexrt::P_THEME_ID, V::I32(res_id));
                         }
                     }

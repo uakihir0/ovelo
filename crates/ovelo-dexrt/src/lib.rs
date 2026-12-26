@@ -213,6 +213,12 @@ pub fn sdk_int() -> i32 {
         .unwrap_or(35)
 }
 
+/// Public wrapper around the internal debug-flag probe for sibling crates
+/// (ovelo-framework's host-constructor emulation logs through it).
+pub fn dbg_flag_pub(name: &'static str) -> bool {
+    dbg_flag(name)
+}
+
 pub(crate) fn dbg_flag(name: &'static str) -> bool {
     // Hot interpreter paths ask this every invocation — the previous
     // fixed 96-slot linear-scan atomic registry overflowed badly in
