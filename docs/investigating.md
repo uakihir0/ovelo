@@ -78053,3 +78053,30 @@ Implementation plan (multi-stage):
    buttons/FAB/cards).
 3. Calibration: iterate against oracle byte profiles; elevation
    scaling from the two measured points (2dp button, 6dp FAB).
+
+## cont.10541o — elevation-shadow lane first cut landed (94602d2e6)
+
+- Renderer: two-component (hwui ambient+spot structure) separable
+  gaussian convolution of the shape silhouette mask, spot shifted down;
+  parameters calibrated against oracle byte profiles. killcamera KILL
+  IT! button now shows the oracle's halo (verified visually + byte
+  scan). Regression-invisible to the grayscale threshold-30 diff
+  metric (spill max darkness ~18-30) — validation is byte-profile
+  scans + visual comparison, metric unchanged 0.40%.
+- Plumbing: dex setElevation/getElevation pseudo lane; XML attr;
+  framework material-button ctor-chain semantic 2dp (AOSP mechanism:
+  stateListAnimator duration-0 base-state setter — verified
+  styles_material/anim xml android-12.1.0_r1).
+- OPEN: vibrato FAB elevation never arrives — extraction shows
+  elev=0 pseudo=None attr=None. Material FAB applies elevation in
+  dex constructor from the app-namespace `elevation` styleable item
+  (mtrl_fab_elevation 6dp default through floatingActionButtonStyle
+  chain). Either the styleable read fails upstream or the
+  setElevation call never fires. Also unknown which draw lane the
+  FAB circle uses (has_bgimg=true, corner=-1) — shadow hook needed
+  in that lane too. Next: mine the constructor style chain for the
+  app-namespace elevation attr as a static fallback + identify draw
+  lane.
+- Calibration caveat: first-cut alphas/sigmas approximate at non-2dp
+  elevations (linear scaling); FAB 6dp profile is the second
+  calibration point once rendering.
