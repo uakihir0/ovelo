@@ -78242,3 +78242,21 @@ Implementation plan (multi-stage):
   (deltas 6,5,5,6,7,6,4 device-px) supporting the tessellated shape;
   the button profile is more curved. Sub-perceptual either way —
   deferred unless visual verification shows it matters.
+
+## cont.10541w — linear penumbra replaces S-curve + numeric validation
+
+- Skia tessellator vertex structure read (computeConvexShadow): umbra
+  ring inset by `inset` at full alpha, penumbra ring outset by `outset`
+  at zero, GPU interpolates LINEARLY between — for spot inset=outset=
+  R*e/(L-e). Coverage is therefore linear across the band centered on
+  the scaled silhouette edge. Switched from the occlusion S-curve to
+  exact linear coverage.
+- Numeric validation against oracle measurements: FAB model produces
+  near-full alpha inside the scaled silhouette (which extends 8.6
+  render px below the shape at 6dp — explaining why oracle darkness
+  stays high well below the shape edge) and linear decay beyond,
+  matching the oracle's linear profile shape. Residual deltas (~5-10
+  units) are consistent with the +/-2px edge-reference uncertainty of
+  the bbox measurements. Ambient adds up to 10/255 at full overlap,
+  covering the oracle's above-spot-alpha edge values (52 vs spot-only
+  max 48.5).

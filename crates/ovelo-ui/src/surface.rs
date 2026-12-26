@@ -390,12 +390,14 @@ impl Surface {
                 if d >= half {
                     continue;
                 }
-                let u = (d / half).clamp(-1.0, 1.0);
-                let coverage = if u <= -1.0 {
-                    1.0
-                } else {
-                    (u.acos() - u * (1.0 - u * u).max(0.0).sqrt()) / std::f32::consts::PI
-                };
+                // Skia tessellation exact: the penumbra mesh spans
+                // inset=outset=half inside to half outside the scaled
+                // silhouette, vertex alpha interpolated LINEARLY —
+                // full at the inner ring, zero at the outer. The
+                // oracle FAB profile's linear decay (cont.10541v)
+                // confirms the mesh shape; the occlusion S-curve was
+                // the wrong model for hwui's tessellated output.
+                let coverage = ((half - d) / (2.0 * half)).clamp(0.0, 1.0);
                 if coverage <= 0.002 {
                     continue;
                 }
