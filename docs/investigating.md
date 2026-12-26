@@ -78396,3 +78396,14 @@ android-15 android.jar or the runtime itself. veldsoft blank-content
 note: dice.overflow renders a blank white content area in ovelo while
 the oracle shows the full game grid — real functional defect shared
 across veldsoft titles (same author framework), not noise.
+
+## cont.10542f — anti-aliased rounded-rect fills
+
+fill_rounded_rect used a hard integer pixel-in-circle test — every FAB
+circle and rounded button rendered with visibly jagged edges against
+the oracle (vibrato FAB zoom). hwui/Skia anti-alias every shape edge.
+Replaced with per-pixel coverage from the rounded-box signed distance
+field: coverage = clamp(0.5 - d) over the 1px boundary band, interior
+fast path unchanged. Unit tests green; circle raster sanity-checked as
+a smooth 1px-blended edge ring. Verification against oracle probes
+pending the batch.

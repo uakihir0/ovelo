@@ -460,28 +460,37 @@ impl Surface {
         // the interior. Stadium buttons rely on exactly this clamp.
         let rad = rad.max(0).min((r.x1 - r.x) / 2).min((r.y1 - r.y) / 2);
         let clip = self.clips.last().unwrap().intersect(&r);
-        let r2 = rad * rad;
+        // cont.10542f: anti-aliased edges — per-pixel coverage from the
+        // rounded-box signed distance field (iq's SDF): pixels whose
+        // centers straddle the boundary blend by exact linear coverage.
+        // hwui/Skia anti-alias every shape edge; the hard integer test
+        // left visibly jagged FAB circles against the oracle. Pixels
+        // deeper than 1px inside/outside take the fast path so large
+        // fills cost the same as before.
+        let cx = (r.x + r.x1) as f32 / 2.0;
+        let cy = (r.y + r.y1) as f32 / 2.0;
+        let hx = (r.x1 - r.x) as f32 / 2.0;
+        let hy = (r.y1 - r.y) as f32 / 2.0;
+        let radf = rad as f32;
         for y in clip.y..clip.y1 {
             for x in clip.x..clip.x1 {
-                let mut dx = 0;
-                let mut dy = 0;
-                if rad > 0 {
-                    if x < r.x + rad && y < r.y + rad {
-                        dx = r.x + rad - x - 1;
-                        dy = r.y + rad - y - 1;
-                    } else if x >= r.x1 - rad && y < r.y + rad {
-                        dx = x - (r.x1 - rad);
-                        dy = r.y + rad - y - 1;
-                    } else if x < r.x + rad && y >= r.y1 - rad {
-                        dx = r.x + rad - x - 1;
-                        dy = y - (r.y1 - rad) + 1;
-                    } else if x >= r.x1 - rad && y >= r.y1 - rad {
-                        dx = x - (r.x1 - rad);
-                        dy = y - (r.y1 - rad) + 1;
-                    }
-                }
-                if dx * dx + dy * dy <= r2 {
+                let px = x as f32 + 0.5;
+                let py = y as f32 + 0.5;
+                let qx = (px - cx).abs() - (hx - radf);
+                let qy = (py - cy).abs() - (hy - radf);
+                let ax = qx.max(0.0);
+                let ay = qy.max(0.0);
+                let d = (ax * ax + ay * ay).sqrt() + qx.max(qy).min(0.0) - radf;
+                if d <= -1.0 {
                     self.src_over(x, y, c);
+                } else if d < 1.0 {
+                    let cov = (0.5 - d).clamp(0.0, 1.0);
+                    if cov > 0.0 {
+                        let a = (c.a as f32 * cov).round() as u8;
+                        if a > 0 {
+                            self.src_over(x, y, Color { a, ..c });
+                        }
+                    }
                 }
             }
         }
