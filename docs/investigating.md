@@ -78106,3 +78106,20 @@ Implementation plan (multi-stage):
   locationMapViewer: 37.32 (v7 batch) vs 38.45 (elev batch) —
   possible elevation-lane regression or noise, investigate when the
   batch completes.
+
+## cont.10541q — shadow calibration gap + density audit
+
+- Density audit clean: typed_px uses DENSITY=1.0 throughout — ovelo's
+  render space is dp=px — so XML elevation dims flow into the shadow
+  lane unscaled and consistent. No scaling bug.
+- Calibration gap measured: ovelo button spill darkness reads 18,8,3,1
+  at t=0..3 below the bottom edge; the erfc fit of the oracle
+  (cont.10541n) predicts ~25-30 at the same render-space positions —
+  the implementation under-darkens roughly 2-3x near the edge.
+  Suspects: discrete kernel truncation at small sigma (radius 2.5σ ≈
+  4-5px clips the gaussian tail), binary-silhouette raster aliasing,
+  or the fit's A values describing the step-edge model imperfectly.
+  Next iteration: simulate at device scale (elev=4, sigmas unhalved)
+  and byte-compare against the oracle device measurements directly,
+  then tune. Visual comparison already shows a close halo match, so
+  this is refinement, not structural error.
