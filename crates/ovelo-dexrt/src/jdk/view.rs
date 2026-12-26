@@ -21727,6 +21727,14 @@ fn view_text_bold(vm: &Vm, this: u32) -> bool {
 /// and the design library apply their title appearances in dex).
 /// 0 = no explicit weight (the caller derives 400/700 from bold).
 fn view_text_weight(vm: &Vm, this: u32) -> u16 {
+    // Host-chrome override (legacy action-bar titles: AOSP renders them
+    // in sans-serif-medium, which the attrs-only chain below cannot see
+    // on host-created views).
+    if let Some(V::I32(w)) = pseudo_get(vm, this, u32::MAX - 5178) {
+        if (100..=900).contains(&w) {
+            return w as u16;
+        }
+    }
     fn family_weight(name: &str) -> Option<u16> {
         let n = name.trim().to_ascii_lowercase();
         if n.contains("black") {
@@ -31223,6 +31231,9 @@ fn ensure_legacy_action_chrome(vm: &mut Vm, activity: u32, ab: u32, bar_width: i
     let title = legacy_activity_title(vm, activity);
     if !title.is_empty() {
         let tv = legacy_chrome_text_view(vm, P_AB_TITLE_VIEW, ab, 18.0, 0xffff_ffffu32 as i32);
+        // AOSP action-bar titles are sans-serif-medium (the oracle's
+        // visibly heavier title weight across every legacy app).
+        pseudo_set(vm, tv, u32::MAX - 5178, V::I32(500));
         let text = jstr(vm, &title);
         pseudo_set(vm, tv, P_TEXT, text);
         pseudo_set(vm, tv, P_TEXT_DISPLAY, text);
