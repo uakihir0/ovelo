@@ -78144,3 +78144,28 @@ Implementation plan (multi-stage):
   at t=0..4). The button-case calibration is already correct; only
   high-elevation scaling (6dp FAB: alpha growth vs spread) is
   unverified — probe-queued behind the batch.
+
+## cont.10541s — oracle shadow renderer identified + exact AOSP light constants
+
+- KEY FINDING: apksim is not a shadow-class simulator approximation —
+  it drives a real `HardwareRenderer`/`ImageReader`/`Surface` pipeline
+  (GpuRenderNode.java decompiled: setLightSourceGeometry/Alpha passed
+  through to a Metal-backed gpu renderer, AGSL shaders compiled on the
+  CPU). Oracle elevation shadows ARE genuine hwui-algorithm output —
+  implementing the hwui construction exactly is both possible and is
+  the correct target.
+- Exact AOSP constants (android-12.1.0_r1 dimens.xml, themes.xml):
+  lightY=0dp, lightZ=600dp, lightRadius=800dp, lightX=displayWidth/2,
+  ambientShadowAlpha=0.039, spotShadowAlpha=0.19. Light properties are
+  THEME attributes (R.styleable.Lighting).
+- Empirical fits remain useful as verification targets: button (elev
+  4 device px) two-component erfc err 6.2; FAB (elev 12 device px)
+  err 2.0 with dominant spot A=49/250 shift=20px sigma=12 — note
+  shift/elev≈1.67, sigma/elev≈1.0 at high elevation. Single-component
+  fits fail for both (err 167/2630) — the two-component structure is
+  real, matching hwui's ambient+spot split.
+- Next: implement the hwui geometric construction (silhouette scaled
+  about the light projection + penumbra from light radius) replacing
+  the empirically fitted erfc parameters, then byte-verify against
+  both oracle profiles. Until then the linear-scaled fit params are
+  the interim rendering.
