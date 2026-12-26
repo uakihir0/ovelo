@@ -308,6 +308,13 @@ impl<'a> Canvas<'a> {
         self.surf.fill_rect(self.tr(r), self.scaled_color(p.color));
     }
 
+    /// Elevation shadow for a rounded-rect shape — must be painted
+    /// before the shape fill. `elev` is elevation in render px.
+    pub fn draw_elevation_shadow_round_rect(&mut self, r: Rect, rad: i32, elev: f32) {
+        let rr = self.tr(r);
+        self.surf.fill_elevation_shadow_rounded(rr, rad, elev);
+    }
+
     /// `drawRoundRect` — fill a rounded rect (translated).
     pub fn draw_round_rect(&mut self, r: Rect, rad: i32, p: Paint) {
         if std::env::var_os("OVELO_IMGDRAW").is_some() {

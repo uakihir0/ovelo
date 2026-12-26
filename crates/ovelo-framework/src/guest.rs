@@ -689,6 +689,10 @@ fn update_dex_view(g: &mut GuestView, info: &ovelo_dexrt::DexViewInfo, dh: u32) 
             vr.bg_insets = info.bg_insets;
             changed = true;
         }
+        if vr.elevation != info.elevation {
+            vr.elevation = info.elevation;
+            changed = true;
+        }
     }
     {
         let v = g.view_mut();
@@ -4989,6 +4993,7 @@ mod tests {
             bg_color: None,
             bg_specified: false,
             bg_insets: (0, 0, 0, 0),
+            elevation: 0.0,
             corner_radius: 0,
             bg_stroke: None,
             bg_image: None,

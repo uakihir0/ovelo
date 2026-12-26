@@ -148,6 +148,14 @@ fn draw_view_background(c: &mut Canvas, view: &View) {
                 eprintln!("[imgdraw] COVER inst={:x} at={},{} {}x{}", view as *const View as usize, view.left, view.top, s.w, s.h);
             }
         }
+        if view.elevation > 0.0 {
+            let sh_rad = if view.bg_radius < 0 {
+                (rect.x1 - rect.x).min(rect.y1 - rect.y) / 2
+            } else {
+                view.bg_radius
+            };
+            c.draw_elevation_shadow_round_rect(rect, sh_rad.max(0), view.elevation);
+        }
         if view.bg_radius < 0 {
             // stadium/circle: radius half the short edge
             let r = (rect.x1 - rect.x).min(rect.y1 - rect.y) / 2;
@@ -1338,8 +1346,12 @@ impl Drawable for Button {
         // bounds — the legacy material button's rounded rect must not
         // overpaint the shadow margin (cont.10541l).
         let (il, it, ir, ib) = self.tv.view.bg_insets;
+        let face_rect = Rect::new(self.tv.view.left + il, self.tv.view.top + it, s.w - il - ir, s.h - it - ib);
+        if self.tv.view.elevation > 0.0 {
+            c.draw_elevation_shadow_round_rect(face_rect, self.radius, self.tv.view.elevation);
+        }
         c.draw_round_rect(
-            Rect::new(self.tv.view.left + il, self.tv.view.top + it, s.w - il - ir, s.h - it - ib),
+            face_rect,
             self.radius,
             Paint::color(face),
         );

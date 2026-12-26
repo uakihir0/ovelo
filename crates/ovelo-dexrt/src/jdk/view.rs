@@ -1206,6 +1206,10 @@ pub struct DexViewInfo {
     /// (appcompat's abc_btn_default_mtrl_shape shadow margin,
     /// cont.10541l). Zero when the background is not inset.
     pub bg_insets: (i32, i32, i32, i32),
+    /// Resting elevation in px — drives the two-component shadow pass
+    /// (cont.10541n). Sources: dex setElevation, XML android:elevation,
+    /// or the framework material-button animator semantic.
+    pub elevation: f32,
     /// Bitmap-backed background pixels (`w`, `h`, RGBA8). Android's
     /// BitmapDrawable fills the view bounds by default.
     pub bg_image: Option<(u32, u32, std::rc::Rc<Vec<u8>>)>,
@@ -5581,6 +5585,49 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         let ev = ctor_style_entry_themed(vm, 0, 0x7f010034, 0, 0x0101_00d4, theme);
         eprintln!("[insetdbg] h{h} {desc} insets={bg_insets:?} {st} def_attr={def_attr} def_res={def_res} theme={theme:#x} probe_ev={:?}", ev.map(|e| (e.data_type, e.data)));
     }
+    let elevation = {
+        let direct = match pseudo_get(vm, h, P_ELEVATION_VAL) {
+            Some(V::F32(f)) => Some(f),
+            _ => None,
+        }
+        .or_else(|| match attr_find(vm, h, "elevation") {
+            Some(V::F32(f)) if f > 0.0 => Some(f),
+            Some(V::I32(n)) if n > 0 => Some(n as f32),
+            _ => None,
+        });
+        match direct {
+            Some(f) => f,
+            None => {
+                // Framework material-button animator semantic
+                // (cont.10541n): Widget.Material.Button's
+                // stateListAnimator applies elevation=
+                // button_elevation_material (2dp) with duration 0 in
+                // its base state — resting framework buttons carry 2dp
+                // elevation without any style item saying so.
+                let def_attr = match pseudo_get(vm, h, P_CTOR_DEF_ATTR) {
+                    Some(V::I32(a)) if a > 0 => a as u32,
+                    _ => 0,
+                };
+                let theme = view_theme(vm, h);
+                let style = if def_attr != 0 {
+                    vm.apk_res.as_ref().and_then(|r| theme_style_ref(r, theme, def_attr))
+                } else {
+                    None
+                };
+                let mut cur = style;
+                let mut found = false;
+                for _ in 0..8 {
+                    let Some(st) = cur else { break };
+                    if st == 0x0103_0258 || st == 0x0103_0014 {
+                        found = true;
+                        break;
+                    }
+                    cur = vm.apk_res.as_ref().and_then(|r| r.style_parent(st));
+                }
+                if found { 2.0 } else { 0.0 }
+            }
+        }
+    };
     Some(DexViewInfo {
         desc,
         is_group,
@@ -5596,6 +5643,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         corner_radius: corner_rad,
         bg_stroke: view_bg_stroke(vm, h),
         bg_insets,
+        elevation,
         bg_image: {
             let img = pseudo_get(vm, h, P_BGRES)
                 .and_then(|v| bg_image_pixels(vm, v))
@@ -7015,6 +7063,7 @@ const P_ADAPTER_ROW_PARENT: u32 = u32::MAX - 805;
 const P_ADAPTER_ROW_POS: u32 = u32::MAX - 806;
 const P_ADAPTERVIEW_SELECTED_POS: u32 = u32::MAX - 807;
 const P_MOVEMENT_METHOD: u32 = u32::MAX - 700;
+const P_ELEVATION_VAL: u32 = u32::MAX - 1006;
 /// ListView checked position (exact for CHOICE_MODE_SINGLE).
 const P_LISTVIEW_CHECKED_POS: u32 = u32::MAX - 840;
 const P_ARRAYADAPTER_LAYOUT: u32 = u32::MAX - 808;
@@ -12615,10 +12664,13 @@ pub(crate) fn call(
             Some(None)
         }
         "getElevation" => Some(Some(V::F32(
-            match attr_find(vm, this, "elevation") {
+            match pseudo_get(vm, this, P_ELEVATION_VAL) {
                 Some(V::F32(f)) => f,
-                Some(V::I32(n)) => n as f32,
-                _ => 0.0,
+                _ => match attr_find(vm, this, "elevation") {
+                    Some(V::F32(f)) => f,
+                    Some(V::I32(n)) => n as f32,
+                    _ => 0.0,
+                },
             },
         ))),
         "getFitsSystemWindows" => Some(Some(V::I32(view_fits_system_windows(vm, this) as i32))),
@@ -15732,8 +15784,16 @@ pub(crate) fn call(
             pseudo_set(vm, this, P_MOVEMENT_METHOD, args.get(1).copied().unwrap_or(V::Ref(0)));
             None
         }
-        "setElevation"
-        | "setShowDividers"
+        "setElevation" => {
+            let v = match args.get(1).copied() {
+                Some(V::F32(f)) => f,
+                Some(V::I32(n)) => n as f32,
+                _ => 0.0,
+            };
+            pseudo_set(vm, this, P_ELEVATION_VAL, V::F32(v));
+            None
+        }
+        "setShowDividers"
         | "setLongClickable"
         | "setWillNotDraw"
         | "setClipToPadding"

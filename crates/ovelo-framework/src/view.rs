@@ -132,6 +132,9 @@ pub struct View {
     /// background fill/border draws inside the view bounds shrunk by
     /// these (legacy material button shadow margin, cont.10541l).
     pub bg_insets: (i32, i32, i32, i32),
+    /// Resting elevation in px — the shadow pass paints beneath the
+    /// background when non-zero (cont.10541n).
+    pub elevation: f32,
     /// Bitmap-backed background, stretched to fill the view bounds.
     pub background_image: Option<(u32, u32, std::rc::Rc<Vec<u8>>)>,
     /// scaleX/scaleY — only zero-vs-nonzero is honored today: a
@@ -202,6 +205,7 @@ impl View {
             background_border: None,
             bg_radius: 0,
             bg_insets: (0, 0, 0, 0),
+            elevation: 0.0,
             background_image: None,
             scale_x: 1.0,
             scale_y: 1.0,

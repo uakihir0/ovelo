@@ -223,6 +223,135 @@ impl Surface {
         }
     }
 
+    /// Elevation shadow beneath a rounded-rect silhouette, drawn before
+    /// the shape itself. Structure follows hwui's two-component model
+    /// (ambient + spot): the shape silhouette is rasterized into a mask,
+    /// convolved with a true separable gaussian per component, and
+    /// composited as black shifted down. Component parameters derive
+    /// from oracle byte-profile calibration (cont.10541n): at the
+    /// framework-button calibration elevation (2dp) ambient peaks at
+    /// 56/250 with sigma 1.7 shift 0, spot at 13/250 sigma 1.9 shift
+    /// 1.6 render px. Sigmas and the spot shift scale linearly with
+    /// elevation until FAB-profile calibration refines the curve.
+    pub fn fill_elevation_shadow_rounded(&mut self, r: Rect, rad: i32, elev: f32) {
+        if elev <= 0.0 {
+            return;
+        }
+        let rad = rad.max(0).min((r.x1 - r.x) / 2).min((r.y1 - r.y) / 2);
+        let scale = elev / 2.0;
+        // (alpha over unit bg, sigma, downward shift) per component.
+        let comps: [(f32, f32, f32); 2] = [
+            (56.0 / 250.0, 1.7 * scale.max(0.5), 0.0),
+            (13.0 / 250.0, 1.9 * scale.max(0.5), 1.6 * scale),
+        ];
+        let max_sigma = comps.iter().map(|c| c.1).fold(0.0f32, f32::max);
+        let max_shift = comps.iter().map(|c| c.2).fold(0.0f32, f32::max);
+        let margin = (3.0 * max_sigma + max_shift).ceil() as i32 + 1;
+        let bw = (r.x1 - r.x) + margin * 2;
+        let bh = (r.y1 - r.y) + margin * 2;
+        if bw <= 0 || bh <= 0 {
+            return;
+        }
+        let (bwu, bhu) = (bw as usize, bh as usize);
+        // Binary silhouette of the clamped round-rect inside the buffer.
+        let mut mask = vec![0f32; bwu * bhu];
+        let r2 = rad * rad;
+        for by in 0..bh {
+            for bx in 0..bw {
+                let x = r.x - margin + bx;
+                let y = r.y - margin + by;
+                if x < r.x || x >= r.x1 || y < r.y || y >= r.y1 {
+                    continue;
+                }
+                let mut inside = true;
+                if rad > 0 {
+                    let (mut dx, mut dy) = (0, 0);
+                    if x < r.x + rad && y < r.y + rad {
+                        dx = r.x + rad - x - 1;
+                        dy = r.y + rad - y - 1;
+                    } else if x >= r.x1 - rad && y < r.y + rad {
+                        dx = x - (r.x1 - rad);
+                        dy = r.y + rad - y - 1;
+                    } else if x < r.x + rad && y >= r.y1 - rad {
+                        dx = r.x + rad - x - 1;
+                        dy = y - (r.y1 - rad) + 1;
+                    } else if x >= r.x1 - rad && y >= r.y1 - rad {
+                        dx = x - (r.x1 - rad);
+                        dy = y - (r.y1 - rad) + 1;
+                    }
+                    inside = dx * dx + dy * dy <= r2;
+                }
+                if inside {
+                    mask[by as usize * bwu + bx as usize] = 1.0;
+                }
+            }
+        }
+        for (alpha, sigma, shift) in comps {
+            if sigma < 0.3 {
+                continue;
+            }
+            // True separable gaussian convolution, kernel radius 2.5 sigma.
+            let kr = (2.5 * sigma).ceil() as i32;
+            let mut kernel = Vec::with_capacity((kr * 2 + 1) as usize);
+            let mut ksum = 0f32;
+            for k in -kr..=kr {
+                let w = (-0.5 * (k as f32 / sigma).powi(2)).exp();
+                kernel.push(w);
+                ksum += w;
+            }
+            for w in kernel.iter_mut() {
+                *w /= ksum;
+            }
+            let mut tmp = vec![0f32; bwu * bhu];
+            let mut blurred = vec![0f32; bwu * bhu];
+            // horizontal pass
+            for by in 0..bh as usize {
+                for bx in 0..bw as usize {
+                    let mut acc = 0f32;
+                    for (ki, w) in kernel.iter().enumerate() {
+                        let sx = bx as i32 + ki as i32 - kr;
+                        if sx >= 0 && sx < bw {
+                            acc += mask[by * bwu + sx as usize] * w;
+                        }
+                    }
+                    tmp[by * bwu + bx] = acc;
+                }
+            }
+            // vertical pass
+            for by in 0..bh as usize {
+                for bx in 0..bw as usize {
+                    let mut acc = 0f32;
+                    for (ki, w) in kernel.iter().enumerate() {
+                        let sy = by as i32 + ki as i32 - kr;
+                        if sy >= 0 && sy < bh {
+                            acc += tmp[sy as usize * bwu + bx] * w;
+                        }
+                    }
+                    blurred[by * bwu + bx] = acc;
+                }
+            }
+            let shift_i = shift.round() as i32;
+            let black = Color { r: 0, g: 0, b: 0, a: 255 };
+            for by in 0..bh as usize {
+                for bx in 0..bw as usize {
+                    let m = blurred[by * bwu + bx];
+                    if m <= 0.002 {
+                        continue;
+                    }
+                    let x = r.x - margin + bx as i32;
+                    let y = r.y - margin + by as i32 + shift_i;
+                    // Pixels the opaque shape will cover are skipped so
+                    // the shadow never darkens the shape face itself.
+                    if x >= r.x && x < r.x1 && y >= r.y && y < r.y1 {
+                        continue;
+                    }
+                    let cov = (m * alpha * 255.0).min(255.0) as u8;
+                    self.blend_pixel(x, y, black, cov);
+                }
+            }
+        }
+    }
+
     /// Multiply the alpha of every pixel in `r` by `keep/255` —
     /// the DstOut-with-solid-color composite result for coverage-1
     /// shapes (the BottomFadeFrameLayout nav fade).
@@ -667,6 +796,39 @@ pub fn gray_gradient_diagnostic(s: &mut Surface) -> Color {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn elevation_shadow_profile_matches_oracle_shape() {
+        // cont.10541n: oracle (apksim density-2 device) button shadow
+        // spills ~10 device px below the shape with darkness decaying
+        // 41,31,24,19,14,... — halved into render px the spill must
+        // reach ~5px with the same alpha profile. This test renders
+        // the 2dp-elevation shadow and scans below the bottom edge.
+        let mut s = Surface::new(200, 120).unwrap();
+        s.clear(Color::srgb(250, 250, 250));
+        let rect = Rect::new(40, 40, 120, 36);
+        s.fill_elevation_shadow_rounded(rect, 2, 2.0);
+        s.fill_rounded_rect(rect, 2, Color::srgb(214, 215, 215));
+        let cx = 100;
+        let bottom = 76;
+        let darkness = |t: i32| -> i32 {
+            let (r, _, _, _) = s.pixel(cx, bottom + t).straight();
+            250 - r as i32
+        };
+        let d0 = darkness(0);
+        let d1 = darkness(1);
+        let d2 = darkness(2);
+        let d5 = darkness(5);
+        let d7 = darkness(7);
+        assert!(d0 > 12, "edge darkness {d0} too faint");
+        assert!(d1 > 8 && d1 < d0 + 8, "t1 {d1} vs t0 {d0}");
+        assert!(d2 < d1 + 6, "decay monotone-ish t2 {d2} t1 {d1}");
+        assert!(d5 <= 8, "spill should mostly end by t5, got {d5}");
+        assert!(d7 <= 3, "spill over by t7, got {d7}");
+        // no shadow above the top edge beyond a couple px
+        let (rt, _, _, _) = s.pixel(cx, 36).straight();
+        assert!(250 - rt as i32 <= 8, "top shadow too heavy: {}", 250 - rt as i32);
+    }
 
     #[test]
     fn fill_rect_and_clip() {
