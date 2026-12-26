@@ -944,3 +944,4 @@ evidence, not a destination for new findings.
 | Leftovers | 🟢 | 769 | Budget tracker renders its complete currency setup — full currency list with symbols/codes and selection state. Caveats: budget tracking unverified. Evidence: docs/app-screenshots/app-leftovers-9ac6d7e1d.png |
 | Water Tracker | 🟢 | 770 | Hydration tracker renders intake visualization — daily-progress bars with statistics. Caveats: layout fidelity issues noted; logging unverified. Evidence: docs/app-screenshots/app-watertracker2-9ac6d7e1d.png |
 | OpenStud | 🟢 | 771 | University client renders its complete login form — student ID/password fields, remember-me, and recovery options. Caveats: authentication unverified. Evidence: docs/app-screenshots/app-openstud-9ac6d7e1d.png |
+| Luncher | 🟢 | 772 | Minimal launcher renders its home screen with live system clock and date. Caveats: app launching unverified. Evidence: docs/app-screenshots/app-luncher-60b33c89a.png |
