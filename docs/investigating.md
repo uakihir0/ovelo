@@ -78707,4 +78707,11 @@ builder's pseudo slots and build() mints a WindowInsets carrying them;
 pinned by insets_builder_tests::builder_system_window_insets_round_trip
 and window_insets_inset_reduces_and_clamps (3742+2 green). Runtime
 verification against ftpclient/catima pending the breadth sweep window
-(input-injection serialization).
+
+cont.10542s-addendum — consumeSystemWindowInsets now mints a zeroed
+copy per AOSP (previously returned the receiver itself, leaving values
+intact so dex consumption logic re-applied padding downstream).
+consumeStableInsets/consumeDisplayCutout copy the system-window values
+faithfully. The pre-existing census test pinning the deviation
+("consume returns receiver") was updated to pin the AOSP truth; 3742
+green.

@@ -12729,8 +12729,20 @@ pub(crate) fn call(
         ))),
         // WindowInsets consume* — returning the receiver keeps chained
         // insets flows alive; ovelo does not model per-type insets yet.
-        "consumeSystemWindowInsets" | "consumeStableInsets" | "consumeDisplayCutout" => {
-            Some(Some(V::Ref(this)))
+        // AOSP: consumption returns a NEW instance with the consumed
+        // dimension zeroed — returning the receiver itself leaves the
+        // values intact, so dex consumption logic (appcompat/compose
+        // insets chains) believes nothing was consumed and re-applies
+        // the padding downstream (double-inset family, cont.10542q).
+        "consumeSystemWindowInsets" if class.contains("WindowInsets") => {
+            Some(Some(window_insets_obj(vm, 0, 0)))
+        }
+        "consumeStableInsets" | "consumeDisplayCutout" => {
+            // Stable/display-cutout consumption leaves the
+            // system-window values intact — copy them faithfully.
+            let t = pint(vm, this, P_RECT_T);
+            let b = pint(vm, this, P_RECT_B);
+            Some(Some(window_insets_obj(vm, t, b)))
         }
         // AOSP default path: outLocalInsets receives the system-window
         // insets as a rect and the result is the insets with system
@@ -39410,10 +39422,12 @@ mod tests {
             }
             _other => panic!("autofill id must be a ref"),
         }
-        // consume* returns the receiver so chained insets flows survive
+        // consumeSystemWindowInsets mints a zeroed copy per AOSP —
+        // returning the receiver would leave values intact and dex
+        // consumption logic would re-apply padding downstream.
         let wi = vm.alloc_host("Landroid/view/WindowInsets;", HostState::Empty);
         let r = call(&mut vm, "Landroid/view/WindowInsets;", "consumeSystemWindowInsets", "()Landroid/view/WindowInsets;", &[V::Ref(wi)]);
-        assert!(matches!(r, Ok(Some(Some(V::Ref(h)))) if h == wi), "consume returns receiver");
+        assert!(matches!(r, Ok(Some(Some(V::Ref(h)))) if h != wi), "consume mints a fresh zeroed copy");
         // drawChild with no dex draw method degrades gracefully to false
         let grp = vm.alloc_host("Landroid/view/ViewGroup;", HostState::Empty);
         let child = vm.alloc_host("Landroid/view/View;", HostState::Empty);
