@@ -78771,3 +78771,24 @@ verification needs app-specific targets. Count discipline reconfirmed:
 grep compat.md before incrementing (reddinator=77, local1st=347/512,
 chubbyclick, soundtree, matrixrain, chompass, usagedirectplus all
 already counted — the sweep iterates ALL installed packages).
+
+cont.10542x — breadth verification pipeline lessons + oracle residual
+analysis (no code changes): (1) androidx.navigation present in only 8%
+of a 60-apk random sample vs compose 26% — the navigation-crash lane
+(opendrummer findNavController IllegalStateException in onCreate) is
+real but narrower than assumed; deep fix deferred as disproportionate
+in the current cost-benefit picture. (2) verification boot-time budget:
+55s timeouts lose slow-booting apps (cold boot 20-35s + 13s script);
+85s is the practical minimum and animation-churning apps
+(netflixtoimdb: continuous recomposition — "dispatch done" twice)
+stall tapview resolution entirely. (3) ftpclient residual 1.11%
+decomposed probe-free: the dominant clusters are the action bar
+(title "FTPClient" vs oracle "Connections" + green static theme vs
+oracle dynamic lavender — fragment-title-update + actionbar dynamic
+color lanes) and the bottom nav (icons entirely absent in ovelo vs
+oracle icons+above-labels + active pill — same pill lane as math).
+(4) math keypad residual confirmed as rasterization/1px-jitter noise,
+not structural: separator lines align within 1px, key colors byte-exact
+(225,200,248 both sides) — further gains need subpixel-exact glyph
+rasterization, a deep lane. (5) nav-pill stipple artifact root still
+unlocalized — needs runtime trace of compose shape drawing.
