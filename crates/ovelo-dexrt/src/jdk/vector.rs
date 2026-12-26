@@ -3486,6 +3486,20 @@ mod intrinsic_tests {
     }
 
     #[test]
+    fn chevron_implicit_lineto_parses_all_vertices() {
+        // contactevents next-page chevron (cont.10541): implicit lineto
+        // continuation after an explicit L must not drop vertices.
+        let subs = super::parse_path("M10,6L8.59,7.41 13.17,12l-4.58,4.59L10,18l6,-6z");
+        assert_eq!(subs.len(), 1, "single closed subpath");
+        let pts = &subs[0].pts;
+        for (ex, ey) in [(10.0, 6.0), (8.59, 7.41), (13.17, 12.0), (8.59, 16.59), (10.0, 18.0), (16.0, 12.0)] {
+            let hit = pts.iter().any(|(x, y)| (*x - ex).abs() < 0.02 && (*y - ey).abs() < 0.02);
+            assert!(hit, "vertex ({ex},{ey}) missing");
+        }
+        assert!(subs[0].closed, "z closes the subpath");
+    }
+
+    #[test]
     fn repeated_compact_arc_groups_keep_implicit_repetition() {
         // Segment-level parsing must preserve SVG's implicit repetition:
         // one `a` command can carry several complete seven-operand groups.

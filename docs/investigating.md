@@ -78538,3 +78538,11 @@ Landed adjacent: the system nav/status bar fallback is now transparent
 for edge-to-edge apps (decorFitsSystemWindows=false) per AOSP instead
 of opaque black — correct in principle, no measured oracle movement
 (calculator's bar is app content, not the strip).
+
+## cont.10542k — contactevents chevron: parse exonerated
+
+Unit test `chevron_implicit_lineto_parses_all_vertices` pins the exact
+path `M10,6L8.59,7.41 13.17,12l-4.58,4.59L10,18l6,-6z` — all six
+vertices present, subpath closed. The staircase rendering is therefore
+downstream of parsing: rasterization or the parent-capture/double-draw
+lane, not the path decoder.
