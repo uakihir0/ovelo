@@ -78001,3 +78001,19 @@ Standalone raster INNOCENT: `contactevents_chevron_raster_probe` shows ic_chevro
 
 ## cont.10541l — InsetDrawable background lane landed; killcamera 0.65%→0.40%
 Legacy material buttons across all appcompat/framework apps drew their rounded-rect fill over the FULL view bounds, but on device btn_default_material/abc_btn_default_mtrl_shape is an `<inset>` drawable whose content shrinks by the elevation-shadow margin (AOSP exact: horizontal 4dp, vertical 6dp — verified in the app abc copy and cross-checked against the oracle: ovelo grey bbox was 88x48 full-bounds vs oracle 81x39; after the fix 80x36, width exact within 1px). Implementation: (1) compile-time static mining `drawable_insets` parses `<inset>` margins with reference-chased dimens (unit test: abc_btn resolves exactly (4,6,4,6)); (2) inflation stamps packed insets on InsetDrawable objects (pseudo key u32::MAX-1004 — the uniqueness test caught a 999 collision); (3) extraction resolves through three lanes — drawable object, res-id chain, and the constructor defStyleAttr chain (legacy buttons NEVER materialize a background object — their bg resolves through ctor style entries only, evidence: bgdraw None at extraction); (4) framework-button sentinel lane: the killcamera chain defers buttonStyle to framework Widget.Material.Button whose seed carries only the flat fill color — the AOSP exact insets restore when the style chain hits 0x0103_0258/0x0103_0014; (5) BOTH draw lanes apply the shrunken paint box — generic draw_view_background AND the Btn face lane (the button face paints in its own lane, independent of the generic background). Honest residuals: vertical 36 vs oracle 39 (3px — possibly minHeight/inset interplay or measurement noise at the antialiased edge), button elevation shadow absent (the known elevation lane), title size fractionally large. No regressions (vibrato 0.85, catima 2.95, contactevents 1.68, ftpclient 1.88, wadoku 1.40 marginal improvement). Tests 3738+ green incl. the pseudo-key uniqueness guard.
+
+## cont.10541m — Resources.newTheme wrong-class fix (672c670de)
+
+- Defect: `Resources.newTheme()` host interception returned a bare
+  `Resources`-class object instead of `Resources$Theme`, so every
+  theme-method dispatch keyed on the Theme class (applyStyle/setTo
+  chain lanes) silently fell through for ownerless themes built by
+  support-v7 ContextThemeWrapper's lazy path.
+- Fix: newTheme now allocates a real `Resources$Theme` host object,
+  still ownerless (AOSP contract — v7 relies on it), with P_THEME_RES
+  recording the backing resources for Theme.getResources().
+- Complementary to the cont.10541j mTheme-chain lane: that lane reads
+  the v7 wrapper's overlay state; this one keeps the underlying object
+  honest for direct dex use of `resources.newTheme()`.
+- Tests: 3738 pass. Verification of behavioral delta is probe-queued
+  behind the inset batch.
