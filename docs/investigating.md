@@ -78487,3 +78487,18 @@ the exact tone question tracked there.
 Files: `jdk/android.rs` (newTheme seed, setTo copy,
 theme_color_apk_in_chain framework-color fallbacks,
 P_RESOURCES_OWNER_CX backref).
+
+## cont.10542i-2 — framework system color reseed to AOSP byte-exact
+
+Cross-checked all 194 apksim R$color ids against android-14.0.0_r1
+core/res/values/colors.xml: 147 of ovelo's MCU-pipeline seeds diverged
+from the actual framework values (the accent tonal palettes are
+cyan-family in AOSP, not the purple m3 baseline seed; the m3 roles use
+the AOSP default palette key #5D77AC hue ~220). Re-seeded byte-exact.
+Oracle tone note: catima oracle FAB measures solid #B9CBFF (tone ≈82)
+while every static framework value is tone-90 (#D8E2FF android-14,
+#D9E2FF android-16) — the deeper tone is neither a static framework
+value nor explainable by version skew; hypotheses: runtime dynamic
+generation inside Robolectric with a different tone mapping, or an
+elevation/surface-tint blend on the container. Parked: the residual is
+small vs the remaining structural diffs (Compose headline size).
