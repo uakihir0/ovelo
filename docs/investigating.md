@@ -77760,3 +77760,46 @@ title is hardcoded white and killcamera's bar is dex/appcompat-rendered).
 
 Evidence artifacts: /tmp/rv-vibrato.png side-by-side, /tmp/tzoom.png
 6x glyph-stroke comparison (before: thin vs thick; after: matching).
+
+### cont.10538 — framework TextAppearance chain seeded from API-32 arsc truth
+
+Lane: vibrato "Schedules" heading rendered at 14sp instead of the oracle's
+22sp — TextAppearance.AppCompat.Large's parent chain ends at framework
+0x0103_01f9 (TextAppearance.Material.Large), which apps never package,
+and the generic filler had populated every missing framework style id
+with unrelated THEME items.
+
+Method (permanent new capability): pulled the API-32 framework
+resources.arsc out of robolectric's android-all-instrumented 12.1 jar
+(repo1.maven.org) — the same framework generation the apksim oracle
+runs — repacked as /tmp/fwarsc/fw.apk so the existing dumpall/fwstr
+examples query it offline. Every style id, parent and item verified
+against it, cross-checked against AOSP android-12.1.0_r1
+public.xml/dimens_material.xml (raw.githubusercontent, tagged refs only).
+
+Fix (b757762e1): seed the whole TextAppearance.Material chain with
+correct parents and inline TYPE_DIMENSION sizes — Display1-4
+34/45/56/112sp, Headline 24, Title 20, Subhead 16, Body 14, Caption 12,
+Small 14, Medium 18, Large 22. Sizes must be inlined because the
+framework dimen resources they reference in the real arsc are not
+packaged either. textColor stays the honest TYPE_ATTRIBUTE indirection
+(?attr/textColorPrimary) which the theme-chain lane (61735790d)
+resolves through the view's overlay context.
+
+Condensed-font tension documented and resolved by evidence: the arsc
+strings read sans-serif-condensed(-light) for every material appearance,
+yet the oracle renders those chains in normal-width regular grade —
+pixel measurement: oracle "Schedules" width 99px at cap-height 17px,
+matching Roboto 22sp non-condensed (Regular 103/Light 98/Medium 100 per
+PIL metrics; condensed faces would measure ~85px). Nothing in the
+provisioned font set matches condensed families, and parsing their
+"-light" suffix as a weight request would select Roboto Light — the
+opposite of oracle evidence. family_weight now returns None for
+condensed* families (unresolvable → regular fallback), which matches
+the oracle exactly. The toolbar-title fontFamily seed is honestly
+labeled: not the arsc string but the oracle-evidenced effective medium
+grade (width match 62px vs oracle 63px documented in cont.10537).
+
+Verification: pixel-level on vibrato before commit (heading crop
+measured) — full runtime re-verification queued behind the 97-app
+revalidation batch. Tests 3730 green.
