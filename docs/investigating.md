@@ -78596,3 +78596,26 @@ the owning view elevation (the drawable elevation property or parent),
 the elevationOverlayEnabled theme attr, and the elevationOverlayColor
 (surfaceTint/colorPrimary) attr. Parked as a defined lane; dark-theme
 M3 surfaces are the expected beneficiaries.
+
+## cont.10542n — calculator dark bottomnav: m3_ref_palette_neutral6 in chain
+
+Exact-pixel evidence from the revalidation rv capture: ovelo bottomnav
+#141218 EXACT vs oracle #EEF0FF; both backgrounds agree #FEFBFF (light
+scheme active — uiMode/host-dark hypotheses re-exonerated: host mac is
+light, day_mode()=true, night bucket logic verified correct).
+Binary scan: #141218 exists exactly once in the apk arsc and resolves
+(ovelo colorhunt scan) to color/m3_ref_palette_neutral6 — the
+material-components library reference palette neutral tone 6 = the M3
+DARK surface spec color. The oracle value #EEF0FF exists NOWHERE in the
+apk — it is runtime-generated dynamic tone (consistent with the surface
++ elevation-overlay composite at ~8% alpha over generated primary).
+Working model: the BottomNavigationView background resolves through an
+attr chain that reaches the DARK variant value (colorSurface dark =
+neutral6 in original M3) instead of the dynamic light surfaceContainer/
+surface+overlay. Since the screen background correctly resolves light,
+the misresolution is selective to the bottomnav chain — either a
+night-qualified color/style bucket selected despite day mode, or the
+chain order preferring a base dark layer over the dynamic overlay.
+New tool: crates/ovelo-cli/examples/colorhunt.rs scans arsc color
+entries by target rgb. Next: THEMEDBG probe of the bottomnav resolution
+chain once the probe channel frees.
