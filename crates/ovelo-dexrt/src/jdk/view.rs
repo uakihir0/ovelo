@@ -2998,10 +2998,6 @@ pub(crate) fn resolve_xml_style(vm: &Vm, sid: u32) -> u32 {
 /// pseudo-state. Attr lookup tries the framework id first, then the
 /// app-namespace mirror — appcompat TextAppearances declare either
 /// depending on the library generation.
-fn apply_text_appearance(vm: &mut Vm, this: u32, sid: u32) {
-    apply_text_appearance_cx(vm, this, sid, None)
-}
-
 fn apply_text_appearance_cx(vm: &mut Vm, this: u32, sid: u32, cx: Option<u32>) {
     // The legacy (Context, int) overload resolves against the passed
     // context's theme — the v7 Toolbar title path wraps the action-bar
@@ -3138,11 +3134,6 @@ fn style_attr_color(vm: &Vm, style: u32, attr_id: u32) -> Option<i32> {
 /// chain — actionbar titles resolve textColorPrimary through the dark
 /// actionbar overlay on device, which is what makes them white; the
 /// global theme lookup never sees the overlay (cont.10537).
-fn style_attr_color_themed(vm: &Vm, this: u32, style: u32, attr_id: u32) -> Option<i32> {
-    let chain = view_theme_chain(vm, this);
-    style_attr_color_in_chain(vm, style, attr_id, &chain)
-}
-
 fn style_attr_color_in_chain(vm: &Vm, style: u32, attr_id: u32, chain: &[u32]) -> Option<i32> {
     let res = vm.apk_res.as_ref()?;
     let ev = res.style_item(style, attr_id)?;
