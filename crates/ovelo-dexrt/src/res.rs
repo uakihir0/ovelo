@@ -1719,6 +1719,61 @@ fn seed_framework_styles(res: &mut ApkResources) {
         items: vec![(0x0101_038c, boolean(1))], // textAllCaps=true
     });
 
+    // Material toolbar/actionbar title appearance chain — ids, parents and
+    // the fontFamily item verified against AOSP android-12.1.0_r1
+    // public.xml + styles_material.xml (cont.10537):
+    //   TextAppearance.Material.Widget.Toolbar.Title (0x01030222)
+    //     → parent ActionBar.Title (0x0103020f)
+    //     → parent TextAppearance.Material.Title (0x01030209), which
+    //       declares fontFamily=@string/font_family_title_material —
+    //       the framework string resolving to "sans-serif-medium". This
+    //       is why every material/appcompat toolbar title renders in the
+    //       medium weight on device; appcompat's
+    //       Base.TextAppearance.Widget.AppCompat.Toolbar.Title parents
+    //       directly into 0x0103020f, so the whole androidx world funnels
+    //       through this chain.
+    let medium = EntryValue {
+        data_type: 0x03, // TYPE_STRING
+        data: 0,
+        string: Some("sans-serif-medium".to_string()),
+    };
+    res.styles.entry(0x0103_0209).or_insert(StyleDef {
+        parent: 0,
+        items: vec![
+            (0x0101_03ac, medium),
+            // text_size_title_material = 20sp (android-12.1.0_r1
+            // dimens_material.xml), TYPE_DIMENSION (20<<8)|2.
+            (
+                0x0101_0095,
+                EntryValue {
+                    data_type: 0x05,
+                    data: (20 << 8) | 2,
+                    string: None,
+                },
+            ),
+        ],
+    });
+    // textSize items verified against AOSP android-12.1.0_r1
+    // styles_material.xml + dimens_material.xml: ActionBar.Title carries
+    // textSize=@dimen/text_size_title_material_toolbar (20dp), Title
+    // carries @dimen/text_size_title_material (20sp). TYPE_DIMENSION
+    // complex encoding: (value<<8)|unit, unit 1=dip / 2=sp. The toolbar
+    // title color deliberately stays unseeded — device white comes from
+    // theme overlays, not this chain's ?textColorPrimary.
+    let dimen = |v: u32, unit: u32| EntryValue {
+        data_type: 0x05,
+        data: (v << 8) | unit,
+        string: None,
+    };
+    res.styles.entry(0x0103_020f).or_insert(StyleDef {
+        parent: 0x0103_0209,
+        items: vec![(0x0101_0095, dimen(20, 1))],
+    });
+    res.styles.entry(0x0103_0222).or_insert(StyleDef {
+        parent: 0x0103_020f,
+        items: Vec::new(),
+    });
+
     for id in missing {
         // Material-era framework themes (the API-21 Theme.Material block,
         // 0x01030224..=0x01030257 per AOSP android-10.0.0_r47 public.xml)

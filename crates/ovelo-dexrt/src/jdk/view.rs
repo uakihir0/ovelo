@@ -3012,6 +3012,9 @@ pub(crate) fn resolve_xml_style(vm: &Vm, sid: u32) -> u32 {
 /// depending on the library generation.
 fn apply_text_appearance(vm: &mut Vm, this: u32, sid: u32) {
     pseudo_set(vm, this, u32::MAX - 5177, V::I32(sid as i32));
+    if std::env::var("OVELO_WGTDBG").is_ok() {
+        eprintln!("[wgtdbg] apply_text_appearance this={this} sid={sid:#x}");
+    }
     const TEXT_ALL_CAPS_FW: u32 = 0x0101_038c;
     const TEXT_SIZE_FW: u32 = 0x0101_0095;
     const TEXT_COLOR_FW: u32 = 0x0101_0098;
@@ -11454,7 +11457,16 @@ pub(crate) fn call(
             // collapsing-title appearances were silent no-ops — TabLayout
             // tabs never received their textAllCaps (usbgadget inverse-
             // caps lane, cont.10448).
-            let sid = args.get(1).copied().map(i32v).unwrap_or(0);
+            // Two overloads funnel here: modern setTextAppearance(int)
+            // and legacy setTextAppearance(Context, int) — the one
+            // appcompat Toolbar titles still use. Take the first positive
+            // resource-id-shaped int argument; a Context ref never parses.
+            let sid = args[1..]
+                .iter()
+                .copied()
+                .map(i32v)
+                .find(|v| (0x0101_0000..=0x7fff_ffff).contains(v))
+                .unwrap_or(0);
             if sid > 0 {
                 apply_text_appearance(vm, this, sid as u32);
             }
@@ -21727,6 +21739,7 @@ fn view_text_bold(vm: &Vm, this: u32) -> bool {
 /// and the design library apply their title appearances in dex).
 /// 0 = no explicit weight (the caller derives 400/700 from bold).
 fn view_text_weight(vm: &Vm, this: u32) -> u16 {
+    let dbg = std::env::var("OVELO_WGTDBG").is_ok();
     // Host-chrome override (legacy action-bar titles: AOSP renders them
     // in sans-serif-medium, which the attrs-only chain below cannot see
     // on host-created views).
@@ -21762,6 +21775,7 @@ fn view_text_weight(vm: &Vm, this: u32) -> u16 {
         .map(|v| i32v(v))
         .filter(|w| (100..=900).contains(w))
     {
+        if dbg { eprintln!("[wgtdbg] hit-attr this={this} w={w}"); }
         return w as u16;
     }
     if let Some(n) = attr_find(vm, this, "fontFamily").and_then(str_of) {
@@ -21793,11 +21807,15 @@ fn view_text_weight(vm: &Vm, this: u32) -> u16 {
                 };
                 if let Some(n) = n {
                     if let Some(w) = family_weight(&n) {
+                        if dbg { eprintln!("[wgtdbg] hit-appear this={this} w={w} fam={n}"); }
                         return w;
                     }
                 }
             }
         }
+    }
+    if std::env::var("OVELO_WGTDBG").is_ok() {
+        eprintln!("[wgtdbg] weight-miss this={this} appearance={appearance:?}");
     }
     0
 }
