@@ -78123,3 +78123,24 @@ Implementation plan (multi-stage):
   and byte-compare against the oracle device measurements directly,
   then tune. Visual comparison already shows a close halo match, so
   this is refinement, not structural error.
+
+## cont.10541r — FAB elevation mining + image-lane shadow hook (f353b0ea4, 2f28b554f)
+
+- Static mining validated: vibrato's FAB constructor style chain
+  (floatingActionButtonStyle → Widget material FAB style) yields
+  elevation exactly 6.0dp through the item-name-based mining lane —
+  pinned by `vibrato_fab_elevation_mining_probe` (passes). The lane
+  covers any material widget whose dex constructor path never reaches
+  View.setElevation (pre-refactor impl-field FABs).
+- Image-lane shadow hook: image-backed circle/stadium backgrounds
+  (FAB rasters) now cast shadows; color-backed views keep the color
+  lane's hook. Guards against double-shadowing when both lanes carry
+  content.
+- CALIBRATION CORRECTION to cont.10541q: the "2-3x under-darkened"
+  concern was a wrong-target comparison. Measured against the
+  correct target — the LANCZOS-downscaled oracle as the diff
+  pipeline presents it — ovelo's spill profile matches within 1-2
+  units at every step (oracle-scaled 29,16,7,2,1 vs ovelo 30,18,8,3,1
+  at t=0..4). The button-case calibration is already correct; only
+  high-elevation scaling (6dp FAB: alpha growth vs spread) is
+  unverified — probe-queued behind the batch.
