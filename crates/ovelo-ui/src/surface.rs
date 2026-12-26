@@ -472,8 +472,21 @@ impl Surface {
         let hx = (r.x1 - r.x) as f32 / 2.0;
         let hy = (r.y1 - r.y) as f32 / 2.0;
         let radf = rad as f32;
+        // Orthogonal interior fast band: pixels away from every edge
+        // and outside all four corner squares are unconditionally
+        // inside — no sqrt needed for the bulk of large fills.
+        let in_x = (r.x + rad + 1)..(r.x1 - rad - 1);
+        let in_y = (r.y + rad + 1)..(r.y1 - rad - 1);
+        let deep_x = (r.x + 1)..(r.x1 - 1);
+        let deep_y = (r.y + 1)..(r.y1 - 1);
         for y in clip.y..clip.y1 {
             for x in clip.x..clip.x1 {
+                if (in_x.contains(&x) && deep_y.contains(&y))
+                    || (deep_x.contains(&x) && in_y.contains(&y))
+                {
+                    self.src_over(x, y, c);
+                    continue;
+                }
                 let px = x as f32 + 0.5;
                 let py = y as f32 + 0.5;
                 let qx = (px - cx).abs() - (hx - radf);
