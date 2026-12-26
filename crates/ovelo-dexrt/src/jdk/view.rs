@@ -13186,16 +13186,34 @@ pub(crate) fn call(
             Some(None)
         }
         "measure" => {
-            // Static system-window insets (Android 15 edge-to-edge truth,
-            // cont.10534): a fitsSystemWindows view gains the insets as
-            // padding exactly once — AOSP applies them at every traversal
-            // but ovelo's insets never change, so the steady state is
-            // identical. This is what lifts material appbars the 24px the
-            // oracle shows behind the status bar.
-            if view_fits_system_windows(vm, this)
+            // System-bar insets (cont.10534/10535): the decor consumes
+            // them by default — the content root's inner region is inset
+            // 24px top/bottom, matching AOSP's content frame below the
+            // status bar. Apps opting out via
+            // Window.setDecorFitsSystemWindows(false) get no decor
+            // consumption; their own fitsSystemWindows views take the
+            // insets as padding instead. Once-ever: ovelo's insets never
+            // change so the steady state matches AOSP's every-traversal
+            // dispatch. Padding (not the root's frame position) carries
+            // the inset because the render pass normalizes the content
+            // root's frame to the window origin.
+            let inset_target = if vm.decor_fits {
+                vm.activity_content(vm.current_activity()) == Some(this)
+            } else {
+                view_fits_system_windows(vm, this)
+            };
+            if inset_target
                 && pseudo_get(vm, this, u32::MAX - 5174).is_none()
             {
                 pseudo_set(vm, this, u32::MAX - 5174, V::I32(1));
+                if std::env::var_os("OVELO_INSETDBG").is_some() {
+                    eprintln!(
+                        "[insetdbg] pad h{this} cls={} pt={} pb={}",
+                        class_of(vm, V::Ref(this)),
+                        pint(vm, this, P_PAD_T),
+                        pint(vm, this, P_PAD_B)
+                    );
+                }
                 let pl = pint(vm, this, P_PAD_L) + 0;
                 let pt = pint(vm, this, P_PAD_T) + 24;
                 let pr = pint(vm, this, P_PAD_R) + 0;
@@ -15648,8 +15666,14 @@ pub(crate) fn call(
         | "setColorMode"
         | "addSystemFlags"
         | "setBlurBehindRadius"
-        | "setHideOverlayWindows"
-        | "setDecorFitsSystemWindows" => Some(None),
+        | "setHideOverlayWindows" => Some(None),
+        "setDecorFitsSystemWindows" => {
+            // Recorded on the vm: when false the decor stops consuming
+            // the system-bar insets and the app's own fitsSystemWindows
+            // views take them as padding (edge-to-edge opt-in).
+            vm.decor_fits = args.get(1).copied().map(i32v).unwrap_or(1) != 0;
+            Some(None)
+        }
         // AOSP Window feature flags: requestFeature must precede
         // setContentView and is a pure bitmask record — hasFeature /
         // getFeatures read it back. FEATURE_NO_TITLE (5) and the action-bar

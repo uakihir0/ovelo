@@ -27,6 +27,14 @@ pub struct ViewRootImpl {
     pub fonts: Rc<FontSet>,
     /// Root window background.
     pub bg: Color,
+    /// Status-bar chrome color (window `statusBarColor`, resolved with
+    /// the theme's `colorPrimaryDark` fallback AOSP applies). Painted
+    /// over the top 24px after content, like the decor's
+    /// StatusBarBackgroundView.
+    pub status_bar: Option<Color>,
+    /// Navigation-bar chrome color (`navigationBarColor`; AOSP default
+    /// black). Painted over the bottom 24px after content.
+    pub nav_bar: Option<Color>,
 }
 
 impl ViewRootImpl {
@@ -39,6 +47,8 @@ impl ViewRootImpl {
             h,
             fonts,
             bg: Color::srgb(0xFF, 0xFF, 0xFF),
+            status_bar: None,
+            nav_bar: None,
         }
     }
 
@@ -150,6 +160,7 @@ impl ViewRootImpl {
                 eprintln!("[imgdraw] FRAME-START");
             }
             v.draw(&mut c);
+            self.draw_bar_chrome(&mut c);
             if std::env::var_os("OVELO_IMGDRAW").is_some() {
                 eprintln!("[imgdraw] FRAME-END");
             }
@@ -205,6 +216,22 @@ impl ViewRootImpl {
         Ok(Some(id))
     }
 
+    /// System-bar chrome: the decor's StatusBar/NavigationBar background
+    /// views paint over content in the top/bottom inset strips. 24px
+    /// matches the insets the layout layer hands to fitsSystemWindows
+    /// views (density is 1.0 here, so dp == px).
+    fn draw_bar_chrome(&self, c: &mut Canvas) {
+        if let Some(col) = self.status_bar {
+            c.draw_rect(Rect::new(0, 0, self.w, 24), ovelo_ui::Paint::color(col));
+        }
+        if let Some(col) = self.nav_bar {
+            c.draw_rect(
+                Rect::new(0, self.h - 24, self.w, self.h),
+                ovelo_ui::Paint::color(col),
+            );
+        }
+    }
+
     /// No-window variant for tests: render into a freestanding surface.
     pub fn draw_to(&mut self, surf: &mut ovelo_ui::Surface) {
         if let Some(v) = &mut self.content {
@@ -221,6 +248,7 @@ impl ViewRootImpl {
             );
             v.layout(0, 0);
             v.draw(&mut c);
+            self.draw_bar_chrome(&mut c);
             for overlay in &mut self.overlays {
                 // Popup/dialog overlays are independent windows sized by
                 // their own content, not full-window surfaces: AT_MOST

@@ -4906,6 +4906,11 @@ pub struct Vm {
     /// replacing the theme id would erase every color attr underneath a
     /// parentless ThemeOverlay (AnkiDroid's ThemeOverlay.Xiaomi).
     pub theme_layers: Vec<u32>,
+    /// `Window.setDecorFitsSystemWindows` — AOSP default true: the decor
+    /// consumes the system-bar insets, so app content is laid out inside
+    /// them. Apps opting into edge-to-edge call it with `false` and their
+    /// own fitsSystemWindows views take the insets as padding instead.
+    pub decor_fits: bool,
     /// Total interpreter steps across all `run()` calls — `OVELO_STALLDBG`
     /// uses it to distinguish a still-running guest from a host-side loop.
     pub total_steps: u64,
@@ -6296,6 +6301,7 @@ impl Vm {
             last_job_runs: hashbrown::HashMap::new(),
             theme_id: 0,
             theme_layers: Vec::new(),
+            decor_fits: true,
             total_steps: 0,
             pending_activity: None,
             activity_back: Vec::new(),
