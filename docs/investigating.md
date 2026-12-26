@@ -78568,3 +78568,17 @@ an elevation-derived alpha — which ovelo does not implement at all.
 Defined lane: implement elevation-overlay tint blending per the
 material-components-android ElevationOverlayProvider math (exact
 formula to be lifted from the library source, no approximation).
+
+## cont.10542l-2 — elevation-overlay math captured, FAB hypothesis weakened
+
+material-components-android ElevationOverlayProvider exact formula
+(lifted from the library source):
+`alphaFraction = (4.5 * ln1p(elevationDp) + 2) / 100` clamped to 1,
+composited as elevationOverlayColor over the background. Numeric check:
+tone-90 container #D8E2FF + tone-40 primary at the 6dp fraction 0.1076
+blends to #C9D4F3 — far lighter than the oracle FAB #B9CBFF. Even at
+12dp the blend stays #C5D0EF. The overlay hypothesis therefore CANNOT
+explain the oracle's deeper FAB tone: the container role itself resolves
+deeper (expressive-scheme tone mapping, or oracle-side scheme variant).
+Elevation overlay remains an unimplemented M3 lane for dark-theme
+surface lightening, but it is not the catima FAB answer.
