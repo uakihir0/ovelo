@@ -77627,3 +77627,41 @@ pixel-match fidelity for every inset-aware material app. Prototype
 direction: deliver top inset (24dp) through the decor view hierarchy
 exactly as AOSP WindowInsets does, then re-verify the counted anchors
 (hertz/catima/memento) before landing.
+
+## cont.10535 — boss lane LANDED: decor-consumed system-bar insets + bar chrome paint (b6dc2f5b4, 6b105db27)
+
+The inset propagation from cont.10534 landed in two pieces:
+
+1. **Insets reach the layout** (b6dc2f5b4): `system_bar_insets` =
+   (0,24,0,24) at density 1.0 — legacy WindowInsets getters
+   (getSystemWindowInsets/getStableInsets/getSystemWindowInsetTop|Bottom)
+   and Type-masked getInsets now return real values instead of zero
+   stubs. Applied as padding once per view in the measure lane.
+2. **Decor-consumed model + chrome paint** (6b105db27): the real fix.
+   Key discovery via OVELO_DECORTREE on vibrato: dex frames are
+   parent-relative and the render pass normalizes the content root's
+   frame to the window origin — so a (0,24) root frame does NOT shift
+   rendered content; only padding inside the root does. Implementation:
+   - `vm.decor_fits` (default true) now tracked via the real
+     `Window.setDecorFitsSystemWindows` intercept. When true, the
+     activity content root gains 24px top/bottom padding — the
+     AOSP decor-consumption equivalent. When false (edge-to-edge
+     opt-in), the app's own fitsSystemWindows views take the padding.
+   - The decor paints `statusBarColor` over the top 24px and
+     `navigationBarColor` over the bottom 24px above content —
+     StatusBarBackgroundView semantics. statusBarColor falls back to
+     colorPrimaryDark (the Theme.Material binding); nav bar defaults
+     black; transparent resolved colors paint nothing. Legacy
+     actionbar decors are excluded (they own the top of the window).
+
+**Verification**: vibrato strict-diff 6.79% → **0.88%** vs oracle —
+purple bar 0..80 (statusBarColor resolved colorPrimaryDark 0xff6200ea,
+exactly the oracle purple), black nav strip, FAB and content aligned.
+Residuals: title text weight and sub-pixel icon offsets only.
+hertz/catima/memento regression-free (all show themed status bars +
+black nav strips now). Tests 3730 green.
+
+**Open follow-up**: legacy actionbar windows keep the actionbar at
+0..56 instead of oracle's 24..80 (the decor chrome itself needs the
++24 offset inside sync_legacy_action_bar_frames, plus nav-strip
+coverage) — deferred to next iteration.
