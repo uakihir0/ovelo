@@ -78331,3 +78331,24 @@ contactevents 1.68→1.38, wadoku 1.38→1.60 (visual inspection: metric
 rise is the tofu/actionbar lanes, not the clip change; no new bleed
 observed). Honest residuals: FAB icon is smaller than oracle (icon
 sizing lane), circle edges aliased (AA lane).
+
+## cont.10542b — catima peach FAB is the STATIC theme color; dynamic color overlay never applies in ovelo
+
+Static evidence: catima's `md_theme_light_primaryContainer` is a literal
+`#FFDAD6` (the peach measured in ovelo's FAB, rgb 248,216,208) — the
+build-time static M3 palette. Catima's AppTheme parents to
+Theme.Material3.Light — the NON-dynamic variant — so on device the blue
+FAB (#B8C8F8, HCT(269,32,~80-82) ≈ system_accent1_200-ish) can only come
+from runtime `DynamicColors.applyToActivity*` overlay application, which
+rebinds the color roles to m3_sys_color_dynamic_* references
+(@android:color/system_accent1_*). The material DynamicColors class IS
+present in the dex. Either the apply call never runs in ovelo or the
+applyStyle overlay resolution breaks the chain. Puzzle noted: the m3_sys
+dynamic light primary-container entry inside catima references
+framework id 0x0106005e which is NOT a public framework color in
+android-12.1 through android-15 public.xml (accent3 ends at
+0x0106005d; accent1_100=0x0106003a) — needs a closer look at whether
+entry_value picked the right config before trusting that decode. Lane:
+verify runtime application of DynamicColors in catima with a probe,
+then implement/repair the overlay application chain. Shared impact: all
+M3 dynamic-color apps.
