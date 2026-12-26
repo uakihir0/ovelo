@@ -78275,3 +78275,35 @@ Implementation plan (multi-stage):
   content differs spatially. Real small lanes found incidentally:
   overview minimap renders as a grey box (missing content), star
   toggle lacks its grey button background.
+
+## cont.10541y — dynamic-color palettes reverse-engineered byte-exactly from oracle
+
+- METHOD: ported material-color-utilities CAM16/HCT (typescript source
+  via raw.githubusercontent, run under node's type-stripping) and
+  reverse-engineered the oracle's dynamic tonal palettes from measured
+  render colors. VALIDATION BYTE-EXACT: oracle math secondaryContainer
+  button #DCE2F9 == Hct(269,16,90); oracle primary digit text
+  #4C5E8B == Hct(269,32,40) within 1 unit; oracle catima FAB #B9CBFF
+  == Hct(269,32,82) EXACT. Implementation verified against the known
+  m3 baseline (seed 6750A4 → tone90 #E9DDFF ≈ published #EADDFF).
+- SEED IDENTIFIED: hue 269.0 == #1B6EF3 (the plausible AOSP/apksim
+  fallback seed), tone 49.3. Oracle palette chroma structure measured:
+  accent1 chroma 32 (NOT the m3-spec 48 — mid tones 300-800 differ
+  materially), accent2 chroma 16 (spec-conformant). Resource mapping:
+  suffix N → tone 100-N/10 (accent1_100 = tone90 = primaryContainer).
+- LANDED: accent1 tones 200-900 reseeded to the oracle-measured
+  chroma-32 palette. accent2 verified already byte-exact (zero
+  mismatches) — explaining why secondaryContainer renders matched.
+  neutral2 verified exact. neutral1 chroma unvalidated — NOT reseeded
+  (evidence insufficient; measured oracle neutrals show chroma 5-7 vs
+  the spec 4 — needs more oracle artifacts). accent3 hue rotation
+  unresolved (+60 spec gives hue 329 but oracle artifact at hue 309 —
+  deferred pending evidence).
+- catima's FAB peach-vs-blue mystery is therefore NOT a seed problem
+  in the light tones (tone90 identical both sides) — the FAB resolves
+  a different resource/role in ovelo vs oracle. Separate lane.
+- batch v4 (elevation-first-cut binary) complete: 94 measured, 11
+  improved vs original baseline, regressions: painlessmesh +1.66
+  (3.58→5.24, needs investigation), openchaoschess +0.55, blockpuzzle
+  +1.30 (star noise). NOSHOT brainstonz/oeffi/packageexplorer —
+  regression suspects, probe next.
