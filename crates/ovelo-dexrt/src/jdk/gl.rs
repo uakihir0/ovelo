@@ -648,6 +648,7 @@ fn to_ops(st: &GlState) -> Vec<CanvasOp> {
             bitmap_shader: None,
             gradient: None,
             font_key: 0,
+            weight: 0,
         };
         let line = |ops: &mut Vec<CanvasOp>, a: usize, b: usize| {
             ops.push(CanvasOp::Line {

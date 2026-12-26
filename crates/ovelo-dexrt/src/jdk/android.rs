@@ -73,6 +73,15 @@ pub(crate) fn typeface_is_bold(vm: &Vm, tf: u32) -> bool {
     style & 1 != 0 || weight >= 600
 }
 
+/// Numeric weight carried by a Typeface object handle (100-900;
+/// 0 when the object records none — callers treat that as unspecified).
+pub(crate) fn typeface_weight(vm: &Vm, tf: u32) -> u16 {
+    pseudo_get(vm, tf, P_TYPEFACE_WEIGHT)
+        .map(i32v)
+        .unwrap_or(0)
+        .clamp(0, 1000) as u16
+}
+
 fn typeface_with_style_weight(vm: &mut Vm, style: i32, weight: i32) -> V {
     let tf = host(vm, "Landroid/graphics/Typeface;", HostState::Empty);
     if let V::Ref(h) = tf {
@@ -28189,6 +28198,27 @@ fn graphics_call(
                 Some(Some(typeface_with_style_weight(vm, style, weight)))
             } else {
                 let style = args.last().copied().map(i32v).unwrap_or(0);
+                // Typeface.create(String familyName, int style): the system
+                // family name carries a base weight in AOSP's fonts.xml —
+                // sans-serif-medium is weight 500, sans-serif-light 300,
+                // sans-serif-black 900 — which is how material toolbar
+                // titles resolve their medium face on device.
+                if sig.starts_with("(Ljava/lang/String;") {
+                    let fam = sv(vm, args.first().copied().unwrap_or(V::Ref(0)))
+                        .unwrap_or_default()
+                        .to_ascii_lowercase();
+                    let base = if fam.contains("black") {
+                        900
+                    } else if fam.contains("-medium") || fam.contains("medium") {
+                        500
+                    } else if fam.contains("-light") || fam.contains("thin") {
+                        300
+                    } else {
+                        400
+                    };
+                    let weight = if style & 1 != 0 { base.max(700) } else { base };
+                    return Ok(Some(Some(typeface_with_style_weight(vm, style, weight))));
+                }
                 let family = if name == "create"
                     && sig == "(Landroid/graphics/Typeface;I)Landroid/graphics/Typeface;"
                 {

@@ -102,6 +102,10 @@ pub struct Paint {
     /// Bold face selection for text runs (Typeface.BOLD). Non-text
     /// paints ignore it.
     pub bold: bool,
+    /// Numeric font weight (100-900; 0 = derive from `bold`) — Minikin
+    /// weight matching for sans-serif-medium/-light text. Non-text
+    /// paints ignore it.
+    pub weight: u16,
     /// App-provided typeface key (Typeface.createFrom* registry);
     /// 0 = platform fallback chain only.
     pub font_key: u32,
@@ -116,6 +120,7 @@ impl Paint {
             clear: false,
             dst_out: false,
             bold: false,
+            weight: 0,
             font_key: 0,
         }
     }
@@ -677,8 +682,9 @@ impl<'a> Canvas<'a> {
         let mut pen = pen_start;
         let base = baseline.saturating_add(self.dy);
         let owned;
-        let fonts: &FontSet = if p.bold || p.font_key != 0 {
-            owned = self.fonts.for_bold(p.bold).for_custom(p.font_key);
+        let fonts: &FontSet = if p.bold || p.weight != 0 || p.font_key != 0 {
+            let eff = if p.weight != 0 { p.weight } else if p.bold { 700 } else { 400 };
+            owned = self.fonts.for_weight(eff).for_custom(p.font_key);
             &owned
         } else {
             self.fonts
@@ -742,7 +748,15 @@ impl<'a> Canvas<'a> {
         let mut placed: Vec<Placed> = Vec::new();
         let mut pen = x as f32;
         let base = baseline as f32;
-        if let Some(run) = self.fonts.shaped_run(text, p.text_size) {
+        let owned;
+        let fonts: &FontSet = if p.bold || p.weight != 0 || p.font_key != 0 {
+            let eff = if p.weight != 0 { p.weight } else if p.bold { 700 } else { 400 };
+            owned = self.fonts.for_weight(eff).for_custom(p.font_key);
+            &owned
+        } else {
+            self.fonts
+        };
+        if let Some(run) = fonts.shaped_run(text, p.text_size) {
             for g in run {
                 let gx = pen + g.x_off + g.bmp.xmin as f32;
                 let gy = base - g.y_off - g.bmp.ymin as f32 - g.bmp.h as f32;
@@ -751,7 +765,7 @@ impl<'a> Canvas<'a> {
             }
         } else {
             for ch in text.chars() {
-                if let Some(g) = self.fonts.raster(ch, p.text_size) {
+                if let Some(g) = fonts.raster(ch, p.text_size) {
                     let adv = self
                         .fonts
                         .font_for(ch, p.text_size)
@@ -1012,7 +1026,7 @@ mod tests {
             crate::font::TtfFont::from_bytes(include_bytes!("../tests/geneva.ttf")).expect("font parses"),
         ));
         let mut c = Canvas::new(&mut s, &fonts);
-        let black = Paint { color: Color::srgb(255, 255, 255), text_size: 20.0, clear: false, dst_out: false, bold: false, font_key: 0, };
+        let black = Paint { color: Color::srgb(255, 255, 255), text_size: 20.0, clear: false, dst_out: false, bold: false, weight: 0, font_key: 0, };
         // rotation 180 degrees about origin, then translated: x' = -x + 100, y' = -y + 50
         let m = [-1.0f32, 0.0, 100.0, 0.0, -1.0, 50.0];
         c.draw_text_affine("A", 10, 30, black, m);

@@ -1434,3 +1434,23 @@ mod tests {
         assert_eq!(run.len(), 3);
     }
 }
+#[test]
+fn for_weight_prefers_medium_face() {
+    let mut fonts = crate::font::FontSet::new();
+    let home = std::env::var("HOME").unwrap();
+    let mut loaded = 0;
+    for w in ["Regular", "Medium", "Bold", "Light"] {
+        loaded += fonts.load_file(&format!("{home}/.ovelo/fonts/Roboto-{w}.ttf"));
+    }
+    if loaded < 2 {
+        eprintln!("roboto faces not provisioned; skipping");
+        return;
+    }
+    let medium = fonts.for_weight(500);
+    let regular = fonts.for_weight(400);
+    let adv = |set: &crate::font::FontSet, c: char| set.advance(c, 20.0);
+    // Roboto Medium's advance for 'V' differs measurably from Regular's.
+    let (m, r) = (adv(&medium, 'V'), adv(&regular, 'V'));
+    assert!(m >= r, "medium {m} should not be narrower than regular {r}");
+    assert_ne!(m, r, "weight-500 ordering must reach a different face");
+}

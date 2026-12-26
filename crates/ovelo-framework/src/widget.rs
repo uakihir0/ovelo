@@ -1173,6 +1173,7 @@ impl Drawable for TextView {
                     color: self.color,
                     text_size: self.text_size,
                     bold: self.bold,
+                    weight: self.text_weight,
                     clear: false,
                     dst_out: false,
                     font_key: self.font_key,
@@ -1534,6 +1535,7 @@ fn replay_guest_ops(c: &mut Canvas, ops: &[ovelo_dexrt::CanvasOp]) {
             // face when the set carries one (Minikin prefers the
             // matching weight face over synthesized emboldening too).
             bold: p.fake_bold,
+            weight: p.weight,
             font_key: p.font_key,
         }
     };
@@ -1767,6 +1769,7 @@ fn replay_guest_ops(c: &mut Canvas, ops: &[ovelo_dexrt::CanvasOp]) {
                         clear: false,
                         dst_out: false,
                         bold: false,
+                        weight: 0,
                         font_key: 0,
                     },
                 );
