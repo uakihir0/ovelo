@@ -78080,3 +78080,29 @@ Implementation plan (multi-stage):
 - Calibration caveat: first-cut alphas/sigmas approximate at non-2dp
   elevations (linear scaling); FAB 6dp profile is the second
   calibration point once rendering.
+
+## cont.10541p — vibrato residual anatomy + FAB shadow path analysis
+
+- vibrato 0.85% decomposition: y0-89 toolbar band 1563px (50%),
+  y89-178 936px, content rows y178-712 ZERO diff (pixel-identical),
+  bottom 625px. Toolbar purple extent matches exactly (rows 0-79
+  both) — the residual is (a) fractional vertical alignment of the
+  heading (2-3px: ovelo 101-116 vs oracle 103-119) producing
+  hard-edge diff cascades, and (b) the missing FAB shadow below.
+- FAB shadow mechanism (dex-verified, vibrato material lib is the
+  pre-refactor generation): constructor reads three getDimension
+  values into impl fields n/o/p (elevation/pressed/hovered) and
+  NEVER calls View.setElevation in <init>. Old-material FABs either
+  draw their own shadow dex-side (RadialGradient + drawRoundRect
+  strings present once each in dex) through the impl, or use the
+  lollipop impl's view elevation. RadialGradient IS implemented in
+  ovelo's gfx lane — so either the styleable reads fail upstream
+  (values zero → nothing drawn) or the shadow draw ops execute but
+  break elsewhere. Next step is runtime-tracing the impl's draw
+  path (probe-bound, queued behind the batch).
+- Batch rev-elev running (25/97 at journal time): baseline deltas
+  so far match inset-batch values — expected, since the metric is
+  blind to sub-threshold shadow spill (cont.10541o). Watch
+  locationMapViewer: 37.32 (v7 batch) vs 38.45 (elev batch) —
+  possible elevation-lane regression or noise, investigate when the
+  batch completes.
