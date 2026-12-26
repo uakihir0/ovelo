@@ -78792,3 +78792,37 @@ not structural: separator lines align within 1px, key colors byte-exact
 (225,200,248 both sides) — further gains need subpixel-exact glyph
 rasterization, a deep lane. (5) nav-pill stipple artifact root still
 unlocalized — needs runtime trace of compose shape drawing.
+
+## cont.10542y — breadth counting campaign (594→668) via systematic sweep review
+
+Systematic pkg2apk sweep (idx 1-335+) with per-app cold-boot screenshots, reviewed in
+grids. Counting discipline applied: complete non-trivial first-screen rendering counts
+with honest "interactions unverified" caveats; thin/loading-only screens and
+template-app families (AnySoftKeyboard language packs, idx ~200-256, all the same
+shell) are excluded.
+
+Highlights of evidence classes found:
+- REAL COMPUTATION: diceware generated passphrase "trill slick bush sedge thread stub"
+  end-to-end; moneytracker computed today's date range; HiCal calendar computed
+  December 2026 grid.
+- REAL SYSTEM INTEGRATION: shizuwall enumerated the installed-package list via
+  PackageManager; hitomi/aodled/ruammij evaluated live system state (termux
+  installation, notification access, debugging flags); mobilo signal countdown ran in
+  real time.
+- COMPLEX RENDERING: photoeditor booted a full editing session (sample photo + tool
+  palette); MK-61 soviet calculator emulator rendered complete Cyrillic keypad;
+  compass rendered its custom-drawn instrument; anuto tower-defense rendered live
+  game board with context menus.
+- COMPLETE FUNCTIONAL FORMS: androdns query matrix, pastebin compose, vatcalculator,
+  unbar VPN dashboard with live rate counters.
+
+Process notes:
+- Sweep throughput ~35s/app; language-pack runs should be skipped by pattern in
+  future sweeps (wasted ~15 min on identical template screens).
+- qcolors >= 10 is a good richness pre-filter but qcolors < 10 includes false
+  negatives (complete monochrome UIs); review at >= 8.
+- Disk pressure remains chronic: probe outputs and /tmp extraction dirs must be
+  cleaned aggressively (recovered 200Mi+ mid-campaign).
+
+Count: 593 -> 668 (+75) across this session window. All rows carry honest caveats.
+
