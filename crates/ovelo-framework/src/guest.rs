@@ -684,6 +684,13 @@ fn update_dex_view(g: &mut GuestView, info: &ovelo_dexrt::DexViewInfo, dh: u32) 
         }
     }
     {
+        let vr = g.view_mut();
+        if vr.bg_insets != info.bg_insets {
+            vr.bg_insets = info.bg_insets;
+            changed = true;
+        }
+    }
+    {
         let v = g.view_mut();
         let (w, h) = (dex_len(info.lp_w), dex_len(info.lp_h));
         if v.lp_w != w || v.lp_h != h {
@@ -4981,6 +4988,7 @@ mod tests {
             text_font_key: 0,
             bg_color: None,
             bg_specified: false,
+            bg_insets: (0, 0, 0, 0),
             corner_radius: 0,
             bg_stroke: None,
             bg_image: None,

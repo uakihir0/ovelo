@@ -101,7 +101,23 @@ fn release_hit(view: &mut View, x: i32, y: i32) -> bool {
 
 fn draw_view_background(c: &mut Canvas, view: &View) {
     let s = view.measured;
-    let rect = Rect::new(view.left, view.top, s.w, s.h);
+    let rect = {
+        // `<inset>` drawable margins shrink the paint box inside the
+        // view bounds (legacy material button shadow margin — the
+        // rounded rect must not overpaint the shadow area, cont.10541l).
+        let (il, it, ir, ib) = view.bg_insets;
+        let full = Rect::new(view.left, view.top, s.w, s.h);
+        if il != 0 || it != 0 || ir != 0 || ib != 0 {
+            Rect {
+                x: full.x + il,
+                y: full.y + it,
+                x1: full.x1 - ir,
+                y1: full.y1 - ib,
+            }
+        } else {
+            full
+        }
+    };
     if let Some((iw, ih, px)) = &view.background_image {
         if *iw > 0 && *ih > 0 && s.w > 0 && s.h > 0 {
             if std::env::var_os("OVELO_FILLDBG").is_some() && s.w > 300 && s.h > 400 {
@@ -111,8 +127,8 @@ fn draw_view_background(c: &mut Canvas, view: &View) {
             c.draw_image(
                 rect.x,
                 rect.y,
-                s.w as usize,
-                s.h as usize,
+                (rect.x1 - rect.x) as usize,
+                (rect.y1 - rect.y) as usize,
                 *iw as usize,
                 *ih as usize,
                 px,
@@ -134,7 +150,7 @@ fn draw_view_background(c: &mut Canvas, view: &View) {
         }
         if view.bg_radius < 0 {
             // stadium/circle: radius half the short edge
-            let r = s.w.min(s.h) / 2;
+            let r = (rect.x1 - rect.x).min(rect.y1 - rect.y) / 2;
             c.draw_round_rect(rect, r.max(1), Paint::color(bg));
         } else if view.bg_radius > 0 {
             c.draw_round_rect(rect, view.bg_radius, Paint::color(bg));
@@ -1318,8 +1334,12 @@ impl Drawable for Button {
         } else {
             face
         };
+        // `<inset>` background margins shrink the face inside the view
+        // bounds — the legacy material button's rounded rect must not
+        // overpaint the shadow margin (cont.10541l).
+        let (il, it, ir, ib) = self.tv.view.bg_insets;
         c.draw_round_rect(
-            Rect::new(self.tv.view.left, self.tv.view.top, s.w, s.h),
+            Rect::new(self.tv.view.left + il, self.tv.view.top + it, s.w - il - ir, s.h - it - ib),
             self.radius,
             Paint::color(face),
         );

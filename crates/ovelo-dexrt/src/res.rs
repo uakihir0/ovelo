@@ -4698,6 +4698,22 @@ mod chain_probe {
     }
 
     #[test]
+    fn killcamera_btn_inset_mining_probe() {
+        // cont.10541l: does drawable_insets resolve abc_btn_default_mtrl_shape's
+        // compile-time insets (4dp horizontal reference-chased, 6dp vertical)?
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/6293d5662a1339271bc9dd8b9400ecb878b7f5d325d1c6010a2ddfd60ea44b2b");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let res = &res;
+        let rv = crate::jdk::vector::rctx_standalone(res, 0);
+        let ins = crate::jdk::vector::drawable_insets(rv, 0x7f020007);
+        eprintln!("insets for abc_btn_default_mtrl_shape: {ins:?}");
+        let corners = crate::jdk::vector::drawable_shape_corners(rv, 0x7f020007);
+        eprintln!("corners: {corners:?}");
+    }
+
+    #[test]
     fn contactevents_chevron_raster_probe() {
         // cont.10541k: the onboarding chevron renders ~2x oversized with
         // jagged grey fringe in-app while the oracle shows a small crisp

@@ -1201,6 +1201,11 @@ pub struct DexViewInfo {
     /// the background is a shape/selector shape. Strokes are spatial
     /// and cannot be folded into `bg_color`.
     pub bg_stroke: Option<(i32, i32, i32)>,
+    /// `<inset>` drawable margins `(left, top, right, bottom)` in px —
+    /// the background draws inside the view bounds shrunk by these
+    /// (appcompat's abc_btn_default_mtrl_shape shadow margin,
+    /// cont.10541l). Zero when the background is not inset.
+    pub bg_insets: (i32, i32, i32, i32),
     /// Bitmap-backed background pixels (`w`, `h`, RGBA8). Android's
     /// BitmapDrawable fills the view bounds by default.
     pub bg_image: Option<(u32, u32, std::rc::Rc<Vec<u8>>)>,
@@ -5450,6 +5455,132 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
     };
     let bg_specified = selectable_bg
         && !bg_color.is_some();
+    // `<inset>` background margins (cont.10541l): mined statically from
+    // the same drawable res chain the corner radius lane walks — the
+    // legacy material button background insets its rounded rect by the
+    // shadow margin and drawing it full-bounds overpaints the margin.
+    let bg_insets = {
+        // Primary lane: the InsetDrawable object carries its margins in
+        // the packed pseudo stamped at inflation (works regardless of
+        // how the background was supplied — style, defStyleAttr or XML).
+        let from_obj = match pseudo_get(vm, h, P_BACKGROUND_DRAWABLE) {
+            Some(V::Ref(dh)) if dh != 0 => {
+                match pseudo_get(vm, dh, vector::P_INSET_PACKED) {
+                    Some(V::I64(packed)) => Some((
+                        ((packed >> 48) & 0xffff) as i32,
+                        ((packed >> 32) & 0xffff) as i32,
+                        ((packed >> 16) & 0xffff) as i32,
+                        (packed & 0xffff) as i32,
+                    )),
+                    Some(V::I32(packed)) => {
+                        let packed = packed as i64;
+                        Some((
+                            ((packed >> 48) & 0xffff) as i32,
+                            ((packed >> 32) & 0xffff) as i32,
+                            ((packed >> 16) & 0xffff) as i32,
+                            (packed & 0xffff) as i32,
+                        ))
+                    }
+                    _ => None,
+                }
+            }
+            _ => None,
+        };
+        from_obj.or_else(|| {
+            let bg_res2 = pseudo_get(vm, h, P_BGRES)
+                .and_then(|v| drawable_res_id(vm, v))
+                .or_else(|| attr_find(vm, h, "background").and_then(|v| drawable_res_id(vm, v)))
+                .or_else(|| match pseudo_get(vm, h, P_BACKGROUND_DRAWABLE) {
+                    Some(V::Ref(dh)) if dh != 0 => {
+                        pseudo_get(vm, dh, P_BGRES).and_then(|v| drawable_res_id(vm, v))
+                    }
+                    _ => None,
+                })
+                .or_else(|| {
+                    // Constructor-style lane: legacy appcompat buttons
+                    // never materialize a background object — their
+                    // abc_btn_default_mtrl_shape resolves through the
+                    // defStyleAttr chain exactly like the fill color does
+                    // (cont.10541l).
+                    let def_attr = match pseudo_get(vm, h, P_CTOR_DEF_ATTR) {
+                        Some(V::I32(a)) if a > 0 => a as u32,
+                        _ => 0,
+                    };
+                    let def_res = match pseudo_get(vm, h, P_CTOR_DEF_RES) {
+                        Some(V::I32(r)) if r > 0 => r as u32,
+                        _ => 0,
+                    };
+                    if def_attr == 0 && def_res == 0 {
+                        return None;
+                    }
+                    let theme = view_theme(vm, h);
+                    let xml_style = match attr_find(vm, h, "style") {
+                        Some(V::I32(sid)) if sid > 0 => resolve_xml_style(vm, sid as u32),
+                        _ => 0,
+                    };
+                    ctor_style_entry_themed(vm, xml_style, def_attr, def_res, 0x0101_00d4, theme)
+                        .and_then(|ev| if ev.data_type == 0x01 { Some(ev.data) } else { None })
+                })
+                .or_else(|| {
+                    // Framework material-button lane: when the resolved
+                    // background is the seeded flat grey of
+                    // Widget.Material.Button's chain, the device actually
+                    // draws btn_default_material — a ripple whose content
+                    // is inset by button_inset_horizontal/vertical_material
+                    // (4dp/6dp, AOSP frameworks/base core/res dimens and
+                    // btn_default_material.xml, cross-checked against the
+                    // appcompat abc_btn copy which carries identical
+                    // values). The seed flattens the fill to a color, so
+                    // the insets must be restored here for the draw box
+                    // to match the device (cont.10541l). Sentinel id
+                    // 0x01ff0001 is not a resource — it only carries the
+                    // inset decision through the shared resolution below.
+                    let def_attr = match pseudo_get(vm, h, P_CTOR_DEF_ATTR) {
+                        Some(V::I32(a)) if a > 0 => a as u32,
+                        _ => 0,
+                    };
+                    if def_attr == 0 {
+                        return None;
+                    }
+                    let theme = view_theme(vm, h);
+                    let style = vm.apk_res.as_ref().and_then(|r| theme_style_ref(r, theme, def_attr));
+                    let mut cur = style;
+                    for _ in 0..8 {
+                        let Some(st) = cur else { break };
+                        if st == 0x0103_0258 || st == 0x0103_0014 {
+                            return Some(0x01ff0001);
+                        }
+                        cur = vm.apk_res.as_ref().and_then(|r| r.style_parent(st));
+                    }
+                    None
+                });
+            bg_res2
+                .and_then(|res_id| {
+                    if res_id == 0x01ff0001 {
+                        // AOSP exact: button_inset_horizontal_material=4dp,
+                        // button_inset_vertical_material=6dp at density 1.
+                        Some((4, 6, 4, 6))
+                    } else {
+                        vector::rctx(vm).and_then(|rv| vector::drawable_insets(rv, res_id))
+                    }
+                })
+        })
+        .unwrap_or((0, 0, 0, 0))
+    };
+    if std::env::var_os("OVELO_INSETDBG").is_some() && bg_insets != (0, 0, 0, 0) {
+        eprintln!("[insetdbg] h{h} insets={bg_insets:?}");
+    }
+    if std::env::var_os("OVELO_INSETDBG").is_some() && desc.contains("Button") {
+        let st = match pseudo_get(vm, h, P_BACKGROUND_DRAWABLE) {
+            Some(V::Ref(dh)) if dh != 0 => format!("bgdraw h{dh} class={} packed={:?}", class_of(vm, V::Ref(dh)), pseudo_get(vm, dh, vector::P_INSET_PACKED)),
+            other => format!("bgdraw {:?}", other),
+        };
+        let def_attr = match pseudo_get(vm, h, P_CTOR_DEF_ATTR) { Some(V::I32(a)) => format!("{a:#x}"), other => format!("{other:?}") };
+        let def_res = match pseudo_get(vm, h, P_CTOR_DEF_RES) { Some(V::I32(a)) => format!("{a:#x}"), other => format!("{other:?}") };
+        let theme = view_theme(vm, h);
+        let ev = ctor_style_entry_themed(vm, 0, 0x7f010034, 0, 0x0101_00d4, theme);
+        eprintln!("[insetdbg] h{h} {desc} insets={bg_insets:?} {st} def_attr={def_attr} def_res={def_res} theme={theme:#x} probe_ev={:?}", ev.map(|e| (e.data_type, e.data)));
+    }
     Some(DexViewInfo {
         desc,
         is_group,
@@ -5464,6 +5595,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         bg_specified,
         corner_radius: corner_rad,
         bg_stroke: view_bg_stroke(vm, h),
+        bg_insets,
         bg_image: {
             let img = pseudo_get(vm, h, P_BGRES)
                 .and_then(|v| bg_image_pixels(vm, v))

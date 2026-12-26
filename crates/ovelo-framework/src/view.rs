@@ -128,6 +128,10 @@ pub struct View {
     /// drawables (a CTL icon ripple is shape=oval and must paint a
     /// circle, not a box — cont.1053). 0 = square corners.
     pub bg_radius: i32,
+    /// `<inset>` drawable margins `(left, top, right, bottom)` px — the
+    /// background fill/border draws inside the view bounds shrunk by
+    /// these (legacy material button shadow margin, cont.10541l).
+    pub bg_insets: (i32, i32, i32, i32),
     /// Bitmap-backed background, stretched to fill the view bounds.
     pub background_image: Option<(u32, u32, std::rc::Rc<Vec<u8>>)>,
     /// scaleX/scaleY — only zero-vs-nonzero is honored today: a
@@ -197,6 +201,7 @@ impl View {
             bg_specified: false,
             background_border: None,
             bg_radius: 0,
+            bg_insets: (0, 0, 0, 0),
             background_image: None,
             scale_x: 1.0,
             scale_y: 1.0,

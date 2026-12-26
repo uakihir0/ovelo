@@ -1288,6 +1288,21 @@ fn drawable_for_res_pkg_inner(vm: &mut Vm, res_id: u32, pkg: Option<&str>) -> V 
                         || desc == "Landroid/graphics/drawable/RotateDrawable;"
                     {
                         if let V::Ref(dh) = d {
+                            // `<inset>` margins ride the drawable object —
+                            // the host background lane shrinks its paint
+                            // box by exactly these (cont.10541l). Packed
+                            // 16-bit lanes into one pseudo key.
+                            if desc == "Landroid/graphics/drawable/InsetDrawable;" {
+                                if let Some(rv) = rctx_pkg(vm, pkg) {
+                                    if let Some((il, it, ir, ib)) = drawable_insets(rv, res_id) {
+                                        let packed = ((il as i64 & 0xffff) << 48)
+                                            | ((it as i64 & 0xffff) << 32)
+                                            | ((ir as i64 & 0xffff) << 16)
+                                            | (ib as i64 & 0xffff);
+                                        pseudo_set(vm, dh, P_INSET_PACKED, V::I64(packed));
+                                    }
+                                }
+                            }
                             let child_ref: Option<u32> = rctx_pkg(vm, pkg).and_then(|rv| {
                                 let els = rv.res.document(res_id)?;
                                 let root = els.iter().find(|e| e.depth == 0)?;
@@ -2434,6 +2449,67 @@ pub(crate) fn drawable_shape_kind(rv: RCtx<'_>, res_id: u32) -> Option<i32> {
 /// overrides are rare enough that the max of them would still be a
 /// guess. Returns None when no shape anywhere in the chain declares
 /// one, so callers can tell "no corners" apart from "not a shape".
+/// `<inset>` drawable margins `(left, top, right, bottom)` in px —
+/// compile-time static mining mirroring [`drawable_shape_corners`].
+/// appcompat's abc_btn_default_mtrl_shape (the legacy material button
+/// background on every pre-material3 app) insets its rounded-rect by
+/// 4dp/6dp for the elevation-shadow margin; drawing the shape into the
+/// full view bounds overpaints exactly that margin (cont.10541l).
+/// Packed `<inset>` margins on inflated InsetDrawable objects:
+/// 16 bits each of left/top/right/bottom in one I64 pseudo lane.
+pub(crate) const P_INSET_PACKED: u32 = u32::MAX - 1004;
+
+pub(crate) fn drawable_insets(rv: RCtx<'_>, res_id: u32) -> Option<(i32, i32, i32, i32)> {
+    if rv.depth >= 16 {
+        return None;
+    }
+    let els = rv.res.document(res_id)?;
+    let root = els.iter().find(|e| e.depth == 0)?;
+    if root.name == "inset" {
+        let l = xml_dimen_attr(rv, root, "insetLeft").unwrap_or(0.0);
+        let t = xml_dimen_attr(rv, root, "insetTop").unwrap_or(0.0);
+        let r = xml_dimen_attr(rv, root, "insetRight").unwrap_or(0.0);
+        let b = xml_dimen_attr(rv, root, "insetBottom").unwrap_or(0.0);
+        return Some((l.round() as i32, t.round() as i32, r.round() as i32, b.round() as i32));
+    }
+    // Ripple/selector indirection: recurse into the non-mask default
+    // item's referenced drawable, mirroring the corners scan.
+    for el in els.iter() {
+        if el.name != "item" {
+            continue;
+        }
+        let is_mask = el.attrs.iter().any(|a| {
+            a.name == "id"
+                && matches!(&a.value, Value::Reference(r) if *r == 0x0102_002e)
+                || a.name == "id"
+                    && matches!(&a.value, Value::Other { data, .. } if *data == 0x0102_002e)
+        });
+        if is_mask {
+            continue;
+        }
+        let stated = el.attrs.iter().any(|a| {
+            a.name.starts_with("state_")
+                && !(a.name == "state_enabled"
+                    && matches!(a.value, Value::Bool(true) | Value::Int(1)))
+        });
+        if stated {
+            continue;
+        }
+        if let Some(Value::Reference(child)) = el.android("drawable") {
+            if let Some(ins) = drawable_insets(
+                RCtx {
+                    depth: rv.depth + 1,
+                    ..rv
+                },
+                *child,
+            ) {
+                return Some(ins);
+            }
+        }
+    }
+    None
+}
+
 pub(crate) fn drawable_shape_corners(rv: RCtx<'_>, res_id: u32) -> Option<i32> {
     if rv.depth >= 16 {
         return None;
