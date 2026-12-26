@@ -78352,3 +78352,29 @@ entry_value picked the right config before trusting that decode. Lane:
 verify runtime application of DynamicColors in catima with a probe,
 then implement/repair the overlay application chain. Shared impact: all
 M3 dynamic-color apps.
+
+## cont.10542c — framework default palette decodes the accent relationships; oracle hue-309 artifact is NOT explained by +60 rotation
+
+HCT decode of the android-12.1 default system colors (framework
+colors.xml — these are what the default-seed device ships): accent1 hue
+~232 chroma 39@tone40 (cam16-clamped at light tones), accent2 SAME hue
+chroma 16 (spec-conformant), accent3 hue ~294 — rotation +62 ≈ +60
+CONFIRMED for the framework palette generation. But the oracle artifact
+(math E1C8F8) measures hue 309 chroma 28 tone 84 for seed hue 269 —
++60 would give 329, and cam16 chroma reduction cannot shift hue by 20°.
+Either the artifact is not an accent3 role at all or some other role
+mapping is in play. Oracle measurements confirmed exactly meanwhile:
+catima FAB #B9CBFF = Hct(269.5, 32.0, 82.0) — accent1 chroma32 —
+and txt #4C5E8B = Hct(269.1, 31.9, 40.3) — tone 40 chroma 32. FAB tone
+82 matches NO standard m3 role tone (accent1_200=tone80=#B3C6F9 buckets
+differently) — open question whether the FAB carries an elevation tint
+overlay or a different role.
+
+## cont.10542d — neutral1 reseeded to spec-exact chroma 4
+
+Framework default validation (android-12.1 colors.xml decoded):
+neutral1 chroma 4.3 ≈ spec 4, neutral2 chroma 8.0 ≈ spec 8 — the
+suffix→tone mapping 100-N/10 confirmed against measured default tones.
+neutral2 was already byte-exact against Hct(269,8,tone); neutral1 was
+1-3 units too blue — reseeded all ten mid tones to Hct(269,4,tone) from
+the validated material-color-utilities pipeline.
