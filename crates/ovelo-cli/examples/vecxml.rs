@@ -6,7 +6,7 @@ fn main() {
     let res = ovelo_dexrt::res::ApkResources::open(bytes).expect("open");
     if let Some(els) = res.document(id) {
         for el in els.iter().take(8) {
-            let attrs: Vec<String> = el.attrs.iter().map(|(n,v)| format!("{n}={v:?}")).collect();
+            let attrs: Vec<String> = el.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect();
             println!("d{} {} {}", el.depth, el.name, attrs.join(" "));
         }
     } else { println!("no document"); }
