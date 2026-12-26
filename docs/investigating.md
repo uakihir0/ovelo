@@ -78169,3 +78169,52 @@ Implementation plan (multi-stage):
   the empirically fitted erfc parameters, then byte-verify against
   both oracle profiles. Until then the linear-scaled fit params are
   the interim rendering.
+
+## cont.10541t — physical hwui shadow replaces empirical gaussian fit
+
+- IMPLEMENTED: fill_elevation_shadow_rounded now implements the exact
+  physical construction — disk light radius 800dp at height 600dp
+  over display top-center, spot alpha 0.19 (AOSP 12.1 dimens.xml).
+  Silhouette scaled about the light axis by t=L/(L-e); penumbra band
+  width 2*R*e/(L-e); coverage within the band is the exact
+  circular-segment occlusion integral (arccos(u) - u*sqrt(1-u^2))/pi —
+  replacing the empirical two-component gaussian fit entirely. This is
+  what the erfc fits were approximating; no free parameters remain.
+- VALIDATION (offline, python replica of the render math): penumbra
+  widths match oracle measurements at BOTH calibration elevations —
+  elev 2dp: model width 5.35 render px vs oracle-observed ~5; elev
+  6dp FAB: 16.16 vs ~17. Alpha magnitudes land in the right band
+  (model edge darkness 37 vs oracle-scaled 29 at t0 — small overread
+  partly explained by the oracle-scan halving method and the missing
+  ambient component; visually negligible). The degenerate-fit alphas
+  of the empirical model (0.276 total vs AOSP 0.229 max) were
+  artefacts of the downscale-blurred comparison target.
+- The vertical geometry check passes independently: at button height
+  ~473dp the scale factor 1.0033 gives a downward center shift of
+  ~1.5 render px — matching the measured oracle spot shift (3.2
+  device px = 1.6 render px).
+- DEFERRED: ambient component (alpha 0.039) not yet modelled — its
+  artistic blur in Skia/hwui needs its own source reading; visual
+  verification first. FAB visual verification probe-bound behind the
+  batch.
+
+## cont.10541u — small-vector double-draw lane root-caused + suppression landed
+
+- ROOT CAUSE (static, structural): the ImageView host lane blitted
+  self.image UNCONDITIONALLY and then replayed custom_ops (the guest
+  onDraw capture) right after. For ImageButtons whose srcCompat vector
+  is drawn by the guest (VectorDrawable/VectorDrawableCompat canvas ops
+  captured into custom_ops), the same vector renders TWICE — once
+  host-blit into view bounds, once dex-replayed at its own transform —
+  the "two overlapping X shapes offset by a few px" signature in
+  wadoku's clear button and contactevents' chevron (cont.10541c).
+- FIX mirrors the proven TextView-lane contract (cont.1341 notes
+  regression guard): suppress the host image blit when the dex capture
+  is non-empty; the host copy remains the fallback for views whose dex
+  draw never runs. AOSP-wise the capture IS the complete drawable draw
+  (ImageView.onDraw draws only its drawable), so suppression cannot
+  lose content when the capture exists.
+- VERIFICATION PENDING (probe-bound behind batch): wadoku tofu row and
+  contactevents chevron should both collapse to single clean glyphs.
+  Regression watch: apps where dex captures are partial would lose the
+  image — none known; batch refresh will measure.

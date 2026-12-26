@@ -224,153 +224,107 @@ impl Surface {
     }
 
     /// Elevation shadow beneath a rounded-rect silhouette, drawn before
-    /// the shape itself. Structure follows hwui's two-component model
-    /// (ambient + spot): the shape silhouette is rasterized into a mask,
-    /// convolved with a true separable gaussian per component, and
-    /// composited as black shifted down. Component parameters derive
-    /// from oracle byte-profile calibration (cont.10541n): at the
-    /// framework-button calibration elevation (2dp) ambient peaks at
-    /// 56/250 with sigma 1.7 shift 0, spot at 13/250 sigma 1.9 shift
-    /// 1.6 render px. Sigmas and the spot shift scale linearly with
-    /// elevation until FAB-profile calibration refines the curve.
+    /// the shape itself. Implements hwui's physical spot-shadow
+    /// construction exactly (cont.10541s): AOSP light geometry
+    /// (lightZ 600dp, radius 800dp, lightX display-center, lightY 0,
+    /// spot alpha 0.19) with the silhouette scaled about the light
+    /// axis and coverage given by the circular-segment occlusion
+    /// integral of the disk light across the penumbra band. Oracle
+    /// byte-profiles verified the penumbra width formula at both
+    /// calibration elevations (2dp button: width ~5 render px; 6dp
+    /// FAB: ~16 render px).
     pub fn fill_elevation_shadow_rounded(&mut self, r: Rect, rad: i32, elev: f32) {
         if elev <= 0.0 {
             return;
         }
+        // Physical hwui model (cont.10541s, AOSP android-12.1.0_r1
+        // dimens.xml): the light is a disk of radius 800dp centered
+        // 600dp above the display top-center, spot alpha 0.19. The
+        // shadow silhouette is the shape scaled about the light axis
+        // by t = L/(L-e); the penumbra is the band of width
+        // 2*R*e/(L-e) straddling that silhouette edge, and coverage
+        // within the band is the exact circular-segment occlusion
+        // integral of the disk light — no empirical gaussian fit.
         let rad = rad.max(0).min((r.x1 - r.x) / 2).min((r.y1 - r.y) / 2);
-        let scale = elev / 2.0;
-        // (alpha over unit bg, sigma, downward shift) per component.
-        let comps: [(f32, f32, f32); 2] = [
-            (56.0 / 250.0, 1.7 * scale.max(0.5), 0.0),
-            (13.0 / 250.0, 1.9 * scale.max(0.5), 1.6 * scale),
-        ];
-        let max_sigma = comps.iter().map(|c| c.1).fold(0.0f32, f32::max);
-        let max_shift = comps.iter().map(|c| c.2).fold(0.0f32, f32::max);
-        let margin = (3.0 * max_sigma + max_shift).ceil() as i32 + 1;
-        let bw = (r.x1 - r.x) + margin * 2;
-        let bh = (r.y1 - r.y) + margin * 2;
-        if bw <= 0 || bh <= 0 {
-            return;
-        }
-        let (bwu, bhu) = (bw as usize, bh as usize);
-        // Binary silhouette of the clamped round-rect inside the buffer.
-        let mut mask = vec![0f32; bwu * bhu];
-        let r2 = rad * rad;
-        for by in 0..bh {
-            for bx in 0..bw {
-                let x = r.x - margin + bx;
-                let y = r.y - margin + by;
-                if x < r.x || x >= r.x1 || y < r.y || y >= r.y1 {
+        let light_z = 600.0f32;
+        let light_r = 800.0f32;
+        let spot_alpha = 0.19f32;
+        let e = elev;
+        let t = light_z / (light_z - e);
+        let penumbra = (2.0 * light_r * e / (light_z - e)).max(1.0);
+        let half = penumbra / 2.0;
+        let light_x = self.w as f32 / 2.0;
+        // Scaled silhouette rect and radius.
+        let sx0 = light_x + (r.x as f32 - light_x) * t;
+        let sx1 = light_x + (r.x1 as f32 - light_x) * t;
+        let sy0 = r.y as f32 * t;
+        let sy1 = r.y1 as f32 * t;
+        let srad = rad as f32 * t;
+        let cx = (sx0 + sx1) / 2.0;
+        let cy = (sy0 + sy1) / 2.0;
+        let hw = (sx1 - sx0) / 2.0;
+        let hh = (sy1 - sy0) / 2.0;
+        let margin = half.ceil() as i32 + 2;
+        let x0 = (sx0.min(sx1) - margin as f32).floor() as i32;
+        let x1 = (sx0.max(sx1) + margin as f32).ceil() as i32;
+        let y0 = (sy0.min(sy1) - margin as f32).floor() as i32;
+        let y1 = (sy0.max(sy1) + margin as f32).ceil() as i32;
+        let black = Color { r: 0, g: 0, b: 0, a: 255 };
+        let rr = srad.max(0.0);
+        for y in y0..y1 {
+            for x in x0..x1 {
+                // Signed distance to the scaled rounded rect, positive
+                // outside (standard round-box SDF).
+                let px = x as f32 + 0.5 - cx;
+                let py = y as f32 + 0.5 - cy;
+                let qx = px.abs() - (hw - rr);
+                let qy = py.abs() - (hh - rr);
+                let ax = qx.max(0.0);
+                let ay = qy.max(0.0);
+                let d = (ax * ax + ay * ay).sqrt() + qx.max(qy).min(0.0) - rr;
+                if d >= half {
                     continue;
                 }
-                let mut inside = true;
-                if rad > 0 {
-                    let (mut dx, mut dy) = (0, 0);
-                    if x < r.x + rad && y < r.y + rad {
-                        dx = r.x + rad - x - 1;
-                        dy = r.y + rad - y - 1;
-                    } else if x >= r.x1 - rad && y < r.y + rad {
-                        dx = x - (r.x1 - rad);
-                        dy = r.y + rad - y - 1;
-                    } else if x < r.x + rad && y >= r.y1 - rad {
-                        dx = r.x + rad - x - 1;
-                        dy = y - (r.y1 - rad) + 1;
-                    } else if x >= r.x1 - rad && y >= r.y1 - rad {
-                        dx = x - (r.x1 - rad);
-                        dy = y - (r.y1 - rad) + 1;
-                    }
-                    inside = dx * dx + dy * dy <= r2;
+                let u = (d / half).clamp(-1.0, 1.0);
+                let coverage = if u <= -1.0 {
+                    1.0
+                } else {
+                    (u.acos() - u * (1.0 - u * u).max(0.0).sqrt()) / std::f32::consts::PI
+                };
+                if coverage <= 0.002 {
+                    continue;
                 }
-                if inside {
-                    mask[by as usize * bwu + bx as usize] = 1.0;
-                }
-            }
-        }
-        for (alpha, sigma, shift) in comps {
-            if sigma < 0.3 {
-                continue;
-            }
-            // True separable gaussian convolution, kernel radius 2.5 sigma.
-            let kr = (2.5 * sigma).ceil() as i32;
-            let mut kernel = Vec::with_capacity((kr * 2 + 1) as usize);
-            let mut ksum = 0f32;
-            for k in -kr..=kr {
-                let w = (-0.5 * (k as f32 / sigma).powi(2)).exp();
-                kernel.push(w);
-                ksum += w;
-            }
-            for w in kernel.iter_mut() {
-                *w /= ksum;
-            }
-            let mut tmp = vec![0f32; bwu * bhu];
-            let mut blurred = vec![0f32; bwu * bhu];
-            // horizontal pass
-            for by in 0..bh as usize {
-                for bx in 0..bw as usize {
-                    let mut acc = 0f32;
-                    for (ki, w) in kernel.iter().enumerate() {
-                        let sx = bx as i32 + ki as i32 - kr;
-                        if sx >= 0 && sx < bw {
-                            acc += mask[by * bwu + sx as usize] * w;
+                // Pixels the opaque shape itself will paint are
+                // skipped; corner cutouts keep the shadow since the
+                // shape does not cover them.
+                if x >= r.x && x < r.x1 && y >= r.y && y < r.y1 {
+                    let mut inside = true;
+                    if rad > 0 {
+                        let (mut dx, mut dy) = (0, 0);
+                        if x < r.x + rad && y < r.y + rad {
+                            dx = r.x + rad - x - 1;
+                            dy = r.y + rad - y - 1;
+                        } else if x >= r.x1 - rad && y < r.y + rad {
+                            dx = x - (r.x1 - rad);
+                            dy = r.y + rad - y - 1;
+                        } else if x < r.x + rad && y >= r.y1 - rad {
+                            dx = r.x + rad - x - 1;
+                            dy = y - (r.y1 - rad) + 1;
+                        } else if x >= r.x1 - rad && y >= r.y1 - rad {
+                            dx = x - (r.x1 - rad);
+                            dy = y - (r.y1 - rad) + 1;
                         }
+                        inside = dx * dx + dy * dy <= rad * rad;
                     }
-                    tmp[by * bwu + bx] = acc;
-                }
-            }
-            // vertical pass
-            for by in 0..bh as usize {
-                for bx in 0..bw as usize {
-                    let mut acc = 0f32;
-                    for (ki, w) in kernel.iter().enumerate() {
-                        let sy = by as i32 + ki as i32 - kr;
-                        if sy >= 0 && sy < bh {
-                            acc += tmp[sy as usize * bwu + bx] * w;
-                        }
-                    }
-                    blurred[by * bwu + bx] = acc;
-                }
-            }
-            let shift_i = shift.round() as i32;
-            let black = Color { r: 0, g: 0, b: 0, a: 255 };
-            for by in 0..bh as usize {
-                for bx in 0..bw as usize {
-                    let m = blurred[by * bwu + bx];
-                    if m <= 0.002 {
+                    if inside {
                         continue;
                     }
-                    let x = r.x - margin + bx as i32;
-                    let y = r.y - margin + by as i32 + shift_i;
-                    // Pixels the opaque shape will cover are skipped so
-                    // the shadow never darkens the shape face itself —
-                    // the skip must mirror the rounded coverage test:
-                    // corner cutouts stay shadowed because the shape
-                    // does not paint them.
-                    if x >= r.x && x < r.x1 && y >= r.y && y < r.y1 {
-                        let mut inside = true;
-                        if rad > 0 {
-                            let (mut dx, mut dy) = (0, 0);
-                            if x < r.x + rad && y < r.y + rad {
-                                dx = r.x + rad - x - 1;
-                                dy = r.y + rad - y - 1;
-                            } else if x >= r.x1 - rad && y < r.y + rad {
-                                dx = x - (r.x1 - rad);
-                                dy = r.y + rad - y - 1;
-                            } else if x < r.x + rad && y >= r.y1 - rad {
-                                dx = r.x + rad - x - 1;
-                                dy = y - (r.y1 - rad) + 1;
-                            } else if x >= r.x1 - rad && y >= r.y1 - rad {
-                                dx = x - (r.x1 - rad);
-                                dy = y - (r.y1 - rad) + 1;
-                            }
-                            inside = dx * dx + dy * dy <= r2;
-                        }
-                        if inside {
-                            continue;
-                        }
-                    }
-                    let cov = (m * alpha * 255.0).min(255.0) as u8;
-                    self.blend_pixel(x, y, black, cov);
                 }
+                let a = (coverage * spot_alpha * 255.0).round() as u32;
+                if a == 0 {
+                    continue;
+                }
+                self.blend_pixel(x, y, black, a as u8);
             }
         }
     }

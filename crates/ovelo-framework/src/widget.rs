@@ -417,6 +417,15 @@ impl Drawable for View {
                 );
             }
         }
+        // cont.10541u: when the guest's onDraw capture is non-empty
+        // the vector/vector-compat content was already recorded into
+        // custom_ops and replays below — the host blit of the same
+        // image is a duplicate a few px offset (wadoku's clear-X and
+        // contactevents' chevron rendered as overlapping pairs). The
+        // host copy is the fallback for views whose dex draw never
+        // runs (same contract as the TextView lane's dex_drew).
+        let dex_drew_img = self.custom_ops.as_ref().is_some_and(|ops| !ops.is_empty());
+        if !dex_drew_img {
         if let Some((iw, ih, px)) = &self.image {
             let (pl, pt, pr, pb) = self.padding;
             let cw = (s.w - pl - pr).max(0);
@@ -459,6 +468,7 @@ impl Drawable for View {
                     px,
                 );
             }
+        }
         }
         if let Some(ops) = self.custom_ops.clone() {
             // Guest `onDraw` ops are view-local — translate into the
