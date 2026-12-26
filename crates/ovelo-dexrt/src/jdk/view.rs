@@ -31230,6 +31230,12 @@ fn ensure_legacy_action_chrome(vm: &mut Vm, activity: u32, ab: u32, bar_width: i
             && pseudo_get(vm, h, P_ACTIONBAR_ACTIVITY) == Some(V::Ref(activity))
             && pseudo_get(vm, h, super::android::P_AB_DISPLAYOPTS).map(i32v).unwrap_or(0) & 4 != 0
     });
+    if std::env::var("OVELO_WGTDBG").is_ok() {
+        eprintln!(
+            "[wgtdbg] legacy-chrome ab=h{ab} nav_icon={} home_up={home_up}",
+            nav_icon.is_some()
+        );
+    }
     let show_nav = nav_icon.is_some() || home_up;
     if !show_nav {
         if let Some(V::Ref(nav)) = pseudo_get(vm, ab, P_AB_NAV_VIEW) {
