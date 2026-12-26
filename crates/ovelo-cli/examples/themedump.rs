@@ -10,14 +10,14 @@ fn main() {
             for _ in 0..8 {
                 let Some(st) = cur else { break };
                 if let Some((p, items)) = res.styles_dbg(st) {
-                    println!(" chain {st:#x} parent={}", p.map(|x| format!("{x:#x}")).unwrap_or("-".into()));
+                    println!(" chain {st:#x} parent={p:#x}");
                     for (a, ev) in &items {
                         let an = res.attr_name(*a).unwrap_or("?");
                         if an.contains("olor") {
                             println!("   {an} dt={:#x} data={:#x}", ev.data_type, ev.data);
                         }
                     }
-                    cur = p;
+                    cur = if p != 0 { Some(p) } else { None };
                 } else { break }
             }
         }
