@@ -78753,3 +78753,21 @@ implementation was designed but the visual delta is minor; dark-scheme
 tone SELECTION happens in dex logic which is already correct. Parked
 pending evidence of a real app visibly affected. Oracle regression
 batch (97 apps) running against the A17 reseed before further breadth.
+
+cont.10542w — input-script silent-skip erratum + breadth verification:
+the OVELO_INPUT_SCRIPT line format is `<ms> <cmd> <args>` with ms
+cumulative; lines beginning with the command word (`tap x y`) fail the
+leading-u128 parse and are SILENTLY skipped. An entire verification
+round this window (reddinator/local1st.files/chubbyclick "touch does
+not respond" conclusions) was invalid evidence — with correct scripts,
+ALL THREE respond (reddinator scrolls + opens post viewer;
+local1st.files expands folders in place; chubbyclick reacts). Those
+three were already counted — the genuine NEW verification is
+Battery Temperature (count 594): live 30.0°C sensor readout + text-size
+incrementer responding 100→101→102 across sequential taps. Also
+learned: `key back` may exit the app entirely, making post-back hashes
+identical across apps (the exit screen) — within-app navigation
+verification needs app-specific targets. Count discipline reconfirmed:
+grep compat.md before incrementing (reddinator=77, local1st=347/512,
+chubbyclick, soundtree, matrixrain, chompass, usagedirectplus all
+already counted — the sweep iterates ALL installed packages).
