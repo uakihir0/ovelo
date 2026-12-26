@@ -78502,3 +78502,20 @@ value nor explainable by version skew; hypotheses: runtime dynamic
 generation inside Robolectric with a different tone mapping, or an
 elevation/surface-tint blend on the container. Parked: the residual is
 small vs the remaining structural diffs (Compose headline size).
+
+## cont.10542i-3 — reseed REVERTED: oracle renders generated dynamic tones
+
+The android-14 byte-exact reseed (788e209c1) was REVERTED (ce371d77a)
+after empirical oracle evidence: calculator's oracle actionbar measures
+exactly #EEF0FF — the MCU-pipeline accent1_50 purple-family tone the
+reseed had replaced with the AOSP static cyan #E0F3FF. Although the
+oracle's own framework colors.xml carries the cyan values statically
+(67/67 entries match android-14), apksim/Robolectric does not render
+them for dynamic-themed apps: the dynamic color system generates the
+tonal palette at runtime (purple m3 baseline family), and the static
+cyan accents are vestigial fallbacks. The MCU-generated seeds were the
+empirically correct oracle match. Lesson: validate framework color
+decisions against oracle PIXELS, not static resource correctness —
+the oracle runtime is generative, not static, for dynamic roles.
+ovelo navbar in the same shot measured #141218 (dark) vs oracle
+#EEF0FF — a separate surface-role resolution defect under investigation.
