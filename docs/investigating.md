@@ -77870,3 +77870,17 @@ matches aosp-mirror android-16.0.0_r2 colors.xml exactly) — so the pink
 divergence is NOT a seed-value problem; candidates narrowed to
 elevation-overlay compositing differences or a resolution-reach defect
 in the compose surface color path. Lane re-scoped accordingly.
+
+### cont.10539c — SDK_INT oracle-alignment hazard
+
+ovelo reports Build.VERSION.SDK_INT=35 while the apksim oracle runs
+Android 17-generation framework code. Apps branching on SDK_INT (compose
+dynamicLightColorScheme31-vs-34 split, API-36+ feature gates) can take
+visibly different paths between ovelo and oracle purely from the
+reported level — a measurement-fidelity hazard independent of any real
+defect. OVELO_SDK_INT override exists for probing; postbatch includes a
+math probe at SDK 37 testing whether the tonal divergence is an
+SDK-gated path artifact rather than a resolution defect. Oracle-measured
+regression evidence: partyup +2.89 (22.09→24.98) is span-lane wrapping
+noise (missing html spans change line breaking), not appearance-chain
+damage — the crash-free text content and layout are unchanged.
