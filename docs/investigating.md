@@ -78715,3 +78715,11 @@ consumeStableInsets/consumeDisplayCutout copy the system-window values
 faithfully. The pre-existing census test pinning the deviation
 ("consume returns receiver") was updated to pin the AOSP truth; 3742
 green.
+
+cont.10542t — builder/consume pipeline verification (ftpclient/catima):
+ftpclient 1.20→1.13 (the insets-dispatch regression is mostly
+recovered; pre-insets baseline was 1.05 — the residual delta is within
+boot variance or the minor remaining consumption-order gap). catima
+2.81 unchanged — its residual is the typography/FAB lanes, not the
+insets copy pipeline. No regressions observed from the copy-pipeline
+fidelity fixes.
