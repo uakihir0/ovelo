@@ -77803,3 +77803,53 @@ grade (width match 62px vs oracle 63px documented in cont.10537).
 Verification: pixel-level on vibrato before commit (heading crop
 measured) — full runtime re-verification queued behind the 97-app
 revalidation batch. Tests 3730 green.
+
+### cont.10539 — oracle generation correction + dynamic tonal palette lane narrowed
+
+CRITICAL correction: apksim 0.103.0 runs android-all-instrumented-**17**
+(robolectric 16653203, Android 16/17-generation framework), NOT the
+API-32 generation of the robolectric 12.1 arsc extracted earlier. The
+12.1 extraction remains valid AOSP truth for ids/parents (public ids are
+generation-stable), but framework VALUES that moved across generations
+must be oracle-verified before trusting either source. Android-17 arsc
+uses a restructured TYPE-chunk layout (hsz=84, no new chunk types
+visible — 4210 TYPE / 22 TYPE_SPEC / standard structure) whose entry
+encoding resisted quick parsing; extraction deferred.
+
+Dynamic tonal palette lane measured evidence (math keypad): oracle
+tones #E0C7F7 (primary-container role) / #DCE2F9 (secondary) vs ovelo
+#FDD7FA. The oracle tones are NOT the M3 static baseline (#EADDFF) —
+they are dynamic-generation tones, so apksim resolves system_accent
+through some effective seed. ovelo's own pink matches NEITHER —
+resolution isn't even reaching the (bluish) accent seeds, a separate
+resolution defect on top of the seed-value question. No HCT/tonal
+machinery exists in ovelo yet; lane scope: (1) fix resolution reach,
+(2) extract apksim's effective accent table — cheapest path is
+measurement from oracle shots since no probe app exists for tone
+tables, (3) decide seed policy by evidence.
+
+Cross-generation id collision documented (memory): 0x010600a2 is
+internal btn_colored_text_material in API-32 but public
+system_outline_dark in API-33+ — framework-internal references must
+never be seeded numerically when the literal resolved truth suffices;
+applied in the colored-button white-text seed (a9ab0e950).
+
+redreader borderless lane root-caused statically (3b561378c): XML
+`style="?attr/borderlessButtonStyle"` loses its TYPE_ATTRIBUTE byte in
+attr_v flattening; consumers pushed the attr id as a style id. Fixed
+by type-table discrimination in xml_style_resolved, wired into the
+caps and shape-radius chains, resolve_xml_style unified onto the same
+helper (8bb0f3837). Runtime verification queued post-batch.
+
+Framework button chain completion (cdc967fa1): Widget.Material.Button
+gains API-32 truth items — gravity center, minWidth 88dp, minHeight
+48dp — flowing through the existing ctor_style_value cascade into
+measurement. Buttons with short labels measure no narrower than the
+AOSP touch-target floor.
+
+Spurious actionbar back-arrow lane corroborated twice (painlessmesh +
+wadoku — shared, not one-off). Neither app's dex calls
+setDisplayHomeAsUpEnabled/setDisplayOptions/setNavigationIcon
+(findcall-scanned, multidex-inclusive). legacy-chrome instrumentation
+committed (687a78b08) logs nav_icon vs home_up branch; single probe
+post-batch decides the branch.
