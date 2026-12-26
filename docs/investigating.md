@@ -77884,3 +77884,38 @@ SDK-gated path artifact rather than a resolution defect. Oracle-measured
 regression evidence: partyup +2.89 (22.09→24.98) is span-lane wrapping
 noise (missing html spans change line breaking), not appearance-chain
 damage — the crash-free text content and layout are unchanged.
+
+### cont.10540 — draw/measure text-size unification lands; vibrato at rasterization-noise distance
+
+Root cause of the long-standing vibrato 22sp defect: the widget text
+DRAW path (dex_view_info) resolved sizes only from P_TSIZE and the raw
+textSize attribute, while the MEASURE path walks the full textAppearance
+chain — the heading measured at 22px of layout space but drew at the
+small default. WGTDBG instrumentation (xml-appear-size px=22 hits)
+proved the resolution itself healthy and isolated the consumer split.
+Fix: draw path now shares view_text_size; the widget-style fallback
+lost its P_TSIZE memo write so the resolution stays immutable-VM
+compatible (34b570465, tests 3735 green).
+
+Verification with the correct rever.sh metric (grayscale histogram,
+not the ad-hoc per-channel sum that produced a false regression alarm):
+wadoku 1.42% / killcamera 0.69% / redreader 11.88% / painlessmesh 3.61%
+/ memento 7.08% — all identical to pre-fix, zero regressions. vibrato
+heading now renders at oracle size (bbox 98x15 both sides, x-offset
+identical at 13, y-offset 2px); total diff 0.85% concentrated in the
+statusbar/toolbar rasterization band, the heading antialiasing band,
+and the FAB elevation-shadow region. Not counted under the strict
+standard: remaining real deviations are the 2px heading vertical
+offset and the missing FAB elevation shadow — both narrow lanes.
+
+killcamera title-color lane evidence: the black actionbar title is a
+dex-inflated android.support.v7 (pre-androidx) Toolbar title with
+P_TCOLOR=0xde000000 set BY THE DEX — the v7 machinery resolved
+textColorPrimary through the light base theme instead of the dark
+actionbar overlay (chain log: cur=0x1010036 data=0xde000000
+theme=0x7f0800a3). This is the context-theme-overlay lane, now the
+sole blocker of a near-perfect (0.69%) app.
+
+passandroid functional defect: the app itself crashes in ovelo and
+renders its ACRA crash-report dialog correctly — a real guest
+exception to isolate, not a rendering problem.
