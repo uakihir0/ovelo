@@ -25483,11 +25483,27 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
                 };
                 Some(Some(resources_assets(vm, res)))
             }
-            "getSystem" | "newTheme" => Some(Some(host(
+            "getSystem" => Some(Some(host(
                 vm,
                 "Landroid/content/res/Resources;",
                 HostState::Empty,
             ))),
+            "newTheme" => {
+                // Resources.newTheme() answers a Resources$Theme object,
+                // not another Resources — the wrong-class object silently
+                // dropped every theme-method dispatch on it
+                // (applyStyle/setTo resolution lanes keyed by class
+                // never matched, cont.10541). The theme is ownerless by
+                // AOSP contract — v7 ContextThemeWrapper builds its
+                // overlay theme exactly this way — but it IS backed by
+                // the receiver's resources for Theme.getResources().
+                let t = host(vm, "Landroid/content/res/Resources$Theme;", HostState::Empty);
+                if let (V::Ref(th), Some(V::Ref(res))) = (t, args.first().copied()) {
+                    const P_THEME_RES: u32 = u32::MAX - 940;
+                    crate::jdk::pseudo_set(vm, th, P_THEME_RES, V::Ref(res));
+                }
+                Some(Some(t))
+            }
             "obtainTypedArray" => {
                 let id = i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32;
                 let vals: Vec<V> = resources_for_args(vm, args)
