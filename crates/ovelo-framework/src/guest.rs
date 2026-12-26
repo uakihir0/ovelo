@@ -2720,30 +2720,20 @@ impl GuestUi {
         let bar_argb = |argb: u32| {
             (argb >> 24 != 0).then(|| Color::srgb((argb >> 16) as u8, (argb >> 8) as u8, argb as u8))
         };
-        // Legacy actionbar decors own the top of the window — painting
-        // the status strip there would cover the action bar, and their
-        // content still reaches the window edges.
-        let chrome_bars = vm.legacy_actionbar_decor(activity).is_none();
         // A runtime `setStatusBarColor`/`setNavigationBarColor` call
         // outranks the theme attribute; `None` falls through to the
         // theme chain.
-        self.root.status_bar = if chrome_bars {
-            vm.status_bar_color
-                .or_else(|| ovelo_dexrt::theme_color_apk(vm, 0x0101_0451))
-                .or_else(|| ovelo_dexrt::theme_color_named(vm, "colorPrimaryDark"))
-                .or(Some(0xff00_0000))
-                .and_then(bar_argb)
-        } else {
-            None
-        };
-        self.root.nav_bar = if chrome_bars {
-            vm.nav_bar_color
-                .or_else(|| ovelo_dexrt::theme_color_apk(vm, 0x0101_0452))
-                .or(Some(0xff00_0000))
-                .and_then(bar_argb)
-        } else {
-            None
-        };
+        self.root.status_bar = vm
+            .status_bar_color
+            .or_else(|| ovelo_dexrt::theme_color_apk(vm, 0x0101_0451))
+            .or_else(|| ovelo_dexrt::theme_color_named(vm, "colorPrimaryDark"))
+            .or(Some(0xff00_0000))
+            .and_then(bar_argb);
+        self.root.nav_bar = vm
+            .nav_bar_color
+            .or_else(|| ovelo_dexrt::theme_color_apk(vm, 0x0101_0452))
+            .or(Some(0xff00_0000))
+            .and_then(bar_argb);
         // Dialogs/popups are separate windows in Android: composite
         // their independent roots as overlay layers above the
         // materialized content, positioned absolutely.

@@ -13203,7 +13203,12 @@ pub(crate) fn call(
             // the inset because the render pass normalizes the content
             // root's frame to the window origin.
             let inset_target = if vm.decor_fits {
-                vm.activity_content(vm.current_activity()) == Some(this)
+                // Legacy actionbar decors position their content frame
+                // below the strip+bar directly (sync_legacy_action_bar_
+                // frames) — padding the dex root inside it would
+                // double-inset.
+                vm.legacy_actionbar_decor(vm.current_activity()).is_none()
+                    && vm.activity_content(vm.current_activity()) == Some(this)
             } else {
                 // Edge-to-edge: the OUTERMOST fitsSystemWindows view
                 // consumes the insets — in AOSP a consuming parent's
@@ -30777,20 +30782,24 @@ pub(crate) fn sync_legacy_action_bar_frames(vm: &mut Vm, decor: u32, w: i32, h: 
         let V::Ref(ch) = c else { continue };
         match pseudo_get(vm, ch, P_VIEW_ID) {
             Some(V::I32(id)) if id == ANDROID_ID_ACTION_BAR => {
-                frame_set(vm, ch, 0, 0, w, 56);
+                // Below the 24px status strip exactly like truth (oracle
+                // wadoku/memento: the action bar occupies 24..80, never
+                // the window top) — the decor paints the strip above it.
+                frame_set(vm, ch, 0, 24, w, 80);
                 pseudo_set(vm, ch, P_LAYOUT_DONE, V::I32(1));
                 for b in children(vm, ch) {
                     if let V::Ref(bh) = b {
                         if pseudo_get(vm, bh, P_MENU_OVERFLOW_BUTTON).is_some() {
                             let width = pint(vm, bh, P_RIGHT) - pint(vm, bh, P_LEFT);
-                            frame_set(vm, bh, w - 4 - width, 6, w - 4, 50);
+                            frame_set(vm, bh, w - 4 - width, 30, w - 4, 74);
                             pseudo_set(vm, bh, P_LAYOUT_DONE, V::I32(1));
                         }
                     }
                 }
             }
             Some(V::I32(id)) if id == ANDROID_ID_CONTENT => {
-                frame_set(vm, ch, 0, 56, w, h);
+                // Content ends at the nav strip inset like modern decors.
+                frame_set(vm, ch, 0, 80, w, h - 24);
                 pseudo_set(vm, ch, P_LAYOUT_DONE, V::I32(1));
             }
             _ => {}
