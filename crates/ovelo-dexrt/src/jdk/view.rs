@@ -2999,6 +2999,17 @@ pub(crate) fn resolve_xml_style(vm: &Vm, sid: u32) -> u32 {
 /// app-namespace mirror — appcompat TextAppearances declare either
 /// depending on the library generation.
 fn apply_text_appearance(vm: &mut Vm, this: u32, sid: u32) {
+    apply_text_appearance_cx(vm, this, sid, None)
+}
+
+fn apply_text_appearance_cx(vm: &mut Vm, this: u32, sid: u32, cx: Option<u32>) {
+    // The legacy (Context, int) overload resolves against the passed
+    // context's theme — the v7 Toolbar title path wraps the action-bar
+    // overlay in exactly that context, and resolving against the bare
+    // view chain produced black titles on dark action bars (killcamera,
+    // cont.10540d). Overlay-first ordering: the passed context chain
+    // leads, the view chain supplies anything missing underneath.
+    let cx_chain: Vec<u32> = cx.map(|h| context_theme_chain(vm, h)).unwrap_or_default();
     pseudo_set(vm, this, u32::MAX - 5177, V::I32(sid as i32));
     if std::env::var("OVELO_WGTDBG").is_ok() {
         eprintln!("[wgtdbg] apply_text_appearance this={this} sid={sid:#x}");
@@ -3046,9 +3057,23 @@ fn apply_text_appearance(vm: &mut Vm, this: u32, sid: u32) {
             pseudo_set(vm, this, P_TSIZE, V::F32(px));
         }
     }
-    if let Some(c) = style_attr_color_themed(vm, this, sid, TEXT_COLOR_FW).or_else(|| {
+    let merged: Vec<u32> = if cx_chain.is_empty() {
+        view_theme_chain(vm, this)
+    } else {
+        let mut m = cx_chain.clone();
+        for t in view_theme_chain(vm, this) {
+            if !m.contains(&t) {
+                m.push(t);
+            }
+        }
+        m
+    };
+    let color_of = |vm: &Vm, attr: u32| {
+        style_attr_color_in_chain(vm, sid, attr, &merged)
+    };
+    if let Some(c) = color_of(vm, TEXT_COLOR_FW).or_else(|| {
         let aid = vm.apk_res.as_ref()?.attr_id_named("textColor")?;
-        style_attr_color_themed(vm, this, sid, aid)
+        color_of(vm, aid)
     }) {
         pseudo_set(vm, this, P_TCOLOR, V::I32(c));
         bump_invalid_seq(vm, this);
@@ -3114,6 +3139,11 @@ fn style_attr_color(vm: &Vm, style: u32, attr_id: u32) -> Option<i32> {
 /// actionbar overlay on device, which is what makes them white; the
 /// global theme lookup never sees the overlay (cont.10537).
 fn style_attr_color_themed(vm: &Vm, this: u32, style: u32, attr_id: u32) -> Option<i32> {
+    let chain = view_theme_chain(vm, this);
+    style_attr_color_in_chain(vm, style, attr_id, &chain)
+}
+
+fn style_attr_color_in_chain(vm: &Vm, style: u32, attr_id: u32, chain: &[u32]) -> Option<i32> {
     let res = vm.apk_res.as_ref()?;
     let ev = res.style_item(style, attr_id)?;
     if ev.data_type != 0x02 {
@@ -3122,11 +3152,10 @@ fn style_attr_color_themed(vm: &Vm, this: u32, style: u32, attr_id: u32) -> Opti
     // Chase the attr indirection through the view's theme chain — the
     // first theme in the chain carrying the attr wins, exactly like
     // ContextThemeWrapper overlay composition on device.
-    let chain = view_theme_chain(vm, this);
     let mut cur = ev.data;
     for _ in 0..8 {
         let mut hit = None;
-        for t in &chain {
+        for t in chain {
             if let Some(next) = res.style_item(*t, cur) {
                 hit = Some(next.clone());
                 break;
@@ -11509,7 +11538,14 @@ pub(crate) fn call(
                 .find(|v| (0x0101_0000..=0x7fff_ffff).contains(v))
                 .unwrap_or(0);
             if sid > 0 {
-                apply_text_appearance(vm, this, sid as u32);
+                let cx = args[1..]
+                    .iter()
+                    .copied()
+                    .find_map(|v| match v {
+                        V::Ref(h) if h != 0 => Some(h),
+                        _ => None,
+                    });
+                apply_text_appearance_cx(vm, this, sid as u32, cx);
             }
             Some(None)
         }
