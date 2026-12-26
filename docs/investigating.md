@@ -78723,3 +78723,23 @@ boot variance or the minor remaining consumption-order gap). catima
 2.81 unchanged — its residual is the typography/FAB lanes, not the
 insets copy pipeline. No regressions observed from the copy-pipeline
 fidelity fixes.
+
+cont.10542u — **Android 17 expressive palette reseed** (the math pink-keys
+lane, general: every dynamic-color compose/material3 app). Evidence
+chain: math keys rendered #FFD6FC vs oracle #E1C8F8; dex bytecode scan
+showed the app reads the entire framework dynamic color table
+(0x0106001d-0x010600dd) directly — compose-material3 dynamic scheme.
+apksim runs the Android 17 robolectric jar; AOSP android-17.0.0_r1
+colors.xml yields system_tertiary_container_light=#E1C8F8 — EXACTLY the
+oracle pixel (android-16 values were #FDD7FA pink family — ovelo's old
+seeds). The legacy bare ids alias to the _light variants through
+colors_dynamic.xml (extracted from the same tag). Re-seeded 130 entries
+of framework_color from the AOSP-17 table; cross-validated against
+independent oracle pixels BEFORE applying: primary_container #B9CBFF =
+catima oracle FAB exact, surface_container #EDEDF6 = math oracle
+bottomnav exact, background #FAF8FE = math oracle digit-key exact.
+math 5.26→4.34 with keypad colors now matching; residual is the nav
+active-indicator rendering lane + cursor state noise. Caveat: table is
+light-variant only (day mode) — dark variants in 17 carry their own
+suffixes and remain unmodelled. 3 disabled-role entries absent in 17
+(system_surface_disabled family) left at old values.
