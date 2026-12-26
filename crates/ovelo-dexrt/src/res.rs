@@ -4667,6 +4667,36 @@ mod chain_probe {
     }
 
     #[test]
+    #[test]
+    fn wadoku_clear_icon_raster_probe() {
+        // cont.10541d: does the standalone raster of a tinted 24dp vector
+        // carry tint-flood remnants beyond the glyph bbox?
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/20f05d171f77884576b990a6eb59b73a51a4f7469f4c31988647fe05dd9f3e8a");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let res = &res;
+        for theme in [0x7f120100u32, 0x7f120001, 0] {
+            let rv = crate::jdk::vector::rctx_standalone(res, theme);
+            match crate::jdk::vector::drawable_bitmap(rv, 0x7f080089) {
+                Some((w, h, px)) => {
+                    let mut count = 0u32;
+                    let mut sum_a = 0u64;
+                    let mut rowhist = [0u32; 64];
+                    for y in 0..h.min(64) {
+                        for x in 0..w {
+                            let a = px[((y * w + x) * 4 + 3) as usize];
+                            if a > 8 { count += 1; rowhist[y as usize] += 1; sum_a += a as u64; }
+                        }
+                    }
+                    eprintln!("theme {theme:#x}: raster {w}x{h} opaque={count} avg_alpha={}", if count > 0 { sum_a / count as u64 } else { 0 });
+                    eprintln!("  rowhist: {:?}", &rowhist[..(h as usize).min(40)]);
+                }
+                None => eprintln!("theme {theme:#x}: no raster"),
+            }
+        }
+    }
+
     fn visibility_selector_render_probe() {
         // cont.1030: is the selector-rendered raster a thin glyph or a
         // white square?
