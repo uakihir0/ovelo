@@ -1864,6 +1864,23 @@ fn seed_framework_styles(res: &mut ApkResources) {
         (0x0101_0098, tc_secondary.clone()),
     ]); // Medium
     seed(0x0103_01f9, 0x0103_01ed, vec![(0x0101_0095, dimen(22, 2))]); // Large
+    // Inverse variants (API-32 arsc): parent to the non-inverse style
+    // and override the color attrs with their inverse-theme
+    // indirections — dark-actionbar overlays and inverse-theme widgets
+    // inherit sizes through the parent and colors through the overlay
+    // context. textColorHint=0x0101_003f, highlight=0x0101_034f per arsc.
+    let inv_items = |color_attr: u32| -> Vec<(u32, EntryValue)> {
+        vec![
+            (0x0101_0098, attrref(color_attr)),
+            (0x0101_0099, attrref(0x0101_034f)),
+            (0x0101_009a, attrref(0x0101_003f)),
+        ]
+    };
+    seed(0x0103_01f8, 0x0103_01ed, inv_items(0x0101_0039)); // Inverse
+    seed(0x0103_01fa, 0x0103_01f9, inv_items(0x0101_0039)); // Large.Inverse
+    seed(0x0103_01fc, 0x0103_01fb, inv_items(0x0101_003a)); // Medium.Inverse
+    seed(0x0103_0207, 0x0103_0206, inv_items(0x0101_0213)); // Small.Inverse
+
     // Widget.ActionBar/Toolbar title chain (android-12.1.0_r1
     // styles_material.xml): Toolbar.Title → ActionBar.Title → Title;
     // ActionBar.Title carries text_size_title_material_toolbar = 20dp.
