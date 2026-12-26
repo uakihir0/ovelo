@@ -78555,3 +78555,16 @@ clean arrowhead silhouette standalone (rows 6-17, column profile
 exonerated: the in-app staircase must come from the compositing lane
 (offset double-draw copies or the in-context scale/tint path), not the
 vector pipeline.
+
+## cont.10542l — oracle palette fully decoded; tonal-elevation lane defined
+
+ovelo current accent seeds verified hue 269.3 chroma 32.1 tone-exact —
+matching the oracle measured FAB hue 269.5/c32. The palette generation
+is correct as-is (hue ~266-269 family = the AOSP default key #5D77AC
+hct 265.8/36/50). Residual oracle FAB tone 82 vs seeded role tone 90:
+the material (XML) FAB draws through MaterialShapeDrawable with the
+library elevation-overlay tint — primary overlaid on the container at
+an elevation-derived alpha — which ovelo does not implement at all.
+Defined lane: implement elevation-overlay tint blending per the
+material-components-android ElevationOverlayProvider math (exact
+formula to be lifted from the library source, no approximation).
