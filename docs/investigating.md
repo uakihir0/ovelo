@@ -77919,3 +77919,23 @@ sole blocker of a near-perfect (0.69%) app.
 passandroid functional defect: the app itself crashes in ovelo and
 renders its ACRA crash-report dialog correctly — a real guest
 exception to isolate, not a rendering problem.
+
+### cont.10540b — killcamera title-color: the CTW overlay mechanism is never invoked
+
+Deep trace evidence: (1) typed-array resolution walked the captured
+context chain never — fixed by consulting P_TA_THEME_CHAIN overlay-first
+(pushed, tests green) but killcamera unchanged at 0.69%; (2) the
+support-v7 action-bar overlay should enter resolution through
+ContextThemeWrapper, yet CTW-init interception fires ZERO times in
+killcamera probes even after broadening the class match; (3) findcall
+shows no invoker of any ContextThemeWrapper constructor in the dex —
+the string/class exists (support-v7 ships it) but this app's v7
+generation apparently themes the action bar without it. Open fork:
+either the old v7 ToolbarWidgetWrapper/actionbar uses a different
+context-wrapping mechanism (pre-overlay-generation support library),
+or the title color arrives through titleTextColor/appearance attrs
+whose resolution context is the bare activity theme on-device too —
+in which case the white comes from a v7-internal default the host
+does not reproduce. Parked pending a cheaper decisive experiment:
+dumping which TypedArray index the v7 Toolbar reads for the title
+color and what value resolution yields per chain tier.

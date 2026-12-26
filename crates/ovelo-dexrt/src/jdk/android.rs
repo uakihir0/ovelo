@@ -20678,9 +20678,9 @@ fn context_call(
             // better than the application context and every overlay-bound
             // attr (colorOnContainer et al) missed during construction-time
             // dex resolution (the invisible EFAB label chain, cont.6597).
-            if class == "Landroid/view/ContextThemeWrapper;" {
+            if class.ends_with("ContextThemeWrapper;") || class == "Landroid/view/ContextThemeWrapper;" {
                 if crate::hotflags().tcdbg {
-                    eprintln!("[tcin] CTW-init argc={} arg2={:?}", args.len(), args.get(2));
+                    eprintln!("[tcin] CTW-init class={class} argc={} arg2={:?}", args.len(), args.get(2));
                 }
                 if let (Some(V::Ref(this)), Some(base)) =
                     (args.first().copied(), args.get(1).copied())
