@@ -16361,21 +16361,48 @@ pub(crate) fn call(
         {
             Some(Some(V::I32(0)))
         }
-        // WindowInsets$Builder — insets are uniformly zero here, so build
-        // yields the same zero-insets object every other source returns.
-        "build" if class == "Landroid/view/WindowInsets$Builder;" => Some(Some(host(
-            vm,
-            "Landroid/view/WindowInsets;",
-            HostState::Empty,
-        ))),
-        "setInsets" | "setVisible" | "<init>" | "setSystemWindowInsets"
-        | "setStableInsets" | "setSystemGestureInsets" | "setTappableElementInsets"
+        // WindowInsets$Builder — AOSP-faithful accumulation: the
+        // setters record the insets values they are given and build()
+        // mints a WindowInsets carrying them. androidx WindowInsetsCompat
+        // copy/transform pipelines round-trip through this builder —
+        // swallowing the values zeroed every insets copy downstream
+        // (cont.10542r-family ftpclient nested listener distribution).
+        "build" if class == "Landroid/view/WindowInsets$Builder;" => {
+            let t = pint(vm, this, P_RECT_T);
+            let b = pint(vm, this, P_RECT_B);
+            Some(Some(window_insets_obj(vm, t, b)))
+        }
+        "setSystemWindowInsets" | "setStableInsets"
+            if class == "Landroid/view/WindowInsets$Builder;" =>
+        {
+            // arg1 is an android.graphics.Insets carrying canon
+            // left/top/right/bottom fields (mirrored pseudo slots).
+            if let Some(V::Ref(ih)) = args.get(1).copied() {
+                if ih != 0 {
+                    pseudo_set(vm, this, P_RECT_T, V::I32(pint(vm, ih, P_RECT_T)));
+                    pseudo_set(vm, this, P_RECT_B, V::I32(pint(vm, ih, P_RECT_B)));
+                }
+            }
+            Some(Some(V::Ref(this)))
+        }
+        "setInsets" if class == "Landroid/view/WindowInsets$Builder;" => {
+            // (int typeMask, Insets) — record when system-bar types are
+            // in the mask (statusBars=1, navigationBars=2).
+            let mask = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+            if mask & 3 != 0 {
+                if let Some(V::Ref(ih)) = args.get(2).copied() {
+                    if ih != 0 {
+                        pseudo_set(vm, this, P_RECT_T, V::I32(pint(vm, ih, P_RECT_T)));
+                        pseudo_set(vm, this, P_RECT_B, V::I32(pint(vm, ih, P_RECT_B)));
+                    }
+                }
+            }
+            Some(Some(V::Ref(this)))
+        }
+        "setVisible" | "<init>" | "setSystemGestureInsets" | "setTappableElementInsets"
         | "setDisplayCutout" | "setRoundedCorner"
             if class == "Landroid/view/WindowInsets$Builder;" =>
         {
-            // Builder setters return the builder for chaining. Insets are
-            // uniformly zero on this platform, so the value is irrelevant
-            // — but the chain must stay alive (returns the receiver).
             if name == "<init>" {
                 Some(None)
             } else {
@@ -16423,14 +16450,24 @@ pub(crate) fn call(
         {
             Some(Some(V::I32(0)))
         }
-        // inset() returns a copy with the insets reduced by the given
-        // amounts — reducing zero insets yields zero insets, so a fresh
-        // empty insets object is the truthful answer.
-        "inset" if class == "Landroid/view/WindowInsets;" => Some(Some(host(
-            vm,
-            "Landroid/view/WindowInsets;",
-            HostState::Empty,
-        ))),
+        // inset() returns a copy reduced by the given amounts — AOSP
+        // clamps at zero; the receiver's residual values must survive
+        // (hierarchical consumption chains depend on it).
+        "inset" if class == "Landroid/view/WindowInsets;" => {
+            // Two overloads: inset(int,int,int,int) and inset(Insets).
+            let (t, b) = match args.get(1).copied() {
+                Some(V::Ref(ih)) if ih != 0 => {
+                    (pint(vm, ih, P_RECT_T), pint(vm, ih, P_RECT_B))
+                }
+                _ => (
+                    i32v(args.get(2).copied().unwrap_or(V::I32(0))),
+                    i32v(args.get(4).copied().unwrap_or(V::I32(0))),
+                ),
+            };
+            let nt = (pint(vm, this, P_RECT_T) - t).max(0);
+            let nb = (pint(vm, this, P_RECT_B) - b).max(0);
+            Some(Some(window_insets_obj(vm, nt, nb)))
+        }
         // WindowInsetsController — system-bar appearance is meaningless
         // without real system bars; swallow the configuration calls.
         "setSystemBarsAppearance" | "setSystemBarsBehavior" | "show" | "hide"
@@ -42348,6 +42385,83 @@ mod tests {
 
 
 #[cfg(test)]
+#[cfg(test)]
+mod insets_builder_tests {
+    use super::*;
+    use ovelo_dex::testdex::{build as td_build, C as TdC};
+
+    fn bare_vm() -> Vm {
+        let (bytes, _ix) = td_build(&[TdC {
+            ext: false,
+            class: "Landroid/view/View;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap()
+    }
+
+    // The androidx WindowInsetsCompat copy pipeline round-trips insets
+    // values through WindowInsets$Builder: the build product must carry
+    // the values the setters were given, not zeros (cont.10542r family —
+    // nested listener distribution zeroed AppBarLayout insets).
+    #[test]
+    fn builder_system_window_insets_round_trip() {
+        let mut vm = bare_vm();
+        let insets = super::super::android::insets_obj(&mut vm, 0, 24, 0, 18);
+        let builder = host(&mut vm, "Landroid/view/WindowInsets$Builder;", HostState::Empty);
+        let V::Ref(bh) = builder else { panic!("builder") };
+        let r = crate::jdk::call(
+            &mut vm,
+            "Landroid/view/WindowInsets$Builder;",
+            "setSystemWindowInsets",
+            "",
+            &[V::Ref(bh), insets],
+        );
+        assert!(matches!(r, Ok(Some(_))), "setter must be intercepted");
+        let built = crate::jdk::call(
+            &mut vm,
+            "Landroid/view/WindowInsets$Builder;",
+            "build",
+            "",
+            &[V::Ref(bh)],
+        );
+        let Ok(Some(Some(V::Ref(wh)))) = built else { panic!("build did not yield an insets object") };
+        assert_eq!(pint(&vm, wh, P_RECT_T), 24);
+        assert_eq!(pint(&vm, wh, P_RECT_B), 18);
+        // and the framework getter agrees
+        let got = crate::jdk::call(
+            &mut vm,
+            "Landroid/view/WindowInsets;",
+            "getSystemWindowInsetTop",
+            "",
+            &[V::Ref(wh)],
+        );
+        assert!(matches!(got, Ok(Some(Some(V::I32(24))))), "getter must read 24");
+    }
+
+    // inset(int,int,int,int) must reduce the receiver's values, clamped
+    // at zero — not drop them entirely.
+    #[test]
+    fn window_insets_inset_reduces_and_clamps() {
+        let mut vm = bare_vm();
+        let w = window_insets_obj(&mut vm, 24, 24);
+        let V::Ref(wh) = w else { panic!("insets") };
+        let r = crate::jdk::call(
+            &mut vm,
+            "Landroid/view/WindowInsets;",
+            "inset",
+            "",
+            &[V::Ref(wh), V::I32(0), V::I32(10), V::I32(0), V::I32(30)],
+        );
+        let Ok(Some(Some(V::Ref(out)))) = r else { panic!("inset did not yield an insets object") };
+        assert_eq!(pint(&vm, out, P_RECT_T), 14);
+        assert_eq!(pint(&vm, out, P_RECT_B), 0);
+    }
+}
+
 mod anchor_gravity_tests {
     use super::gravity_or_anchor_fallback;
 

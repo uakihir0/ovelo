@@ -78691,3 +78691,20 @@ pwalk.rs (style parent chain), colq.rs (color entry dump), attrscan.rs
 (style item scan), namecheck.rs. NOTE the residual pixel puzzle:
 neutral12 (container) vs observed neutral6 — the exact paint source
 inside the dark family was not fully isolated before parking.
+
+cont.10542s — WindowInsets copy-pipeline fidelity holes closed
+(probe-free, unit-tested). Three AOSP deviations in the transformation
+paths: (1) `WindowInsets$Builder` swallowed every setter value and
+build() minted a zeroed object — androidx WindowInsetsCompat
+copy/transform pipelines round-trip through this builder, so every
+programmatic insets copy zeroed out downstream (prime suspect for the
+ftpclient nested-listener distribution producing zero insets for
+AppBarLayout, cont.10542q); (2) `inset()` dropped the receiver's
+residual values entirely instead of reduce-and-clamp; (3) both
+overloads (int×4 and Insets) now disambiguated. Builder setters
+setSystemWindowInsets/setStableInsets/setInsets(mask) record into the
+builder's pseudo slots and build() mints a WindowInsets carrying them;
+pinned by insets_builder_tests::builder_system_window_insets_round_trip
+and window_insets_inset_reduces_and_clamps (3742+2 green). Runtime
+verification against ftpclient/catima pending the breadth sweep window
+(input-injection serialization).
