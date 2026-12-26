@@ -54,6 +54,16 @@ pub trait GlyphSource {
     fn is_bold(&self) -> bool {
         false
     }
+    /// Numeric font weight (100-900, 400 = regular) — the weight-matched
+    /// picker prefers faces closest to the requested weight. Derived
+    /// from boldness for fonts without a finer declaration.
+    fn weight(&self) -> u16 {
+        if self.is_bold() {
+            700
+        } else {
+            400
+        }
+    }
     /// Line ascent at `size_px`.
     fn ascent(&self, size_px: f32) -> f32;
     /// Line descent at `size_px` (positive downward).
@@ -393,6 +403,9 @@ impl GlyphSource for TtfFont {
     fn is_bold(&self) -> bool {
         self.face().weight().to_number() >= 700
     }
+    fn weight(&self) -> u16 {
+        self.face().weight().to_number()
+    }
     fn name(&self) -> &str {
         &self.name
     }
@@ -530,6 +543,33 @@ impl FontSet {
         }
         b.extend(r);
         FontSet { fonts: b }
+    }
+
+    /// Weight-matched view of the set: faces ordered by closeness to
+    /// `target` (400 = regular, 500 = medium, 700 = bold) — Minikin's
+    /// weight-matching fallback, so a `sans-serif-medium` request picks
+    /// Roboto Medium over Regular and a bold request picks Bold. On
+    /// ties the heavier face wins (AOSP prefers bolder over lighter
+    /// when both are equidistant). Weight 400 with no better match is
+    /// exactly the plain set — zero cost for the common case.
+    pub fn for_weight(&self, target: u16) -> FontSet {
+        if target == 400 {
+            return FontSet { fonts: self.fonts.clone() };
+        }
+        let mut idx: Vec<usize> = (0..self.fonts.len()).collect();
+        idx.sort_by_key(|&i| {
+            let w = self.fonts[i].weight();
+            let d = (w as i32 - target as i32).abs();
+            // Tie-break: heavier face first — negate so smaller key wins.
+            (d, -(w as i32))
+        });
+        // A perfectly-ordered set needs no work.
+        if idx.iter().enumerate().all(|(a, &b)| a == b) {
+            return FontSet { fonts: self.fonts.clone() };
+        }
+        FontSet {
+            fonts: idx.iter().map(|&i| self.fonts[i].clone()).collect(),
+        }
     }
 
     /// Custom-typeface view of the set: the app-provided face first,

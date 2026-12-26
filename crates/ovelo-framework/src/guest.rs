@@ -870,6 +870,10 @@ fn update_dex_view(g: &mut GuestView, info: &ovelo_dexrt::DexViewInfo, dh: u32) 
             tv.bold = info.text_bold;
             tv.set_text(tv.text.clone()); // re-measure at the new weight
         }
+        if tv.text_weight != info.text_weight {
+            tv.text_weight = info.text_weight;
+            tv.set_text(tv.text.clone());
+        }
         if tv.font_key != info.text_font_key {
             tv.font_key = info.text_font_key;
             tv.set_text(tv.text.clone()); // re-measure in the new face
@@ -4973,6 +4977,7 @@ mod tests {
             text_size: None,
             text_color: None,
             text_bold: false,
+            text_weight: 0,
             text_font_key: 0,
             bg_color: None,
             bg_specified: false,

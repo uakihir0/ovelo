@@ -7,7 +7,7 @@ fn main() {
     let size = 13.0f32;
     let raw: f32 = fs.char_advances(text, size).iter().sum();
     println!("raw_sum={raw}");
-    let t = ovelo_ui::layout(text, ovelo_ui::TextStyle { size_px: size, bold: false, font_key: 0 }, &fs, None, false);
+    let t = ovelo_ui::layout(text, ovelo_ui::TextStyle { size_px: size, bold: false, weight: 0, font_key: 0 }, &fs, None, false);
     println!("layout_width={}", t.width);
     // per-char widths
     for (i, c) in text.chars().enumerate() {

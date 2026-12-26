@@ -1177,6 +1177,9 @@ pub struct DexViewInfo {
     /// textAppearance textStyle) — the host rasterizer selects bold
     /// faces when set.
     pub text_bold: bool,
+    /// Numeric text weight (400/500/700) resolved from typeface /
+    /// fontFamily / fontWeight — 0 = derive from `text_bold`.
+    pub text_weight: u16,
     /// Custom-font registry key from the view typeface (0 = platform).
     pub text_font_key: u32,
     /// `android:background` / `setBackgroundColor` as ARGB when it is a
@@ -3008,6 +3011,7 @@ pub(crate) fn resolve_xml_style(vm: &Vm, sid: u32) -> u32 {
 /// app-namespace mirror — appcompat TextAppearances declare either
 /// depending on the library generation.
 fn apply_text_appearance(vm: &mut Vm, this: u32, sid: u32) {
+    pseudo_set(vm, this, u32::MAX - 5177, V::I32(sid as i32));
     const TEXT_ALL_CAPS_FW: u32 = 0x0101_038c;
     const TEXT_SIZE_FW: u32 = 0x0101_0095;
     const TEXT_COLOR_FW: u32 = 0x0101_0098;
@@ -5358,6 +5362,7 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         text_size,
         text_color,
         text_bold: view_text_bold(vm, h),
+        text_weight: view_text_weight(vm, h),
         text_font_key: view_text_fontkey(vm, h),
         bg_color,
         bg_specified,
@@ -21702,6 +21707,81 @@ fn view_text_bold(vm: &Vm, this: u32) -> bool {
     false
 }
 
+/// Numeric text weight resolution: the exact AOSP signal chain —
+/// fontWeight attr (API 28), fontFamily family names
+/// (sans-serif-medium/-light/-black), textStyle bold, in XML attrs
+/// first then the effective textAppearance (programmatic
+/// setTextAppearance is recorded at application time, since Toolbar
+/// and the design library apply their title appearances in dex).
+/// 0 = no explicit weight (the caller derives 400/700 from bold).
+fn view_text_weight(vm: &Vm, this: u32) -> u16 {
+    fn family_weight(name: &str) -> Option<u16> {
+        let n = name.trim().to_ascii_lowercase();
+        if n.contains("black") {
+            Some(900)
+        } else if n.contains("-medium") || n.contains("medium") {
+            Some(500)
+        } else if n.contains("-light") || n.contains("thin") {
+            Some(300)
+        } else {
+            None
+        }
+    }
+    let str_of = |v: V| -> Option<String> {
+        match v {
+            V::Ref(h) if h != 0 => vm.heap.str_val(h).map(|s| s.to_string()),
+            V::I32(id) if id > 0 => vm
+                .apk_res
+                .as_ref()
+                .and_then(|r| r.string_of(id as u32))
+                .map(|s| s.to_string()),
+            _ => None,
+        }
+    };
+    if let Some(w) = attr_find(vm, this, "fontWeight")
+        .map(|v| i32v(v))
+        .filter(|w| (100..=900).contains(w))
+    {
+        return w as u16;
+    }
+    if let Some(n) = attr_find(vm, this, "fontFamily").and_then(str_of) {
+        if let Some(w) = family_weight(&n) {
+            return w;
+        }
+    }
+    // textAppearance: the XML attr else the programmatically applied one.
+    let appearance = match attr_find(vm, this, "textAppearance") {
+        Some(V::I32(id)) if id > 0 => Some(id as u32),
+        _ => match pseudo_get(vm, this, u32::MAX - 5177) {
+            Some(V::I32(id)) if id > 0 => Some(id as u32),
+            _ => None,
+        },
+    };
+    if let Some(sid) = appearance {
+        if let Some(res) = vm.apk_res.as_ref() {
+            // android:fontFamily = 0x010103ac — literal string in most
+            // TextAppearances; app-namespace mirror follows (appcompat
+            // declares either).
+            let fw_item = res
+                .style_item(sid, 0x0101_03ac)
+                .or_else(|| res.attr_id_named("fontFamily").and_then(|a| res.style_item(sid, a)));
+            if let Some(ev) = fw_item {
+                let n = if ev.data_type == 0x03 {
+                    ev.string.as_deref().map(|s| s.to_string())
+                } else {
+                    res.string_of(ev.data).map(|s| s.to_string())
+                };
+                if let Some(n) = n {
+                    if let Some(w) = family_weight(&n) {
+                        return w;
+                    }
+                }
+            }
+        }
+    }
+    0
+}
+
 /// Generic `onMeasure` for framework skeleton containers: measure
 /// each child with margins, then fold the measured content size
 /// against the spec via `resolveSize`. The `measure` arm pre-seeds
@@ -25762,7 +25842,7 @@ fn tap_text_offset(vm: &mut Vm, view: u32, x: i32, y: i32) -> Option<i32> {
         (
             ovelo_ui::layout(
                 &text,
-                ovelo_ui::TextStyle { size_px: size, bold: text_bold, font_key: view_text_fontkey(vm, view) },
+                ovelo_ui::TextStyle { size_px: size, bold: text_bold, weight: view_text_weight(vm, view), font_key: view_text_fontkey(vm, view) },
                 fonts,
                 wrap_w,
                 false,

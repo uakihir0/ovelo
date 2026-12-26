@@ -652,6 +652,9 @@ pub struct TextView {
     /// Bold typeface effective on this view (Typeface.BOLD /
     /// textStyle=bold) — rasterizes with bold faces when present.
     pub bold: bool,
+    /// Numeric text weight (400/500/700) from sans-serif-medium /
+    /// fontWeight resolution; 0 = derive from bold.
+    pub text_weight: u16,
     /// Custom-font registry key carried by the view typeface
     /// (Typeface.createFromAsset/File/Resources); 0 = platform chain.
     pub font_key: u32,
@@ -686,6 +689,7 @@ impl TextView {
             fonts,
             text_size,
             bold: false,
+            text_weight: 0,
             font_key: 0,
             gravity: 0,
             max_lines: None,
@@ -740,6 +744,7 @@ impl TextView {
             TextStyle {
                 size_px: self.text_size,
                 bold: self.bold,
+                weight: self.text_weight,
                 font_key: self.font_key,
             },
             &self.fonts,
@@ -1101,6 +1106,7 @@ impl Drawable for TextView {
             TextStyle {
                 size_px: self.text_size,
                 bold: self.bold,
+                weight: self.text_weight,
                 font_key: self.font_key,
             },
             &self.fonts,
