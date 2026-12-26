@@ -7197,3 +7197,82 @@ mod radix_decode_pin {
         assert_eq!(crate::res::complex_to_float(0x3801), 56.0);
     }
 }
+
+#[cfg(test)]
+mod fw_appearance_seed_tests {
+    //! Permanent regression pin for the framework TextAppearance.Material
+    //! seed chain (cont.10538): ids, parents and inline sizes must match
+    //! the API-32 framework resources.arsc extraction.
+    fn bare() -> super::ApkResources {
+        super::ApkResources {
+            bytes: Vec::new(),
+            entries: Vec::new(),
+            layout_paths: Default::default(),
+            file_paths: Default::default(),
+            entry_names: Default::default(),
+            id_by_name: Default::default(),
+            type_names: Default::default(),
+            package_name: String::new(),
+            entry_values: Default::default(),
+            styles: Default::default(),
+            style_by_name: Default::default(),
+            plurals: Default::default(),
+            documents: Default::default(),
+            name_index: Default::default(),
+            style_memo: Default::default(),
+        }
+    }
+
+    fn sp(ev: &ovelo_apk::arsc::EntryValue) -> Option<f32> {
+        (ev.data_type == 0x05).then(|| (ev.data >> 8) as f32)
+    }
+
+    #[test]
+    fn material_large_size_and_parent() {
+        let mut res = bare();
+        super::seed_framework_styles(&mut res);
+        // Large → TextAppearance.Material, 22sp inline dimension.
+        let large = res.styles.get(&0x0103_01f9).expect("Large seeded");
+        assert_eq!(large.parent, 0x0103_01ed);
+        let size = large.items.iter().find(|(a, _)| *a == 0x0101_0095).map(|(_, v)| v);
+        assert_eq!(size.and_then(sp), Some(22.0));
+    }
+
+    #[test]
+    fn material_chain_full_sizes() {
+        let mut res = bare();
+        super::seed_framework_styles(&mut res);
+        let expect = [
+            (0x0103_01f6u32, 34.0f32), // Display1
+            (0x0103_01f5, 45.0),       // Display2
+            (0x0103_01f4, 56.0),       // Display3
+            (0x0103_01f3, 112.0),      // Display4
+            (0x0103_01f7, 24.0),       // Headline
+            (0x0103_0209, 20.0),       // Title
+            (0x0103_0208, 16.0),       // Subhead
+            (0x0103_01ef, 14.0),       // Body2
+            (0x0103_01f1, 12.0),       // Caption
+            (0x0103_0206, 14.0),       // Small
+            (0x0103_01fb, 18.0),       // Medium
+            (0x0103_01f9, 22.0),       // Large
+        ];
+        for (id, sp_v) in expect {
+            let st = res.styles.get(&id).unwrap_or_else(|| panic!("{id:#x} seeded"));
+            let size = st.items.iter().find(|(a, _)| *a == 0x0101_0095).map(|(_, v)| v);
+            assert_eq!(size.and_then(sp), Some(sp_v), "{id:#x} size");
+            assert_eq!(st.parent, 0x0103_01ed, "{id:#x} parent");
+        }
+    }
+
+    #[test]
+    fn material_base_carries_color_attr_indirection() {
+        let mut res = bare();
+        super::seed_framework_styles(&mut res);
+        let base = res.styles.get(&0x0103_01ed).expect("base seeded");
+        let tc = base.items.iter().find(|(a, _)| *a == 0x0101_0098).map(|(_, v)| v).expect("textColor item");
+        // TYPE_ATTRIBUTE indirection to textColorPrimary per AOSP —
+        // never a resolved literal, so overlay contexts decide.
+        assert_eq!(tc.data_type, 0x02);
+        assert_eq!(tc.data, 0x0101_0036);
+    }
+}
