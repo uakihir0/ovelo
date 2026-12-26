@@ -1101,6 +1101,13 @@ impl GuestUi {
                             ovelo_dexrt::pseudo_set(vm, this, ovelo_dexrt::P_THEME_ID, V::I32(res_id));
                         }
                     }
+                    if let (Some(V::Ref(this)), Some(V::Ref(theme_obj))) =
+                        (a.first().copied(), a.get(2).copied())
+                    {
+                        if theme_obj != 0 {
+                            ovelo_dexrt::transfer_theme_overlays_to_context(vm, theme_obj, this);
+                        }
+                    }
                     Ok(None)
                 })) as HostCall,
             );

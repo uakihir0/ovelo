@@ -34,6 +34,38 @@ pub use jdk::view::xfer_probe as dbg_xfer_probe;
 pub use jdk::view::dex_view_frame_parts as dbg_view_frame_parts;
 pub use jdk::class_of as dbg_class_of_v;
 
+/// ContextThemeWrapper(Context, Theme) support: copy the overlay themes a
+/// (possibly ownerless) theme object carries in its chain snapshot into the
+/// apply layers of a freshly wrapped context. AOSP implements the overload
+/// by setTo()-copying the passed theme onto the wrapper's own theme object,
+/// so every overlay composites into the new context's resolution chain.
+/// Without the transfer, support-v7's actionbar overlay construction
+/// (Resources.newTheme + applyStyle, then wrap) silently drops the dark
+/// actionbar overlay — the killcamera black-title lane (cont.10541h).
+pub fn transfer_theme_overlays_to_context(vm: &mut Vm, theme_obj: u32, cx: u32) {
+    let Some(V::Ref(ah)) = pseudo_get(vm, theme_obj, jdk::view::P_TA_THEME_CHAIN) else {
+        return;
+    };
+    let overlays: Vec<u32> = match vm.heap.get(ah) {
+        Some(Obj::Array { data, .. }) => data
+            .iter()
+            .map(|v| jdk::i32v(*v) as u32)
+            .filter(|t| *t != 0)
+            .collect(),
+        _ => Vec::new(),
+    };
+    if overlays.is_empty() {
+        return;
+    }
+    let layers = vm.context_apply_layers.entry(cx).or_default();
+    for t in overlays {
+        if !layers.contains(&t) {
+            layers.push(t);
+        }
+    }
+}
+
+
 /// Debug-lane accessor: the resource id a drawable was born from
 /// (P_DRAWABLE_RESID), 0 when unset — the treedbg census uses it to name
 /// which resource a painted drawable actually carries (cont.1283).

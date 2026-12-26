@@ -27262,7 +27262,11 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             };
             if th != 0 && res_id != 0 {
                 if crate::hotflags().tcdbg {
-                    eprintln!("[tcin] applyStyle th={th} res={res_id:#x}");
+                    let ow = match crate::jdk::pseudo_get(vm, th, P_THEME_OWNER) {
+                        Some(V::Ref(cx)) if cx != 0 => cx,
+                        _ => 0,
+                    };
+                    eprintln!("[tcin] applyStyle th={th} res={res_id:#x} owner={ow}");
                 }
                 let owner = match crate::jdk::pseudo_get(vm, th, P_THEME_OWNER) {
                     Some(V::Ref(cx)) if cx != 0 => cx,
