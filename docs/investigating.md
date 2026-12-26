@@ -78425,3 +78425,22 @@ kept per spec, oracle hue-309 artifact still unexplained (probably not
 an accent3 role). This unblocks the m3_sys reference chain: app themes
 binding colorPrimaryContainer → m3_sys_color_dynamic_light_primary_container
 → framework system_primary_container_light now resolve end-to-end.
+
+## cont.10542h — catima FAB chain fully decoded; oracle tone-80 mystery narrows
+
+Static chain in catima (material 1.13, m3-expressive resources):
+Widget.Material3.FloatingActionButton.Primary carries
+materialThemeOverlay=ThemeOverlay...FloatingActionButton.Primary which binds
+colorContainer=?attr/colorPrimaryContainer. The fab bg selector
+(m3_fab_efab_background_color_selector) enabled item = ?attr/colorContainer,
+so FAB fill = theme's colorPrimaryContainer. catima's static theme binds it to
+md_theme_light_primaryContainer=#FFDAD6 (the peach ovelo renders). Oracle
+renders a tone-80-ish blue (measured #B4C6FA fill ≈ Hct(269,32,~80-82)) —
+NOT spec tone90 #D9E2FF that system_primary_container_light should give.
+So the oracle's dynamic palette produces primary_container≈tone80 — either
+apksim's monet pipeline uses a non-TonalSpot scheme or its system color
+values are custom. The Robolectric framework arsc cache uses a compact
+format the parsers don't yet read; runtime probe needed to see whether
+catima's DynamicColors overlay even applies in ovelo (applyStyle intercept
+exists; resolution of system ids now seeded to spec values).
+Also new tools: fabstyle, themedump, findbind examples.

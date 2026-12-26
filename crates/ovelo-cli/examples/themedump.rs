@@ -1,24 +1,25 @@
-#![allow(missing_docs)]
-//! Dump all items of a style chain with names — theme diagnostics.
 use ovelo_dexrt::res::ApkResources;
 fn main() {
-    let args: Vec<String> = std::env::args().collect();
-    let blob = std::fs::read(&args[1]).unwrap();
+    let blob = std::fs::read(std::env::args().nth(1).unwrap()).unwrap();
+    let pat = std::env::args().nth(2).unwrap();
     let res = ApkResources::open(blob).unwrap();
-    let style = u32::from_str_radix(args[2].trim_start_matches("0x"), 16).unwrap();
-    let depth: usize = args.get(3).and_then(|s| s.parse().ok()).unwrap_or(3);
-    let mut cur = style;
-    for _ in 0..depth {
-        let Some((par, items)) = res.styles_dbg(cur) else { println!("{cur:#x} no entry"); break };
-        let nm = res.entry_name(cur).unwrap_or("?").to_string();
-        println!("{cur:#x} {nm} parent={par:#x} items={}", items.len());
-        for (k, v) in &items {
-            let an = res.attr_name(*k).unwrap_or("?").to_string();
-            if an.contains("olor") || an.contains("Background") {
-                println!("    {an} dt={:#x} data={:#x}", v.data_type, v.data);
+    for (id, nm) in res.entry_names_iter() {
+        if nm == pat {
+            println!("theme {id:#x} {nm}");
+            let mut cur = Some(id);
+            for _ in 0..8 {
+                let Some(st) = cur else { break };
+                if let Some((p, items)) = res.styles_dbg(st) {
+                    println!(" chain {st:#x} parent={}", p.map(|x| format!("{x:#x}")).unwrap_or("-".into()));
+                    for (a, ev) in &items {
+                        let an = res.attr_name(*a).unwrap_or("?");
+                        if an.contains("olor") {
+                            println!("   {an} dt={:#x} data={:#x}", ev.data_type, ev.data);
+                        }
+                    }
+                    cur = p;
+                } else { break }
             }
         }
-        if par == 0 || par == cur { break }
-        cur = par;
     }
 }
