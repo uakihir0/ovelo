@@ -77665,3 +77665,53 @@ black nav strips now). Tests 3730 green.
 0..56 instead of oracle's 24..80 (the decor chrome itself needs the
 +24 offset inside sync_legacy_action_bar_frames, plus nav-strip
 coverage) — deferred to next iteration.
+
+## cont.10536 — edge-to-edge outermost-consumption refinement + font weight lane
+
+**Edge-to-edge double-inset fix** (6bd764430): math/spoolmaker/catima
+opt out of decor insets (edge-to-edge) and EVERY nested
+fitsSystemWindows claimant was taking the +24 padding — content sat
+24px low. AOSP semantics: only the OUTERMOST claimant consumes, its
+descendants see the residual (zero). Implemented via P_PARENT ancestor
+walk in the measure lane. Runtime `setStatusBarColor`/
+`setNavigationBarColor` overrides now land on vm state (catima's
+enableEdgeToEdge transparent bars painted the fallback colorPrimary
+before). Re-verified: catima 11.44%→6.05%, math 13.48%→8.49% strict.
+
+**rever.sh batch oracle re-verifier**: probes every oracle app and
+emits strict-diff % + side-by-side png. Methodology trap found: a
+missing rm of the shot file let a failed probe reuse the previous
+app's screenshot (the brainstonz/redreader 96% artifact — bogus
+comparison, oracle file was short-named and the pkg never probed).
+Fixed; oracle filenames must match full package names.
+
+**First re-verification standings** (post-inset binary): vibrato
+0.88%, calculator 1.53%, wadoku 1.49%, blockpuzzle 2.48%, snd 2.60%,
+privacyhelper 3.43%, morse 3.90%, noter 4.10%, catima 6.05%,
+boxbreathing 7.30%. Visual review of the sub-4% set shows residual
+lanes: (1) toolbar title weight (regular instead of medium/bold),
+(2) tab-strip overlap in privacyhelper, (3) Compose weight-distribution
+sizing in morse, (4) missing in-button/in-field icons in noter
+(compound drawable / toolbar action icon lanes).
+
+**Font weight lane** (0fbe943c0 + follow-up): Roboto Medium was
+provisioned in ~/.ovelo/fonts but never selectable — the pipeline
+carried only a bold bool, so every `sans-serif-medium` consumer
+(appcompat/M3 toolbar titles, tab labels, emphasis text) rendered
+regular weight. Implemented end-to-end numeric weight:
+GlyphSource.weight() (ttf-parser OS/2 weight class), FontSet
+.for_weight(target) Minikin-style closeness ordering with
+heavier-on-tie, TextStyle.weight + eff_weight, widget text_weight
+plumbing, and dex-side resolution: fontWeight attr, fontFamily string
+parsing (sans-serif-medium/-light/-black), textStyle through the
+EFFECTIVE textAppearance — crucially including programmatically
+applied appearances (recorded at setTextAppearance time), which is how
+Toolbar/design-library titles actually receive their weight. Tests
+3730 green. Verification probes pending (batch re-verification running
+with the new binary doubles as the measurement).
+
+**Deferred/queued**: legacy actionbar +24 decor shift; oeffi green row
+tint (stateful bg CSL lane); openchaoschess italic tagline ghosting;
+noter in-field/in-button icons; redreader borderless-button face
+(the ?attr style-ref chain resolves but the resting ripple needs the
+transparent-not-gray treatment verified); spoolmaker residual shift.
