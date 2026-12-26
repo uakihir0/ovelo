@@ -3058,9 +3058,9 @@ fn apply_text_appearance(vm: &mut Vm, this: u32, sid: u32) {
             pseudo_set(vm, this, P_TSIZE, V::F32(px));
         }
     }
-    if let Some(c) = style_attr_color(vm, sid, TEXT_COLOR_FW).or_else(|| {
+    if let Some(c) = style_attr_color_themed(vm, this, sid, TEXT_COLOR_FW).or_else(|| {
         let aid = vm.apk_res.as_ref()?.attr_id_named("textColor")?;
-        style_attr_color(vm, sid, aid)
+        style_attr_color_themed(vm, this, sid, aid)
     }) {
         pseudo_set(vm, this, P_TCOLOR, V::I32(c));
         bump_invalid_seq(vm, this);
@@ -3118,6 +3118,63 @@ fn style_attr_color(vm: &Vm, style: u32, attr_id: u32) -> Option<i32> {
             .map(|c| c as i32),
         _ => None,
     }
+}
+
+/// Chain-aware variant of [`style_attr_color`]: TYPE_ATTRIBUTE items
+/// (`?attr/textColorPrimary`) resolve against the VIEW's context theme
+/// chain — actionbar titles resolve textColorPrimary through the dark
+/// actionbar overlay on device, which is what makes them white; the
+/// global theme lookup never sees the overlay (cont.10537).
+fn style_attr_color_themed(vm: &Vm, this: u32, style: u32, attr_id: u32) -> Option<i32> {
+    let res = vm.apk_res.as_ref()?;
+    let ev = res.style_item(style, attr_id)?;
+    if ev.data_type != 0x02 {
+        return style_attr_color(vm, style, attr_id);
+    }
+    // Chase the attr indirection through the view's theme chain — the
+    // first theme in the chain carrying the attr wins, exactly like
+    // ContextThemeWrapper overlay composition on device.
+    let chain = view_theme_chain(vm, this);
+    let mut cur = ev.data;
+    for _ in 0..8 {
+        let mut hit = None;
+        for t in &chain {
+            if let Some(next) = res.style_item(*t, cur) {
+                hit = Some(next.clone());
+                break;
+            }
+        }
+        let Some(next) = hit else { break };
+        if next.data_type == 0x02 {
+            if next.data == cur {
+                break;
+            }
+            cur = next.data;
+            continue;
+        }
+        return match next.data_type {
+            0x1c..=0x1f | 0x10 | 0x11 => Some(next.data as i32),
+            0x01 => vector::resolve_ref_color(
+                vector::RCtx {
+                    res,
+                    theme: vm.theme_id,
+                    depth: 0,
+                },
+                next.data,
+            )
+            .map(|c| c as i32)
+            .or_else(|| crate::theme_color(vm, next.data).map(|c| c as i32)),
+            0x03 => next
+                .string
+                .as_deref()
+                .and_then(vector::parse_color)
+                .map(|c| c as i32),
+            _ => None,
+        };
+    }
+    // Chain dead-end: fall back to the global resolution — identical to
+    // style_attr_color for views without overlay context.
+    style_attr_color(vm, style, attr_id)
 }
 
 /// Resolve an ARGB color from an int literal or a color resource ref.

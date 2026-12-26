@@ -1751,6 +1751,20 @@ fn seed_framework_styles(res: &mut ApkResources) {
                     string: None,
                 },
             ),
+            // textColor=?attr/textColorPrimary — AOSP declares exactly
+            // this TYPE_ATTRIBUTE indirection. On device it resolves in
+            // the ACTIONBAR's themed context (a dark overlay for
+            // DarkActionBar themes), which is what makes actionbar
+            // titles white; the resolution context determines the value,
+            // so the honest seed is the indirection itself.
+            (
+                0x0101_0098,
+                EntryValue {
+                    data_type: 0x02,
+                    data: 0x0101_0036,
+                    string: None,
+                },
+            ),
         ],
     });
     // textSize items verified against AOSP android-12.1.0_r1
