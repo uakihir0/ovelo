@@ -78743,3 +78743,13 @@ active-indicator rendering lane + cursor state noise. Caveat: table is
 light-variant only (day mode) — dark variants in 17 carry their own
 suffixes and remain unmodelled. 3 disabled-role entries absent in 17
 (system_surface_disabled family) left at old values.
+
+cont.10542v — dark-variant analysis (parked, low value): AOSP 17 defines
+_light/_dark tone entries — neutral tones are mode-INDEPENDENT
+(identical values), while accent1 mid-tones 200-900 differ slightly
+(desaturation, ~3-5 units/channel). values-night/colors_dynamic.xml
+aliases the bare ids to _dark variants. A faithful uiMode-branching
+implementation was designed but the visual delta is minor; dark-scheme
+tone SELECTION happens in dex logic which is already correct. Parked
+pending evidence of a real app visibly affected. Oracle regression
+batch (97 apps) running against the A17 reseed before further breadth.
