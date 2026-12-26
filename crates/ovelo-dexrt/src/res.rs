@@ -1715,8 +1715,49 @@ fn seed_framework_styles(res: &mut ApkResources) {
         items: Vec::new(),
     });
     res.styles.entry(0x0103_01ee).or_insert(StyleDef {
-        parent: 0,
-        items: vec![(0x0101_038c, boolean(1))], // textAllCaps=true
+        // API-32 arsc: parent TextAppearance.Material (0x010301ed),
+        // textSize ref dimen text_size_button_material=14sp inlined,
+        // textColor=?attr/textColorPrimary, textAllCaps=true.
+        parent: 0x0103_01ed,
+        items: vec![
+            (0x0101_038c, boolean(1)), // textAllCaps=true
+            (
+                0x0101_0095,
+                EntryValue {
+                    data_type: 0x05,
+                    data: (14 << 8) | 2, // 14sp
+                    string: None,
+                },
+            ),
+            (
+                0x0101_0098,
+                EntryValue {
+                    data_type: 0x02,
+                    data: 0x0101_0036, // ?attr/textColorPrimary
+                    string: None,
+                },
+            ),
+        ],
+    });
+    // TextAppearance.Material.Widget.Button.Colored (API-32 arsc
+    // 0x010302de): parent TextAppearance.Material.Widget.Button,
+    // textColor=@color/btn_colored_text_material — a framework-internal
+    // selector that is white in the enabled state (its disabled branch
+    // only dims the alpha). The reference itself cannot be seeded:
+    // 0x010600a2 collides across framework generations (API-33+ public
+    // system_outline_dark occupies the same numeric id), so the enabled
+    // truth is inlined as the white literal — colored-button labels are
+    // white on the accent fill on device (zephyr CONNECT lane).
+    res.styles.entry(0x0103_02de).or_insert(StyleDef {
+        parent: 0x0103_0215,
+        items: vec![(
+            0x0101_0098,
+            EntryValue {
+                data_type: 0x1c, // TYPE_INT_COLOR_ARGB8 white
+                data: 0xffff_ffff,
+                string: None,
+            },
+        )],
     });
 
     // Framework TextAppearance.Material chain — every id, parent and
@@ -1960,13 +2001,20 @@ fn seed_framework_styles(res: &mut ApkResources) {
                     },
                 ));
             }
+            // textAppearance → TextAppearance.Material.Widget.Button.
+            // Colored per the API-32 arsc — the white-label chain.
+            if !s.items.iter().any(|(k, _)| *k == 0x0101_0034) {
+                s.items.push((0x0101_0034, reference(0x0103_02de)));
+            }
             if s.parent == 0 {
                 s.parent = 0x0103_0258;
             }
         })
         .or_insert(StyleDef {
             parent: 0x0103_0258,
-            items: vec![(
+            items: vec![
+                (0x0101_0034, reference(0x0103_02de)),
+                (
                 0x0101_00d4,
                 EntryValue {
                     data_type: 0x02,
@@ -7262,6 +7310,34 @@ mod fw_appearance_seed_tests {
             assert_eq!(size.and_then(sp), Some(sp_v), "{id:#x} size");
             assert_eq!(st.parent, 0x0103_01ed, "{id:#x} parent");
         }
+    }
+
+    #[test]
+    fn colored_button_chain_white_text() {
+        let mut res = bare();
+        super::seed_framework_styles(&mut res);
+        // Widget.Material.Button.Colored wires textAppearance to the
+        // Colored appearance, whose textColor is the white enabled truth
+        // (API-32 arsc chain, cont.10539).
+        let st = res.styles.get(&0x0103_02d3).expect("colored seeded");
+        let ta = st.items.iter().find(|(a, _)| *a == 0x0101_0034).map(|(_, v)| v).expect("textAppearance item");
+        assert_eq!((ta.data_type, ta.data), (0x01, 0x0103_02de));
+        let ap = res.styles.get(&0x0103_02de).expect("colored appearance seeded");
+        assert_eq!(ap.parent, 0x0103_0215);
+        let tc = ap.items.iter().find(|(a, _)| *a == 0x0101_0098).map(|(_, v)| v).expect("textColor");
+        assert_eq!(tc.data, 0xffff_ffff);
+    }
+
+    #[test]
+    fn button_appearance_parent_chain() {
+        let mut res = bare();
+        super::seed_framework_styles(&mut res);
+        // TextAppearance.Material.Button parents to Material base and
+        // carries the 14sp size + caps per the API-32 arsc.
+        let btn = res.styles.get(&0x0103_01ee).expect("button appearance");
+        assert_eq!(btn.parent, 0x0103_01ed);
+        let size = btn.items.iter().find(|(a, _)| *a == 0x0101_0095).map(|(_, v)| v);
+        assert_eq!(size.and_then(sp), Some(14.0));
     }
 
     #[test]
