@@ -4911,6 +4911,11 @@ pub struct Vm {
     /// them. Apps opting into edge-to-edge call it with `false` and their
     /// own fitsSystemWindows views take the insets as padding instead.
     pub decor_fits: bool,
+    /// `Window.setStatusBarColor` / `setNavigationBarColor` runtime
+    /// values — they outrank the theme attributes for the bar chrome.
+    /// `None` = never called, resolve through the theme instead.
+    pub status_bar_color: Option<u32>,
+    pub nav_bar_color: Option<u32>,
     /// Total interpreter steps across all `run()` calls — `OVELO_STALLDBG`
     /// uses it to distinguish a still-running guest from a host-side loop.
     pub total_steps: u64,
@@ -6302,6 +6307,8 @@ impl Vm {
             theme_id: 0,
             theme_layers: Vec::new(),
             decor_fits: true,
+            status_bar_color: None,
+            nav_bar_color: None,
             total_steps: 0,
             pending_activity: None,
             activity_back: Vec::new(),

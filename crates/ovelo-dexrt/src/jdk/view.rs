@@ -13200,7 +13200,27 @@ pub(crate) fn call(
             let inset_target = if vm.decor_fits {
                 vm.activity_content(vm.current_activity()) == Some(this)
             } else {
-                view_fits_system_windows(vm, this)
+                // Edge-to-edge: the OUTERMOST fitsSystemWindows view
+                // consumes the insets — in AOSP a consuming parent's
+                // children see the residual (zero), so padding nested
+                // claimants would double-inset (math/spoolmaker).
+                view_fits_system_windows(vm, this) && {
+                    let mut cur = this;
+                    let mut claimed = false;
+                    for _ in 0..24 {
+                        match pseudo_get(vm, cur, P_PARENT) {
+                            Some(V::Ref(p)) if p != 0 => {
+                                if view_fits_system_windows(vm, p) {
+                                    claimed = true;
+                                    break;
+                                }
+                                cur = p;
+                            }
+                            _ => break,
+                        }
+                    }
+                    !claimed
+                }
             };
             if inset_target
                 && pseudo_get(vm, this, u32::MAX - 5174).is_none()
@@ -15632,11 +15652,15 @@ pub(crate) fn call(
             Some(None)
         }
         "setStatusBarColor" => {
-            pseudo_set(vm, this, P_WINDOW_STATUS_COLOR, args.get(1).copied().unwrap_or(V::I32(0)));
+            let c = args.get(1).copied().unwrap_or(V::I32(0));
+            pseudo_set(vm, this, P_WINDOW_STATUS_COLOR, c);
+            vm.status_bar_color = Some(i32v(c) as u32);
             Some(None)
         }
         "setNavigationBarColor" => {
-            pseudo_set(vm, this, P_WINDOW_NAV_COLOR, args.get(1).copied().unwrap_or(V::I32(0)));
+            let c = args.get(1).copied().unwrap_or(V::I32(0));
+            pseudo_set(vm, this, P_WINDOW_NAV_COLOR, c);
+            vm.nav_bar_color = Some(i32v(c) as u32);
             Some(None)
         }
         // Window.setLayout(width, height) — real geometry state, not a

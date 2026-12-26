@@ -2720,8 +2720,12 @@ impl GuestUi {
         // the status strip there would cover the action bar, and their
         // content still reaches the window edges.
         let chrome_bars = vm.legacy_actionbar_decor(activity).is_none();
+        // A runtime `setStatusBarColor`/`setNavigationBarColor` call
+        // outranks the theme attribute; `None` falls through to the
+        // theme chain.
         self.root.status_bar = if chrome_bars {
-            ovelo_dexrt::theme_color_apk(vm, 0x0101_0451)
+            vm.status_bar_color
+                .or_else(|| ovelo_dexrt::theme_color_apk(vm, 0x0101_0451))
                 .or_else(|| ovelo_dexrt::theme_color_named(vm, "colorPrimaryDark"))
                 .or(Some(0xff00_0000))
                 .and_then(bar_argb)
@@ -2729,7 +2733,8 @@ impl GuestUi {
             None
         };
         self.root.nav_bar = if chrome_bars {
-            ovelo_dexrt::theme_color_apk(vm, 0x0101_0452)
+            vm.nav_bar_color
+                .or_else(|| ovelo_dexrt::theme_color_apk(vm, 0x0101_0452))
                 .or(Some(0xff00_0000))
                 .and_then(bar_argb)
         } else {
