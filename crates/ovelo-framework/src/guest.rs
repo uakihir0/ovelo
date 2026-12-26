@@ -1087,7 +1087,7 @@ impl GuestUi {
                 proto,
                 Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
                     if dbg_flag("OVELO_TCDBG") {
-                        eprintln!("[tcin] CTW-hostinit argc={} arg2={:?}", a.len(), a.get(2));
+                        eprintln!("[tcin] CTW-hostinit this={:?} argc={} arg1={:?} arg2={:?}", a.first(), a.len(), a.get(1), a.get(2));
                     }
                     if let (Some(V::Ref(this)), Some(base)) =
                         (a.first().copied(), a.get(1).copied())

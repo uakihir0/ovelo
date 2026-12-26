@@ -18726,7 +18726,9 @@ pub(crate) fn typed_array(vm: &mut Vm, args: &[V]) -> V {
             chain = context_theme_chain(vm, cx);
         }
         if crate::hotflags().tcdbg {
-            eprintln!("[tcin] TA-create cx={cx} chain={chain:x?}");
+            let pt = match pseudo_get(vm, cx, P_THEME_ID) { Some(V::I32(t)) => t as u32, _ => 0 };
+            let cls = class_of(vm, V::Ref(cx));
+            eprintln!("[tcin] TA-create cx={cx} chain={chain:x?} ptheme={pt:#x} class={cls}");
         }
         if chain.is_empty() {
             chain.push(vm.theme_id);
