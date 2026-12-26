@@ -118,6 +118,19 @@ fn draw_view_background(c: &mut Canvas, view: &View) {
             full
         }
     };
+    if view.elevation > 0.0 && view.background_image.is_some() && view.background.is_none() {
+        // Image-backed backgrounds (FAB circle raster, shape rasters):
+        // the silhouette is the bg shape geometry — stadium/circle for
+        // negative radius, rounded corner otherwise. Views with a color
+        // background use the color lane's hook below instead — drawing
+        // both would double the shadow.
+        let sh_rad = if view.bg_radius < 0 {
+            (rect.x1 - rect.x).min(rect.y1 - rect.y) / 2
+        } else {
+            view.bg_radius
+        };
+        c.draw_elevation_shadow_round_rect(rect, sh_rad.max(0), view.elevation);
+    }
     if let Some((iw, ih, px)) = &view.background_image {
         if *iw > 0 && *ih > 0 && s.w > 0 && s.h > 0 {
             if std::env::var_os("OVELO_FILLDBG").is_some() && s.w > 300 && s.h > 400 {

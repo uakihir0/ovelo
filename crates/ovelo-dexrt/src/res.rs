@@ -787,6 +787,28 @@ impl ApkResources {
         self.styles.get(&style_id).map(|s| s.parent)
     }
 
+    /// Debug: iterate all entry ids with their type/name strings.
+    pub fn entry_names_dbg(&self) -> Vec<(u32, String)> {
+        let mut out: Vec<(u32, String)> = self
+            .entry_names
+            .iter()
+            .map(|(id, n)| (*id, n.clone()))
+            .collect();
+        out.sort_unstable_by_key(|(id, _)| *id);
+        out
+    }
+
+    /// Debug: iterate all styles with their item lists.
+    pub fn style_items_dbg_all(&self) -> Vec<(u32, Vec<(u32, EntryValue)>)> {
+        let mut out: Vec<(u32, Vec<(u32, EntryValue)>)> = self
+            .styles
+            .iter()
+            .map(|(id, s)| (*id, s.items.clone()))
+            .collect();
+        out.sort_unstable_by_key(|(id, _)| *id);
+        out
+    }
+
     /// Debug/diagnostic view of a style entry: `(parent, items)`.
     pub fn styles_dbg(&self, style_id: u32) -> Option<(u32, Vec<(u32, EntryValue)>)> {
         self.styles
@@ -4711,6 +4733,66 @@ mod chain_probe {
         eprintln!("insets for abc_btn_default_mtrl_shape: {ins:?}");
         let corners = crate::jdk::vector::drawable_shape_corners(rv, 0x7f020007);
         eprintln!("corners: {corners:?}");
+    }
+
+    #[test]
+    fn vibrato_fab_elevation_mining_probe() {
+        // cont.10541r: does the constructor style chain of vibrato's FAB
+        // yield a positive elevation through the mining lanes (direct
+        // dimen or dimen reference)? Validates the static half of the
+        // extraction lane without a probe.
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/c8cc1e70d0db949c087337e323bbbedb909c85420eeff87148e1e88c0f86a0b1");
+        let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        // find the attr id named floatingActionButtonStyle, then every
+        // style binding it, then walk for an item named elevation.
+        let mut fab_attr = 0u32;
+        for (id, name) in res.entry_names_dbg() {
+            if name.ends_with("/floatingActionButtonStyle") || name == "floatingActionButtonStyle" {
+                fab_attr = id;
+            }
+        }
+        eprintln!("floatingActionButtonStyle attr id: {fab_attr:#x}");
+        assert!(fab_attr != 0, "attr not found");
+        // theme scan: find any style with an item binding that attr to a style ref
+        let mut bound: Vec<(u32, u32)> = Vec::new();
+        for (sid, items) in res.style_items_dbg_all() {
+            for (a, ev) in &items {
+                if *a == fab_attr && ev.data_type == 0x01 {
+                    bound.push((sid, ev.data));
+                }
+            }
+        }
+        eprintln!("themes binding fab style: {bound:?}");
+        assert!(!bound.is_empty());
+        // walk the first bound style's chain for elevation
+        let mut cur = Some(bound[0].1);
+        let mut found = None;
+        for _ in 0..10 {
+            let Some(st) = cur else { break };
+            if let Some((_p, items)) = res.styles_dbg(st) {
+                for (a, ev) in &items {
+                    if res.attr_name(*a) == Some("elevation") {
+                        eprintln!("elevation item in style {st:#x}: type={:#x} data={:#x}", ev.data_type, ev.data);
+                        if ev.data_type == 0x05 {
+                            found = Some(crate::res::typed_px(ev));
+                        } else if ev.data_type == 0x01 {
+                            if let Some(de) = res.entry_value(ev.data) {
+                                eprintln!("  ref target: type={:#x} data={:#x}", de.data_type, de.data);
+                                if de.data_type == 0x05 {
+                                    found = Some(crate::res::typed_px(de));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if found.is_some() { break }
+            cur = res.style_parent(st);
+        }
+        eprintln!("mined elevation: {found:?}");
+        assert_eq!(found, Some(6.0), "FAB elevation should mine to 6dp");
     }
 
     #[test]
