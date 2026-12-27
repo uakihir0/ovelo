@@ -1115,3 +1115,5 @@ evidence, not a destination for new findings.
 | personalDNSfilter | 🟢 | 940 | DNS filter renders its complete configuration — server settings, blocking toggles, and autostart controls. Caveats: filtering unverified. Evidence: docs/app-screenshots/app-dnsfilter-c37869238.png |
 | MicroTimer | 🟢 | 941 | Multi-timer utility renders its complete HH:MM:SS input interface. Caveats: timer execution unverified. Evidence: docs/app-screenshots/app-microtimer-c37869238.png |
 | Wattz | 🟢 | 942 | Battery monitor displays live power telemetry — wattage, amperage, voltage, temperature, and charge state. Evidence of live battery statistics. Caveats: continuous monitoring unverified. Evidence: docs/app-screenshots/app-wattz-c37869238.png |
+| JioFi Battery Notifier | 🟢 | 943 | JioFi hotspot battery monitor renders its complete alert configuration. Caveats: monitoring unverified. Evidence: docs/app-screenshots/app-jiofibatt-c37869238.png |
+| Shopping List | 🟢 | 944 | Shopping list app renders categorized item lists with store grouping and quantity controls. Caveats: editing unverified. Evidence: docs/app-screenshots/app-shopt-c37869238.png |
