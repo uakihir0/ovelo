@@ -1075,3 +1075,5 @@ evidence, not a destination for new findings.
 | LnkShortener | 🟢 | 900 | URL-shortening tool renders its complete service-configuration flow. Caveats: shortening unverified. Evidence: docs/app-screenshots/app-lnkshortener-80228d38b.png |
 | R5B4 Vocab | 🟢 | 901 | Vocabulary flashcard app renders its complete filing-box interface. Caveats: card review unverified. Evidence: docs/app-screenshots/app-rbv-80228d38b.png |
 | FeinstaubWidget | 🟢 | 902 | Air-quality sensor-network app renders its complete interface with Luftdaten sensor integration. Caveats: sensor data fetch unverified. Evidence: docs/app-screenshots/app-feinstaub-80228d38b.png |
+| Opus 1 Music Player | 🟢 | 903 | Music player enumerates the REAL MEDIA LIBRARY — album counts and per-folder track listings. Strong media-store integration evidence. Caveats: playback unverified. Evidence: docs/app-screenshots/app-opus1-80228d38b.png |
+| ImagePipe | 🟢 | 904 | Image-processing tool renders its complete editing toolbar with resize controls. Caveats: processing operations unverified. Evidence: docs/app-screenshots/app-imagepipe-80228d38b.png |
