@@ -78997,3 +78997,14 @@ now materializes (sync x3) yet still paints nothing — a downstream
 lane needing its own probe. discreetlauncher boots with a RecyclerView
 layoutmanager complaint. The never-materialize fix is necessary but
 not sufficient for the full 17-app census set.
+
+## cont.10543r — second count-integrity repair (948 true)
+
+First-pass repair missed parenthetical-tagged duplicates (blorp x3,
+naqbu x2, eight billthefarmer bare/author-tagged pairs). Aggressive
+normalization (strip parentheticals) surfaced 27 collision groups;
+per-cluster evidence review judged 23 rows as same-app excess (kept
+strongest evidence) and the rest as genuinely distinct same-name apps
+(Password Generator/Interval Timer families by different authors).
+11 legacy nonstandard rows normalized; dense renumber 1-948. Count
+metric going forward: row count IS the number — no more gaps.
