@@ -1261,3 +1261,4 @@ evidence, not a destination for new findings.
 | TrollSlate | 🟢 | 1086 | Text styling tool renders its complete interface — text input, rotation controls, preview. Caveats: output unverified. Evidence: docs/app-screenshots/app-trollslate-c37869238.png |
 | Kiba | 🟢 | 1087 | Peg solitaire renders its complete game board with hole pattern. Caveats: gameplay unverified. Evidence: docs/app-screenshots/app-kiba-c37869238.png |
 | Blokish | 🟢 | 1088 | Blokus board game renders its complete board — piece placement grid with colored polyominoes. Caveats: AI gameplay unverified. Evidence: docs/app-screenshots/app-blokish-c37869238.png |
+| Dicer | 🟢 | 1089 | Dice roller renders actual random rolls — five dice showing rolled values with sum (19), count and face configuration. Caveats: further interaction unverified. Evidence: docs/app-screenshots/app-dicer-c37869238.png |
