@@ -1026,3 +1026,6 @@ evidence, not a destination for new findings.
 | OceanNex | 🟢 | 851 | DigitalOcean cloud client renders its complete account-setup flow. Caveats: cloud operations unverified. Evidence: docs/app-screenshots/app-oceannex-29e03de01.png |
 | TacticMaster | 🟢 | 852 | Chess-tactics trainer renders with REAL PUZZLE DATABASE state — player rating, puzzle ID, and solve counts across 229k puzzles. Caveats: puzzle solving unverified. Evidence: docs/app-screenshots/app-tacticmaster-29e03de01.png |
 | Mewori | 🟢 | 853 | Period-tracker renders its complete calendar with current-month display and privacy-conscious onboarding. Caveats: tracking unverified. Evidence: docs/app-screenshots/app-mewori-29e03de01.png |
+| FetchIt | 🟢 | 854 | Video downloader renders its complete interface — URL input, download control, and platform support list. Caveats: downloads unverified. Evidence: docs/app-screenshots/app-fetchit-29e03de01.png |
+| Share to Clipboard | 🟢 | 855 | Clipboard-share utility renders its complete documentation and settings. Caveats: share integration unverified. Evidence: docs/app-screenshots/app-sharetoclipboard-29e03de01.png |
+| CBTAndroid | 🟢 | 856 | Cognitive-behavioral-therapy thought-record app renders its complete workflow guidance. Caveats: record creation unverified. Evidence: docs/app-screenshots/app-cbtandroid-29e03de01.png |
