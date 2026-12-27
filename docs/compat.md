@@ -986,3 +986,5 @@ evidence, not a destination for new findings.
 | Nonocross | 🟢 | 811 | Nonogram/picross puzzle game renders its complete level selection. Caveats: puzzle solving unverified. Evidence: docs/app-screenshots/app-nonocross-25adb568f.png |
 | Pindroid | 🟢 | 812 | Pinboard bookmark client renders its complete sign-in flow. Caveats: account operations unverified. Evidence: docs/app-screenshots/app-pindroid-25adb568f.png |
 | SMS Forward | 🟢 | 813 | SMS-forwarding utility renders with real empty-rule state. Caveats: forwarding unverified. Evidence: docs/app-screenshots/app-smsforward-25adb568f.png |
+| Nextcloud Services | 🟢 | 814 | Nextcloud service-configuration tool renders its complete settings with toggle states. Caveats: service operations unverified. Evidence: docs/app-screenshots/app-nextcloudservices-25adb568f.png |
+| TV Remote | 🟢 | 815 | TV remote app renders its complete setup and connection-state interface. Caveats: remote control unverified. Evidence: docs/app-screenshots/app-tvremote-25adb568f.png |
