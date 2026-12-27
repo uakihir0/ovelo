@@ -1105,3 +1105,6 @@ evidence, not a destination for new findings.
 | Appstract Icons | 🟢 | 930 | Icon pack renders its complete catalog — 592 custom icons with wallpaper integration. Caveats: apply operations unverified. Evidence: docs/app-screenshots/app-appstract-c37869238.png |
 | Open Chaos Chess | 🟢 | 931 | Chess-variant game renders its complete menu — solo/host/join multiplayer modes. Caveats: gameplay unverified. Evidence: docs/app-screenshots/app-chaoschess-c37869238.png |
 | OpenBike | 🟢 | 932 | Bike-sharing client renders its complete NextBike login flow. Caveats: rentals unverified. Evidence: docs/app-screenshots/app-openbike-c37869238.png |
+| Eat Poop You Cat | 🟢 | 933 | Multiplayer drawing-telephone game renders its complete lobby interface. Caveats: gameplay unverified. Evidence: docs/app-screenshots/app-eatpoopyoucat-c37869238.png |
+| Antimine | 🟢 | 934 | Minesweeper game renders its complete menu — themes, controls, statistics, and tutorial sections. Caveats: gameplay unverified. Evidence: docs/app-screenshots/app-antimine-c37869238.png |
+| SG AOD | 🟢 | 935 | Always-on-display customizer renders its complete Korean-language configuration. Caveats: AOD operations unverified. Evidence: docs/app-screenshots/app-sgaod-c37869238.png |
