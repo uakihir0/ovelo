@@ -1361,6 +1361,7 @@ evidence, not a destination for new findings.
 | MythMote | 🟢 | 1237 | MythTV remote renders active network scan state. Caveats: interactions unverified Evidence: docs/app-screenshots/app-mythmote-c37869238.png |
 | Pocket RL | 🟢 | 1238 | Esperanto reference renders dense real content — language catalog with native names, grammar-term database. Caveats: interactions unverified Evidence: docs/app-screenshots/app-pocketrl-c37869238.png |
 | SecondsClock | 🟢 | 1239 | clock app renders live UTC timestamp with complete menu — widgets/settings/backup sections. Caveats: interactions unverified Evidence: docs/app-screenshots/app-secondsclock-c37869238.png |
+| Init.d Light | 🟢 | 1240 | init.d script manager renders complete UI — script directory, real root-access check evaluation, test action. Caveats: interactions unverified Evidence: docs/app-screenshots/app-initdlight-c37869238.png |
 | AnyMemo | 🟢 | 1073 | Flashcard app renders its real database — french-body-parts.db with card counts (Total 28, New 28). Caveats: study sessions unverified. Evidence: docs/app-screenshots/app-anymemo-c37869238.png |
 | Material Tea Timer | 🟢 | 1074 | Tea timer renders its complete interface — steeping times, temperature guides, tea photography. Caveats: timer running unverified. Evidence: docs/app-screenshots/app-teatimer-c37869238.png |
 | OpenSudoku | 🟢 | 1075 | Sudoku game renders its complete interface — puzzle preview grid, random-puzzle play, folder browsing. Caveats: gameplay unverified. Evidence: docs/app-screenshots/app-opensudoku-c37869238.png |
