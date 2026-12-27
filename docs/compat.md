@@ -1247,3 +1247,4 @@ evidence, not a destination for new findings.
 | Kakugo | 🟢 | 1072 | Japanese learning app renders its complete interface — katakana, kanji, vocabulary, progress sections. Caveats: quizzes unverified. Evidence: docs/app-screenshots/app-kaqui-c37869238.png |
 | AnyMemo | 🟢 | 1073 | Flashcard app renders its real database — french-body-parts.db with card counts (Total 28, New 28). Caveats: study sessions unverified. Evidence: docs/app-screenshots/app-anymemo-c37869238.png |
 | Material Tea Timer | 🟢 | 1074 | Tea timer renders its complete interface — steeping times, temperature guides, tea photography. Caveats: timer running unverified. Evidence: docs/app-screenshots/app-teatimer-c37869238.png |
+| OpenSudoku | 🟢 | 1075 | Sudoku game renders its complete interface — puzzle preview grid, random-puzzle play, folder browsing. Caveats: gameplay unverified. Evidence: docs/app-screenshots/app-opensudoku-c37869238.png |
