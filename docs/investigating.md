@@ -78832,3 +78832,7 @@ Count: 593 -> 668 (+75) across this session window. All rows carry honest caveat
 Sweep chunks 5-6 (idx 545-832). Notable additions: volumelockr (real AudioManager volume levels), ohmsnow (resistor color-code computation), hertz (Hertzian contact-stress engineering computation with full numeric results), simplefileexplorer (real filesystem enumeration), milelog, maze_squirrel (live game), openstud, memetro, meshnavarra, micromath, miroir, onpc.
 
 Patterns: chunk yield ~5-8 countable per 40 apps after filtering languagepacks/black-screens/broken-renders. qcolors>=10 pre-filter remains effective but thin-splash rejections increased discipline. Broken-render exclusions logged: calculatorYou (overlapping keypad layout), regis_cat (magenta corruption), malarm (magenta/blank).
+
+## cont.10543a — sweep chunks 7-8 (idx 832-1120), count 785→877
+
+Network-data evidence strengthened: salmontracker (live Alaska fish counts with trend analysis). System-integration evidence broadened: satstat (GPS satellite radar), voyagerfiles (real storage 121.6/122.5GB), remotephone (network interface address), batchuninstaller + forcestophelper + classyshark (package enumeration with sizes). Real-computation: wagebit (financial-independence dashboard), blackjackcounter (card-counting strategy interface). Quality-lane candidates logged: drgassistant (blank red), lyriondashboard (blank), keytab (heavy tofu), babydots (shape chaos).
