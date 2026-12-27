@@ -1061,3 +1061,6 @@ evidence, not a destination for new findings.
 | Quit Smoking | 🟢 | 886 | Smoking-cessation tracker computes REAL TIME STATISTICS — days since quitting, savings, and health milestones. Real-computation evidence. Caveats: diary interactions unverified. Evidence: docs/app-screenshots/app-quitsmoking-80228d38b.png |
 | Spieleblock | 🟢 | 887 | Game score-keeping app renders its complete game-type selection — Rummy/Pirates/Wizard variants. Caveats: scoring unverified. Evidence: docs/app-screenshots/app-spieleblock-80228d38b.png |
 | Bibel-Kapitel-Losung | 🟢 | 888 | Bible-reading app renders scripture content with photo imagery. Caveats: interactions unverified. Evidence: docs/app-screenshots/app-bikalo-80228d38b.png |
+| Chip Defense | 🟢 | 889 | Tower-defense game renders its complete game menu with custom-styled interface. Caveats: gameplay unverified. Evidence: docs/app-screenshots/app-cpudefense-80228d38b.png |
+| card10 Companion | 🟢 | 890 | CCC badge companion app renders its complete pairing flow. Caveats: badge communication unverified. Evidence: docs/app-screenshots/app-card10-80228d38b.png |
+| Child Resus Calc | 🟢 | 891 | Pediatric resuscitation calculator renders its complete medical computation interface with APLS-formula documentation. Caveats: calculations unverified. Evidence: docs/app-screenshots/app-childresus-80228d38b.png |
