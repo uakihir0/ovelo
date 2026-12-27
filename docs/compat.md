@@ -1124,3 +1124,5 @@ evidence, not a destination for new findings.
 | Conversations | 🟢 | 949 | Major XMPP/Jabber client renders its complete onboarding — account creation and existing-account flows. Caveats: messaging unverified. Evidence: docs/app-screenshots/app-conversations-c37869238.png |
 | Colors Overflow | 🟢 | 950 | Color-flooding puzzle game renders its complete menu system. Caveats: gameplay unverified. Evidence: docs/app-screenshots/app-colorsoverflow-c37869238.png |
 | Fish Rings | 🟢 | 951 | Ring-arrangement puzzle game renders active gameplay — colored rings in play. Caveats: interactions unverified. Evidence: docs/app-screenshots/app-fishrings-c37869238.png |
+| House of Cards | 🟢 | 952 | Card-stacking game renders its complete lobby — game modes, high scores, and options. Caveats: gameplay unverified. Evidence: docs/app-screenshots/app-houseofcards-c37869238.png |
+| Politrics | 🟢 | 953 | Political board game renders its active board state — multi-colored game pieces in play. Caveats: interactions unverified. Evidence: docs/app-screenshots/app-politrics-c37869238.png |
