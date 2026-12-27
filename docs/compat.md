@@ -971,3 +971,6 @@ evidence, not a destination for new findings.
 | Split It Easy | 🟢 | 796 | Expense-splitting app renders its complete group-management interface. Caveats: expense tracking unverified. Evidence: docs/app-screenshots/app-splititeasy-60b33c89a.png |
 | DoliDroid | 🟢 | 797 | Dolibarr ERP client renders its complete instance-connection setup. Caveats: ERP operations unverified. Evidence: docs/app-screenshots/app-dolidroid-60b33c89a.png |
 | Privacy Indicators | 🟢 | 798 | Privacy-indicator utility renders with real accessibility-permission state detection. Caveats: indicator overlay unverified. Evidence: docs/app-screenshots/app-privacyindicator-60b33c89a.png |
+| FilmLab | 🟢 | 799 | Film-emulation photo editor renders with sample-image processing and photo-selection workflow. Caveats: filter application unverified. Evidence: docs/app-screenshots/app-filmlab-60b33c89a.png |
+| Number Guesser | 🟢 | 800 | Number-guessing game renders its complete game loop — input, guess control, and live tries/level/points state. Caveats: gameplay unverified. Evidence: docs/app-screenshots/app-numberguesser-60b33c89a.png |
+| The Kana Quiz | 🟢 | 801 | Japanese kana-learning quiz renders real glyph content. Caveats: quiz interactions unverified. Evidence: docs/app-screenshots/app-kanaquiz-60b33c89a.png |
