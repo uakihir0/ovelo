@@ -1220,3 +1220,4 @@ evidence, not a destination for new findings.
 | Accordion | 🟢 | 1045 | Melodeon instrument renders its complete button layout on decorated background. Caveats: audio unverified. Evidence: docs/app-screenshots/app-accordion-c37869238.png |
 | Buses | 🟢 | 1046 | UK bus tracker renders OpenStreetMap tiles — full map of Great Britain with zoom controls. Evidence of map-tile network data. Caveats: live times unverified. Evidence: docs/app-screenshots/app-buses-c37869238.png |
 | Currency | 🟢 | 1047 | Currency converter displays live exchange rates — EUR with USD/GBP/CAD/AUD rates dated 2026-12-24. Evidence of live network data. Caveats: conversions unverified. Evidence: docs/app-screenshots/app-currency-c37869238.png |
+| Wordle Solver | 🟢 | 1048 | Wordle-solving assistant renders its complete interface — letter grid with green/yellow/grey state marking. Caveats: solving unverified. Evidence: docs/app-screenshots/app-wordlesolver-c37869238.png |
