@@ -1067,3 +1067,5 @@ evidence, not a destination for new findings.
 | AntennaPod | 🟢 | 892 | Major open-source podcast client renders its complete home shell — Queue/Inbox/Subscriptions navigation. Caveats: subscriptions and playback unverified. Evidence: docs/app-screenshots/app-antennapod-80228d38b.png |
 | Expense Tracker | 🟢 | 893 | Expense manager renders recurring-expense tracking with archive workflow. Caveats: entry creation unverified. Evidence: docs/app-screenshots/app-expensetracker-80228d38b.png |
 | OpenTracks | 🟢 | 894 | Privacy-respecting sport tracker renders its onboarding. Caveats: GPS tracking unverified. Evidence: docs/app-screenshots/app-opentracks-80228d38b.png |
+| GameMaster Dice | 🟢 | 895 | RPG dice roller renders its complete interface with configurable die types. Caveats: rolling unverified. Evidence: docs/app-screenshots/app-gmdice-80228d38b.png |
+| Birthday Countdown | 🟢 | 896 | Birthday-countdown app renders its complete interface with milestone tracking. Caveats: countdown interactions unverified. Evidence: docs/app-screenshots/app-birthdaycountdown-80228d38b.png |
