@@ -967,3 +967,4 @@ evidence, not a destination for new findings.
 | DroidCrypt | 🟢 | 792 | Encryption tool renders its complete workflow — text/file encrypt and decrypt operations with password handling. Caveats: cryptographic operations unverified. Evidence: docs/app-screenshots/app-droidcrypt-60b33c89a.png |
 | Unmukto | 🟢 | 793 | Bengali keyboard renders with live IME-enablement detection and layout selection. Caveats: typing unverified. Evidence: docs/app-screenshots/app-unmukto-60b33c89a.png |
 | PackList | 🟢 | 794 | Trip packing-list app renders with real empty-state detection. Caveats: list management unverified. Evidence: docs/app-screenshots/app-packlist-60b33c89a.png |
+| Pianoli | 🟢 | 795 | Piano app renders its complete custom-drawn keyboard — colored white/black key layout. Caveats: audio output and touch unverified. Evidence: docs/app-screenshots/app-pianoli-60b33c89a.png |
