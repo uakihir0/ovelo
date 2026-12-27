@@ -1278,3 +1278,5 @@ evidence, not a destination for new findings.
 | EFIS Terrain Data | 🟢 | 1103 | Aviation terrain database renders its world map with downloadable DEM regions. Caveats: data usage unverified. Evidence: docs/app-screenshots/app-efisdata-c37869238.png |
 | WebSDR | 🟢 | 1104 | Software-defined radio client renders its complete tuner — frequency scale, modulation modes (FM/AM/LSB/USB/CW), bandwidth controls. Caveats: streaming unverified. Evidence: docs/app-screenshots/app-websdr-c37869238.png |
 | SicMu Player | 🟢 | 1105 | Music player renders its real file browser — storage files enumerated (seed-tone tracks, testone, Recordings) with playback controls. Caveats: playback unverified. Evidence: docs/app-screenshots/app-sicmu-c37869238.png |
+| Droid_SCEP | 🟢 | 1106 | Certificate-enrollment client renders its complete interface — SCEP server, keystore, CA fingerprint, distinguished-name fields. Caveats: enrollment unverified. Evidence: docs/app-screenshots/app-droidscep-c37869238.png |
+| FSClock | 🟢 | 1107 | Fullscreen clock renders live time with seconds counter. Caveats: configuration unverified. Evidence: docs/app-screenshots/app-fsclock-c37869238.png |
