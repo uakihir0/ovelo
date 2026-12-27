@@ -1276,3 +1276,4 @@ evidence, not a destination for new findings.
 | Track Work Time | 🟢 | 1101 | Work-time tracker renders its complete interface — task list, week navigation, backup configuration. Caveats: time tracking unverified. Evidence: docs/app-screenshots/app-trackworktime-c37869238.png |
 | Endoscope | 🟢 | 1102 | Camera streaming app renders its complete interface — start/connect stream, settings. Caveats: streaming unverified. Evidence: docs/app-screenshots/app-endoscope-c37869238.png |
 | EFIS Terrain Data | 🟢 | 1103 | Aviation terrain database renders its world map with downloadable DEM regions. Caveats: data usage unverified. Evidence: docs/app-screenshots/app-efisdata-c37869238.png |
+| WebSDR | 🟢 | 1104 | Software-defined radio client renders its complete tuner — frequency scale, modulation modes (FM/AM/LSB/USB/CW), bandwidth controls. Caveats: streaming unverified. Evidence: docs/app-screenshots/app-websdr-c37869238.png |
