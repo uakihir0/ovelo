@@ -1128,3 +1128,4 @@ evidence, not a destination for new findings.
 | Politrics | 🟢 | 953 | Political board game renders its active board state — multi-colored game pieces in play. Caveats: interactions unverified. Evidence: docs/app-screenshots/app-politrics-c37869238.png |
 | Vitosha Decision Maker | 🟢 | 954 | Decision-making wheel renders its complete interface with nature-scene visualization. Caveats: spin mechanics unverified. Evidence: docs/app-screenshots/app-vitoshadm-c37869238.png |
 | Story Game | 🟢 | 955 | Collaborative story-writing game renders its complete word-selection interface. Caveats: gameplay unverified. Evidence: docs/app-screenshots/app-storygame-c37869238.png |
+| Space Vertex | 🟢 | 956 | Multiplayer space game renders its complete menu — create/join/direct-connection modes. Caveats: gameplay unverified. Evidence: docs/app-screenshots/app-spacevertex-c37869238.png |
