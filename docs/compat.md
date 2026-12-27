@@ -992,3 +992,8 @@ evidence, not a destination for new findings.
 | Prayer Time Muter | 🟢 | 817 | Prayer-time scheduling app renders its complete Turkish-language configuration — service state, city selection, and alarm integration. Caveats: scheduling unverified. Evidence: docs/app-screenshots/app-prayertimemuter-25adb568f.png |
 | DebtCalc | 🟢 | 818 | Debt-interest calculator renders its complete computation form. Caveats: calculations unverified. Evidence: docs/app-screenshots/app-debtcalc-25adb568f.png |
 | QR Alarm | 🟢 | 819 | Alarm app renders with real full-screen-permission state detection. Caveats: alarm behavior unverified. Evidence: docs/app-screenshots/app-qralarm-25adb568f.png |
+| Force Stop Helper | 🟢 | 820 | App manager enumerates INSTALLED PACKAGES with icons and identifiers — strong package-manager integration. Caveats: force-stop operations unverified. Evidence: docs/app-screenshots/app-forcestophelper-25adb568f.png |
+| PhoneFoneFun | 🟢 | 821 | Toy phone dialer renders its complete colorful keypad. Caveats: sound output unverified. Evidence: docs/app-screenshots/app-phonefonefun-25adb568f.png |
+| Primary | 🟢 | 822 | Math-education app renders its complete user/subject setup with CSV-recording options. Caveats: exercises unverified. Evidence: docs/app-screenshots/app-primarymath-25adb568f.png |
+| Flashcard | 🟢 | 823 | Flashcard app renders its real language-folder structure. Caveats: card review unverified. Evidence: docs/app-screenshots/app-quchenflashcard-25adb568f.png |
+| Doda The Exploda | 🟢 | 824 | Educational game renders with character artwork and dialog. Caveats: gameplay unverified. Evidence: docs/app-screenshots/app-dodatheexploda-25adb568f.png |
