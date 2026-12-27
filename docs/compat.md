@@ -1167,3 +1167,5 @@ evidence, not a destination for new findings.
 | Quick Calculation | 🟢 | 992 | Mental-math practice app renders its complete configuration — timer, operand ranges, and arithmetic operations. Caveats: exercises unverified. Evidence: docs/app-screenshots/app-quickcalc-c37869238.png |
 | SIS UK CUNI | 🟢 | 993 | Charles University student-information client renders its complete interface. Caveats: login unverified. Evidence: docs/app-screenshots/app-sis-c37869238.png |
 | Work Profile VPN Switcher | 🟢 | 994 | VPN automation renders its complete configuration — monitoring modes, application selection, and background polling. Caveats: switching unverified. Evidence: docs/app-screenshots/app-wpvpn-c37869238.png |
+| Lantern Sudoku | 🟢 | 995 | Sudoku game renders its complete interface — daily puzzle, difficulty levels with technique descriptions, and stats tabs. Caveats: gameplay unverified. Evidence: docs/app-screenshots/app-lanternsudoku-c37869238.png |
+| Master Clock | 🟢 | 996 | Chess-clock utility renders its complete dual-timer interface with playback controls. Caveats: timing unverified. Evidence: docs/app-screenshots/app-masterclock-c37869238.png |
