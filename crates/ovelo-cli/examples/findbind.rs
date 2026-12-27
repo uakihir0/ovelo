@@ -1,3 +1,5 @@
+//! Find resource entries binding a target attribute or value inside an apk.
+
 use ovelo_dexrt::res::ApkResources;
 fn main() {
     let blob = std::fs::read(std::env::args().nth(1).unwrap()).unwrap();

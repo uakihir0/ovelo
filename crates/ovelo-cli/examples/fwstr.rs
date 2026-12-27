@@ -1,3 +1,5 @@
+//! Probe framework string resources inside an apk or framework blob.
+
 use ovelo_dexrt::res::ApkResources;
 fn main() {
     let blob = std::fs::read(std::env::args().nth(1).unwrap()).unwrap();

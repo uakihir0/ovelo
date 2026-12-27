@@ -1,3 +1,5 @@
+//! Check color-state-list resolution for a given resource inside an apk.
+
 use ovelo_dexrt::res::ApkResources;
 fn main() {
     let args = std::env::args().collect::<Vec<_>>();

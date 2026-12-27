@@ -1,3 +1,5 @@
+//! Verify resource name resolution consistency inside an apk.
+
 fn main() {
     let apk = std::env::args().nth(1).unwrap();
     let bytes = std::fs::read(&apk).unwrap();

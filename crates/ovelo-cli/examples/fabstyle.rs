@@ -1,3 +1,5 @@
+//! Inspect style resolution for floating-action-button widgets in an apk.
+
 use ovelo_dexrt::res::ApkResources;
 fn main() {
     let blob = std::fs::read(std::env::args().nth(1).unwrap()).unwrap();

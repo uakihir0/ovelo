@@ -1,3 +1,5 @@
+//! Activity-launcher probe: inspect and fire launcher activities of an apk.
+
 fn main() {
     let path = std::env::args().nth(1).expect("apk");
     let data = std::fs::read(path).expect("read");

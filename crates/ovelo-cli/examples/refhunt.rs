@@ -1,4 +1,4 @@
-// Scan an apk's arsc for entries whose value references a target res id.
+//! Scan an apk's arsc for entries whose value references a target res id.
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let bytes = std::fs::read(&args[1]).expect("read");

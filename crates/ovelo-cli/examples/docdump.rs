@@ -1,3 +1,5 @@
+//! Dump rendered document/page structure of an apk resource for inspection.
+
 use ovelo_dexrt::res::ApkResources;
 fn main() {
     let args = std::env::args().collect::<Vec<_>>();

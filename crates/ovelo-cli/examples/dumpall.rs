@@ -1,3 +1,5 @@
+//! Dump every resource table entry of an apk for bulk inspection.
+
 use ovelo_dexrt::res::ApkResources;
 fn main() {
     let blob = std::fs::read(std::env::args().nth(1).unwrap()).unwrap();

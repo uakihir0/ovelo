@@ -1,3 +1,5 @@
+//! Dump framework resource entries used for theme/widget seeding.
+
 use ovelo_dexrt::res::ApkResources;
 fn main() {
     // The framework arsc is a bare table, not an apk zip — ApkResources

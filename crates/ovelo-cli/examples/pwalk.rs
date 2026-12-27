@@ -1,3 +1,5 @@
+//! Walk the parent chain of a style inside an apk, printing each ancestor.
+
 fn main() {
     let apk = std::env::args().nth(1).unwrap();
     let bytes = std::fs::read(&apk).unwrap();

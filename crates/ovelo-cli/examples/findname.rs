@@ -1,3 +1,5 @@
+//! Look up a resource entry by name inside an apk.
+
 use ovelo_dexrt::res::ApkResources;
 fn main() {
     let blob = std::fs::read(std::env::args().nth(1).unwrap()).unwrap();

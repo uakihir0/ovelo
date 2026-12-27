@@ -1,3 +1,5 @@
+//! Probe framework resource resolution inside an apk or framework blob.
+
 fn main() {
     let data = std::fs::read("/tmp/fwjar/resources.arsc").expect("read");
     let pkgs = ovelo_apk::parse_arsc(&data).expect("parse");
