@@ -1209,3 +1209,5 @@ evidence, not a destination for new findings.
 | SleepyWifi | 🟢 | 1034 | WiFi sleep automation renders its complete interface — service state with sleep-mode WiFi control. Caveats: automation unverified. Evidence: docs/app-screenshots/app-sleepywifi-c37869238.png |
 | Pepper and Carrot | 🟢 | 1035 | Webcomic reader renders its complete language selection — multilingual content catalog. Caveats: reading unverified. Evidence: docs/app-screenshots/app-peppercarrot-c37869238.png |
 | BookWyrm | 🟢 | 1036 | Fediverse book-review client renders its complete login — instance selection with credential flow. Caveats: login unverified. Evidence: docs/app-screenshots/app-bookwyrm-c37869238.png |
+| Exercise Reminders | 🟢 | 1037 | Exercise reminder app renders its complete interface — body-part categories with scheduling. Caveats: reminders unverified. Evidence: docs/app-screenshots/app-exremind-c37869238.png |
+| PrivacyScanner | 🟢 | 1038 | App privacy analyzer renders its complete interface — scan controls with system-app filtering. Caveats: scan results unverified. Evidence: docs/app-screenshots/app-privscanner-c37869238.png |
