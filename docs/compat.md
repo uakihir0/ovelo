@@ -1082,3 +1082,5 @@ evidence, not a destination for new findings.
 | BinaryEye | 🟢 | 907 | Barcode scanner renders its camera interface with real camera-error detection. Caveats: scanning unverified. Evidence: docs/app-screenshots/app-binaryeye-80228d38b.png |
 | Wave Lines Wallpaper | 🟢 | 908 | Live-wallpaper app renders its complete gallery of generated wave patterns — procedural rendering evidence. Caveats: wallpaper activation unverified. Evidence: docs/app-screenshots/app-wavelines-80228d38b.png |
 | Mooltifill | 🟢 | 909 | Password manager renders its complete autofill-service configuration with device awareness. Caveats: autofill unverified. Evidence: docs/app-screenshots/app-mooltifill-80228d38b.png |
+| TonUINO NFC Tools | 🟢 | 910 | NFC tool performs real NFC-capability and activation-state detection. Caveats: tag operations unverified. Evidence: docs/app-screenshots/app-tonuino-c37869238.png |
+| ArcheryStats | 🟢 | 911 | Archery score-tracker renders its complete scoring interface with numeric entry pad. Caveats: session tracking unverified. Evidence: docs/app-screenshots/app-archerystats-c37869238.png |
