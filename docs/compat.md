@@ -1206,3 +1206,6 @@ evidence, not a destination for new findings.
 | Zade Wallpaper | 🟢 | 1031 | Wallpaper app renders its complete settings — install, preferences, shape management, and update controls. Caveats: wallpaper unverified. Evidence: docs/app-screenshots/app-zadewall-c37869238.png |
 | UpgradeAll | 🟢 | 1032 | App updater renders its complete hub — discover, app hub, file management, Magisk modules, and logs. Caveats: updates unverified. Evidence: docs/app-screenshots/app-upgradeall-c37869238.png |
 | Salasana | 🟢 | 1033 | Password generator renders its complete interface — domain-keyed password generation with clipboard integration. Caveats: generation unverified. Evidence: docs/app-screenshots/app-salasana-c37869238.png |
+| SleepyWifi | 🟢 | 1034 | WiFi sleep automation renders its complete interface — service state with sleep-mode WiFi control. Caveats: automation unverified. Evidence: docs/app-screenshots/app-sleepywifi-c37869238.png |
+| Pepper and Carrot | 🟢 | 1035 | Webcomic reader renders its complete language selection — multilingual content catalog. Caveats: reading unverified. Evidence: docs/app-screenshots/app-peppercarrot-c37869238.png |
+| BookWyrm | 🟢 | 1036 | Fediverse book-review client renders its complete login — instance selection with credential flow. Caveats: login unverified. Evidence: docs/app-screenshots/app-bookwyrm-c37869238.png |
