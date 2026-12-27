@@ -1021,3 +1021,6 @@ evidence, not a destination for new findings.
 | Thermocouples | 🟢 | 846 | Engineering reference renders complete thermocouple specification data — type compositions, temperature ranges, and international color-code diagrams. Caveats: conversions unverified. Evidence: docs/app-screenshots/app-thermocouples-29e03de01.png |
 | Stop The Balls | 🟢 | 847 | Action game renders its complex level artwork — detailed vessel with environment. Live-game evidence. Caveats: gameplay unverified. Evidence: docs/app-screenshots/app-stoptheballs-29e03de01.png |
 | Media Date Fix | 🟢 | 848 | Photo metadata-repair tool renders its complete workflow interface. Caveats: batch operations unverified. Evidence: docs/app-screenshots/app-mediadatefix-29e03de01.png |
+| StreamPlayer | 🟢 | 849 | Live-stream player renders its complete playback console with stream state. Caveats: playback unverified. Evidence: docs/app-screenshots/app-streamplayer-29e03de01.png |
+| Swap | 🟢 | 850 | WiFi file-sharing server renders its complete control interface with server state. Caveats: file transfer unverified. Evidence: docs/app-screenshots/app-swapapp-29e03de01.png |
+| OceanNex | 🟢 | 851 | DigitalOcean cloud client renders its complete account-setup flow. Caveats: cloud operations unverified. Evidence: docs/app-screenshots/app-oceannex-29e03de01.png |
