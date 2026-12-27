@@ -1069,3 +1069,4 @@ evidence, not a destination for new findings.
 | OpenTracks | 🟢 | 894 | Privacy-respecting sport tracker renders its onboarding. Caveats: GPS tracking unverified. Evidence: docs/app-screenshots/app-opentracks-80228d38b.png |
 | GameMaster Dice | 🟢 | 895 | RPG dice roller renders its complete interface with configurable die types. Caveats: rolling unverified. Evidence: docs/app-screenshots/app-gmdice-80228d38b.png |
 | Birthday Countdown | 🟢 | 896 | Birthday-countdown app renders its complete interface with milestone tracking. Caveats: countdown interactions unverified. Evidence: docs/app-screenshots/app-birthdaycountdown-80228d38b.png |
+| Chromatic Guitar Tuner | 🟢 | 897 | Instrument tuner runs a LIVE AUDIO PIPELINE — active listening state, tuning gauge with cents scale, and real-time audio frame processing. Strong sensor-integration evidence. Caveats: tuning accuracy unverified. Evidence: docs/app-screenshots/app-ccgt-80228d38b.png |
