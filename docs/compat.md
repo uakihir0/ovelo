@@ -1010,3 +1010,4 @@ evidence, not a destination for new findings.
 | SecureScreen | 🟢 | 835 | Screenshot-protection app renders its complete console — protection state, per-permission grant checkboxes, and mode selection. Caveats: protection enforcement unverified. Evidence: docs/app-screenshots/app-securescreen-25adb568f.png |
 | LinkDroid | 🟢 | 836 | Linkwarden bookmark client renders its complete server-configuration interface. Caveats: sync operations unverified. Evidence: docs/app-screenshots/app-linkdroid-25adb568f.png |
 | Torchlight | 🟢 | 837 | Privacy-friendly flashlight renders its complete control interface. Caveats: LED control unverified. Evidence: docs/app-screenshots/app-torchlight-25adb568f.png |
+| Baby Phone | 🟢 | 838 | Baby toy-phone app renders its complete custom interface — contact buttons, keypad, and call controls. Caveats: audio unverified. Evidence: docs/app-screenshots/app-babyphone-25adb568f.png |
