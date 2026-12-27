@@ -30985,7 +30985,6 @@ mod iss_probe_tests {
             let g = crate::jdk::call(&mut vm, SS, mname, "()J", &[ss]);
             match g {
                 Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), want as i64, "{mname}"),
-                Ok(Some(Some(_))) => {}
                 other => panic!("{mname} unresolved — non-vacuous: {}", other.is_err()),
             }
         }

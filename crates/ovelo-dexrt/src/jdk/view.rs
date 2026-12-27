@@ -20561,6 +20561,9 @@ pub fn seed_ctor_style_ids(vm: &mut Vm, this: u32, args: &[V]) {
     }
 }
 
+/// Applies constructor-time style attributes (defStyleAttr/defStyleRes
+/// resolution) to a freshly constructed view, mirroring the AOSP
+/// four-argument view constructor chain.
 pub fn apply_ctor_style(vm: &mut Vm, this: u32, args: &[V]) {
     let has_def_attr = args.len() >= 4;
     let has_def_res = args.len() >= 5;

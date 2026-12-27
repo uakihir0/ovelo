@@ -71414,8 +71414,8 @@ mod ziprt_fuzz_tests {
                                 let n = crate::jdk::i32v(rv);
                                 if n <= 0 { break; }
                                 if let Some(crate::Obj::Array { data: dd, .. }) = vm.heap.get(if let V::Ref(h) = buf { h } else { 0 }) {
-                                    for i in 0..n as usize {
-                                        got.push(crate::jdk::i32v(dd[i]) as u8);
+                                    for v in dd.iter().take(n as usize) {
+                                        got.push(crate::jdk::i32v(*v) as u8);
                                     }
                                 }
                                 if got.len() > 4096 { break; }

@@ -6,10 +6,6 @@ fn main() {
     let blob = std::fs::read(&args[1]).unwrap();
     let res = ApkResources::open(blob).unwrap();
     let mut n = 0;
-    for typeix in 0x7f010000u32..0x7f200000 {
-        let _ = typeix;
-        break;
-    }
     // iterate plausible id space across type bytes
     for id in (0x7f000000u32..0x7f200000).step_by(1) {
         if let Some(ev) = res.entry_value(id) {

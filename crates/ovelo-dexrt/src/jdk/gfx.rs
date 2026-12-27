@@ -88,8 +88,8 @@ const PK_SHADER_TILEX: u32 = 0xFFFD_FF44;
 /// (consecutive keys), stops array/scalars.
 const PK_GRAD_KIND: u32 = 0xFFFD_FF46;
 const PK_GRAD_GEO: u32 = 0xFFFD_FF47;
-const PK_GRAD_COLORS: u32 = 0xFFFD_FF4c;
-const PK_GRAD_POS: u32 = 0xFFFD_FF4d;
+const PK_GRAD_COLORS: u32 = 0xFFFD_FF4C;
+const PK_GRAD_POS: u32 = 0xFFFD_FF4D;
 const PK_SHADER_TILEY: u32 = 0xFFFD_FF45;
 
 fn flt(v: V) -> f32 {

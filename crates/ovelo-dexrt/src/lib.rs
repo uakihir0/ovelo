@@ -4953,7 +4953,8 @@ pub struct Vm {
     /// values — they outrank the theme attributes for the bar chrome.
     /// `None` = never called, resolve through the theme instead.
     pub status_bar_color: Option<u32>,
-    pub nav_bar_color: Option<u32>,
+    /// Navigation-bar color override delivered to the window, if the app set one.
+pub nav_bar_color: Option<u32>,
     /// Total interpreter steps across all `run()` calls — `OVELO_STALLDBG`
     /// uses it to distinguish a still-running guest from a host-side loop.
     pub total_steps: u64,

@@ -4701,7 +4701,6 @@ mod chain_probe {
     }
 
     #[test]
-    #[test]
     fn wadoku_clear_icon_raster_probe() {
         // cont.10541d: does the standalone raster of a tinted 24dp vector
         // carry tint-flood remnants beyond the glyph bbox?

@@ -4114,7 +4114,7 @@ mod bdcmp_fuzz_tests {
             let v2 = crate::jdk::jstr(vm, t);
             let c = crate::jdk::call(vm, BD, "valueOf", "(Ljava/lang/String;)Ljava/math/BigDecimal;", &[v2]);
             drop(r);
-            drop(s);
+            let _ = s;
             match c {
                 Ok(Some(Some(v))) => v,
                 other => panic!("valueOf unresolved — non-vacuous: {}", other.is_err()),
