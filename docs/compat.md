@@ -1074,3 +1074,4 @@ evidence, not a destination for new findings.
 | DAPNET Mobile | 🟢 | 899 | Amateur-radio pager-network client renders with complete privacy disclosure. Caveats: paging unverified. Evidence: docs/app-screenshots/app-dapnet-80228d38b.png |
 | LnkShortener | 🟢 | 900 | URL-shortening tool renders its complete service-configuration flow. Caveats: shortening unverified. Evidence: docs/app-screenshots/app-lnkshortener-80228d38b.png |
 | R5B4 Vocab | 🟢 | 901 | Vocabulary flashcard app renders its complete filing-box interface. Caveats: card review unverified. Evidence: docs/app-screenshots/app-rbv-80228d38b.png |
+| FeinstaubWidget | 🟢 | 902 | Air-quality sensor-network app renders its complete interface with Luftdaten sensor integration. Caveats: sensor data fetch unverified. Evidence: docs/app-screenshots/app-feinstaub-80228d38b.png |
