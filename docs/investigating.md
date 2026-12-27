@@ -79008,3 +79008,17 @@ strongest evidence) and the rest as genuinely distinct same-name apps
 (Password Generator/Interval Timer families by different authors).
 11 legacy nonstandard rows normalized; dense renumber 1-948. Count
 metric going forward: row count IS the number — no more gaps.
+
+## cont.10543s — group-classifier fix harvest wave + thin-pool unlock
+
+The setContentView group-classifier fix (cont.10543q) unlocked far
+beyond the original 17-app census set: re-sweeping the thin pool
+(thin2-list, previously qcolors=3 blanks) with the fixed binary
+rendered 15+/49 with rich content — solyto/subster/nicotind/
+simplecooking/studytracker/gtfsrealtimemap/openear/passky/sapfir
+counted (960-968). The defect was suppressing content in apps across
+every prior sweep cohort, not just the windowed-clean census set.
+Ongoing: sweep of the 67 remaining uncounted true-blank apps
+(blanks-true minus counted) with the fixed binary. Count integrity:
+row count is the metric (dense 1-N, zero dupes verified at insert by
+normalized-name matching which correctly caught 5 re-swept apps).
