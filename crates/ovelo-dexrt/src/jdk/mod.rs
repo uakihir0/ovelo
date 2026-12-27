@@ -9041,6 +9041,28 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
         // (obfuscated dex subclasses check-cast to Paint) — without the
         // link every compose text measure dies ClassCastException.
         "Landroid/text/TextPaint;" => &["Landroid/graphics/Paint;", OBJ],
+        // Real-Android chains for framework classes dex code commonly
+        // subclasses and then casts to a framework grandparent — same
+        // family as the TextPaint break (cont.10543l): without these the
+        // host-side chain walk dead-ends at the first framework boundary.
+        "Landroid/text/style/CharacterStyle;" => &[OBJ],
+        "Landroid/text/style/ClickableSpan;" => &["Landroid/text/style/CharacterStyle;", OBJ],
+        "Landroid/text/style/ReplacementSpan;" => &["Landroid/text/style/CharacterStyle;", OBJ],
+        "Landroid/text/style/MetricAffectingSpan;" => &["Landroid/text/style/CharacterStyle;", OBJ],
+        "Landroid/util/Property;" => &[OBJ],
+        "Landroid/view/ViewOutlineProvider;" => &[OBJ],
+        "Landroid/view/View$BaseSavedState;" => &["Landroid/view/AbsSavedState;", "Landroid/os/Parcelable;", OBJ],
+        "Landroid/view/AbsSavedState;" => &["Landroid/os/Parcelable;", OBJ],
+        "Landroid/view/inputmethod/InputConnectionWrapper;" => &["Landroid/view/inputmethod/InputConnection;", OBJ],
+        "Landroid/view/inputmethod/InputConnection;" => &[OBJ],
+        "Landroid/view/View$AccessibilityDelegate;" => &[OBJ],
+        "Landroid/view/accessibility/AccessibilityNodeProvider;" => &[OBJ],
+        "Landroid/app/AppComponentFactory;" => &[OBJ],
+        "Landroid/graphics/drawable/Drawable$ConstantState;" => &[OBJ],
+        "Landroid/widget/LinearLayout$LayoutParams;" => &["Landroid/view/ViewGroup$MarginLayoutParams;", "Landroid/view/ViewGroup$LayoutParams;", OBJ],
+        "Landroid/transition/Transition$EpicenterCallback;" => &[OBJ],
+        "Landroid/view/ActionMode;" => &[OBJ],
+        "Landroid/view/animation/AnimationSet;" => &["Landroid/view/animation/Animation;", OBJ],
         "Landroid/graphics/RenderNode;" => &[OBJ],
         "Landroid/graphics/RecordingCanvas;" => &["Landroid/graphics/Canvas;", OBJ],
         "Landroid/graphics/Paint;"
