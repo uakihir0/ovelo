@@ -78866,3 +78866,25 @@ cont.10543i — blank-pool census + resweep campaign. Static census of 755 blank
 cont.10543j — resweep mid-campaign analysis + compose-blank lane. Static dex scan of resweep results: among blank-pool apps, compose-using apps are 17/17 blank while non-compose split 44 blank / 103 rendering. Combined with the earlier boot census (15/24 boot clean with valid windows yet render nothing), the compose-blank-complete lane is the top post-sweep quality target: classic-view apps mostly render after the string repair, but a population of compose apps renders literally nothing. Separately: user-directed refactoring campaign landed — clippy warnings 420→~8 (redundant pattern matching 348 and unused imports 72 to zero via machine-verified fixes), type aliases for the complex types, crate docs on 22 probe examples, and three eaten #[test] attributes restored (test count 3742→3745 — the AGENTS.md conflict-eats-attributes trap confirmed live in tree).
 
 cont.10543k — resweep campaign COMPLETE: all 588 swept apps reviewed, count 1119→1240 (+121) with strict visual review of every candidate. Final stats: 188 still blank, 84 thin — 272 entered the second-chance pass (15s settle vs 8s) for maturity-lane recovery. Evidence-class additions this campaign: epistolaire (SMS backup executed end-to-end to real filesystem path), afhdownloader (live ROM file listings), dpcopycat (live package enumeration), kifossk/initdlight (real network/root state evaluation), sensorssandbox (live accelerometer z=9.81), dontkillmyapp (device fingerprint evaluation). Structural exclusions logged: launchers, widget-only apps, root-dependent (ufirewall/secondscreen), Clojure-namespace failures (ceilingbounce — new structural family noted), crash-on-boot (passandroid).
+
+cont.10543l — TextPaint hierarchy break: the compose-blank root cause
+=====================================================================
+The blank-pool boot census (188 pure-dex blank apps, input-free parallel
+probes, OVELO_STUBDBG signatures) clustered: 123 windowed-clean (boot
+fine, no stubs, blank render), 38 WebView-content lane, 5 launchers,
+small misc. dumpview probing of windowed-clean apps showed full-frame
+visible trees — so composition/layout run but nothing draws.
+
+TRACE_THROW on devtoys/jotdown revealed an infinite ClassCastException
+loop: `check-cast LB0/e -> Landroid/graphics/Paint` inside compose text
+measurement. The dex class LB0/e extends `android/text/TextPaint` —
+which extends Paint on real Android — but host_supers_table had NO
+TextPaint entry, so assignable() dead-ended at the framework boundary
+and every compose text measure crashed. One-line hierarchy link fix;
+DevToys renders its full tool-list UI with zero exceptions after.
+Lesson: when a framework class is host-implemented (gfx.rs dispatches
+TextPaint methods), its hierarchy entry is equally mandatory — method
+dispatch and type identity are separate surfaces.
+
+Second-chance sweep (15s settle) of 272 blank/thin apps was killed at
+13/272 with zero recoveries — the blanks are structural, not timing.
