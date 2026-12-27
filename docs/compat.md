@@ -1126,3 +1126,5 @@ evidence, not a destination for new findings.
 | Fish Rings | 🟢 | 951 | Ring-arrangement puzzle game renders active gameplay — colored rings in play. Caveats: interactions unverified. Evidence: docs/app-screenshots/app-fishrings-c37869238.png |
 | House of Cards | 🟢 | 952 | Card-stacking game renders its complete lobby — game modes, high scores, and options. Caveats: gameplay unverified. Evidence: docs/app-screenshots/app-houseofcards-c37869238.png |
 | Politrics | 🟢 | 953 | Political board game renders its active board state — multi-colored game pieces in play. Caveats: interactions unverified. Evidence: docs/app-screenshots/app-politrics-c37869238.png |
+| Vitosha Decision Maker | 🟢 | 954 | Decision-making wheel renders its complete interface with nature-scene visualization. Caveats: spin mechanics unverified. Evidence: docs/app-screenshots/app-vitoshadm-c37869238.png |
+| Story Game | 🟢 | 955 | Collaborative story-writing game renders its complete word-selection interface. Caveats: gameplay unverified. Evidence: docs/app-screenshots/app-storygame-c37869238.png |
