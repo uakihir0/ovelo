@@ -1275,3 +1275,4 @@ evidence, not a destination for new findings.
 | GPS Cockpit | 🟢 | 1100 | GPS telemetry renders its complete cockpit — compass dial, speed, distance, elevation metrics. Caveats: GPS fix unverified. Evidence: docs/app-screenshots/app-gpscockpit-c37869238.png |
 | Track Work Time | 🟢 | 1101 | Work-time tracker renders its complete interface — task list, week navigation, backup configuration. Caveats: time tracking unverified. Evidence: docs/app-screenshots/app-trackworktime-c37869238.png |
 | Endoscope | 🟢 | 1102 | Camera streaming app renders its complete interface — start/connect stream, settings. Caveats: streaming unverified. Evidence: docs/app-screenshots/app-endoscope-c37869238.png |
+| EFIS Terrain Data | 🟢 | 1103 | Aviation terrain database renders its world map with downloadable DEM regions. Caveats: data usage unverified. Evidence: docs/app-screenshots/app-efisdata-c37869238.png |
