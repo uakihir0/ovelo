@@ -988,3 +988,7 @@ evidence, not a destination for new findings.
 | SMS Forward | 🟢 | 813 | SMS-forwarding utility renders with real empty-rule state. Caveats: forwarding unverified. Evidence: docs/app-screenshots/app-smsforward-25adb568f.png |
 | Nextcloud Services | 🟢 | 814 | Nextcloud service-configuration tool renders its complete settings with toggle states. Caveats: service operations unverified. Evidence: docs/app-screenshots/app-nextcloudservices-25adb568f.png |
 | TV Remote | 🟢 | 815 | TV remote app renders its complete setup and connection-state interface. Caveats: remote control unverified. Evidence: docs/app-screenshots/app-tvremote-25adb568f.png |
+| Volume Control | 🟢 | 816 | Volume-control app reads REAL SYSTEM AUDIO LEVELS across all channels with DND-permission integration. Strong system-integration evidence. Caveats: volume adjustment unverified. Evidence: docs/app-screenshots/app-volumecontrol-25adb568f.png |
+| Prayer Time Muter | 🟢 | 817 | Prayer-time scheduling app renders its complete Turkish-language configuration — service state, city selection, and alarm integration. Caveats: scheduling unverified. Evidence: docs/app-screenshots/app-prayertimemuter-25adb568f.png |
+| DebtCalc | 🟢 | 818 | Debt-interest calculator renders its complete computation form. Caveats: calculations unverified. Evidence: docs/app-screenshots/app-debtcalc-25adb568f.png |
+| QR Alarm | 🟢 | 819 | Alarm app renders with real full-screen-permission state detection. Caveats: alarm behavior unverified. Evidence: docs/app-screenshots/app-qralarm-25adb568f.png |
