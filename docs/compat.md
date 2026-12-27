@@ -1024,3 +1024,5 @@ evidence, not a destination for new findings.
 | StreamPlayer | 🟢 | 849 | Live-stream player renders its complete playback console with stream state. Caveats: playback unverified. Evidence: docs/app-screenshots/app-streamplayer-29e03de01.png |
 | Swap | 🟢 | 850 | WiFi file-sharing server renders its complete control interface with server state. Caveats: file transfer unverified. Evidence: docs/app-screenshots/app-swapapp-29e03de01.png |
 | OceanNex | 🟢 | 851 | DigitalOcean cloud client renders its complete account-setup flow. Caveats: cloud operations unverified. Evidence: docs/app-screenshots/app-oceannex-29e03de01.png |
+| TacticMaster | 🟢 | 852 | Chess-tactics trainer renders with REAL PUZZLE DATABASE state — player rating, puzzle ID, and solve counts across 229k puzzles. Caveats: puzzle solving unverified. Evidence: docs/app-screenshots/app-tacticmaster-29e03de01.png |
+| Mewori | 🟢 | 853 | Period-tracker renders its complete calendar with current-month display and privacy-conscious onboarding. Caveats: tracking unverified. Evidence: docs/app-screenshots/app-mewori-29e03de01.png |
