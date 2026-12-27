@@ -39698,6 +39698,7 @@ mod tests {
         );
     }
 
+    #[test]
     fn spinner_row_click_updates_selection_and_fires_on_item_selected() {
         let (bytes, _ix) = build(&[C {
             ext: false,

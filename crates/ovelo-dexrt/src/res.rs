@@ -4837,6 +4837,7 @@ mod chain_probe {
 
     
 
+    #[test]
     fn visibility_selector_render_probe() {
         // cont.1030: is the selector-rendered raster a thin glyph or a
         // white square?

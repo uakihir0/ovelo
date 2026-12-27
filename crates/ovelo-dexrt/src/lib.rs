@@ -27766,6 +27766,7 @@ mod tests {
         );
     }
 
+    #[test]
     fn sweep_popup_frames_bumps_draw_gen_only_on_change() {
         let (bytes, _ix) = build(&[C {
             ext: false,
