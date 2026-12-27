@@ -78846,3 +78846,11 @@ cont.10543c: sweep chunks 11-13 complete (idx 1408-1840), count 944→1024. Mile
 Broken-render quality-lane candidates: zephyrlogger (text overlap), rakkyo (text overlap).
 Thin rejections: uhabits, pointim, freedombox, knightstalker, impressremote, kaqui-onboarding peers.
 Strong evidence additions: fossify gallery real storage enumeration, networktester live connectivity, diatronome live pitch detection, anymemo real database, frac mandelbrot computation, mastodon onboarding.
+
+## cont.10543e — SWEEP COMPLETE: all 2391 installed APKs swept (chunks 14-16), count 1075→1119
+
+Final sweep coverage: 100% (idx 0-2391). Total count this window: 593→1119 (+526).
+Broken-render quality-lane candidates: laytray (text overlap), calsync (text overlap), arity (display overlap).
+Thin rejections: vlc, transdroid, lespas, sinhala.keyboard, token, eduroamcat, eduroam, plus v4lpt.vpt.* PowerTools family (dedup: counted MYC as rep), xyz.mordorx.sicmu (SicMu fork dup of souch.smp), saschpe.contactevents (already counted #309-ish oracle app).
+Strong final additions: newpipe live-stream viewer counts, wikipedia, openkeychain, stendhal MMORPG, planisphere star chart, websdr SDR tuner, delta 14533-icon catalog.
+Next lanes (probe window open now): oracle near-miss reverification, ftpclient bottomnav, LibreTube tofu (RV.ttf subset font), nav-pill checkerboard, androidx.navigation crash lane (~8%), broken-render quality list.
