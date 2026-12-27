@@ -1070,3 +1070,7 @@ evidence, not a destination for new findings.
 | GameMaster Dice | 🟢 | 895 | RPG dice roller renders its complete interface with configurable die types. Caveats: rolling unverified. Evidence: docs/app-screenshots/app-gmdice-80228d38b.png |
 | Birthday Countdown | 🟢 | 896 | Birthday-countdown app renders its complete interface with milestone tracking. Caveats: countdown interactions unverified. Evidence: docs/app-screenshots/app-birthdaycountdown-80228d38b.png |
 | Chromatic Guitar Tuner | 🟢 | 897 | Instrument tuner runs a LIVE AUDIO PIPELINE — active listening state, tuning gauge with cents scale, and real-time audio frame processing. Strong sensor-integration evidence. Caveats: tuning accuracy unverified. Evidence: docs/app-screenshots/app-ccgt-80228d38b.png |
+| KeepADB | 🟢 | 898 | ADB-persistence utility renders its complete security-conscious setup flow. Caveats: ADB operations unverified. Evidence: docs/app-screenshots/app-keepadb-80228d38b.png |
+| DAPNET Mobile | 🟢 | 899 | Amateur-radio pager-network client renders with complete privacy disclosure. Caveats: paging unverified. Evidence: docs/app-screenshots/app-dapnet-80228d38b.png |
+| LnkShortener | 🟢 | 900 | URL-shortening tool renders its complete service-configuration flow. Caveats: shortening unverified. Evidence: docs/app-screenshots/app-lnkshortener-80228d38b.png |
+| R5B4 Vocab | 🟢 | 901 | Vocabulary flashcard app renders its complete filing-box interface. Caveats: card review unverified. Evidence: docs/app-screenshots/app-rbv-80228d38b.png |
