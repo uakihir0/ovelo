@@ -78969,3 +78969,31 @@ counted. Deep-draw lane analysis while it runs:
   gate keys on structural rather than frame changes; (3) root
   mounting never connecting the materialized tree to the window.
   The OVELO_VIEWDBG pass dump on contextium is the decisive probe.
+
+## cont.10543q — windowed-clean-draw lane root cause FIXED: the setContentView group classifier
+
+The 17+ app lane "healthy visible dex tree, blank window" anatomized via
+OVELO_VIEWDBG on app.xcy7e.contextium: `sync materialize` NEVER fired —
+the tree never materialized at all. Cause in guest.rs setContentView:
+a content view whose constructor was host-bridged (`ui.views` hit) and
+whose class was not one of FIVE hardcoded framework containers
+(LinearLayout/FrameLayout/RelativeLayout/ScrollView/HorizontalScrollView)
+was classified as a wholesale host-backed replacement
+(`guest_content_set = true`) — the bare bridged shell painted nothing
+and the overlay-only branch never materialized the dex descendants.
+Any app passing a programmatically constructed custom ViewGroup (or
+CoordinatorLayout/AppCompat container) to setContentView lost its
+entire tree. Fix: classify by `extends_named(cls, "ViewGroup")` — every
+group descendant keeps children authoritative in the dex tree; only
+non-group custom views (2048's GLSurfaceView pattern) take the
+replacement lane. Verified: contextium 106→1836 qcolors, full empty
+state paints (icon/title/menu/empty text); DevToys compose (1119) and
+sdbviewer classic-inflate (693) unaffected. Alpha-stuck hypothesis
+rejected beforehand via OVELO_ALPHA1 (no change, zero alphadbg writes).
+
+Lane heterogeneity warning: simpletimetracker stays blank through a
+SEPARATE androidx.navigation NavController crash (onResume); escapepod
+now materializes (sync x3) yet still paints nothing — a downstream
+lane needing its own probe. discreetlauncher boots with a RecyclerView
+layoutmanager complaint. The never-materialize fix is necessary but
+not sufficient for the full 17-app census set.

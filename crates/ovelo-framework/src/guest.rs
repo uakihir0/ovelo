@@ -1678,14 +1678,15 @@ impl GuestUi {
                     // and inflated descendants; reserve that replacement
                     // path for custom/non-container content views.
                     let cls = vm.dbg_class_of(v);
-                    let framework_container = matches!(
-                        cls.as_str(),
-                        "Landroid/widget/LinearLayout;"
-                            | "Landroid/widget/FrameLayout;"
-                            | "Landroid/widget/RelativeLayout;"
-                            | "Landroid/widget/ScrollView;"
-                            | "Landroid/widget/HorizontalScrollView;"
-                    );
+                    // Group-ness decides, not a class list: ANY ViewGroup
+                    // descendant — framework or custom dex — keeps its
+                    // children authoritative in the dex view tree. The
+                    // hardcoded five-class check misclassified every
+                    // custom dex container (and CoordinatorLayout et al)
+                    // as a wholesale host replacement, hiding the entire
+                    // descendant tree: the windowed-clean-draw lane —
+                    // healthy dex trees, blank windows (cont.10543q).
+                    let framework_container = vm.extends_named(&cls, "ViewGroup");
                     if !framework_container {
                         ui.guest_content_set = true;
                         if viewdbg() {
