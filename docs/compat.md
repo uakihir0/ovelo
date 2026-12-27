@@ -1102,3 +1102,6 @@ evidence, not a destination for new findings.
 | Liedgutverzeichnis | 🟢 | 927 | Song-directory app renders its complete search interface with API configuration. Caveats: search operations unverified. Evidence: docs/app-screenshots/app-liedgut-c37869238.png |
 | CPRBeat | 🟢 | 928 | CPR-assist metronome renders its complete interface — compression timer, ratio tracking, and BPM selection. Caveats: metronome audio unverified. Evidence: docs/app-screenshots/app-cprbeat-c37869238.png |
 | Amarok | 🟢 | 929 | Privacy file/app hider renders its complete visibility-state management. Caveats: hiding operations unverified. Evidence: docs/app-screenshots/app-amarok-c37869238.png |
+| Appstract Icons | 🟢 | 930 | Icon pack renders its complete catalog — 592 custom icons with wallpaper integration. Caveats: apply operations unverified. Evidence: docs/app-screenshots/app-appstract-c37869238.png |
+| Open Chaos Chess | 🟢 | 931 | Chess-variant game renders its complete menu — solo/host/join multiplayer modes. Caveats: gameplay unverified. Evidence: docs/app-screenshots/app-chaoschess-c37869238.png |
+| OpenBike | 🟢 | 932 | Bike-sharing client renders its complete NextBike login flow. Caveats: rentals unverified. Evidence: docs/app-screenshots/app-openbike-c37869238.png |
