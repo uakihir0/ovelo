@@ -1282,3 +1282,4 @@ evidence, not a destination for new findings.
 | FSClock | 🟢 | 1107 | Fullscreen clock renders live time with seconds counter. Caveats: configuration unverified. Evidence: docs/app-screenshots/app-fsclock-c37869238.png |
 | Food Scale Droid | 🟢 | 1108 | Pricing calculator renders its complete interface — price/kg and weight inputs with individual and total value outputs. Caveats: calculation unverified. Evidence: docs/app-screenshots/app-foodscale-c37869238.png |
 | painlessMesh | 🟢 | 1109 | Mesh-networking terminal renders its complete interface — node buttons, event log, connection controls. Caveats: mesh communication unverified. Evidence: docs/app-screenshots/app-painlessmesh-c37869238.png |
+| Simple SMS Remote | 🟢 | 1110 | SMS remote-control app renders its complete module list — audio, battery, bluetooth, display and other control modules. Caveats: SMS commands unverified. Evidence: docs/app-screenshots/app-smsremote-c37869238.png |
