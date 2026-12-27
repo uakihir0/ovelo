@@ -1142,3 +1142,5 @@ evidence, not a destination for new findings.
 | Math Calculator | 🟢 | 967 | Scientific calculator renders its complete keypad — trigonometric functions, converter, and settings tabs. Caveats: calculations unverified. Evidence: docs/app-screenshots/app-hplmath-c37869238.png |
 | Torchie | 🟢 | 968 | Flashlight utility renders its complete interface — toggle control with torch-state indication. Caveats: flash hardware unverified. Evidence: docs/app-screenshots/app-torchie-c37869238.png |
 | CassetteCat | 🟢 | 969 | Music library player renders its complete onboarding — local library organization. Caveats: playback unverified. Evidence: docs/app-screenshots/app-cassettecat-c37869238.png |
+| Ripple | 🟢 | 970 | Panic-response app renders its complete trigger interface. Caveats: panic operations unverified. Evidence: docs/app-screenshots/app-ripple-c37869238.png |
+| Bits and Baeume Schedule | 🟢 | 971 | Conference schedule app renders real session data — speaker names, titles, and time slots. Evidence of bundled/network schedule data. Caveats: navigation unverified. Evidence: docs/app-screenshots/app-bitsbaeume-c37869238.png |
