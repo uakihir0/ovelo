@@ -1277,3 +1277,4 @@ evidence, not a destination for new findings.
 | Endoscope | 🟢 | 1102 | Camera streaming app renders its complete interface — start/connect stream, settings. Caveats: streaming unverified. Evidence: docs/app-screenshots/app-endoscope-c37869238.png |
 | EFIS Terrain Data | 🟢 | 1103 | Aviation terrain database renders its world map with downloadable DEM regions. Caveats: data usage unverified. Evidence: docs/app-screenshots/app-efisdata-c37869238.png |
 | WebSDR | 🟢 | 1104 | Software-defined radio client renders its complete tuner — frequency scale, modulation modes (FM/AM/LSB/USB/CW), bandwidth controls. Caveats: streaming unverified. Evidence: docs/app-screenshots/app-websdr-c37869238.png |
+| SicMu Player | 🟢 | 1105 | Music player renders its real file browser — storage files enumerated (seed-tone tracks, testone, Recordings) with playback controls. Caveats: playback unverified. Evidence: docs/app-screenshots/app-sicmu-c37869238.png |
