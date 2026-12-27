@@ -1289,3 +1289,5 @@ evidence, not a destination for new findings.
 | Memorize Your Classics | 🟢 | 1114 | Poetry memorization tool renders its complete interface — poem collections, quick-draw mode. Caveats: exercises unverified. Evidence: docs/app-screenshots/app-myc-c37869238.png |
 | Delta Icon Pack | 🟢 | 1115 | Icon-pack app renders its complete interface — 14533-icon catalog, apply/donate/request flows. Caveats: icon application unverified. Evidence: docs/app-screenshots/app-delta-c37869238.png |
 | VocableTrainer | 🟢 | 1116 | Vocabulary trainer renders its complete interface — session resume, list editing, export, import. Caveats: sessions unverified. Evidence: docs/app-screenshots/app-vocable-c37869238.png |
+| All in Gold | 🟢 | 1117 | Archery sight tool renders its complete interface — target rings, elevation/windage/distance controls. Caveats: calibration unverified. Evidence: docs/app-screenshots/app-ailingold-c37869238.png |
+| Bullseye | 🟢 | 1118 | Darts scorer renders a live match — 501 legs, home/away scoring with numeric keypad. Caveats: match play unverified. Evidence: docs/app-screenshots/app-bullseye-c37869238.png |
