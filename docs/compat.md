@@ -1077,3 +1077,6 @@ evidence, not a destination for new findings.
 | FeinstaubWidget | 🟢 | 902 | Air-quality sensor-network app renders its complete interface with Luftdaten sensor integration. Caveats: sensor data fetch unverified. Evidence: docs/app-screenshots/app-feinstaub-80228d38b.png |
 | Opus 1 Music Player | 🟢 | 903 | Music player enumerates the REAL MEDIA LIBRARY — album counts and per-folder track listings. Strong media-store integration evidence. Caveats: playback unverified. Evidence: docs/app-screenshots/app-opus1-80228d38b.png |
 | ImagePipe | 🟢 | 904 | Image-processing tool renders its complete editing toolbar with resize controls. Caveats: processing operations unverified. Evidence: docs/app-screenshots/app-imagepipe-80228d38b.png |
+| Nextcloud News | 🟢 | 905 | Nextcloud news reader renders its complete login flow with files-app integration. Caveats: feed sync unverified. Evidence: docs/app-screenshots/app-ncnewsreader-80228d38b.png |
+| Squeeze Client | 🟢 | 906 | Lyrion music-server client renders its complete server-setup interface. Caveats: server connection unverified. Evidence: docs/app-screenshots/app-squeezeclient-80228d38b.png |
+| BinaryEye | 🟢 | 907 | Barcode scanner renders its camera interface with real camera-error detection. Caveats: scanning unverified. Evidence: docs/app-screenshots/app-binaryeye-80228d38b.png |
