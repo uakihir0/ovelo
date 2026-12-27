@@ -78942,3 +78942,30 @@ candidates must be cross-checked against the table before counting.
 The inflation does not invalidate the per-app evidence — each counted
 row is a real verified render — but the running total was wrong and is
 now correct.
+
+## cont.10543p — host-capture census harvest + the materialize-lane hypothesis
+
+Count 1059 after the sweep2 harvest (waterquality/ips/sdbviewer). The
+host-capture sweep harness was generalized (WVLIST/WVOUT/WVSHOTS env) and
+a third sweep launched over the 68 boot-census apps neither swept nor
+counted. Deep-draw lane analysis while it runs:
+
+- The zero-opsdbg result on WORKING classic apps (sdbviewer) proves the
+  frame pump is not how standard widgets paint — the host-materialized
+  tree renders them directly. Blank-with-healthy-dex-tree therefore
+  means materialize never produced a paintable host tree, not that
+  capture fails.
+- `materialize_dex` (guest.rs:3356) culls: invisible self/ancestors,
+  unframed scratch ActionMenuItemViews, popup roots. `is_group` falls
+  back to `!kids.is_empty()` so containers with registered children
+  can't silently drop kids — the KIDS DROPPED lane requires empty
+  child registration, which the dex-side dumpview contradicts for
+  contextium-class apps.
+- Leading hypotheses for the windowed-clean-draw lane, in test order:
+  (1) visibility pseudo state at materialize time vs dumpview time
+  (timing — materialize runs at store-gen change, visibility may
+  converge later without re-triggering materialize); (2) dex frames
+  absent at materialize and never re-materialized because the gen
+  gate keys on structural rather than frame changes; (3) root
+  mounting never connecting the materialized tree to the window.
+  The OVELO_VIEWDBG pass dump on contextium is the decisive probe.
