@@ -1251,3 +1251,12 @@ evidence, not a destination for new findings.
 | ChromaDoze | 🟢 | 957 | Noise generator renders complete UI — playback control, custom frequency-spectrum bars. Caveats: audio unverified. Evidence: docs/app-screenshots/app-chromadoze-c37869238.png |
 | Screen Rotation Control | 🟢 | 958 | Rotation-control utility renders complete service UI — usage instructions, service toggle, permission flow. Caveats: overlay effect unverified. Evidence: docs/app-screenshots/app-screenrotation-c37869238.png |
 | PIN Mnemonic | 🟢 | 959 | PIN mnemonic utility renders complete PIN-pad interface. Caveats: mnemonic generation unverified. Evidence: docs/app-screenshots/app-pinmnemonic-c37869238.png |
+| Solyto | 🟢 | 960 | Productivity app renders complete polished sign-in screen with passkey option. Caveats: login screen only. Evidence: docs/app-screenshots/app-solyto-c37869238.png |
+| Subster | 🟢 | 961 | Subsonic music client renders complete server-connect onboarding. Caveats: library connection unverified. Evidence: docs/app-screenshots/app-subster-c37869238.png |
+| NicotinD | 🟢 | 962 | NicoBox client renders complete server-connect UI with pairing-code entry. Caveats: connection unverified. Evidence: docs/app-screenshots/app-nicotind-c37869238.png |
+| Offline Cook Book | 🟢 | 963 | Cookbook renders real recipe content — category art, search, recipe entries. Caveats: navigation unverified. Evidence: docs/app-screenshots/app-simplecooking-c37869238.png |
+| Study Tracker | 🟢 | 964 | Study tracker renders complete project-creation main screen. Caveats: tracking unverified. Evidence: docs/app-screenshots/app-studytracker-c37869238.png |
+| GTFS Realtime Map | 🟢 | 965 | Transit tracker renders complete welcome and GTFS feed configuration. Caveats: live map unverified. Evidence: docs/app-screenshots/app-gtfsrealtimemap-c37869238.png |
+| OpenEar | 🟢 | 966 | Music-theory trainer renders complete exercise menu — scale degrees, chord functions, progressions. Caveats: exercises unverified. Evidence: docs/app-screenshots/app-openear-c37869238.png |
+| Passky | 🟢 | 967 | Password manager renders complete sign-in screen. Caveats: login screen only. Evidence: docs/app-screenshots/app-passky-c37869238.png |
+| Sapfir | 🟢 | 968 | Soundfont editor renders complete editing UI — sample import, soundfont info, license details. Caveats: editing unverified. Evidence: docs/app-screenshots/app-sapfir-c37869238.png |
