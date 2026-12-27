@@ -9037,6 +9037,10 @@ fn host_supers_table(d: &str) -> &'static [&'static str] {
             OBJ,
         ],
         // ----- android.graphics
+        // TextPaint is the framework class compose text layout extends
+        // (obfuscated dex subclasses check-cast to Paint) — without the
+        // link every compose text measure dies ClassCastException.
+        "Landroid/text/TextPaint;" => &["Landroid/graphics/Paint;", OBJ],
         "Landroid/graphics/RenderNode;" => &[OBJ],
         "Landroid/graphics/RecordingCanvas;" => &["Landroid/graphics/Canvas;", OBJ],
         "Landroid/graphics/Paint;"
