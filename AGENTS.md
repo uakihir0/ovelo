@@ -56,6 +56,11 @@
   the gate suite — the gates boot their own apps and steal focus, both
   evidence streams corrupt invisibly (an entire feeder e2e run was lost
   this way, cont.7497 era). App probes and gate runs are mutually exclusive.
+  COROLLARY (cont.10543h): `shot` captures whatever window is up — a stale
+  ovelo process from a previous probe leaks its surface into the NEXT
+  app's shots (batch-verified VLC content landing in omninotes-named
+  files). Batch harnesses must `pkill -x ovelo` and settle ~1s between
+  apps, and per-app evidence must be rechecked when shots look wrong.
 - BUILD-GENERATION PRUNE RACE: never prune target/*/build/ovelo-dexrt
   generations while ANY cargo test/clippy shell is still running — the
   live build IS one of the newest generations but its out/ objects
