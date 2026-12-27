@@ -963,3 +963,7 @@ evidence, not a destination for new findings.
 | TTL Changer | 🟢 | 788 | Network TTL utility renders its complete interface with current value and read/write controls. Caveats: root-dependent writes unverified. Evidence: docs/app-screenshots/app-ttlchanger-60b33c89a.png |
 | Circo Icon Pack | 🟢 | 789 | Icon pack renders its launcher-compatibility browser with themed icon sets. Caveats: apply operations unverified. Evidence: docs/app-screenshots/app-circo-60b33c89a.png |
 | GlucoGlance | 🟢 | 790 | Glucose-monitor companion renders live Bluetooth scanning state. Caveats: sensor connection unverified. Evidence: docs/app-screenshots/app-glucoglance-60b33c89a.png |
+| Moody Routine | 🟢 | 791 | Focus-mode manager renders its complete mode list — Work/Sleep/Driving/Relax with per-mode toggles and monitoring status. Caveats: automation triggers unverified. Evidence: docs/app-screenshots/app-moodyroutine-60b33c89a.png |
+| DroidCrypt | 🟢 | 792 | Encryption tool renders its complete workflow — text/file encrypt and decrypt operations with password handling. Caveats: cryptographic operations unverified. Evidence: docs/app-screenshots/app-droidcrypt-60b33c89a.png |
+| Unmukto | 🟢 | 793 | Bengali keyboard renders with live IME-enablement detection and layout selection. Caveats: typing unverified. Evidence: docs/app-screenshots/app-unmukto-60b33c89a.png |
+| PackList | 🟢 | 794 | Trip packing-list app renders with real empty-state detection. Caveats: list management unverified. Evidence: docs/app-screenshots/app-packlist-60b33c89a.png |
