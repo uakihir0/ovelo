@@ -968,3 +968,6 @@ evidence, not a destination for new findings.
 | Unmukto | 🟢 | 793 | Bengali keyboard renders with live IME-enablement detection and layout selection. Caveats: typing unverified. Evidence: docs/app-screenshots/app-unmukto-60b33c89a.png |
 | PackList | 🟢 | 794 | Trip packing-list app renders with real empty-state detection. Caveats: list management unverified. Evidence: docs/app-screenshots/app-packlist-60b33c89a.png |
 | Pianoli | 🟢 | 795 | Piano app renders its complete custom-drawn keyboard — colored white/black key layout. Caveats: audio output and touch unverified. Evidence: docs/app-screenshots/app-pianoli-60b33c89a.png |
+| Split It Easy | 🟢 | 796 | Expense-splitting app renders its complete group-management interface. Caveats: expense tracking unverified. Evidence: docs/app-screenshots/app-splititeasy-60b33c89a.png |
+| DoliDroid | 🟢 | 797 | Dolibarr ERP client renders its complete instance-connection setup. Caveats: ERP operations unverified. Evidence: docs/app-screenshots/app-dolidroid-60b33c89a.png |
+| Privacy Indicators | 🟢 | 798 | Privacy-indicator utility renders with real accessibility-permission state detection. Caveats: indicator overlay unverified. Evidence: docs/app-screenshots/app-privacyindicator-60b33c89a.png |
