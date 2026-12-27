@@ -1291,3 +1291,4 @@ evidence, not a destination for new findings.
 | VocableTrainer | 🟢 | 1116 | Vocabulary trainer renders its complete interface — session resume, list editing, export, import. Caveats: sessions unverified. Evidence: docs/app-screenshots/app-vocable-c37869238.png |
 | All in Gold | 🟢 | 1117 | Archery sight tool renders its complete interface — target rings, elevation/windage/distance controls. Caveats: calibration unverified. Evidence: docs/app-screenshots/app-ailingold-c37869238.png |
 | Bullseye | 🟢 | 1118 | Darts scorer renders a live match — 501 legs, home/away scoring with numeric keypad. Caveats: match play unverified. Evidence: docs/app-screenshots/app-bullseye-c37869238.png |
+| YetCalc | 🟢 | 1119 | Programmer calculator renders its complete keypad — DEG mode, power/percent/division operations. Caveats: some glyph tofu in bottom row; evaluation unverified. Evidence: docs/app-screenshots/app-yetcalc-c37869238.png |
