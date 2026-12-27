@@ -78926,3 +78926,19 @@ New harness: CGWindowListCopyWindowInfo window-id lookup +
 `screencapture -l` per app. Sweep of the 57-app lane in progress.
 Lesson recorded in AGENTS.md — any future "blank" classification must
 rule out overlay-blindness before being trusted.
+
+cont.10543o — count integrity repair: 1273 -> 1056 true unique apps
+====================================================================
+The WebView-lane harvest dedup check exposed systemic double-counting:
+the same apps re-verified at different depths across sweep batches had
+accumulated as separate rows (Voyager x4, King Pong x2, …). Root cause:
+the last-token dedup heuristic misses renames and multiword variants.
+Full-table audit: 1257 rows, 183 duplicate groups, 201 excess rows.
+Cleanup kept the strongest-evidence row per normalized app name and
+renumbered sequentially: TRUE UNIQUE COUNT IS 1056. Numbering
+collision artifacts (509/510/512 double-assignments) also resolved.
+Going forward: dedup must key on normalized full names, and sweep
+candidates must be cross-checked against the table before counting.
+The inflation does not invalidate the per-app evidence — each counted
+row is a real verified render — but the running total was wrong and is
+now correct.
