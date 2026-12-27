@@ -1272,3 +1272,4 @@ evidence, not a destination for new findings.
 | PasswordGenerator | 🟢 | 1097 | Password generator computes and renders actual random passwords with length and character-set configuration. Caveats: further interaction unverified. Evidence: docs/app-screenshots/app-passgen-c37869238.png |
 | Wikipedia | 🟢 | 1098 | Official Wikipedia app renders its complete interface — branding artwork, encyclopedia introduction. Caveats: article browsing unverified. Evidence: docs/app-screenshots/app-wikipedia-c37869238.png |
 | Arity | 🟢 | 1099 | Scientific calculator renders math expressions (x^2, sin(x)) with complete keypad. Caveats: display overlap glitch noted; evaluation unverified. Evidence: docs/app-screenshots/app-arity-c37869238.png |
+| GPS Cockpit | 🟢 | 1100 | GPS telemetry renders its complete cockpit — compass dial, speed, distance, elevation metrics. Caveats: GPS fix unverified. Evidence: docs/app-screenshots/app-gpscockpit-c37869238.png |
