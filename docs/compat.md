@@ -1244,3 +1244,5 @@ evidence, not a destination for new findings.
 | Mastodon | 🟢 | 1069 | Official Mastodon client renders its complete onboarding — mascot artwork, server selection, join and login flows. Caveats: federation unverified. Evidence: docs/app-screenshots/app-mastodon-c37869238.png |
 | Ethic Compass | 🟢 | 1070 | Compass renders a live degree dial with magnetic-north indication, haptic settings, precision controls. Caveats: sensor accuracy unverified. Evidence: docs/app-screenshots/app-ethiccompass-c37869238.png |
 | Diatronome | 🟢 | 1071 | Chromatic tuner renders live pitch detection — Sol#4 at 19999 Hz with cents deviation gauge. Caveats: metronome unverified. Evidence: docs/app-screenshots/app-diatronome-c37869238.png |
+| Kakugo | 🟢 | 1072 | Japanese learning app renders its complete interface — katakana, kanji, vocabulary, progress sections. Caveats: quizzes unverified. Evidence: docs/app-screenshots/app-kaqui-c37869238.png |
+| AnyMemo | 🟢 | 1073 | Flashcard app renders its real database — french-body-parts.db with card counts (Total 28, New 28). Caveats: study sessions unverified. Evidence: docs/app-screenshots/app-anymemo-c37869238.png |
