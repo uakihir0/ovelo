@@ -123,7 +123,65 @@ fn read_utf8(b: &[u8], mut p: usize, end: usize) -> Result<String> {
     if p + len > end {
         return Err(err("arsc.string.truncated"));
     }
-    Ok(String::from_utf8_lossy(&b[p..p + len]).into_owned())
+    Ok(decode_pool_utf8(&b[p..p + len]))
+}
+
+/// aapt2 writes astral-plane characters into UTF-8 string pools as
+/// CESU-8 — each UTF-16 surrogate as its own 3-byte sequence — because
+/// Android's lenient converter accepts them. RFC-3629 UTF-8 declares
+/// surrogate encodings invalid, so `from_utf8_lossy` mangles every
+/// astral character (emoji, historical scripts) into replacement-char
+/// runs. Decode leniently like the platform: assemble UTF-16 units and
+/// let surrogate pairs recombine.
+pub(crate) fn decode_pool_utf8(b: &[u8]) -> String {
+    // Fast path: pure ASCII needs no unit math.
+    if b.iter().all(|&c| c < 0x80) {
+        return String::from_utf8_lossy(b).into_owned();
+    }
+    let mut units: Vec<u16> = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        let c = b[i];
+        if c < 0x80 {
+            units.push(c as u16);
+            i += 1;
+        } else if c & 0xe0 == 0xc0
+            && i + 1 < b.len()
+            && b[i + 1] & 0xc0 == 0x80
+        {
+            units.push(((c as u16 & 0x1f) << 6) | (b[i + 1] as u16 & 0x3f));
+            i += 2;
+        } else if c & 0xf0 == 0xe0
+            && i + 2 < b.len()
+            && b[i + 1] & 0xc0 == 0x80
+            && b[i + 2] & 0xc0 == 0x80
+        {
+            units.push(
+                ((c as u16 & 0x0f) << 12)
+                    | ((b[i + 1] as u16 & 0x3f) << 6)
+                    | (b[i + 2] as u16 & 0x3f),
+            );
+            i += 3;
+        } else if c & 0xf8 == 0xf0
+            && i + 3 < b.len()
+            && b[i + 1] & 0xc0 == 0x80
+            && b[i + 2] & 0xc0 == 0x80
+            && b[i + 3] & 0xc0 == 0x80
+        {
+            let cp = (((c as u32 & 0x07) << 18)
+                | ((b[i + 1] as u32 & 0x3f) << 12)
+                | ((b[i + 2] as u32 & 0x3f) << 6)
+                | (b[i + 3] as u32 & 0x3f))
+                .saturating_sub(0x10000);
+            units.push(0xd800 + (cp >> 10) as u16);
+            units.push(0xdc00 + (cp & 0x3ff) as u16);
+            i += 4;
+        } else {
+            units.push(0xfffd);
+            i += 1;
+        }
+    }
+    String::from_utf16_lossy(&units)
 }
 
 fn read_utf16(b: &[u8], p: usize, end: usize) -> Result<String> {
@@ -286,10 +344,31 @@ fn config_name(b: &[u8], off: usize, size: usize) -> String {
             } else {
                 String::from_utf8_lossy(&region).to_string()
             };
-            if r.is_empty() {
-                parts.push(l);
+            // ResTable_config extension: localeScript at +36 (4 ASCII
+            // bytes, right after screenWidthDp/screenHeightDp) and
+            // localeVariant at +40. A bucket like `en`+script`Shaw` is
+            // English-in-Shavian, NOT plain English — dropping the script
+            // made it outrank the default bucket on en-US devices and
+            // rendered Shavian text as the app's labels (LibreTube
+            // bottom-nav corruption).
+            let script = if size >= 40 {
+                let sc = &b[off + 36..off + 40];
+                if sc.iter().all(|&c| c.is_ascii_alphabetic()) && sc[0] != 0 {
+                    String::from_utf8_lossy(sc).trim_end_matches('\0').to_string()
+                } else {
+                    String::new()
+                }
             } else {
-                parts.push(format!("{l}-r{r}"));
+                String::new()
+            };
+            let mut tag = l;
+            if !script.is_empty() {
+                tag = format!("{tag}-s{script}");
+            }
+            if r.is_empty() {
+                parts.push(tag);
+            } else {
+                parts.push(format!("{tag}-r{r}"));
             }
         }
     }

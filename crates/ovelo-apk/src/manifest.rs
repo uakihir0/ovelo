@@ -261,7 +261,7 @@ impl StringPool {
                 if from + len > region.len() {
                     return Err(err("axml.stringpool.truncated"));
                 }
-                String::from_utf8_lossy(&region[from..from + len]).into_owned()
+                crate::arsc::decode_pool_utf8(&region[from..from + len])
             } else {
                 let (len_u16, hdr) = read_utf16_len8(region, start)?;
                 let from = start + hdr;

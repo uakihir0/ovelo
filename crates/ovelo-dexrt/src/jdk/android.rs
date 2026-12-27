@@ -10834,6 +10834,15 @@ pub(crate) fn call(
                 "Landroid/os/storage/StorageVolume;",
                 HostState::Empty,
             ))),
+            // Every sandbox path lives on the primary emulated volume,
+            // and the primary volume's UUID is null on real Android
+            // (mirrors the StorageVolume.getUuid arm below).
+            "getUuidForPath" => Some(Some(V::Ref(0))),
+            // Quota of the cache carve-out on the primary volume. Android
+            // sizes it as a fraction of the volume; a fixed generous quota
+            // matches what modern devices report for data-only usage.
+            "getCacheQuotaBytes" => Some(Some(V::I64(512 * 1024 * 1024))),
+            "getAllocatableBytes" => Some(Some(V::I64(1024 * 1024 * 1024))),
             _ => Some(None),
         }
     } else if class == "Landroid/os/storage/StorageVolume;" {
