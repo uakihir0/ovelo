@@ -1004,3 +1004,6 @@ evidence, not a destination for new findings.
 | NCBSinfo | 🟢 | 829 | Campus shuttle app computes the NEXT SHUTTLE TIME from schedule data — real-time schedule computation evidence. Caveats: full timetable interactions unverified. Evidence: docs/app-screenshots/app-ncbsinfo-25adb568f.png |
 | Dhizuku | 🟢 | 830 | Device-owner privilege tool renders its activation state and policy flow. Caveats: privileged operations unverified. Evidence: docs/app-screenshots/app-dhizuku-25adb568f.png |
 | SpotIt | 🟢 | 831 | Music-streaming ad muter renders with real notification-access state detection. Caveats: muting unverified. Evidence: docs/app-screenshots/app-spotit-25adb568f.png |
+| Batch Uninstaller | 🟢 | 832 | Batch app manager enumerates INSTALLED PACKAGES with icons, sizes, and dates — strong package-manager integration evidence. Caveats: uninstall operations unverified. Evidence: docs/app-screenshots/app-batchuninstaller-25adb568f.png |
+| Unitto | 🟢 | 833 | Unit converter renders its complete calculator interface with conversion keypad. Caveats: conversions unverified. Evidence: docs/app-screenshots/app-unitto-25adb568f.png |
+| Beacon Locator | 🟢 | 834 | Bluetooth beacon scanner performs real capability detection — correctly reporting BLE availability state. Caveats: beacon scanning unverified. Evidence: docs/app-screenshots/app-beaconlocator-25adb568f.png |
