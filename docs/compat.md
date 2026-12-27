@@ -1228,3 +1228,5 @@ evidence, not a destination for new findings.
 | Oshi | 🟢 | 1053 | File-sharing client renders its complete upload interface — file selection, destruction options, and expiration periods. Caveats: uploads unverified. Evidence: docs/app-screenshots/app-oshi-c37869238.png |
 | Bubble | 🟢 | 1054 | Casual game renders its complete menu — online/offline play with high-score list. Caveats: gameplay unverified. Evidence: docs/app-screenshots/app-bubble-c37869238.png |
 | Cheese BTC Widget | 🟢 | 1055 | Bitcoin price widget displays live rates — $49,667/€46,440 with widget-setup instructions. Evidence of live network data. Caveats: widget placement unverified. Evidence: docs/app-screenshots/app-btcwidget-c37869238.png |
+| ConnectBot | 🟢 | 1056 | SSH client renders its complete interface — host management with add-host flow. Caveats: connections unverified. Evidence: docs/app-screenshots/app-connectbot-c37869238.png |
+| Cuberite | 🟢 | 1057 | Minecraft server manager renders its complete interface — server installation with control/console/settings tabs. Caveats: server operation unverified. Evidence: docs/app-screenshots/app-cuberite-c37869238.png |
