@@ -1108,3 +1108,4 @@ evidence, not a destination for new findings.
 | Eat Poop You Cat | 🟢 | 933 | Multiplayer drawing-telephone game renders its complete lobby interface. Caveats: gameplay unverified. Evidence: docs/app-screenshots/app-eatpoopyoucat-c37869238.png |
 | Antimine | 🟢 | 934 | Minesweeper game renders its complete menu — themes, controls, statistics, and tutorial sections. Caveats: gameplay unverified. Evidence: docs/app-screenshots/app-antimine-c37869238.png |
 | SG AOD | 🟢 | 935 | Always-on-display customizer renders its complete Korean-language configuration. Caveats: AOD operations unverified. Evidence: docs/app-screenshots/app-sgaod-c37869238.png |
+| Interval Timer | 🟢 | 936 | Workout interval timer renders its complete configuration — active/rest durations, sets, and start control. Caveats: timer execution unverified. Evidence: docs/app-screenshots/app-intervaltimer-c37869238.png |
