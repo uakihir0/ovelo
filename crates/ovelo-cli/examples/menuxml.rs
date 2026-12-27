@@ -10,7 +10,7 @@ fn main() {
         return;
     };
     for id in 0x7f000000u32..0x80000000 {
-        if r.type_name(id).as_deref() != Some("menu") {
+        if r.type_name(id) != Some("menu") {
             continue;
         }
         let Some(doc) = r.document(id) else { continue };

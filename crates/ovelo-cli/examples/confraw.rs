@@ -31,7 +31,7 @@ fn main() {
                     let type_id = buf[c + 8];
                     let entry_count = u32at(&buf, c + 12);
                     // config begins after the type header; header size cch, config size field is first u32 of config
-                    let conf_off = c + cch;
+                    let _conf_off = c + cch;
                     // actually config lives INSIDE header: ResTable_type header includes ResTable_config
                     // type header: type u16, headerSize u16, size u32, id u8, res0 u8, res1 u16, entryCount u32, entriesStart u32, then ResTable_config
                     let cfg = c + 20; // config starts at offset 20 within chunk (after entriesStart)

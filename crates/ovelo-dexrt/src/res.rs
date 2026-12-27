@@ -7499,7 +7499,7 @@ mod fw_appearance_seed_tests {
     }
 
     fn sp(ev: &ovelo_apk::arsc::EntryValue) -> Option<f32> {
-        (ev.data_type == 0x05).then(|| (ev.data >> 8) as f32)
+        (ev.data_type == 0x05).then_some((ev.data >> 8) as f32)
     }
 
     #[test]

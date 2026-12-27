@@ -3898,7 +3898,7 @@ mod bdneg_probe_tests {
     /// negate(x).signum() == -x.signum() for positive, negative, zero.
     #[test]
     fn probe_bigdecimal_signum_oracle() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -3917,12 +3917,12 @@ mod bdneg_probe_tests {
             let neg = crate::jdk::call(&mut vm, BD, "negate", "()Ljava/math/BigDecimal;", &[bd]);
             let n = match neg {
                 Ok(Some(Some(v))) => v,
-                other => panic!("negate unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                other => panic!("negate unresolved — non-vacuous: {}", other.is_err()),
             };
             let sg = crate::jdk::call(&mut vm, BD, "signum", "()I", &[n]);
             match sg {
                 Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), want, "negated signum of {txt}"),
-                other => panic!("signum unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                other => panic!("signum unresolved — non-vacuous: {}", other.is_err()),
             }
         }
     }
@@ -3953,12 +3953,12 @@ mod bdmp_probe_tests {
         let mp = crate::jdk::call(&mut vm, BD, "movePointLeft", "(I)Ljava/math/BigDecimal;", &[bd, V::I32(2)]);
         let m = match mp {
             Ok(Some(Some(v))) => v,
-            other => panic!("movePointLeft unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("movePointLeft unresolved — non-vacuous: {}", other.is_err()),
         };
         let ts = crate::jdk::call(&mut vm, BD, "toPlainString", "()Ljava/lang/String;", &[m]);
         match ts {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "12.345", "shifted"),
-            other => panic!("toPlainString unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("toPlainString unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -3993,12 +3993,12 @@ mod bigcd_probe_tests {
         let g = crate::jdk::call(&mut vm, BI, "gcd", "(Ljava/math/BigInteger;)Ljava/math/BigInteger;", &[a, b]);
         let d = match g {
             Ok(Some(Some(v))) => v,
-            other => panic!("gcd unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("gcd unresolved — non-vacuous: {}", other.is_err()),
         };
         let ts = crate::jdk::call(&mut vm, BI, "toString", "()Ljava/lang/String;", &[d]);
         match ts {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "6", "euclid exact"),
-            other => panic!("toString unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("toString unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -4011,7 +4011,7 @@ mod bdbad_probe_tests {
     /// Financial code depends on the throw for validation.
     #[test]
     fn probe_bigdecimal_invalid_oracle() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -4043,7 +4043,7 @@ mod bdarith_fuzz_tests {
     /// semantics follow java — financial arithmetic must not drift.
     #[test]
     fn fuzz_bigdecimal_arithmetic_invariants() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -4074,13 +4074,13 @@ mod bdarith_fuzz_tests {
             let a = mk(&mut vm, va, 100 + rnd() % 900);
             let b = mk(&mut vm, vb, 100 + rnd() % 900);
             let sum = crate::jdk::call(&mut vm, BD, "add", "(Ljava/math/BigDecimal;)Ljava/math/BigDecimal;", &[a, b]);
-            let sum = match sum { Ok(Some(Some(v))) => v, other => panic!("add unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+            let sum = match sum { Ok(Some(Some(v))) => v, other => panic!("add unresolved — non-vacuous: {}", other.is_err()) };
             let back = crate::jdk::call(&mut vm, BD, "subtract", "(Ljava/math/BigDecimal;)Ljava/math/BigDecimal;", &[sum, b]);
-            let back = match back { Ok(Some(Some(v))) => v, other => panic!("subtract unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+            let back = match back { Ok(Some(Some(v))) => v, other => panic!("subtract unresolved — non-vacuous: {}", other.is_err()) };
             let cmp = crate::jdk::call(&mut vm, BD, "compareTo", "(Ljava/math/BigDecimal;)I", &[back, a]);
             match cmp {
                 Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "round {round}: (a+b)-b == a"),
-                other => panic!("compareTo unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                other => panic!("compareTo unresolved — non-vacuous: {}", other.is_err()),
             }
         }
     }
@@ -4117,7 +4117,7 @@ mod bdcmp_fuzz_tests {
             drop(s);
             match c {
                 Ok(Some(Some(v))) => v,
-                other => panic!("valueOf unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                other => panic!("valueOf unresolved — non-vacuous: {}", other.is_err()),
             }
         };
         let pairs = [("1.0", "1.00"), ("2.50", "2.5"), ("0.10", "0.1")];
@@ -4127,7 +4127,7 @@ mod bdcmp_fuzz_tests {
             let cmp = crate::jdk::call(&mut vm, BD, "compareTo", "(Ljava/math/BigDecimal;)I", &[x, y]);
             match cmp {
                 Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "{a} compareTo {b} == 0"),
-                other => panic!("compareTo unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                other => panic!("compareTo unresolved — non-vacuous: {}", other.is_err()),
             }
         }
     }
@@ -4162,19 +4162,19 @@ mod bigxor_fuzz_tests {
             let a = ((rnd() as u64) << 32 | rnd() as u64) as i64;
             let b = ((rnd() as u64) << 32 | rnd() as u64) as i64;
             let va = crate::jdk::call(&mut vm, BI, "valueOf", "(J)Ljava/math/BigInteger;", &[V::I64(a)]);
-            let xa = match va { Ok(Some(Some(v))) => v, other => panic!("valueOf unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+            let xa = match va { Ok(Some(Some(v))) => v, other => panic!("valueOf unresolved — non-vacuous: {}", other.is_err()) };
             let vb = crate::jdk::call(&mut vm, BI, "valueOf", "(J)Ljava/math/BigInteger;", &[V::I64(b)]);
-            let xb = match vb { Ok(Some(Some(v))) => v, other => panic!("valueOf2 — non-vacuous: {}", matches!(other, Err(_))) };
+            let xb = match vb { Ok(Some(Some(v))) => v, other => panic!("valueOf2 — non-vacuous: {}", other.is_err()) };
             let xr = crate::jdk::call(&mut vm, BI, "xor", "(Ljava/math/BigInteger;)Ljava/math/BigInteger;", &[xa, xb]);
             match xr {
                 Ok(Some(Some(xv))) => {
                     let lv = crate::jdk::call(&mut vm, BI, "longValue", "()J", &[xv]);
                     match lv {
                         Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), a ^ b, "round {round} xor"),
-                        other => panic!("longValue unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                        other => panic!("longValue unresolved — non-vacuous: {}", other.is_err()),
                     }
                 }
-                other => panic!("xor unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                other => panic!("xor unresolved — non-vacuous: {}", other.is_err()),
             }
             let an = crate::jdk::call(&mut vm, BI, "and", "(Ljava/math/BigInteger;)Ljava/math/BigInteger;", &[xa, xb]);
             if let Ok(Some(Some(av))) = an {

@@ -11,8 +11,8 @@ fn main() {
             if let Some(v) = res.string_of(id) {
                 total += 1;
                 let bad = v.contains('\u{fffd}') || v.chars().any(|c| (c as u32) < 0x20 && c != '\n' && c != '\t');
-                if bad { corrupt += 1; if bad_examples.len() < 3 { bad_examples.push((name.clone(), v.clone())); } }
-                else if good_examples.len() < 5 { good_examples.push((name.clone(), v.clone())); }
+                if bad { corrupt += 1; if bad_examples.len() < 3 { bad_examples.push((name.clone(), v)); } }
+                else if good_examples.len() < 5 { good_examples.push((name.clone(), v)); }
             }
         }
     }

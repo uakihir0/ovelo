@@ -12,7 +12,7 @@ fn main() {
         for cd in dex.class_defs() {
             let owner = dex.type_descriptor(cd.class_idx).unwrap_or_else(|_| "?".into());
             if owner == want {
-                let sup = dex.type_descriptor(cd.superclass_idx as u32).unwrap_or_else(|_| "?".into());
+                let sup = dex.type_descriptor(cd.superclass_idx).unwrap_or_else(|_| "?".into());
                 println!("{owner} extends {sup}");
             }
         }

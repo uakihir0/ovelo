@@ -34,7 +34,7 @@ fn main() {
                 let config_size = u32at(&buf, c + 16);
                 // config locale at c+header.. use raw: byte at c+20+? just print config size + locale bytes
                 let hs = u16at(&buf, c + 2) as usize;
-                let conf = &buf[c + hs - config_size as usize + 0.. c + hs];
+                let conf = &buf[c + hs - config_size as usize.. c + hs];
                 let locale0 = conf.get(4).copied().unwrap_or(0);
                 let locale1 = conf.get(5).copied().unwrap_or(0);
                 println!("    type type={type_id:#x} entries={entry_count} confsize={config_size} loc={}{}", locale0 as char, locale1 as char);

@@ -10,7 +10,7 @@ fn main() {
         if res.type_name(id) != Some("style") { continue; }
         if !name.contains("Theme") && !name.starts_with("App") { continue; }
         if let Some(par) = res.style_parent(id) {
-            if par >= 0x0100_0000 && par < 0x0104_0000 {
+            if (0x0100_0000..0x0104_0000).contains(&par) {
                 println!("{id:#x} {name} parent-framework={par:#x}");
             }
         }

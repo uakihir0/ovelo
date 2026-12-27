@@ -70104,7 +70104,7 @@ mod zf_probe_tests {
         let tar = crate::jdk::call(&mut vm, BOS, "toByteArray", "()[B", &[bos]);
         let blob = match tar {
             Ok(Some(Some(v))) => v,
-            other => panic!("toByteArray unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("toByteArray unresolved — non-vacuous: {}", other.is_err()),
         };
         // write the blob to a real file via FileOutputStream
         const FOS: &str = "Ljava/io/FileOutputStream;";
@@ -70123,7 +70123,7 @@ mod zf_probe_tests {
         let ge = crate::jdk::call(&mut vm, ZF, "getEntry", "(Ljava/lang/String;)Ljava/util/zip/ZipEntry;", &[zf, nm]);
         match ge {
             Ok(Some(Some(_))) => {}
-            other => panic!("getEntry unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("getEntry unresolved — non-vacuous: {}", other.is_err()),
         }
         let _ = crate::jdk::call(&mut vm, ZF, "close", "()V", &[zf]);
     }
@@ -70137,7 +70137,7 @@ mod caw_probe_tests {
     /// contract templating engines use.
     #[test]
     fn probe_chararraywriter_oracle() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -70156,7 +70156,7 @@ mod caw_probe_tests {
         let ts = crate::jdk::call(&mut vm, CAW, "toString", "()Ljava/lang/String;", &[w]);
         match ts {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "chars", "accumulated"),
-            other => panic!("toString unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("toString unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -70195,7 +70195,7 @@ mod infl_probe_tests {
         let df = crate::jdk::call(&mut vm, D, "deflate", "([B)I", &[d, outbuf]);
         let n = match df {
             Ok(Some(Some(v))) => crate::jdk::i64v(v),
-            other => panic!("deflate unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("deflate unresolved — non-vacuous: {}", other.is_err()),
         };
         assert!(n > 0, "compressed bytes produced");
         // inflate back
@@ -70206,7 +70206,7 @@ mod infl_probe_tests {
         let ir2 = crate::jdk::call(&mut vm, I, "inflate", "([B)I", &[iv, rbuf]);
         let m = match ir2 {
             Ok(Some(Some(v))) => crate::jdk::i64v(v),
-            other => panic!("inflate unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("inflate unresolved — non-vacuous: {}", other.is_err()),
         };
         assert_eq!(m, 15, "exact byte recovery");
     }
@@ -70240,7 +70240,7 @@ mod adler_probe_tests {
         let gv = crate::jdk::call(&mut vm, A, "getValue", "()J", &[a]);
         match gv {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v) & 0xffffffff, 0x024d0127, "known vector exact"),
-            other => panic!("getValue unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("getValue unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -70279,12 +70279,12 @@ mod ckos_probe_tests {
         let gc = crate::jdk::call(&mut vm, COS, "getChecksum", "()Ljava/util/zip/Checksum;", &[cos]);
         let ck = match gc {
             Ok(Some(Some(v))) => v,
-            other => panic!("getChecksum unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("getChecksum unresolved — non-vacuous: {}", other.is_err()),
         };
         let gv = crate::jdk::call(&mut vm, A, "getValue", "()J", &[ck]);
         match gv {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v) & 0xffffffff, 0x024d0127, "checksum tracks bytes"),
-            other => panic!("getValue unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("getValue unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -70297,7 +70297,7 @@ mod zfen_probe_tests {
     /// names are complete.
     #[test]
     fn probe_zipfile_entries_oracle() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -70329,7 +70329,7 @@ mod zfen_probe_tests {
         let tar = crate::jdk::call(&mut vm, BOS, "toByteArray", "()[B", &[bos]);
         let blob = match tar {
             Ok(Some(Some(v))) => v,
-            other => panic!("toByteArray unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("toByteArray unresolved — non-vacuous: {}", other.is_err()),
         };
         let path = crate::jdk::jstr(&mut vm, "/tmp/zfentries-probe.zip");
         let fos = crate::jdk::host(&mut vm, FOS, crate::value::HostState::Empty);
@@ -70344,7 +70344,7 @@ mod zfen_probe_tests {
         let sz = crate::jdk::call(&mut vm, ZF, "size", "()I", &[zf]);
         match sz {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 3, "entry count exact"),
-            other => panic!("size unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("size unresolved — non-vacuous: {}", other.is_err()),
         }
         let _ = crate::jdk::call(&mut vm, ZF, "close", "()V", &[zf]);
     }
@@ -70357,7 +70357,7 @@ mod brln_probe_tests {
     /// line in order — count() matches the file's line count.
     #[test]
     fn probe_bufferedreader_lines_oracle() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -70379,12 +70379,12 @@ mod brln_probe_tests {
         let ln = crate::jdk::call(&mut vm, BR, "lines", "()Ljava/util/stream/Stream;", &[br]);
         let strm = match ln {
             Ok(Some(Some(v))) => v,
-            other => panic!("lines unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("lines unresolved — non-vacuous: {}", other.is_err()),
         };
         let c = crate::jdk::call(&mut vm, ST, "count", "()J", &[strm]);
         match c {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), 3, "three lines"),
-            other => panic!("count unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("count unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -70419,7 +70419,7 @@ mod pipe_probe_tests {
         let r = crate::jdk::call(&mut vm, PI, "read", "()I", &[pi]);
         match r {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 65, "piped byte reads through"),
-            other => panic!("read unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("read unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -70458,13 +70458,13 @@ mod seqis_probe_tests {
             let r = crate::jdk::call(&mut vm, SEQ, "read", "()I", &[sq]);
             match r {
                 Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), want, "concatenated order"),
-                other => panic!("read unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                other => panic!("read unresolved — non-vacuous: {}", other.is_err()),
             }
         }
         let end = crate::jdk::call(&mut vm, SEQ, "read", "()I", &[sq]);
         match end {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), -1, "EOF after both"),
-            other => panic!("read unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("read unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -70476,7 +70476,7 @@ mod lnr_probe_tests {
     /// 0 before the first line, N after reading N lines.
     #[test]
     fn probe_linenumberreader_oracle() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -70498,13 +70498,13 @@ mod lnr_probe_tests {
         let g0 = crate::jdk::call(&mut vm, LNR, "getLineNumber", "()I", &[lnr]);
         match g0 {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "zero before first line"),
-            other => panic!("getLineNumber unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("getLineNumber unresolved — non-vacuous: {}", other.is_err()),
         }
         let _ = crate::jdk::call(&mut vm, LNR, "readLine", "()Ljava/lang/String;", &[lnr]);
         let g1 = crate::jdk::call(&mut vm, LNR, "getLineNumber", "()I", &[lnr]);
         match g1 {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "one after first line"),
-            other => panic!("getLineNumber unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("getLineNumber unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -70540,7 +70540,7 @@ mod pwrt_probe_tests {
         let ts = crate::jdk::call(&mut vm, SW, "toString", "()Ljava/lang/String;", &[sw]);
         match ts {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "true42", "composed"),
-            other => panic!("toString unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("toString unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -70553,7 +70553,7 @@ mod urip_probe_tests {
     /// port, path, query, fragment each extract exactly.
     #[test]
     fn probe_uri_decompose_oracle() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -70576,7 +70576,7 @@ mod urip_probe_tests {
                     let got = crate::jdk::sv(vm, v).unwrap_or_default();
                     assert_eq!(got, want, "{name}");
                 }
-                other => panic!("{name} unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                other => panic!("{name} unresolved — non-vacuous: {}", other.is_err()),
             }
         };
         chk(&mut vm, "getScheme", "https");
@@ -70587,7 +70587,7 @@ mod urip_probe_tests {
         let pr = crate::jdk::call(&mut vm, URI, "getPort", "()I", &[uri]);
         match pr {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 8443, "port"),
-            other => panic!("getPort unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("getPort unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -70625,7 +70625,7 @@ mod canon_probe_tests {
                 assert!(!got.contains(".."), "no dotdot remains: {got}");
                 assert!(got.ends_with("/y"), "tail preserved: {got}");
             }
-            other => panic!("getCanonicalPath unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("getCanonicalPath unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -70656,14 +70656,14 @@ mod tfmt_probe_tests {
         ]);
         let ldt = match r {
             Ok(Some(Some(v))) => v,
-            other => panic!("of unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("of unresolved — non-vacuous: {}", other.is_err()),
         };
         let fmt = crate::jdk::jstr(&mut vm, "%tF %tT");
         let arr = crate::jdk::arr(&mut vm, "Ljava/lang/Object;", vec![ldt, ldt]);
         let out = crate::jdk::call(&mut vm, ST, "format", "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;", &[fmt, arr]);
         match out {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "2024-03-05 09:08:07", "temporal formatted"),
-            other => panic!("format unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("format unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -70697,7 +70697,7 @@ mod ddbl_probe_tests {
         let tb = crate::jdk::call(&mut vm, BAOS, "toByteArray", "()[B", &[baos]);
         let arr = match tb {
             Ok(Some(Some(v))) => v,
-            other => panic!("toByteArray unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("toByteArray unresolved — non-vacuous: {}", other.is_err()),
         };
         if let V::Ref(h) = arr {
             if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(h) {
@@ -70716,7 +70716,7 @@ mod ddbl_probe_tests {
             let rd = crate::jdk::call(&mut vm, DIS, "readDouble", "()D", &[dis]);
             match rd {
                 Ok(Some(Some(V::F64(f)))) => assert_eq!(f, 1.0, "double roundtrip"),
-                other => panic!("readDouble unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                other => panic!("readDouble unresolved — non-vacuous: {}", other.is_err()),
             }
             return;
         }
@@ -70752,7 +70752,7 @@ mod baostcs_probe_tests {
         let r = crate::jdk::call(&mut vm, BAOS, "toString", "(Ljava/lang/String;)Ljava/lang/String;", &[baos, cs]);
         match r {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "AB", "decoded through charset"),
-            other => panic!("toString unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("toString unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -70790,7 +70790,7 @@ mod oswcs_probe_tests {
         let tb = crate::jdk::call(&mut vm, BAOS, "toByteArray", "()[B", &[baos]);
         let arr = match tb {
             Ok(Some(Some(v))) => v,
-            other => panic!("toByteArray unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("toByteArray unresolved — non-vacuous: {}", other.is_err()),
         };
         if let V::Ref(h) = arr {
             if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(h) {
@@ -70833,7 +70833,7 @@ mod isrcs_probe_tests {
         let r = crate::jdk::call(&mut vm, ISR, "read", "()I", &[isr]);
         match r {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 'A' as i32, "decoded char"),
-            other => panic!("read unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("read unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -70870,7 +70870,7 @@ mod pscs_probe_tests {
         let tb = crate::jdk::call(&mut vm, BAOS, "toByteArray", "()[B", &[baos]);
         let arr = match tb {
             Ok(Some(Some(v))) => v,
-            other => panic!("toByteArray unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("toByteArray unresolved — non-vacuous: {}", other.is_err()),
         };
         if let V::Ref(h) = arr {
             if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(h) {
@@ -70918,7 +70918,7 @@ mod oswfile_probe_tests {
         let tb = crate::jdk::call(&mut vm, BAOS, "toByteArray", "()[B", &[baos]);
         let arr = match tb {
             Ok(Some(Some(v))) => v,
-            other => panic!("toByteArray unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("toByteArray unresolved — non-vacuous: {}", other.is_err()),
         };
         if let V::Ref(h) = arr {
             if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(h) {
@@ -70938,7 +70938,7 @@ mod urlparse_probe_tests {
     /// per RFC — the access methods answer each piece.
     #[test]
     fn probe_url_decompose_oracle() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -70964,13 +70964,13 @@ mod urlparse_probe_tests {
             let r = crate::jdk::call(&mut vm, U, meth, "()Ljava/lang/String;", &[u]);
             match r {
                 Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), want, "{meth}"),
-                other => panic!("{meth} unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                other => panic!("{meth} unresolved — non-vacuous: {}", other.is_err()),
             }
         }
         let rp = crate::jdk::call(&mut vm, U, "getPort", "()I", &[u]);
         match rp {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 8080, "port"),
-            other => panic!("getPort unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("getPort unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -71019,7 +71019,7 @@ mod pwflush_probe_tests {
                 let got = crate::jdk::sv(&vm, v).unwrap_or_default();
                 assert!(got.starts_with("hello"), "text arrived intact: {got:?}");
             }
-            other => panic!("toString unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("toString unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -71031,7 +71031,7 @@ mod pathres_probe_tests {
     /// the receiver wholesale — the base is discarded like java does.
     #[test]
     fn probe_path_resolve_absolute_oracle() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -71048,13 +71048,13 @@ mod pathres_probe_tests {
         let g = crate::jdk::call(&mut vm, P, "get", "(Ljava/lang/String;[Ljava/lang/String;)Ljava/nio/file/Path;", &[base]);
         let bp = match g {
             Ok(Some(Some(v))) => v,
-            other => panic!("paths.get unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("paths.get unresolved — non-vacuous: {}", other.is_err()),
         };
         let abs = crate::jdk::jstr(&mut vm, "/x/y");
         let g2 = crate::jdk::call(&mut vm, P, "get", "(Ljava/lang/String;[Ljava/lang/String;)Ljava/nio/file/Path;", &[abs]);
         let ap = match g2 {
             Ok(Some(Some(v))) => v,
-            other => panic!("paths.get2 unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("paths.get2 unresolved — non-vacuous: {}", other.is_err()),
         };
         let r = crate::jdk::call(&mut vm, PT, "resolve", "(Ljava/nio/file/Path;)Ljava/nio/file/Path;", &[bp, ap]);
         match r {
@@ -71067,7 +71067,7 @@ mod pathres_probe_tests {
                     panic!("tostring unresolved");
                 }
             }
-            other => panic!("resolve unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("resolve unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -71080,7 +71080,7 @@ mod fismissing_probe_tests {
     /// null stream.
     #[test]
     fn probe_fis_missing_file_oracle() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -71128,14 +71128,14 @@ mod pushback_probe_tests {
         let cr = crate::jdk::call(&mut vm, PB, "<init>", "(Ljava/io/InputStream;)V", &[pb, bais]);
         assert!(cr.is_ok(), "constructs");
         let r1 = crate::jdk::call(&mut vm, PB, "read", "()I", &[pb]);
-        let first = match r1 { Ok(Some(Some(v))) => crate::jdk::i32v(v), other => panic!("read unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+        let first = match r1 { Ok(Some(Some(v))) => crate::jdk::i32v(v), other => panic!("read unresolved — non-vacuous: {}", other.is_err()) };
         assert_eq!(first, b'a' as i32, "first byte");
         let ur = crate::jdk::call(&mut vm, PB, "unread", "(I)V", &[pb, V::I32(b'z' as i32)]);
         assert!(ur.is_ok(), "unread resolves");
         let r2 = crate::jdk::call(&mut vm, PB, "read", "()I", &[pb]);
         match r2 {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), b'z' as i32, "pushed-back byte first"),
-            other => panic!("read2 unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("read2 unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -71193,7 +71193,7 @@ mod bytearray_fuzz_tests {
                 let gotu: Vec<u8> = got.iter().map(|x| *x as u8).collect();
                 assert_eq!(gotu, oracle, "accumulated bytes exact");
             }
-            other => panic!("toByteArray unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("toByteArray unresolved — non-vacuous: {}", other.is_err()),
         }
         // reset empties
         let rs = crate::jdk::call(&mut vm, BAOS, "reset", "()V", &[baos]);
@@ -71201,7 +71201,7 @@ mod bytearray_fuzz_tests {
         let sz = crate::jdk::call(&mut vm, BAOS, "size", "()I", &[baos]);
         match sz {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "reset empties"),
-            other => panic!("size unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("size unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -71232,7 +71232,7 @@ mod urlrt_fuzz_tests {
     /// of the most user-visible mojibake sources in networked apps.
     #[test]
     fn fuzz_urlcodec_roundtrip() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -71259,7 +71259,7 @@ mod urlrt_fuzz_tests {
             let er = crate::jdk::call(&mut vm, UE, "encode", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", &[js, cs]);
             let encoded = match er {
                 Ok(Some(Some(v))) => crate::jdk::sv(&vm, v).unwrap_or_default(),
-                other => panic!("encode unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                other => panic!("encode unresolved — non-vacuous: {}", other.is_err()),
             };
             let je = crate::jdk::jstr(&mut vm, &encoded);
             let dr = crate::jdk::call(&mut vm, UD, "decode", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", &[je, cs]);
@@ -71268,7 +71268,7 @@ mod urlrt_fuzz_tests {
                     let got = crate::jdk::sv(&vm, v).unwrap_or_default();
                     assert_eq!(got, text, "round {round} roundtrip of {text:?} via {encoded:?}");
                 }
-                other => panic!("decode unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                other => panic!("decode unresolved — non-vacuous: {}", other.is_err()),
             }
         }
     }
@@ -71302,7 +71302,7 @@ mod bbpos_fuzz_tests {
         for round in 0..20 {
             let cap = 64;
             let ar = crate::jdk::call(&mut vm, BB, "allocate", "(I)Ljava/nio/ByteBuffer;", &[V::I32(cap)]);
-            let buf = match ar { Ok(Some(Some(v))) => v, other => panic!("allocate unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+            let buf = match ar { Ok(Some(Some(v))) => v, other => panic!("allocate unresolved — non-vacuous: {}", other.is_err()) };
             let mut oracle_pos = 0i32;
             for _step in 0..15 {
                 // put one byte then check position
@@ -71315,7 +71315,7 @@ mod bbpos_fuzz_tests {
                 let ps = crate::jdk::call(&mut vm, BB, "position", "()I", &[buf]);
                 match ps {
                     Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), oracle_pos, "round {round} position advances"),
-                    other => panic!("position unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                    other => panic!("position unresolved — non-vacuous: {}", other.is_err()),
                 }
             }
             // flip resets position to 0 and limit to old position
@@ -71324,7 +71324,7 @@ mod bbpos_fuzz_tests {
             let ps = crate::jdk::call(&mut vm, BB, "position", "()I", &[buf]);
             match ps {
                 Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "round {round} flip zeroes position"),
-                other => panic!("position2 unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                other => panic!("position2 unresolved — non-vacuous: {}", other.is_err()),
             }
         }
     }
@@ -71390,7 +71390,7 @@ mod ziprt_fuzz_tests {
         assert!(cl.is_ok(), "close");
         // read back
         let tb = crate::jdk::call(&mut vm, BAOS, "toByteArray", "()[B", &[baos]);
-        let blob = match tb { Ok(Some(Some(v))) => v, other => panic!("toByteArray unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+        let blob = match tb { Ok(Some(Some(v))) => v, other => panic!("toByteArray unresolved — non-vacuous: {}", other.is_err()) };
         let bais = crate::jdk::host(&mut vm, BAIS, crate::value::HostState::Empty);
         let bc = crate::jdk::call(&mut vm, BAIS, "<init>", "([B)V", &[bais, blob]);
         assert!(bc.is_ok(), "bais");
@@ -71462,11 +71462,11 @@ mod dataio_fuzz_tests {
         let mut seed = 0xDA10u64;
         let mut rnd = move || {
             seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
-            (seed >> 33) as u64
+            (seed >> 33)
         };
         for round in 0..15 {
             let vi = rnd() as u32 as i32;
-            let vl = ((rnd() as u64) << 32) | rnd() as u64;
+            let vl = (rnd() << 32) | rnd();
             let vd = (vl % 100000) as f64 / 7.0;
             let baos = crate::jdk::host(&mut vm, BAOS, crate::value::HostState::Bytes(std::rc::Rc::new(vec![]), 0));
             let _ = crate::jdk::call(&mut vm, BAOS, "<init>", "()V", &[baos]);
@@ -71481,23 +71481,23 @@ mod dataio_fuzz_tests {
             assert!(w3.is_ok(), "writeDouble");
             let _ = crate::jdk::call(&mut vm, DOS, "flush", "()V", &[dos]);
             let tb = crate::jdk::call(&mut vm, BAOS, "toByteArray", "()[B", &[baos]);
-            let blob = match tb { Ok(Some(Some(v))) => v, other => panic!("toByteArray unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+            let blob = match tb { Ok(Some(Some(v))) => v, other => panic!("toByteArray unresolved — non-vacuous: {}", other.is_err()) };
             let bais = crate::jdk::host(&mut vm, BAIS, crate::value::HostState::Empty);
             let _ = crate::jdk::call(&mut vm, BAIS, "<init>", "([B)V", &[bais, blob]);
             let dis = crate::jdk::host(&mut vm, DIS, crate::value::HostState::Empty);
             let dic = crate::jdk::call(&mut vm, DIS, "<init>", "(Ljava/io/InputStream;)V", &[dis, bais]);
             assert!(dic.is_ok(), "dis constructs");
             let r1 = crate::jdk::call(&mut vm, DIS, "readInt", "()I", &[dis]);
-            match r1 { Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), vi, "round {round} int"), other => panic!("readInt unresolved — non-vacuous: {}", matches!(other, Err(_))) }
+            match r1 { Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), vi, "round {round} int"), other => panic!("readInt unresolved — non-vacuous: {}", other.is_err()) }
             let r2 = crate::jdk::call(&mut vm, DIS, "readLong", "()J", &[dis]);
-            match r2 { Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), vl as i64, "round {round} long"), other => panic!("readLong unresolved — non-vacuous: {}", matches!(other, Err(_))) }
+            match r2 { Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), vl as i64, "round {round} long"), other => panic!("readLong unresolved — non-vacuous: {}", other.is_err()) }
             let r3 = crate::jdk::call(&mut vm, DIS, "readDouble", "()D", &[dis]);
             match r3 {
                 Ok(Some(Some(v))) => {
                     let got = crate::jdk::f64v(v);
                     assert_eq!(got, vd, "round {round} double exact");
                 }
-                other => panic!("readDouble unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                other => panic!("readDouble unresolved — non-vacuous: {}", other.is_err()),
             }
         }
     }
@@ -71511,7 +71511,7 @@ mod stoken_probe_tests {
     /// boundaries.
     #[test]
     fn probe_streamtokenizer_oracle() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -71552,7 +71552,7 @@ mod stoken_probe_tests {
                 }
                 assert_eq!(count, 2, "two word tokens walked");
             }
-            other => panic!("constructor unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("constructor unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -71565,7 +71565,7 @@ mod bufread_fuzz_tests {
     /// parsers (csv/headers/config) corrupt on boundary errors.
     #[test]
     fn fuzz_readline_oracle() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -71658,7 +71658,7 @@ mod objwrite_probe_tests {
     /// astral chars, the CESU-8 edge cases.
     #[test]
     fn fuzz_writeutf_roundtrip() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -71691,7 +71691,7 @@ mod objwrite_probe_tests {
             assert!(w.is_ok(), "writeUTF");
             let _ = crate::jdk::call(&mut vm, DOS, "flush", "()V", &[dos]);
             let tb = crate::jdk::call(&mut vm, BAOS, "toByteArray", "()[B", &[baos]);
-            let blob = match tb { Ok(Some(Some(v))) => v, other => panic!("toByteArray unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+            let blob = match tb { Ok(Some(Some(v))) => v, other => panic!("toByteArray unresolved — non-vacuous: {}", other.is_err()) };
             let bais = crate::jdk::host(&mut vm, BAIS, crate::value::HostState::Empty);
             let _ = crate::jdk::call(&mut vm, BAIS, "<init>", "([B)V", &[bais, blob]);
             let dis = crate::jdk::host(&mut vm, DIS, crate::value::HostState::Empty);
@@ -71702,7 +71702,7 @@ mod objwrite_probe_tests {
                     let got = crate::jdk::sv(&vm, v).unwrap_or_default();
                     assert_eq!(got, text, "round {round} utf roundtrip of {text:?}");
                 }
-                other => panic!("readUTF unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                other => panic!("readUTF unresolved — non-vacuous: {}", other.is_err()),
             }
         }
     }
@@ -71716,7 +71716,7 @@ mod strfmt_fuzz_tests {
     /// every log line and label.
     #[test]
     fn fuzz_string_format_oracle() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -71743,7 +71743,7 @@ mod strfmt_fuzz_tests {
                 Ok(Some(Some(x))) => {
                     assert_eq!(crate::jdk::sv(&vm, x).unwrap_or_default(), v.to_string(), "round {round} %d");
                 }
-                other => panic!("format unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                other => panic!("format unresolved — non-vacuous: {}", other.is_err()),
             }
             // %05d zero-padded
             let fmt2 = crate::jdk::jstr(&mut vm, "%05d");
@@ -71754,7 +71754,7 @@ mod strfmt_fuzz_tests {
                 Ok(Some(Some(x))) => {
                     assert_eq!(crate::jdk::sv(&vm, x).unwrap_or_default(), format!("{:05}", v), "round {round} %05d");
                 }
-                other => panic!("format2 unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                other => panic!("format2 unresolved — non-vacuous: {}", other.is_err()),
             }
             // %x hex
             let fmt3 = crate::jdk::jstr(&mut vm, "%x");
@@ -71765,7 +71765,7 @@ mod strfmt_fuzz_tests {
                 Ok(Some(Some(x))) => {
                     assert_eq!(crate::jdk::sv(&vm, x).unwrap_or_default(), format!("{:x}", v), "round {round} %x");
                 }
-                other => panic!("format3 unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                other => panic!("format3 unresolved — non-vacuous: {}", other.is_err()),
             }
         }
     }
@@ -71803,7 +71803,7 @@ mod filesrt_fuzz_tests {
             let tmp = std::env::temp_dir().join(format!("ovelo-filesrt-{}-{round}.bin", std::process::id()));
             let pathstr = crate::jdk::jstr(&mut vm, tmp.to_str().unwrap());
             let gp = crate::jdk::call(&mut vm, P, "get", "(Ljava/lang/String;[Ljava/lang/String;)Ljava/nio/file/Path;", &[pathstr]);
-            let path = match gp { Ok(Some(Some(v))) => v, other => panic!("paths.get unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+            let path = match gp { Ok(Some(Some(v))) => v, other => panic!("paths.get unresolved — non-vacuous: {}", other.is_err()) };
             let arr = crate::jdk::arr(&mut vm, "B", data.iter().map(|b| V::I32(*b as i32)).collect());
             let empty = crate::jdk::arr(&mut vm, "[Ljava/nio/file/OpenOption;", vec![]);
             let w = crate::jdk::call(&mut vm, F, "write", "(Ljava/nio/file/Path;[B[Ljava/nio/file/OpenOption;)Ljava/nio/file/Path;", &[path, arr, empty]);
@@ -71822,7 +71822,7 @@ mod filesrt_fuzz_tests {
                     };
                     assert_eq!(got, data, "round {round} roundtrip");
                 }
-                other => panic!("readAllBytes unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                other => panic!("readAllBytes unresolved — non-vacuous: {}", other.is_err()),
             }
             let _ = std::fs::remove_file(&tmp);
         }
@@ -71857,7 +71857,7 @@ mod chararray_probe_tests {
         let ts = crate::jdk::call(&mut vm, CW, "toString", "()Ljava/lang/String;", &[cw]);
         match ts {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "hello", "windowed write"),
-            other => panic!("toString unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("toString unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -71870,7 +71870,7 @@ mod pwchain_probe_tests {
     /// pattern dominates exception/log string assembly.
     #[test]
     fn probe_printwriter_stringwriter_chain() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -71898,7 +71898,7 @@ mod pwchain_probe_tests {
                 let got = crate::jdk::sv(&vm, v).unwrap_or_default();
                 assert!(got.starts_with("chained"), "chain write-through: {got:?}");
             }
-            other => panic!("toString unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("toString unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -71910,7 +71910,7 @@ mod srchain_probe_tests {
     /// chars in order — the read side twin of the #321 audit.
     #[test]
     fn probe_stringreader_chain() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -71930,7 +71930,7 @@ mod srchain_probe_tests {
             let r = crate::jdk::call(&mut vm, SR, "read", "()I", &[sr]);
             match r {
                 Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), expect, "char sequence"),
-                other => panic!("read unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                other => panic!("read unresolved — non-vacuous: {}", other.is_err()),
             }
         }
     }
@@ -71983,7 +71983,7 @@ mod oswchain_probe_tests {
                 };
                 assert_eq!(got, vec![0xE9u8], "latin1 single byte — got {got:?}");
             }
-            other => panic!("toByteArray unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("toByteArray unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -72064,7 +72064,7 @@ mod bbflip_fuzz_tests {
         for round in 0..6 {
             let cap = 64i32;
             let al = crate::jdk::call(&mut vm, BB, "allocate", "(I)Ljava/nio/ByteBuffer;", &[V::I32(cap)]);
-            let bb = match al { Ok(Some(Some(v))) => v, other => panic!("allocate unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+            let bb = match al { Ok(Some(Some(v))) => v, other => panic!("allocate unresolved — non-vacuous: {}", other.is_err()) };
             // write n bytes
             let n = (rnd() % 20 + 1) as usize;
             let payload: Vec<u8> = (0..n).map(|_| (rnd() % 256) as u8).collect();
@@ -72145,7 +72145,7 @@ mod brmark_probe_tests {
         let r2 = crate::jdk::call(&mut vm, BR, "read", "()I", &[br]);
         match r2 {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), b'b' as i32, "reset replays from mark"),
-            other => panic!("read unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("read unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -72172,7 +72172,7 @@ mod mdhex_probe_tests {
         const MD: &str = "Ljava/security/MessageDigest;";
         let algo = crate::jdk::jstr(&mut vm, "SHA-256");
         let gi = crate::jdk::call(&mut vm, MD, "getInstance", "(Ljava/lang/String;)Ljava/security/MessageDigest;", &[algo]);
-        let md = match gi { Ok(Some(Some(v))) => v, other => panic!("getInstance unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+        let md = match gi { Ok(Some(Some(v))) => v, other => panic!("getInstance unresolved — non-vacuous: {}", other.is_err()) };
         // "abc" bytes
         let data = crate::jdk::arr(&mut vm, "B", vec![V::I32(0x61), V::I32(0x62), V::I32(0x63)]);
         let _ = crate::jdk::call(&mut vm, MD, "update", "([B)V", &[md, data]);
@@ -72192,7 +72192,7 @@ mod mdhex_probe_tests {
                 let expect: Vec<u8> = (0..32).map(|i| u8::from_str_radix(&"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"[i*2..i*2+2], 16).unwrap()).collect();
                 assert_eq!(got, expect, "rfc vector");
             }
-            other => panic!("digest unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("digest unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -72222,7 +72222,7 @@ mod digestmd5_probe_tests {
         ] {
             let a = crate::jdk::jstr(&mut vm, algo);
             let gi = crate::jdk::call(&mut vm, MD, "getInstance", "(Ljava/lang/String;)Ljava/security/MessageDigest;", &[a]);
-            let md = match gi { Ok(Some(Some(v))) => v, other => panic!("{algo} unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+            let md = match gi { Ok(Some(Some(v))) => v, other => panic!("{algo} unresolved — non-vacuous: {}", other.is_err()) };
             let data = crate::jdk::arr(&mut vm, "B", vec![V::I32(0x61), V::I32(0x62), V::I32(0x63)]);
             let dg = crate::jdk::call(&mut vm, MD, "digest", "([B)[B", &[md, data]);
             match dg {
@@ -72239,7 +72239,7 @@ mod digestmd5_probe_tests {
                     let expect: Vec<u8> = (0..expect_hex.len()/2).map(|i| u8::from_str_radix(&expect_hex[i*2..i*2+2], 16).unwrap()).collect();
                     assert_eq!(got, expect, "{algo} rfc vector");
                 }
-                other => panic!("{algo} digest(byte[]) unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                other => panic!("{algo} digest(byte[]) unresolved — non-vacuous: {}", other.is_err()),
             }
         }
     }
@@ -72268,9 +72268,9 @@ mod base64url_probe_tests {
         const B64E: &str = "Ljava/util/Base64$Encoder;";
         const B64D: &str = "Ljava/util/Base64$Decoder;";
         let ge = crate::jdk::call(&mut vm, B64, "getUrlEncoder", "()Ljava/util/Base64$Encoder;", &[]);
-        let enc = match ge { Ok(Some(Some(v))) => v, other => panic!("getUrlEncoder unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+        let enc = match ge { Ok(Some(Some(v))) => v, other => panic!("getUrlEncoder unresolved — non-vacuous: {}", other.is_err()) };
         let gd = crate::jdk::call(&mut vm, B64, "getUrlDecoder", "()Ljava/util/Base64$Decoder;", &[]);
-        let dec = match gd { Ok(Some(Some(v))) => v, other => panic!("getUrlDecoder unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+        let dec = match gd { Ok(Some(Some(v))) => v, other => panic!("getUrlDecoder unresolved — non-vacuous: {}", other.is_err()) };
         let mut seed = 0xB64F1u64;
         let mut rnd = move || {
             seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
@@ -72301,10 +72301,10 @@ mod base64url_probe_tests {
                             };
                             assert_eq!(got, data, "round {round} roundtrip");
                         }
-                        other => panic!("decode unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                        other => panic!("decode unresolved — non-vacuous: {}", other.is_err()),
                     }
                 }
-                other => panic!("encodeToString unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                other => panic!("encodeToString unresolved — non-vacuous: {}", other.is_err()),
             }
         }
     }
@@ -72333,7 +72333,7 @@ mod cipherrt_probe_tests {
         const SK: &str = "Ljavax/crypto/spec/SecretKeySpec;";
         let xform = crate::jdk::jstr(&mut vm, "AES/CBC/PKCS5Padding");
         let gi = crate::jdk::call(&mut vm, CI, "getInstance", "(Ljava/lang/String;)Ljavax/crypto/Cipher;", &[xform]);
-        let cipher = match gi { Ok(Some(Some(v))) => v, other => panic!("getInstance unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+        let cipher = match gi { Ok(Some(Some(v))) => v, other => panic!("getInstance unresolved — non-vacuous: {}", other.is_err()) };
         // 16-byte zero key
         let kb = crate::jdk::arr(&mut vm, "B", vec![V::I32(0); 16]);
         let ks = crate::jdk::host(&mut vm, SK, crate::value::HostState::Empty);
@@ -72366,7 +72366,7 @@ mod cipherrt_probe_tests {
                 assert!(!ct.is_empty(), "ciphertext nonempty");
                 // decrypt
                 let gi2 = crate::jdk::call(&mut vm, CI, "getInstance", "(Ljava/lang/String;)Ljavax/crypto/Cipher;", &[xform]);
-                let c2 = match gi2 { Ok(Some(Some(v))) => v, other => panic!("getInstance2 — non-vacuous: {}", matches!(other, Err(_))) };
+                let c2 = match gi2 { Ok(Some(Some(v))) => v, other => panic!("getInstance2 — non-vacuous: {}", other.is_err()) };
                 let kb2 = crate::jdk::arr(&mut vm, "B", vec![V::I32(0); 16]);
                 let ks2 = crate::jdk::host(&mut vm, SK, crate::value::HostState::Empty);
                 let alg2 = crate::jdk::jstr(&mut vm, "AES");
@@ -72391,10 +72391,10 @@ mod cipherrt_probe_tests {
                         };
                         assert_eq!(got, pt, "decrypt roundtrip exact");
                     }
-                    other => panic!("decrypt doFinal unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                    other => panic!("decrypt doFinal unresolved — non-vacuous: {}", other.is_err()),
                 }
             }
-            other => panic!("doFinal unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("doFinal unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -72563,7 +72563,7 @@ mod niofiles_probe_tests {
     /// small-file pattern.
     #[test]
     fn probe_files_string_roundtrip() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -72579,7 +72579,7 @@ mod niofiles_probe_tests {
         let tmp = std::env::temp_dir().join(format!("ovelo-fstr-{}.txt", std::process::id()));
         let pathstr = crate::jdk::jstr(&mut vm, tmp.to_str().unwrap());
         let gp = crate::jdk::call(&mut vm, P, "get", "(Ljava/lang/String;[Ljava/lang/String;)Ljava/nio/file/Path;", &[pathstr]);
-        let path = match gp { Ok(Some(Some(v))) => v, other => panic!("paths.get unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+        let path = match gp { Ok(Some(Some(v))) => v, other => panic!("paths.get unresolved — non-vacuous: {}", other.is_err()) };
         let content = crate::jdk::jstr(&mut vm, "héllo wörld 中");
         let empty = crate::jdk::arr(&mut vm, "[Ljava/nio/file/OpenOption;", vec![]);
         let w = crate::jdk::call(&mut vm, F, "writeString", "(Ljava/nio/file/Path;Ljava/lang/CharSequence;[Ljava/nio/file/OpenOption;)Ljava/nio/file/Path;", &[path, content, empty]);
@@ -72592,7 +72592,7 @@ mod niofiles_probe_tests {
             Ok(Some(Some(v))) => {
                 assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "héllo wörld 中", "utf8 text roundtrip");
             }
-            other => panic!("readString unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("readString unresolved — non-vacuous: {}", other.is_err()),
         }
         let _ = std::fs::remove_file(&tmp);
     }
@@ -72629,7 +72629,7 @@ mod streamxfer_probe_tests {
         let t = crate::jdk::call(&mut vm, BAIS, "transferTo", "(Ljava/io/OutputStream;)J", &[bais, baos]);
         match t {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), 50, "count"),
-            other => panic!("transferTo unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("transferTo unresolved — non-vacuous: {}", other.is_err()),
         }
         let tb = crate::jdk::call(&mut vm, BAOS, "toByteArray", "()[B", &[baos]);
         match tb {
@@ -72645,7 +72645,7 @@ mod streamxfer_probe_tests {
                 };
                 assert_eq!(got, payload, "content exact");
             }
-            other => panic!("toByteArray unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("toByteArray unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -72714,7 +72714,7 @@ mod hmachmac_probe_tests {
         const SK: &str = "Ljavax/crypto/spec/SecretKeySpec;";
         let algo = crate::jdk::jstr(&mut vm, "HmacSHA256");
         let gi = crate::jdk::call(&mut vm, MAC, "getInstance", "(Ljava/lang/String;)Ljavax/crypto/Mac;", &[algo]);
-        let mac = match gi { Ok(Some(Some(v))) => v, other => panic!("getInstance unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+        let mac = match gi { Ok(Some(Some(v))) => v, other => panic!("getInstance unresolved — non-vacuous: {}", other.is_err()) };
         let kb = crate::jdk::arr(&mut vm, "B", vec![V::I32(0x0b); 20]);
         let ks = crate::jdk::host(&mut vm, SK, crate::value::HostState::Empty);
         let ka = crate::jdk::jstr(&mut vm, "HmacSHA256");
@@ -72738,7 +72738,7 @@ mod hmachmac_probe_tests {
                 let expect: Vec<u8> = (0..32).map(|i| u8::from_str_radix(&"b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7"[i*2..i*2+2], 16).unwrap()).collect();
                 assert_eq!(got, expect, "rfc4231 tc1");
             }
-            other => panic!("doFinal unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("doFinal unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -72778,7 +72778,7 @@ mod dataiofull_probe_tests {
         let tb = crate::jdk::call(&mut vm, BAOS, "toByteArray", "()[B", &[baos]);
         let wire = match tb {
             Ok(Some(Some(v))) => v,
-            other => panic!("toByteArray unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("toByteArray unresolved — non-vacuous: {}", other.is_err()),
         };
         // read back through the input chain
         let bais = crate::jdk::host(&mut vm, BAIS, crate::value::HostState::Empty);
@@ -72789,17 +72789,17 @@ mod dataiofull_probe_tests {
         let rl = crate::jdk::call(&mut vm, DIS, "readLong", "()J", &[dis]);
         match rl {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), 0x0102030405060708, "long wire"),
-            other => panic!("readLong unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("readLong unresolved — non-vacuous: {}", other.is_err()),
         }
         let rd = crate::jdk::call(&mut vm, DIS, "readDouble", "()D", &[dis]);
         match rd {
             Ok(Some(Some(v))) => assert!((crate::jdk::f64v(v) - 1.5).abs() < 1e-9, "double wire"),
-            other => panic!("readDouble unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("readDouble unresolved — non-vacuous: {}", other.is_err()),
         }
         let ru = crate::jdk::call(&mut vm, DIS, "readUTF", "()Ljava/lang/String;", &[dis]);
         match ru {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "wïre", "utf wire"),
-            other => panic!("readUTF unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("readUTF unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -72848,7 +72848,7 @@ mod zipread_probe_tests {
         }
         let _ = crate::jdk::call(&mut vm, ZO, "close", "()V", &[zo]);
         let tb = crate::jdk::call(&mut vm, BAOS, "toByteArray", "()[B", &[baos]);
-        let blob = match tb { Ok(Some(Some(v))) => v, other => panic!("toByteArray — non-vacuous: {}", matches!(other, Err(_))) };
+        let blob = match tb { Ok(Some(Some(v))) => v, other => panic!("toByteArray — non-vacuous: {}", other.is_err()) };
         // read back
         let bais = crate::jdk::host(&mut vm, BAIS, crate::value::HostState::Empty);
         let _ = crate::jdk::call(&mut vm, BAIS, "<init>", "([B)V", &[bais, blob]);
@@ -72897,7 +72897,7 @@ mod uriresolve_probe_tests {
     /// per RFC 3986 section 5 — link resolution in feeds/scrapers.
     #[test]
     fn probe_uri_resolve_oracle() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -72930,11 +72930,11 @@ mod uriresolve_probe_tests {
                                     assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), expect, "resolve({base},{rel})");
                                 }
                             }
-                            other => panic!("resolve unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                            other => panic!("resolve unresolved — non-vacuous: {}", other.is_err()),
                         }
                     }
                 }
-                other => panic!("create unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                other => panic!("create unresolved — non-vacuous: {}", other.is_err()),
             }
         }
     }
@@ -72947,7 +72947,7 @@ mod strtoken_probe_tests {
     /// empty segments; countTokens agrees — legacy csv-ish parsing.
     #[test]
     fn probe_stringtokenizer_oracle() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -72992,7 +72992,7 @@ mod sigverify_probe_tests {
     /// jwt/apk-signature machinery depends on the sign/verify loop.
     #[test]
     fn probe_signature_resolution() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -73008,7 +73008,7 @@ mod sigverify_probe_tests {
         let gi = crate::jdk::call(&mut vm, SG, "getInstance", "(Ljava/lang/String;)Ljava/security/Signature;", &[algo]);
         match gi {
             Ok(Some(Some(_))) => { /* resolves — sign/verify need keys which is the deferred introspection vein */ }
-            other => panic!("getInstance unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("getInstance unresolved — non-vacuous: {}", other.is_err()),
         }
         // unknown algorithm must throw
         let bad = crate::jdk::jstr(&mut vm, "NO-SUCH-ALGO-ZZ");
@@ -73056,13 +73056,13 @@ mod kgen_probe_tests {
                                 } else { 0 };
                                 assert_eq!(n, 16, "128-bit key = 16 bytes, got {n}");
                             }
-                            other => panic!("getEncoded unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                            other => panic!("getEncoded unresolved — non-vacuous: {}", other.is_err()),
                         }
                     }
-                    other => panic!("generateKey unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                    other => panic!("generateKey unresolved — non-vacuous: {}", other.is_err()),
                 }
             }
-            other => panic!("getInstance unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("getInstance unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -73164,7 +73164,7 @@ mod cea_name_probe_tests {
     /// action — REPORT must not mislabel as REPLACE.
     #[test]
     fn probe_coding_error_action_names() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -73184,7 +73184,7 @@ mod cea_name_probe_tests {
                     let got = crate::jdk::sv(&vm, v).unwrap_or_default();
                     assert_eq!(got, want, "action name exact — non-vacuous");
                 }
-                other => panic!("name unresolved: {}", matches!(other, Err(_))),
+                other => panic!("name unresolved: {}", other.is_err()),
             }
         }
     }
@@ -73222,7 +73222,7 @@ mod pathof_probe_tests {
                     assert!(t.contains("zz"), "varargs joined: {t}");
                 }
             }
-            other => panic!("Path.of unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("Path.of unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -73235,7 +73235,7 @@ mod fileapi_census_probe_tests {
     /// silently stub-null corrupt every file-manage flow.
     #[test]
     fn probe_file_api_resolution_census() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -73297,7 +73297,7 @@ mod filemutation_probe_tests {
     /// (cache rotation, database backup) corrupt if these are no-ops.
     #[test]
     fn probe_file_mutation_effect() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -73319,7 +73319,7 @@ mod filemutation_probe_tests {
         let mk = crate::jdk::call(&mut vm, F, "mkdirs", "()Z", &[fd]);
         match mk {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "mkdirs true on fresh tree"),
-            other => panic!("mkdirs unresolved: {}", matches!(other, Err(_))),
+            other => panic!("mkdirs unresolved: {}", other.is_err()),
         }
         let ex = crate::jdk::call(&mut vm, F, "exists", "()Z", &[fd]);
         match ex {
@@ -73382,7 +73382,7 @@ mod filerename_probe_tests {
         let rn = crate::jdk::call(&mut vm, F, "renameTo", "(Ljava/io/File;)Z", &[fs, fd]);
         match rn {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "renameTo true"),
-            other => panic!("renameTo unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("renameTo unresolved — non-vacuous: {}", other.is_err()),
         }
         let se = crate::jdk::call(&mut vm, F, "exists", "()Z", &[fs]);
         let de = crate::jdk::call(&mut vm, F, "exists", "()Z", &[fd]);
@@ -73419,7 +73419,7 @@ mod b64strict_probe_tests {
         let dec = crate::jdk::call(&mut vm, B, "getDecoder", "()Ljava/util/Base64$Decoder;", &[]);
         let d = match dec {
             Ok(Some(Some(v))) => v,
-            other => panic!("getDecoder unresolved: {}", matches!(other, Err(_))),
+            other => panic!("getDecoder unresolved: {}", other.is_err()),
         };
         // valid decode works
         let good = crate::jdk::jstr(&mut vm, "aGVsbG8=");
@@ -73465,14 +73465,14 @@ mod rsasign_probe_tests {
         let gi = crate::jdk::call(&mut vm, KPG, "getInstance", "(Ljava/lang/String;)Ljava/security/KeyPairGenerator;", &[algo]);
         let kpg = match gi {
             Ok(Some(Some(v))) => v,
-            other => panic!("kpg getInstance unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("kpg getInstance unresolved — non-vacuous: {}", other.is_err()),
         };
         let ini = crate::jdk::call(&mut vm, KPG, "initialize", "(I)V", &[kpg, V::I32(2048)]);
         assert!(ini.is_ok() || matches!(ini, Ok(None)), "initialize");
         let gkp = crate::jdk::call(&mut vm, KPG, "generateKeyPair", "()Ljava/security/KeyPair;", &[kpg]);
         let kp = match gkp {
             Ok(Some(Some(v))) => v,
-            other => panic!("generateKeyPair unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("generateKeyPair unresolved — non-vacuous: {}", other.is_err()),
         };
         let privk = match crate::jdk::call(&mut vm, "Ljava/security/KeyPair;", "getPrivate", "()Ljava/security/PrivateKey;", &[kp]) {
             Ok(Some(Some(v))) => v,
@@ -73496,7 +73496,7 @@ mod rsasign_probe_tests {
         let sgn = crate::jdk::call(&mut vm, SG, "sign", "()[B", &[sg]);
         let sig = match sgn {
             Ok(Some(Some(v))) => v,
-            other => panic!("sign unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("sign unresolved — non-vacuous: {}", other.is_err()),
         };
         // verify
         let sga2 = crate::jdk::jstr(&mut vm, "SHA256withRSA");
@@ -73511,7 +73511,7 @@ mod rsasign_probe_tests {
         let vf = crate::jdk::call(&mut vm, SG, "verify", "([B)Z", &[sg2, sig]);
         match vf {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "valid signature verifies — non-vacuous"),
-            other => panic!("verify unresolved: {}", matches!(other, Err(_))),
+            other => panic!("verify unresolved: {}", other.is_err()),
         }
         // tampered data must NOT verify
         let sga3 = crate::jdk::jstr(&mut vm, "SHA256withRSA");
@@ -73525,7 +73525,7 @@ mod rsasign_probe_tests {
         let vf2 = crate::jdk::call(&mut vm, SG, "verify", "([B)Z", &[sg3, sig]);
         match vf2 {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "tampered data rejects — non-vacuous soundness"),
-            other => panic!("verify2 unresolved: {}", matches!(other, Err(_))),
+            other => panic!("verify2 unresolved: {}", other.is_err()),
         }
     }
 }
@@ -73555,13 +73555,13 @@ mod ecsign_probe_tests {
         let kpg = match gi {
             Ok(Some(Some(v))) => v,
             other => {
-                panic!("EC kpg unresolved — non-vacuous: {}", matches!(other, Err(_)))
+                panic!("EC kpg unresolved — non-vacuous: {}", other.is_err())
             }
         };
         let gkp = crate::jdk::call(&mut vm, KPG, "generateKeyPair", "()Ljava/security/KeyPair;", &[kpg]);
         let kp = match gkp {
             Ok(Some(Some(v))) => v,
-            other => panic!("ec generateKeyPair unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("ec generateKeyPair unresolved — non-vacuous: {}", other.is_err()),
         };
         let privk = match crate::jdk::call(&mut vm, "Ljava/security/KeyPair;", "getPrivate", "()Ljava/security/PrivateKey;", &[kp]) {
             Ok(Some(Some(v))) => v,
@@ -73574,7 +73574,7 @@ mod ecsign_probe_tests {
         let sga = crate::jdk::jstr(&mut vm, "SHA256withECDSA");
         let sg = match crate::jdk::call(&mut vm, SG, "getInstance", "(Ljava/lang/String;)Ljava/security/Signature;", &[sga]) {
             Ok(Some(Some(v))) => v,
-            other => panic!("ecdsa getInstance unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("ecdsa getInstance unresolved — non-vacuous: {}", other.is_err()),
         };
         let _ = crate::jdk::call(&mut vm, SG, "initSign", "(Ljava/security/PrivateKey;)V", &[sg, privk]);
         let data = crate::jdk::arr(&mut vm, "B", b"tok".iter().map(|b| V::I32(*b as i8 as i32)).collect());
@@ -73582,7 +73582,7 @@ mod ecsign_probe_tests {
         let sgn = crate::jdk::call(&mut vm, SG, "sign", "()[B", &[sg]);
         let sig = match sgn {
             Ok(Some(Some(v))) => v,
-            other => panic!("ecdsa sign unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("ecdsa sign unresolved — non-vacuous: {}", other.is_err()),
         };
         let sga2 = crate::jdk::jstr(&mut vm, "SHA256withECDSA");
         let sg2 = match crate::jdk::call(&mut vm, SG, "getInstance", "(Ljava/lang/String;)Ljava/security/Signature;", &[sga2]) {
@@ -73595,7 +73595,7 @@ mod ecsign_probe_tests {
         let vf = crate::jdk::call(&mut vm, SG, "verify", "([B)Z", &[sg2, sig]);
         match vf {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 1, "ecdsa verifies — non-vacuous"),
-            other => panic!("ecdsa verify unresolved: {}", matches!(other, Err(_))),
+            other => panic!("ecdsa verify unresolved: {}", other.is_err()),
         }
     }
 }
@@ -73637,12 +73637,12 @@ mod zipcomment_probe_tests {
         let gc = crate::jdk::call(&mut vm, ZE, "getComment", "()Ljava/lang/String;", &[e]);
         match gc {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).as_deref(), Some("a comment"), "comment round-trips — non-vacuous"),
-            other => panic!("getComment unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("getComment unresolved — non-vacuous: {}", other.is_err()),
         }
         let gt = crate::jdk::call(&mut vm, ZE, "getTime", "()J", &[e]);
         match gt {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i64v(v), 1705320000000, "time round-trips — non-vacuous"),
-            other => panic!("getTime unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("getTime unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -73686,7 +73686,7 @@ mod dosbits_probe_tests {
                 } else { vec![] };
                 assert_eq!(got, vec![1,2,3,4,5,6,7,8,9,16], "big-endian wire exact — non-vacuous: {got:?}");
             }
-            other => panic!("toByteArray unresolved: {}", matches!(other, Err(_))),
+            other => panic!("toByteArray unresolved: {}", other.is_err()),
         }
     }
 }
@@ -73740,7 +73740,7 @@ mod rsaintro_probe_tests {
                     _ => panic!("bigint toString unresolved"),
                 }
             }
-            other => panic!("getPublicExponent unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("getPublicExponent unresolved — non-vacuous: {}", other.is_err()),
         }
         // modulus bit length 2048
         let gm = crate::jdk::call(&mut vm, RSAPUB, "getModulus", "()Ljava/math/BigInteger;", &[pubk]);
@@ -73752,7 +73752,7 @@ mod rsaintro_probe_tests {
                     _ => panic!("bitLength unresolved"),
                 }
             }
-            other => panic!("getModulus unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("getModulus unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -73805,10 +73805,10 @@ mod ecintro_probe_tests {
                             _ => panic!("signum unresolved"),
                         }
                     }
-                    other => panic!("getAffineX unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                    other => panic!("getAffineX unresolved — non-vacuous: {}", other.is_err()),
                 }
             }
-            other => panic!("getW unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("getW unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -73860,7 +73860,7 @@ mod rsapriv_probe_tests {
                     _ => panic!("bitLength unresolved"),
                 }
             }
-            other => panic!("getPrivateExponent unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("getPrivateExponent unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }

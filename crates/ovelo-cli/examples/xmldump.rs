@@ -9,6 +9,6 @@ fn main() {
     let Some(els) = r.document(id) else { println!("no document"); return; };
     for e in els.iter() {
         let attrs: Vec<String> = e.attrs.iter().map(|a| format!("{}={:?}", a.name, a.value)).collect();
-        println!("{}{} [{}]", "  ".repeat(e.depth as usize), e.name, attrs.join(" "));
+        println!("{}{} [{}]", "  ".repeat(e.depth), e.name, attrs.join(" "));
     }
 }

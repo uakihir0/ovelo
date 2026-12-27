@@ -3359,7 +3359,8 @@ mod intrinsic_tests {
         // no-theme first: does the resting row even resolve without a theme?
         let c = super::csl_resting_color_depth(&res, 0x7f0602ef, 0, None);
         println!("stroke resting no-theme = {c:#x?}");
-        for t in [0x7f11041bu32] {
+        {
+            let t = 0x7f11041bu32;
             let c2 = super::csl_resting_color_depth(&res, 0x7f0602ef, 0, Some(t));
             println!("stroke resting theme={t:#x} = {c2:#x?}");
         }

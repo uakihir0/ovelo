@@ -6456,7 +6456,7 @@ mod chf_probe_tests {
             let f = crate::jdk::call(&mut vm, CF, "format", "(J)Ljava/lang/String;", &[cf, V::I64(n)]);
             match f {
                 Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), want, "count {n}"),
-                other => panic!("format unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                other => panic!("format unresolved — non-vacuous: {}", other.is_err()),
             }
         }
     }
@@ -6485,7 +6485,7 @@ mod pctf_probe_tests {
         let r = crate::jdk::call(&mut vm, NF, "getPercentInstance", "()Ljava/text/NumberFormat;", &[]);
         let fmt = match r {
             Ok(Some(Some(v))) => v,
-            other => panic!("getPercentInstance unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("getPercentInstance unresolved — non-vacuous: {}", other.is_err()),
         };
         let f = crate::jdk::call(&mut vm, NF, "format", "(D)Ljava/lang/String;", &[fmt, V::F64(0.5)]);
         match f {
@@ -6494,7 +6494,7 @@ mod pctf_probe_tests {
                 assert!(s.contains("50"), "scaled by 100: {s:?}");
                 assert!(s.contains('%'), "percent sign: {s:?}");
             }
-            other => panic!("format unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("format unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -6521,7 +6521,7 @@ mod intfmt_probe_tests {
         let r = crate::jdk::call(&mut vm, NF, "getIntegerInstance", "()Ljava/text/NumberFormat;", &[]);
         let fmt = match r {
             Ok(Some(Some(v))) => v,
-            other => panic!("getIntegerInstance unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("getIntegerInstance unresolved — non-vacuous: {}", other.is_err()),
         };
         let f = crate::jdk::call(&mut vm, NF, "format", "(D)Ljava/lang/String;", &[fmt, V::F64(1234.6)]);
         match f {
@@ -6530,7 +6530,7 @@ mod intfmt_probe_tests {
                 assert!(!s.contains('.') || s.chars().filter(|c| c.is_ascii_digit()).count() <= 5, "integer presentation: {s:?}");
                 assert!(s.contains("1235") || s.replace(',', "").contains("1235"), "rounded: {s:?}");
             }
-            other => panic!("format unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("format unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -6542,7 +6542,7 @@ mod coll_probe_tests {
     /// "abc" before "abd", equal strings compare 0.
     #[test]
     fn probe_collator_oracle() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -6557,20 +6557,20 @@ mod coll_probe_tests {
         let g = crate::jdk::call(&mut vm, CO, "getInstance", "()Ljava/text/Collator;", &[]);
         let col = match g {
             Ok(Some(Some(v))) => v,
-            other => panic!("getInstance unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("getInstance unresolved — non-vacuous: {}", other.is_err()),
         };
         let a = crate::jdk::jstr(&mut vm, "abc");
         let b = crate::jdk::jstr(&mut vm, "abd");
         let c = crate::jdk::call(&mut vm, CO, "compare", "(Ljava/lang/String;Ljava/lang/String;)I", &[col, a, b]);
         match c {
             Ok(Some(Some(v))) => assert!(crate::jdk::i32v(v) < 0, "abc before abd"),
-            other => panic!("compare unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("compare unresolved — non-vacuous: {}", other.is_err()),
         }
         let a2 = crate::jdk::jstr(&mut vm, "abc");
         let c2 = crate::jdk::call(&mut vm, CO, "compare", "(Ljava/lang/String;Ljava/lang/String;)I", &[col, a, a2]);
         match c2 {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "equal compares 0"),
-            other => panic!("compare unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("compare unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -6597,7 +6597,7 @@ mod nfpct_probe_tests {
         let g = crate::jdk::call(&mut vm, NF, "getPercentInstance", "()Ljava/text/NumberFormat;", &[]);
         let fmt = match g {
             Ok(Some(Some(v))) => v,
-            other => panic!("getPercentInstance unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("getPercentInstance unresolved — non-vacuous: {}", other.is_err()),
         };
         let r = crate::jdk::call(&mut vm, NF, "format", "(D)Ljava/lang/String;", &[fmt, V::F64(0.42)]);
         match r {
@@ -6605,7 +6605,7 @@ mod nfpct_probe_tests {
                 let got = crate::jdk::sv(&vm, v).unwrap_or_default();
                 assert_eq!(got, "42%", "percent rendered");
             }
-            other => panic!("format unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("format unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -6632,7 +6632,7 @@ mod nfcur_probe_tests {
         let g = crate::jdk::call(&mut vm, NF, "getCurrencyInstance", "()Ljava/text/NumberFormat;", &[]);
         let fmt = match g {
             Ok(Some(Some(v))) => v,
-            other => panic!("getCurrencyInstance unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("getCurrencyInstance unresolved — non-vacuous: {}", other.is_err()),
         };
         let r = crate::jdk::call(&mut vm, NF, "format", "(D)Ljava/lang/String;", &[fmt, V::F64(1234.5)]);
         match r {
@@ -6641,7 +6641,7 @@ mod nfcur_probe_tests {
                 assert!(got.contains("1,234.5") || got.contains("1234.5"), "digits present: {got}");
                 assert!(!got.is_empty(), "nonempty");
             }
-            other => panic!("format unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("format unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -6682,7 +6682,7 @@ mod sdfloc_probe_tests {
                 let got = crate::jdk::sv(&vm, v).unwrap_or_default();
                 assert!(got.contains("Mär") || got.contains("Mrz"), "german month: {got}");
             }
-            other => panic!("format unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("format unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -6695,7 +6695,7 @@ mod dfact_probe_tests {
     /// an unconfigured formatter.
     #[test]
     fn probe_getdateinstance_oracle() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -6711,7 +6711,7 @@ mod dfact_probe_tests {
         let g = crate::jdk::call(&mut vm, DF, "getDateInstance", "()Ljava/text/DateFormat;", &[]);
         let fmt = match g {
             Ok(Some(Some(v))) => v,
-            other => panic!("getDateInstance unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("getDateInstance unresolved — non-vacuous: {}", other.is_err()),
         };
         let ms = 1710518400000i64;
         let dt = crate::jdk::host(&mut vm, D, crate::value::HostState::Millis(ms));
@@ -6722,7 +6722,7 @@ mod dfact_probe_tests {
                 assert!(got.contains("2024") || got.contains("24"), "year rendered: {got}");
                 assert!(!got.is_empty(), "nonempty");
             }
-            other => panic!("format unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("format unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -6763,7 +6763,7 @@ mod dfsym_probe_tests {
                 let got = crate::jdk::sv(&vm, v).unwrap_or_default();
                 assert_eq!(got, "\u{0665}", "indic five — zero-digit shift honored");
             }
-            other => panic!("format unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("format unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -6807,7 +6807,7 @@ mod sdfrt_fuzz_tests {
             let fr = crate::jdk::call(&mut vm, SDF, "format", "(Ljava/util/Date;)Ljava/lang/String;", &[sdf, dt]);
             let text = match fr {
                 Ok(Some(Some(v))) => crate::jdk::sv(&vm, v).unwrap_or_default(),
-                other => panic!("format unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                other => panic!("format unresolved — non-vacuous: {}", other.is_err()),
             };
             let jt = crate::jdk::jstr(&mut vm, &text);
             let pr = crate::jdk::call(&mut vm, SDF, "parse", "(Ljava/lang/String;)Ljava/util/Date;", &[sdf, jt]);
@@ -6819,10 +6819,10 @@ mod sdfrt_fuzz_tests {
                             let got = crate::jdk::i64v(tv);
                             assert_eq!(got, ms, "round {round} roundtrip via {text:?}");
                         }
-                        other => panic!("getTime unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                        other => panic!("getTime unresolved — non-vacuous: {}", other.is_err()),
                     }
                 }
-                other => panic!("parse unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                other => panic!("parse unresolved — non-vacuous: {}", other.is_err()),
             }
         }
     }
@@ -6837,7 +6837,7 @@ mod mfarg_probe_tests {
     /// on exact substitution.
     #[test]
     fn probe_messageformat_substitution_oracle() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -6857,7 +6857,7 @@ mod mfarg_probe_tests {
         let r = crate::jdk::call(&mut vm, MF, "format", "(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;", &[pat, arr]);
         match r {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::sv(&vm, v).unwrap_or_default(), "b then a", "reordered substitution"),
-            other => panic!("format unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("format unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -6897,7 +6897,7 @@ mod dfrt_fuzz_tests {
             let fr = crate::jdk::call(&mut vm, DF, "format", "(D)Ljava/lang/String;", &[df, V::F64(v)]);
             let text = match fr {
                 Ok(Some(Some(x))) => crate::jdk::sv(&vm, x).unwrap_or_default(),
-                other => panic!("format unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                other => panic!("format unresolved — non-vacuous: {}", other.is_err()),
             };
             let jt = crate::jdk::jstr(&mut vm, &text);
             let pr = crate::jdk::call(&mut vm, DF, "parse", "(Ljava/lang/String;)Ljava/lang/Number;", &[df, jt]);
@@ -6909,10 +6909,10 @@ mod dfrt_fuzz_tests {
                             let got = crate::jdk::f64v(x);
                             assert!((got - v).abs() < 0.001, "round {round}: {v} via {text:?} got {got}");
                         }
-                        other => panic!("doubleValue unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                        other => panic!("doubleValue unresolved — non-vacuous: {}", other.is_err()),
                     }
                 }
-                other => panic!("parse unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                other => panic!("parse unresolved — non-vacuous: {}", other.is_err()),
             }
         }
     }
@@ -6926,7 +6926,7 @@ mod collator_probe_tests {
     /// feeds every sorted UI list in non-english locales.
     #[test]
     fn probe_collator_oracle() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -6939,20 +6939,20 @@ mod collator_probe_tests {
         let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
         const CO: &str = "Ljava/text/Collator;";
         let gi = crate::jdk::call(&mut vm, CO, "getInstance", "()Ljava/text/Collator;", &[]);
-        let coll = match gi { Ok(Some(Some(v))) => v, other => panic!("getInstance unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+        let coll = match gi { Ok(Some(Some(v))) => v, other => panic!("getInstance unresolved — non-vacuous: {}", other.is_err()) };
         // basic ordering: apple < banana
         let ja = crate::jdk::jstr(&mut vm, "apple");
         let jb = crate::jdk::jstr(&mut vm, "banana");
         let r = crate::jdk::call(&mut vm, CO, "compare", "(Ljava/lang/String;Ljava/lang/String;)I", &[coll, ja, jb]);
         match r {
             Ok(Some(Some(v))) => assert!(crate::jdk::i32v(v) < 0, "apple before banana"),
-            other => panic!("compare unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("compare unresolved — non-vacuous: {}", other.is_err()),
         }
         // equality
         let r2 = crate::jdk::call(&mut vm, CO, "compare", "(Ljava/lang/String;Ljava/lang/String;)I", &[coll, ja, ja]);
         match r2 {
             Ok(Some(Some(v))) => assert_eq!(crate::jdk::i32v(v), 0, "same compares equal"),
-            other => panic!("compare2 unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("compare2 unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -6965,7 +6965,7 @@ mod sdfq_probe_tests {
     /// date labels use quoted literals like 'at' and 'o''clock'.
     #[test]
     fn probe_sdf_quoting() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -6990,7 +6990,7 @@ mod sdfq_probe_tests {
                 // epoch in utc = 1970-01-01; in local tz may differ — assert the literal Q survived verbatim
                 assert!(got.contains("-Q"), "literal quoting — got {got:?}");
             }
-            other => panic!("format unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("format unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -7025,7 +7025,7 @@ mod dfgroup_probe_tests {
                 
                 assert_eq!(got, "1,234,567.89", "grouped exact");
             }
-            other => panic!("format unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("format unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -7037,7 +7037,7 @@ mod dfparse_probe_tests {
     /// numeric value — the parse-back half of the format contract.
     #[test]
     fn probe_decimalformat_parse() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -7062,10 +7062,10 @@ mod dfparse_probe_tests {
                         let d = crate::jdk::f64v(v);
                         assert!((d - 1234.5).abs() < 0.001, "grouped parse: {d}");
                     }
-                    other => panic!("doubleValue unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                    other => panic!("doubleValue unresolved — non-vacuous: {}", other.is_err()),
                 }
             }
-            other => panic!("parse unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("parse unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -7077,7 +7077,7 @@ mod sdfday_probe_tests {
     /// weekday name for a known date — 2024-01-15 was a Monday.
     #[test]
     fn probe_sdf_weekday_oracle() {
-        use crate::V;
+        
         use crate::value::HostState;
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
@@ -7102,7 +7102,7 @@ mod sdfday_probe_tests {
                 let got = crate::jdk::sv(&vm, v).unwrap_or_default();
                 assert!(got.to_lowercase().contains("monday") || got.to_lowercase().contains("mon"), "weekday name: {got}");
             }
-            other => panic!("format unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("format unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -7115,7 +7115,7 @@ mod collaccent_probe_tests {
     /// in latin-script locales depends on tertiary distinction levels.
     #[test]
     fn probe_collator_strength_oracle() {
-        use crate::V;
+        
         let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
             ext: false,
             class: "LT;",
@@ -7128,13 +7128,13 @@ mod collaccent_probe_tests {
         let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
         const CO: &str = "Ljava/text/Collator;";
         let gi = crate::jdk::call(&mut vm, CO, "getInstance", "()Ljava/text/Collator;", &[]);
-        let coll = match gi { Ok(Some(Some(v))) => v, other => panic!("getInstance unresolved — non-vacuous: {}", matches!(other, Err(_))) };
+        let coll = match gi { Ok(Some(Some(v))) => v, other => panic!("getInstance unresolved — non-vacuous: {}", other.is_err()) };
         let ja = crate::jdk::jstr(&mut vm, "abc");
         let jb = crate::jdk::jstr(&mut vm, "abd");
         let r = crate::jdk::call(&mut vm, CO, "compare", "(Ljava/lang/String;Ljava/lang/String;)I", &[coll, ja, jb]);
         match r {
             Ok(Some(Some(v))) => assert!(crate::jdk::i32v(v) < 0, "abc < abd"),
-            other => panic!("compare unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("compare unresolved — non-vacuous: {}", other.is_err()),
         }
         // longer after prefix
         let jc = crate::jdk::jstr(&mut vm, "ab");
@@ -7142,7 +7142,7 @@ mod collaccent_probe_tests {
         let r2 = crate::jdk::call(&mut vm, CO, "compare", "(Ljava/lang/String;Ljava/lang/String;)I", &[coll, jc, jd]);
         match r2 {
             Ok(Some(Some(v))) => assert!(crate::jdk::i32v(v) < 0, "prefix sorts first"),
-            other => panic!("compare2 unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("compare2 unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }
@@ -7175,10 +7175,10 @@ mod nfpercent_probe_tests {
                         let got = crate::jdk::sv(&vm, v).unwrap_or_default();
                         assert_eq!(got, "25%", "percent render");
                     }
-                    other => panic!("format unresolved — non-vacuous: {}", matches!(other, Err(_))),
+                    other => panic!("format unresolved — non-vacuous: {}", other.is_err()),
                 }
             }
-            other => panic!("getPercentInstance unresolved — non-vacuous: {}", matches!(other, Err(_))),
+            other => panic!("getPercentInstance unresolved — non-vacuous: {}", other.is_err()),
         }
     }
 }

@@ -615,7 +615,7 @@ fn paint_argb_at(
             let base = g.color_at(t) as u32;
             let paint_a = (paint.draw_argb() as u32) >> 24;
             let a = (base >> 24) * paint_a / 255;
-            return (((a << 24) | (base & 0x00ff_ffff)) as i32);
+            return ((a << 24) | (base & 0x00ff_ffff)) as i32;
         }
         return paint.draw_argb();
     };
