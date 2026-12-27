@@ -1287,3 +1287,5 @@ evidence, not a destination for new findings.
 | LN Address to Invoice | 🟢 | 1112 | Lightning-address tool renders its complete interface — address parsing explanation with real examples. Caveats: invoice generation unverified. Evidence: docs/app-screenshots/app-lninvoice-c37869238.png |
 | US Travel Converter | 🟢 | 1113 | Travel converter renders its complete interface — currency conversion with imagery, unit categories. Caveats: rates unverified. Evidence: docs/app-screenshots/app-ustravel-c37869238.png |
 | Memorize Your Classics | 🟢 | 1114 | Poetry memorization tool renders its complete interface — poem collections, quick-draw mode. Caveats: exercises unverified. Evidence: docs/app-screenshots/app-myc-c37869238.png |
+| Delta Icon Pack | 🟢 | 1115 | Icon-pack app renders its complete interface — 14533-icon catalog, apply/donate/request flows. Caveats: icon application unverified. Evidence: docs/app-screenshots/app-delta-c37869238.png |
+| VocableTrainer | 🟢 | 1116 | Vocabulary trainer renders its complete interface — session resume, list editing, export, import. Caveats: sessions unverified. Evidence: docs/app-screenshots/app-vocable-c37869238.png |
