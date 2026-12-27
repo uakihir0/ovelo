@@ -2235,7 +2235,7 @@ pub(crate) fn csl_resting_color_depth(
     // device; ignoring the alpha painted full-strength dark boxes
     // (sensors2 outlined buttons, cont.10523).
     let row_alpha = match item.android("alpha") {
-        Some(ovelo_apk::manifest::Value::Float(f)) => *f as f32,
+        Some(ovelo_apk::manifest::Value::Float(f)) => *f,
         Some(ovelo_apk::manifest::Value::Int(i)) => *i as f32,
         Some(ovelo_apk::manifest::Value::Other { data_type: 0x04, data }) => f32::from_bits(*data),
         _ => 1.0,

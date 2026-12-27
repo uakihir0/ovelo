@@ -615,7 +615,7 @@ fn paint_argb_at(
             let base = g.color_at(t) as u32;
             let paint_a = (paint.draw_argb() as u32) >> 24;
             let a = (base >> 24) * paint_a / 255;
-            return (((a << 24) | (base & 0x00ff_ffff)) as i32) as i32;
+            return (((a << 24) | (base & 0x00ff_ffff)) as i32);
         }
         return paint.draw_argb();
     };
@@ -5949,9 +5949,9 @@ fn capture_gradient(vm: &mut Vm, class: &str, this: u32, args: &[V]) {
 /// Resolve a gradient shader object's pseudo state into a copyable
 /// snapshot, or None when the object is not a captured gradient.
 fn gradient_of(vm: &Vm, sh: u32) -> Option<crate::value::GradientRef> {
-    let kind = match pseudo_get(vm, sh, PK_GRAD_KIND) {
-        Some(v) => i32v(v),
-        None => return None,
+    let kind = {
+        let v = pseudo_get(vm, sh, PK_GRAD_KIND)?;
+        i32v(v)
     };
     if kind == 0 {
         return None;

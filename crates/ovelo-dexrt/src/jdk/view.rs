@@ -1103,7 +1103,7 @@ fn view_bg_stroke(vm: &Vm, h: u32) -> Option<(i32, i32, i32)> {
                             } else {
                                 ev
                             };
-                            let w = crate::res::typed_px(&chased).ceil() as i32;
+                            let w = crate::res::typed_px(chased).ceil() as i32;
                             (w > 0 && w <= 8).then_some(w)
                         });
                     if let Some(w) = width {
@@ -2576,7 +2576,7 @@ fn layered_themes(vm: &Vm) -> Vec<u32> {
 fn overlay_aware_style_color(vm: &Vm, style: u32, color_res: u32) -> Option<u32> {
     let res = vm.apk_res.as_ref()?;
     let overlay_attr = res.attr_id_named("materialThemeOverlay")?;
-    let overlay = match res.style_item(style, overlay_attr) {
+    let _overlay = match res.style_item(style, overlay_attr) {
         Some(ev) if ev.data_type == 0x01 => Some(ev.data),
         _ => None,
     }?;
@@ -13828,9 +13828,9 @@ pub(crate) fn call(
                         pint(vm, this, P_PAD_B)
                     );
                 }
-                let pl = pint(vm, this, P_PAD_L) + 0;
+                let pl = pint(vm, this, P_PAD_L);
                 let pt = pint(vm, this, P_PAD_T) + 24;
-                let pr = pint(vm, this, P_PAD_R) + 0;
+                let pr = pint(vm, this, P_PAD_R);
                 let pb = pint(vm, this, P_PAD_B) + 24;
                 set_padding_state(vm, this, pl, pt, pr, pb);
             }
@@ -19797,7 +19797,7 @@ pub(crate) fn theme_attr_entry(vm: &Vm, attr_id: u32) -> Option<ovelo_apk::arsc:
         // Dark themes read the dark framework palette (blitzmail lane,
         // cont.10450): theme_chain_is_dark walks the chain names — the
         // light table stays for everything else.
-        let fw_color: Option<u32> = crate::res::framework_attr_color_themed(res, vm.theme_id, ev.data).or_else(|| match ev.data {
+        let fw_color: Option<u32> = crate::res::framework_attr_color_themed(res, vm.theme_id, ev.data).or(match ev.data {
             0x01010030 => Some(0xff00_0000), // colorForeground
             0x01010206 => Some(0xffff_ffff), // colorForegroundInverse
             0x01010031 => Some(0xffff_ffff), // colorBackground
@@ -22305,7 +22305,7 @@ fn view_text_size(vm: &Vm, this: u32) -> f32 {
                     .as_ref()
                     .and_then(|r| r.style_item(style_id, 0x0101_0095))
                     .and_then(|ev| style_dimen_px(vm, ev))
-                    .or_else(|| {
+                    .or({
                         // The textAppearance style itself may sit behind a
                         // theme attr chain that resolves to a style whose
                         // size is another reference — style_item handles the
@@ -22477,7 +22477,7 @@ fn view_text_weight(vm: &Vm, this: u32) -> u16 {
         }
     };
     if let Some(w) = attr_find(vm, this, "fontWeight")
-        .map(|v| i32v(v))
+        .map(i32v)
         .filter(|w| (100..=900).contains(w))
     {
         if dbg { eprintln!("[wgtdbg] hit-attr this={this} w={w}"); }
@@ -42476,6 +42476,7 @@ mod insets_builder_tests {
     }
 }
 
+#[cfg(test)]
 mod anchor_gravity_tests {
     use super::gravity_or_anchor_fallback;
 

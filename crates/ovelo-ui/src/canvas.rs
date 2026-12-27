@@ -1078,7 +1078,7 @@ mod tests {
             for x in 0..60 {
                 let px = c.surf.pixel(x, y);
                 if px.r > 100 {
-                    assert!(x >= 28 && x <= 42 && y >= 18 && y <= 32,
+                    assert!((28..=42).contains(&x) && (18..=32).contains(&y),
                         "red texel must land mirrored bottom-right, got ({x},{y})");
                     found = true;
                 }

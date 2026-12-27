@@ -17628,8 +17628,8 @@ impl Vm {
                 // Route exactly the tint family to the framework drawable
                 // lanes, which keep the flattened color AND the original
                 // ColorStateList for state-aware re-resolution.
-                if matches!(kind, InvokeKind::Virtual | InvokeKind::Interface) {
-                    if jdk::pseudo_get(self, recv, jdk::vector::P_RASTER_SHELL).is_some() {
+                if matches!(kind, InvokeKind::Virtual | InvokeKind::Interface)
+                    && jdk::pseudo_get(self, recv, jdk::vector::P_RASTER_SHELL).is_some() {
                         if let Ok(ms) = self.method_sig(midx) {
                             if matches!(ms.1.as_str(), "setTintList" | "setTint" | "setTintMode") {
                                 let r = jdk::call(
@@ -17645,7 +17645,6 @@ impl Vm {
                             }
                         }
                     }
-                }
                 if matches!(
                     jdk::pseudo_get(self, recv, jdk::P_PROXY_HANDLER),
                     Some(V::Ref(_))

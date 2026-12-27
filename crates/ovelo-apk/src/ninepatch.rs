@@ -48,43 +48,6 @@ fn parse_nptc(d: &[u8]) -> Option<(i32, i32, i32, i32)> {
     Some((pl, pt, pr, pb))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn png_with_nptc(nptc: &[u8]) -> Vec<u8> {
-        let mut out = b"\x89PNG\r\n\x1a\n".to_vec();
-        out.extend_from_slice(&(nptc.len() as u32).to_be_bytes());
-        out.extend_from_slice(b"npTc");
-        out.extend_from_slice(nptc);
-        out.extend_from_slice(&[0u8; 4]); // crc (unchecked)
-        out
-    }
-
-    #[test]
-    fn parses_padding_from_serialized_chunk() {
-        // Verified serial layout: flags(4) + offsets(8) + padding
-        // big-endian at bytes 12-27 + colorsOffset(4) + BE divs/colors.
-        let mut chunk = vec![1u8, 1, 1, 1];
-        chunk.extend_from_slice(&[0u8; 8]); // x/yDivsOffset holes
-        chunk.extend_from_slice(&12i32.to_be_bytes()); // padL
-        chunk.extend_from_slice(&14i32.to_be_bytes()); // padR
-        chunk.extend_from_slice(&6i32.to_be_bytes()); // padT
-        chunk.extend_from_slice(&8i32.to_be_bytes()); // padB
-        chunk.extend_from_slice(&[0u8; 4]); // colorsOffset
-        chunk.extend_from_slice(&4i32.to_be_bytes()); // xDiv
-        chunk.extend_from_slice(&4i32.to_be_bytes()); // yDiv
-        let png = png_with_nptc(&chunk);
-        assert_eq!(ninepatch_padding(&png), Some((12, 6, 14, 8)));
-    }
-
-    #[test]
-    fn rejects_non_png_and_missing_chunk() {
-        assert_eq!(ninepatch_padding(b"not a png"), None);
-        assert_eq!(ninepatch_padding(b"\x89PNG\r\n\x1a\n"), None);
-    }
-}
-
 
 /// Decoded nine-patch geometry: optical padding plus the stretch
 /// segments. All values in file pixels, markers included in the
@@ -138,4 +101,41 @@ fn parse_nptc_full(d: &[u8]) -> Option<NinePatch> {
         y_divs.push((be32(ybase + i * 8)?, be32(ybase + i * 8 + 4)?));
     }
     Some(NinePatch { padding, x_divs, y_divs })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn png_with_nptc(nptc: &[u8]) -> Vec<u8> {
+        let mut out = b"\x89PNG\r\n\x1a\n".to_vec();
+        out.extend_from_slice(&(nptc.len() as u32).to_be_bytes());
+        out.extend_from_slice(b"npTc");
+        out.extend_from_slice(nptc);
+        out.extend_from_slice(&[0u8; 4]); // crc (unchecked)
+        out
+    }
+
+    #[test]
+    fn parses_padding_from_serialized_chunk() {
+        // Verified serial layout: flags(4) + offsets(8) + padding
+        // big-endian at bytes 12-27 + colorsOffset(4) + BE divs/colors.
+        let mut chunk = vec![1u8, 1, 1, 1];
+        chunk.extend_from_slice(&[0u8; 8]); // x/yDivsOffset holes
+        chunk.extend_from_slice(&12i32.to_be_bytes()); // padL
+        chunk.extend_from_slice(&14i32.to_be_bytes()); // padR
+        chunk.extend_from_slice(&6i32.to_be_bytes()); // padT
+        chunk.extend_from_slice(&8i32.to_be_bytes()); // padB
+        chunk.extend_from_slice(&[0u8; 4]); // colorsOffset
+        chunk.extend_from_slice(&4i32.to_be_bytes()); // xDiv
+        chunk.extend_from_slice(&4i32.to_be_bytes()); // yDiv
+        let png = png_with_nptc(&chunk);
+        assert_eq!(ninepatch_padding(&png), Some((12, 6, 14, 8)));
+    }
+
+    #[test]
+    fn rejects_non_png_and_missing_chunk() {
+        assert_eq!(ninepatch_padding(b"not a png"), None);
+        assert_eq!(ninepatch_padding(b"\x89PNG\r\n\x1a\n"), None);
+    }
 }
