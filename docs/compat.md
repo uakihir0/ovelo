@@ -1211,3 +1211,6 @@ evidence, not a destination for new findings.
 | BookWyrm | 🟢 | 1036 | Fediverse book-review client renders its complete login — instance selection with credential flow. Caveats: login unverified. Evidence: docs/app-screenshots/app-bookwyrm-c37869238.png |
 | Exercise Reminders | 🟢 | 1037 | Exercise reminder app renders its complete interface — body-part categories with scheduling. Caveats: reminders unverified. Evidence: docs/app-screenshots/app-exremind-c37869238.png |
 | PrivacyScanner | 🟢 | 1038 | App privacy analyzer renders its complete interface — scan controls with system-app filtering. Caveats: scan results unverified. Evidence: docs/app-screenshots/app-privscanner-c37869238.png |
+| SSTV Encoder | 🟢 | 1039 | Amateur-radio slow-scan TV encoder renders its complete interface — test-pattern preview with encoding modes. Caveats: transmission unverified. Evidence: docs/app-screenshots/app-sstv-c37869238.png |
+| OPMT | 🟢 | 1040 | Abstract strategy game renders its complete menu — friend/computer play modes. Caveats: gameplay unverified. Evidence: docs/app-screenshots/app-opmt-c37869238.png |
+| Open Beauty Facts | 🟢 | 1041 | Cosmetic product scanner renders its complete onboarding — barcode scanning for product data. Caveats: scanning unverified. Evidence: docs/app-screenshots/app-openbeauty-c37869238.png |
