@@ -1015,3 +1015,6 @@ evidence, not a destination for new findings.
 | Guitar Fretboard Trainer | 🟢 | 840 | Music-education app renders its complete difficulty-tiered training menu. Caveats: exercises unverified. Evidence: docs/app-screenshots/app-fretboardtrainer-25adb568f.png |
 | Minimal Currency Converter | 🟢 | 841 | Currency converter renders its complete conversion form. Caveats: rate data unverified. Evidence: docs/app-screenshots/app-minimalcurconv-25adb568f.png |
 | Sikka | 🟢 | 842 | UPI payment utility renders its complete profile-setup interface. Caveats: payment operations unverified. Evidence: docs/app-screenshots/app-sikka-25adb568f.png |
+| SmartFind | 🟢 | 843 | SMS-triggered phone finder renders its complete setup — trusted contacts, trigger keywords, and step-by-step operation guide. Caveats: SMS monitoring unverified. Evidence: docs/app-screenshots/app-smartfind-25adb568f.png |
+| Hot Death | 🟢 | 844 | Uno-variant card game renders its complete menu. Caveats: gameplay unverified. Evidence: docs/app-screenshots/app-hotdeath-25adb568f.png |
+| Roaming Borders | 🟢 | 845 | Roaming-control app renders its complete rule configuration — country allowlists and guard state. Caveats: roaming enforcement unverified. Evidence: docs/app-screenshots/app-roamingborders-25adb568f.png |
