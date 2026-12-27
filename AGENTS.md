@@ -51,6 +51,14 @@
   misplaced AND untappable; runtime layout defect, affects FAB-heavy
   apps). Never guess coordinates from the capture: run `dumpview` first
   and tap the printed frame centers.
+- SHOT CANNOT SEE THE WEBVIEW OVERLAY: the input-script `shot` command
+  captures only the dex-rendered surface — the native WKWebView overlay
+  (ovelo-host's real browser) is composited by the window server, not drawn
+  into the guest surface. WebView apps therefore measure qcolors~2-3
+  ("blank") while rendering perfectly on screen — an entire 38+ app lane
+  was misclassified blank this way (cont.10543n). For WebView-lane
+  verification use host-side capture: find the window id with Quartz
+  CGWindowListCopyWindowInfo and `screencapture -l<wid> -o -x out.png`.
 - INPUT INJECTION IS GLOBAL: OVELO_INPUT_SCRIPT taps/types go to whatever
   window is focused, so NEVER run a scripted app probe concurrently with
   the gate suite — the gates boot their own apps and steal focus, both

@@ -78911,3 +78911,18 @@ WebView lane structure (38 apps): ovelo DOES embed a real WKWebView
 overlay with nav events. Capacitor apps (hexodus et al) load
 https://localhost — no local server exists in ovelo, structurally blank.
 Other WebView apps need per-family runtime probing.
+
+cont.10543n — the WebView lane was never blank: shot overlay blindness
+======================================================================
+The blank-pool census clustered 38+ apps into the WebView lane
+(WebViewClient stubs, webview leaf views). Probing tessell.editor with
+host screencapture instead of the input-script shot revealed the lane
+was misclassified wholesale: ovelo-host embeds a real WKWebView overlay
+composited by the window server, and `shot` captures only the dex
+surface — the overlay is invisible to it. tessell renders its complete
+editor; Capacitor apps (hexodus) render through the loopback asset
+server; voyager (Lemmy client) renders live network image content.
+New harness: CGWindowListCopyWindowInfo window-id lookup +
+`screencapture -l` per app. Sweep of the 57-app lane in progress.
+Lesson recorded in AGENTS.md — any future "blank" classification must
+rule out overlay-blindness before being trusted.
