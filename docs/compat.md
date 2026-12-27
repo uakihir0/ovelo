@@ -997,3 +997,4 @@ evidence, not a destination for new findings.
 | Primary | 🟢 | 822 | Math-education app renders its complete user/subject setup with CSV-recording options. Caveats: exercises unverified. Evidence: docs/app-screenshots/app-primarymath-25adb568f.png |
 | Flashcard | 🟢 | 823 | Flashcard app renders its real language-folder structure. Caveats: card review unverified. Evidence: docs/app-screenshots/app-quchenflashcard-25adb568f.png |
 | Doda The Exploda | 🟢 | 824 | Educational game renders with character artwork and dialog. Caveats: gameplay unverified. Evidence: docs/app-screenshots/app-dodatheexploda-25adb568f.png |
+| Power Button Tile | 🟢 | 825 | Quick-settings tile app renders its complete configuration — accessibility state and per-action tile visibility controls. Caveats: tile operations unverified. Evidence: docs/app-screenshots/app-powerbuttontile-25adb568f.png |
