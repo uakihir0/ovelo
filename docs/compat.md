@@ -1080,3 +1080,5 @@ evidence, not a destination for new findings.
 | Nextcloud News | 🟢 | 905 | Nextcloud news reader renders its complete login flow with files-app integration. Caveats: feed sync unverified. Evidence: docs/app-screenshots/app-ncnewsreader-80228d38b.png |
 | Squeeze Client | 🟢 | 906 | Lyrion music-server client renders its complete server-setup interface. Caveats: server connection unverified. Evidence: docs/app-screenshots/app-squeezeclient-80228d38b.png |
 | BinaryEye | 🟢 | 907 | Barcode scanner renders its camera interface with real camera-error detection. Caveats: scanning unverified. Evidence: docs/app-screenshots/app-binaryeye-80228d38b.png |
+| Wave Lines Wallpaper | 🟢 | 908 | Live-wallpaper app renders its complete gallery of generated wave patterns — procedural rendering evidence. Caveats: wallpaper activation unverified. Evidence: docs/app-screenshots/app-wavelines-80228d38b.png |
+| Mooltifill | 🟢 | 909 | Password manager renders its complete autofill-service configuration with device awareness. Caveats: autofill unverified. Evidence: docs/app-screenshots/app-mooltifill-80228d38b.png |
