@@ -1255,3 +1255,4 @@ evidence, not a destination for new findings.
 | JaMuz | 🟢 | 1080 | Music player renders its dense interface — playback controls, playlists, filters. Caveats: playback unverified. Evidence: docs/app-screenshots/app-jamuz-c37869238.png |
 | primitive ftpd | 🟢 | 1081 | FTP/SFTP server renders live system state — network interface detection, storage permission evaluation, key fingerprints. Caveats: file transfer unverified. Evidence: docs/app-screenshots/app-primftpd-c37869238.png |
 | Smoke | 🟢 | 1082 | Crypto messenger renders its complete settings — PBKDF2 key derivation, RSA encryption, iteration controls. Caveats: messaging unverified. Evidence: docs/app-screenshots/app-smoke-c37869238.png |
+| SmokeStack | 🟢 | 1083 | Crypto server renders live JVM telemetry — database cursor counts, 192 MiB memory consumption, BouncyCastle version. Caveats: server operation unverified. Evidence: docs/app-screenshots/app-smokestack-c37869238.png |
