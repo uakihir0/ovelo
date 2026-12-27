@@ -1029,3 +1029,6 @@ evidence, not a destination for new findings.
 | FetchIt | 🟢 | 854 | Video downloader renders its complete interface — URL input, download control, and platform support list. Caveats: downloads unverified. Evidence: docs/app-screenshots/app-fetchit-29e03de01.png |
 | Share to Clipboard | 🟢 | 855 | Clipboard-share utility renders its complete documentation and settings. Caveats: share integration unverified. Evidence: docs/app-screenshots/app-sharetoclipboard-29e03de01.png |
 | CBTAndroid | 🟢 | 856 | Cognitive-behavioral-therapy thought-record app renders its complete workflow guidance. Caveats: record creation unverified. Evidence: docs/app-screenshots/app-cbtandroid-29e03de01.png |
+| TickTock | 🟢 | 857 | Pendulum-clock timing instrument renders its complete measurement console — initial period, asymmetry, and mean-period readouts. Caveats: sensor measurement unverified. Evidence: docs/app-screenshots/app-ticktock-29e03de01.png |
+| OpenHub | 🟢 | 858 | GitHub client renders its complete authentication flow. Caveats: repository operations unverified. Evidence: docs/app-screenshots/app-openhub-29e03de01.png |
+| MinTime | 🟢 | 859 | Presentation timer renders its complete sectioned timing configuration with count modes. Caveats: timer execution unverified. Evidence: docs/app-screenshots/app-mintime-29e03de01.png |
