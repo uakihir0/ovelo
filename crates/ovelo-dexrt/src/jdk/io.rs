@@ -71462,7 +71462,7 @@ mod dataio_fuzz_tests {
         let mut seed = 0xDA10u64;
         let mut rnd = move || {
             seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
-            (seed >> 33)
+            seed >> 33
         };
         for round in 0..15 {
             let vi = rnd() as u32 as i32;

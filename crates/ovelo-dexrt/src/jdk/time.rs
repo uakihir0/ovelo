@@ -13659,7 +13659,7 @@ mod ldtfuzz_tests {
         };
         for round in 0..40 {
             let y = 2020 + (rnd() % 10) as i32;
-            let m = (rnd() % 12 + 1);
+            let m = rnd() % 12 + 1;
             let d = (rnd() % 28 + 1) as i32;
             // construct via of(y,m,d)
             let r = crate::jdk::call(&mut vm, LD, "of", "(III)Ljava/time/LocalDate;", &[V::I32(y), V::I32(m as i32), V::I32(d)]);
