@@ -1036,3 +1036,5 @@ evidence, not a destination for new findings.
 | Poke Notifier | 🟢 | 861 | Game-companion notifier renders its complete team-selection onboarding. Caveats: notifications unverified. Evidence: docs/app-screenshots/app-pokenotifier-29e03de01.png |
 | SalmonTracker | 🟢 | 862 | Alaska fish-count tracker displays LIVE NETWORK DATA — real salmon counts (1.1M+), trend analysis, daily activity, and charts from the Dept of Fish and Game feed. Strong network evidence. Caveats: interactions unverified. Evidence: docs/app-screenshots/app-salmontracker-29e03de01.png |
 | SysLog | 🟢 | 863 | System log-capture tool renders its complete configuration — kernel/main/event log selection and grep options. Caveats: log capture unverified. Evidence: docs/app-screenshots/app-syslog-29e03de01.png |
+| Tunerly | 🟢 | 864 | Instrument tuner renders its complete tuning interface with instrument selection. Caveats: audio analysis unverified. Evidence: docs/app-screenshots/app-tunerly-29e03de01.png |
+| TV Launcher | 🟢 | 865 | TV launcher renders its home interface with live clock. Caveats: app launching unverified. Evidence: docs/app-screenshots/app-tvlauncher-29e03de01.png |
