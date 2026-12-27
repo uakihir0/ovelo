@@ -1098,3 +1098,5 @@ evidence, not a destination for new findings.
 | MIFARE Classic Tool | 🟢 | 923 | NFC tag tool renders its complete interface — read/write/dump/keyfile operations with documentation. Caveats: tag operations unverified. Evidence: docs/app-screenshots/app-mifaretool-c37869238.png |
 | SecScanQR | 🟢 | 924 | Privacy-focused QR scanner renders its complete interface — scan/generate/history/settings. Caveats: scanning unverified. Evidence: docs/app-screenshots/app-secscanqr-c37869238.png |
 | F-Droid Build Status | 🟢 | 925 | F-Droid build monitor displays REAL BUILD STATE — running build with timestamps. Network-data evidence. Caveats: interactions unverified. Evidence: docs/app-screenshots/app-fdroidbuildstatus-c37869238.png |
+| activeTAN | 🟢 | 926 | Banking TAN generator renders its complete initialization flow with QR-scan instructions. Caveats: TAN generation unverified. Evidence: docs/app-screenshots/app-activetan-c37869238.png |
+| Liedgutverzeichnis | 🟢 | 927 | Song-directory app renders its complete search interface with API configuration. Caveats: search operations unverified. Evidence: docs/app-screenshots/app-liedgut-c37869238.png |
