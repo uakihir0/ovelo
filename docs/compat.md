@@ -1084,3 +1084,7 @@ evidence, not a destination for new findings.
 | Mooltifill | 🟢 | 909 | Password manager renders its complete autofill-service configuration with device awareness. Caveats: autofill unverified. Evidence: docs/app-screenshots/app-mooltifill-80228d38b.png |
 | TonUINO NFC Tools | 🟢 | 910 | NFC tool performs real NFC-capability and activation-state detection. Caveats: tag operations unverified. Evidence: docs/app-screenshots/app-tonuino-c37869238.png |
 | ArcheryStats | 🟢 | 911 | Archery score-tracker renders its complete scoring interface with numeric entry pad. Caveats: session tracking unverified. Evidence: docs/app-screenshots/app-archerystats-c37869238.png |
+| Senior Launcher | 🟢 | 912 | Accessibility-focused simplified launcher renders its complete large-target interface. Caveats: app launching unverified. Evidence: docs/app-screenshots/app-seniorlauncher-c37869238.png |
+| Scale Launcher | 🟢 | 913 | Smart-scale sync app renders with real Health Connect state detection and measurement management. Caveats: scale sync unverified. Evidence: docs/app-screenshots/app-scalelauncher-c37869238.png |
+| ShiftCal | 🟢 | 914 | Shift-work calendar renders its complete monthly view with privacy-conscious crash reporting. Caveats: shift editing unverified. Evidence: docs/app-screenshots/app-shiftcal-c37869238.png |
+| Screenshot Assistant | 🟢 | 915 | Screenshot utility renders its complete configuration — assistant integration, formats, and save location. Caveats: capture unverified. Evidence: docs/app-screenshots/app-screenshotassistant-c37869238.png |
