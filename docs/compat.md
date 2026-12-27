@@ -1121,3 +1121,6 @@ evidence, not a destination for new findings.
 | Learn Digits | 🟢 | 946 | Childrens number-learning app renders its complete onboarding with landscape artwork. Caveats: exercises unverified. Evidence: docs/app-screenshots/app-learndigits-c37869238.png |
 | BatteryCalibrate | 🟢 | 947 | Battery calibration utility renders its complete guided procedure with live charge state. Evidence of battery state detection. Caveats: calibration unverified. Evidence: docs/app-screenshots/app-battcal-c37869238.png |
 | DSA Assistant | 🟢 | 948 | Das Schwarze Auge character sheet renders its complete attribute matrix — courage, sagacity, intuition, dexterity, and derived stats. Caveats: editing unverified. Evidence: docs/app-screenshots/app-dsaassist-c37869238.png |
+| Conversations | 🟢 | 949 | Major XMPP/Jabber client renders its complete onboarding — account creation and existing-account flows. Caveats: messaging unverified. Evidence: docs/app-screenshots/app-conversations-c37869238.png |
+| Colors Overflow | 🟢 | 950 | Color-flooding puzzle game renders its complete menu system. Caveats: gameplay unverified. Evidence: docs/app-screenshots/app-colorsoverflow-c37869238.png |
+| Fish Rings | 🟢 | 951 | Ring-arrangement puzzle game renders active gameplay — colored rings in play. Caveats: interactions unverified. Evidence: docs/app-screenshots/app-fishrings-c37869238.png |
