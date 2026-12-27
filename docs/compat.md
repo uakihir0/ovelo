@@ -1140,3 +1140,5 @@ evidence, not a destination for new findings.
 | Plees Tracker | 🟢 | 965 | Sleep tracker renders its complete dashboard — weekly statistics and sleep history. Caveats: tracking unverified. Evidence: docs/app-screenshots/app-plees-c37869238.png |
 | Soothing Noise Player | 🟢 | 966 | Ambient-noise mixer renders its complete interface — white/brown noise, wind, stream, and birds volume controls. Caveats: audio playback unverified. Evidence: docs/app-screenshots/app-soothingloop-c37869238.png |
 | Math Calculator | 🟢 | 967 | Scientific calculator renders its complete keypad — trigonometric functions, converter, and settings tabs. Caveats: calculations unverified. Evidence: docs/app-screenshots/app-hplmath-c37869238.png |
+| Torchie | 🟢 | 968 | Flashlight utility renders its complete interface — toggle control with torch-state indication. Caveats: flash hardware unverified. Evidence: docs/app-screenshots/app-torchie-c37869238.png |
+| CassetteCat | 🟢 | 969 | Music library player renders its complete onboarding — local library organization. Caveats: playback unverified. Evidence: docs/app-screenshots/app-cassettecat-c37869238.png |
