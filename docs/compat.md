@@ -1050,3 +1050,4 @@ evidence, not a destination for new findings.
 | Private Lock | 🟢 | 875 | App-locking tool renders its complete sensitivity configuration with test functionality. Caveats: lock enforcement unverified. Evidence: docs/app-screenshots/app-privatelock-29e03de01.png |
 | TransektCount | 🟢 | 876 | Butterfly-survey tool renders its complete counting interface with species documentation. Caveats: transect recording unverified. Evidence: docs/app-screenshots/app-transektcount-29e03de01.png |
 | MovieDB | 🟢 | 877 | Movie-database app renders its complete sync-provider configuration — local/Trakt/TMDB options. Caveats: sync operations unverified. Evidence: docs/app-screenshots/app-moviedb-29e03de01.png |
+| VolumeScroll | 🟢 | 878 | Volume-button scroll utility renders its complete accessibility-service configuration with per-app selection. Caveats: scroll behavior unverified. Evidence: docs/app-screenshots/app-volumescroll-80228d38b.png |
