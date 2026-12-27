@@ -6,7 +6,8 @@ fn main() {
     let blob = std::fs::read(&args[1]).unwrap();
     let pkgs = parse_arsc(&blob).unwrap();
     // find all style entries
-    let mut styles: std::collections::HashMap<u32, (String, u32, Vec<(u32, ovelo_apk::arsc::EntryValue)>)> = Default::default();
+    type StyleMap = std::collections::HashMap<u32, (String, u32, Vec<(u32, ovelo_apk::arsc::EntryValue)>)>;
+    let mut styles: StyleMap = Default::default();
     let mut names: std::collections::HashMap<u32, String> = Default::default();
     let mut attrnames: std::collections::HashMap<u32, String> = Default::default();
     for p in &pkgs {

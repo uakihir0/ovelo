@@ -62,11 +62,14 @@ pub(crate) fn rctx_pkg<'a>(vm: &'a mut Vm, pkg: Option<&str>) -> Option<RCtx<'a>
 /// Cached rasterization result: (w, h, rgba) or None when not drawable.
 type CachedDrawable = Option<(u32, u32, Rc<Vec<u8>>)>;
 
+/// Nine-patch stretchable-region divs: (horizontal segments, vertical segments).
+type NinepatchDivs = (Vec<(i32, i32)>, Vec<(i32, i32)>);
+
 thread_local! {
     /// (res_id, theme_id, package, exif-orientation) → rendered pixels (None = not an
     /// image we can make). Colors resolve through the current theme and
     /// res-ids repeat across packages, so both must be in the key.
-    static NP_DIVS: std::cell::RefCell<std::collections::HashMap<u32, (Vec<(i32, i32)>, Vec<(i32, i32)>)>> =
+    static NP_DIVS: std::cell::RefCell<std::collections::HashMap<u32, NinepatchDivs>> =
         std::cell::RefCell::new(std::collections::HashMap::new());
     static DRAW_CACHE: std::cell::RefCell<
         hashbrown::HashMap<(u32, u32, String, bool), CachedDrawable>,
@@ -116,7 +119,7 @@ pub(crate) fn rctx_standalone<'a>(res: &'a ApkResources, theme: u32) -> RCtx<'a>
 /// Consumed by the 9-slice fill lane; until that lands the accessor
 /// is part of the verified decode contract.
 #[allow(dead_code)]
-pub(crate) fn ninepatch_divs(res_id: u32) -> Option<(Vec<(i32, i32)>, Vec<(i32, i32)>)> {
+pub(crate) fn ninepatch_divs(res_id: u32) -> Option<NinepatchDivs> {
     NP_DIVS.with(|c| c.borrow().get(&res_id).cloned())
 }
 

@@ -31805,8 +31805,12 @@ fn legacy_chrome_text_view(vm: &mut Vm, key: u32, ab: u32, size: f32, color: i32
 /// resources.arsc) costs hundreds of milliseconds and title resolution
 /// runs on the first-paint path. Keyed by package so multi-app sessions
 /// stay correct; entries never change within a process lifetime.
-fn label_cache() -> std::sync::MutexGuard<'static, std::collections::HashMap<String, (Option<String>, Option<String>)>> {
-    static M: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, (Option<String>, Option<String>)>>> =
+/// Manifest-label cache entry: (app label, activity label) — either may
+/// be absent when the manifest leaves it unspecified.
+type LabelCacheMap = std::collections::HashMap<String, (Option<String>, Option<String>)>;
+
+fn label_cache() -> std::sync::MutexGuard<'static, LabelCacheMap> {
+    static M: std::sync::OnceLock<std::sync::Mutex<LabelCacheMap>> =
         std::sync::OnceLock::new();
     M.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
         .lock()
