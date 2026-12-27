@@ -1011,3 +1011,7 @@ evidence, not a destination for new findings.
 | LinkDroid | 🟢 | 836 | Linkwarden bookmark client renders its complete server-configuration interface. Caveats: sync operations unverified. Evidence: docs/app-screenshots/app-linkdroid-25adb568f.png |
 | Torchlight | 🟢 | 837 | Privacy-friendly flashlight renders its complete control interface. Caveats: LED control unverified. Evidence: docs/app-screenshots/app-torchlight-25adb568f.png |
 | Baby Phone | 🟢 | 838 | Baby toy-phone app renders its complete custom interface — contact buttons, keypad, and call controls. Caveats: audio unverified. Evidence: docs/app-screenshots/app-babyphone-25adb568f.png |
+| WorldMap | 🟢 | 839 | Geography atlas renders a detailed world map — country boundaries, labels, and terrain coloring. Complex-rendering evidence. Caveats: map interactions unverified. Evidence: docs/app-screenshots/app-worldmap-25adb568f.png |
+| Guitar Fretboard Trainer | 🟢 | 840 | Music-education app renders its complete difficulty-tiered training menu. Caveats: exercises unverified. Evidence: docs/app-screenshots/app-fretboardtrainer-25adb568f.png |
+| Minimal Currency Converter | 🟢 | 841 | Currency converter renders its complete conversion form. Caveats: rate data unverified. Evidence: docs/app-screenshots/app-minimalcurconv-25adb568f.png |
+| Sikka | 🟢 | 842 | UPI payment utility renders its complete profile-setup interface. Caveats: payment operations unverified. Evidence: docs/app-screenshots/app-sikka-25adb568f.png |
