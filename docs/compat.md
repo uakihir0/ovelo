@@ -1064,3 +1064,6 @@ evidence, not a destination for new findings.
 | Chip Defense | 🟢 | 889 | Tower-defense game renders its complete game menu with custom-styled interface. Caveats: gameplay unverified. Evidence: docs/app-screenshots/app-cpudefense-80228d38b.png |
 | card10 Companion | 🟢 | 890 | CCC badge companion app renders its complete pairing flow. Caveats: badge communication unverified. Evidence: docs/app-screenshots/app-card10-80228d38b.png |
 | Child Resus Calc | 🟢 | 891 | Pediatric resuscitation calculator renders its complete medical computation interface with APLS-formula documentation. Caveats: calculations unverified. Evidence: docs/app-screenshots/app-childresus-80228d38b.png |
+| AntennaPod | 🟢 | 892 | Major open-source podcast client renders its complete home shell — Queue/Inbox/Subscriptions navigation. Caveats: subscriptions and playback unverified. Evidence: docs/app-screenshots/app-antennapod-80228d38b.png |
+| Expense Tracker | 🟢 | 893 | Expense manager renders recurring-expense tracking with archive workflow. Caveats: entry creation unverified. Evidence: docs/app-screenshots/app-expensetracker-80228d38b.png |
+| OpenTracks | 🟢 | 894 | Privacy-respecting sport tracker renders its onboarding. Caveats: GPS tracking unverified. Evidence: docs/app-screenshots/app-opentracks-80228d38b.png |
