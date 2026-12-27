@@ -78888,3 +78888,26 @@ dispatch and type identity are separate surfaces.
 
 Second-chance sweep (15s settle) of 272 blank/thin apps was killed at
 13/272 with zero recoveries — the blanks are structural, not timing.
+
+cont.10543m — hierarchy-chain audit + compose harvest
+=====================================================
+The TextPaint fix generalized: scanning dex superclass references across
+400 sampled APKs showed framework classes commonly extended by dex code
+with no host hierarchy entry (spans, layout params, AnimationSet,
+InputConnectionWrapper, BaseSavedState, …). Filled the top ~18 entries
+with real-Android chains. Direct-extension casts were never broken (the
+walk checks identity at the framework boundary first) — only chains
+passing THROUGH a framework class to a grandparent, which is exactly the
+compose TextPaint->Paint pattern.
+
+Compose-blank sweep after the fix: 14 new counts from 22 apps (jotdown,
+devtoys, callblocker, socthreadmd, wikianime, distcalc, paperknife,
+redtrigger, onelist, unmark, verify, randogpx, streamplayer, translit).
+Still-blank compose: calendarcolor (qcolors=1). Borderline/excluded:
+projectwave (empty content area), demomusix (loading-only), aeropayout
+(title-only), gpsdrelay/ru.netstatus thin shells.
+
+WebView lane structure (38 apps): ovelo DOES embed a real WKWebView
+overlay with nav events. Capacitor apps (hexodus et al) load
+https://localhost — no local server exists in ovelo, structurally blank.
+Other WebView apps need per-family runtime probing.
