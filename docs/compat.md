@@ -1032,3 +1032,5 @@ evidence, not a destination for new findings.
 | TickTock | 🟢 | 857 | Pendulum-clock timing instrument renders its complete measurement console — initial period, asymmetry, and mean-period readouts. Caveats: sensor measurement unverified. Evidence: docs/app-screenshots/app-ticktock-29e03de01.png |
 | OpenHub | 🟢 | 858 | GitHub client renders its complete authentication flow. Caveats: repository operations unverified. Evidence: docs/app-screenshots/app-openhub-29e03de01.png |
 | MinTime | 🟢 | 859 | Presentation timer renders its complete sectioned timing configuration with count modes. Caveats: timer execution unverified. Evidence: docs/app-screenshots/app-mintime-29e03de01.png |
+| Open Note Scanner | 🟢 | 860 | Document scanner renders its complete interface with consent flow. Caveats: scanning unverified. Evidence: docs/app-screenshots/app-opennotescanner-29e03de01.png |
+| Poke Notifier | 🟢 | 861 | Game-companion notifier renders its complete team-selection onboarding. Caveats: notifications unverified. Evidence: docs/app-screenshots/app-pokenotifier-29e03de01.png |
