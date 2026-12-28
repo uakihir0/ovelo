@@ -18040,15 +18040,57 @@ fn attach_child_manager_shape(vm: &mut Vm, frag: u32, manager: u32, host: u32) {
     }
 }
 
-/// Drive the fragment's SavedStateRegistryController through its real
-/// dex methods (name-blind for R8-renamed androidx — aisleron/hail).
-/// The fragment's controller is identifiable without names: it's the
-/// instance reachable through a field whose class declares a
-/// `(String)->Bundle` virtual (consumeRestoredStateForKey on the
-/// SavedStateRegistry it owns). If the dex doesn't performCreate, the
-/// registry's mRestored flag stays false and every consume call throws
-/// "component has moved to the 'CREATED' state" (NavHostFragment's
-/// navController lazy dies inside MainActivity.onCreate).
+/// Materialize a null reference field whose type shapes like a lazy
+/// androidx controller: kotlin-compiled androidx initializes the
+/// SavedStateRegistryController lazily, so the backing field is null at
+/// attach time and restore never reaches the real registry — the first
+/// dex consume then crashes the activity (whatsopen NavHostFragment).
+/// Invoke no-param virtuals on the fragment's own class chain returning
+/// exactly the field type; the lazy getter initializes and stores the
+/// controller, which is precisely what the dex itself would do.
+fn materialize_lazy_ref_field(vm: &mut Vm, frag: u32, g1: crate::GIdx, t1: &str) -> bool {
+    if field_ref(vm, frag, g1) != 0 {
+        return true;
+    }
+    let mut fdesc = class_of(vm, V::Ref(frag));
+    for _ in 0..8 {
+        if fdesc.is_empty() || fdesc == "Ljava/lang/Object;" {
+            break;
+        }
+        if let Some(ty) = vm.type_index_of(&fdesc) {
+            if let Some((cg, _)) = vm.def_loc_of(ty) {
+                if let Ok(Some(cd)) = vm.class_data_of(cg) {
+                    for m in cd.virtual_methods.iter() {
+                        let g = crate::gx(crate::gd(cg), m.method_idx);
+                        if !vm.method_param_descs(g).is_empty() {
+                            continue;
+                        }
+                        if vm.method_return_desc(g).as_deref() != Some(t1) {
+                            continue;
+                        }
+                        let Some(d) = vm.dex_of(g) else { continue };
+                        let Ok(mid) = d.method(crate::gl(g)) else { continue };
+                        let Ok(nm) = d.string_rc(mid.name_idx) else { continue };
+                        let name = nm.to_string();
+                        let _ = vm.call_virtual_sig(frag, &name, &[], &[]);
+                        if field_ref(vm, frag, g1) != 0 {
+                            if crate::hotflags().fragdbg {
+                                eprintln!(
+                                    "[fragdbg] savedstate lazy-materialize frag={frag} g{} ty={t1} via {name}",
+                                    g1 as i32
+                                );
+                            }
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+        fdesc = vm.super_desc(&fdesc).unwrap_or_default();
+    }
+    false
+}
+
 fn restore_fragment_savedstate(vm: &mut Vm, frag: u32) -> bool {
     let fdbg = crate::hotflags().fragdbg;
     // Locate (controller, registry, consume-name) — controller type T1
@@ -18062,6 +18104,33 @@ fn restore_fragment_savedstate(vm: &mut Vm, frag: u32) -> bool {
     // crashed on h13210). Restore every distinct candidate; the
     // per-object postcondition probe keeps wrong instances harmless.
     let mut found_all: Vec<(u32, u32, String)> = Vec::new();
+    if fdbg {
+        let mut wdesc = class_of(vm, V::Ref(frag));
+        for _ in 0..8 {
+            if wdesc.is_empty() || wdesc == "Ljava/lang/Object;" {
+                break;
+            }
+            if let Some(ty) = vm.type_index_of(&wdesc) {
+                if let Some((cg, _)) = vm.def_loc_of(ty) {
+                    if let Ok(Some(cd)) = vm.class_data_of(cg) {
+                        for f in cd.instance_fields.iter() {
+                            let g = vm.canon_field(crate::gx(crate::gd(cg), f.field_idx));
+                            if let Some(t) = vm.field_type_desc(g) {
+                                if t.starts_with('L') {
+                                    let v = field_ref(vm, frag, g);
+                                    eprintln!(
+                                        "[fragdbg] savedstate fieldwalk frag={frag} {wdesc} field g{} ty={t} val=h{v}",
+                                        g as i32
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            wdesc = vm.super_desc(&wdesc).unwrap_or_default();
+        }
+    }
     let mut fdesc = class_of(vm, V::Ref(frag));
     'outer: for _ in 0..32 {
         if fdesc.is_empty() || fdesc == "Ljava/lang/Object;" {
@@ -18088,7 +18157,11 @@ fn restore_fragment_savedstate(vm: &mut Vm, frag: u32) -> bool {
                             "Landroid/os/Bundle;",
                         );
                         if !names.is_empty() {
-                            let registry = field_ref(vm, frag, g1);
+                            let mut registry = field_ref(vm, frag, g1);
+                            if registry == 0 {
+                                materialize_lazy_ref_field(vm, frag, g1, &t1);
+                                registry = field_ref(vm, frag, g1);
+                            }
                             if registry != 0 {
                                 found_all.push((registry, registry, names[0].0.clone()));
                             }
@@ -18116,7 +18189,11 @@ fn restore_fragment_savedstate(vm: &mut Vm, frag: u32) -> bool {
                             if names.is_empty() {
                                 continue;
                             }
-                            let controller = field_ref(vm, frag, g1);
+                            let mut controller = field_ref(vm, frag, g1);
+                            if controller == 0 {
+                                materialize_lazy_ref_field(vm, frag, g1, &t1);
+                                controller = field_ref(vm, frag, g1);
+                            }
                             if controller == 0 {
                                 continue;
                             }
@@ -18125,6 +18202,42 @@ fn restore_fragment_savedstate(vm: &mut Vm, frag: u32) -> bool {
                                 continue;
                             }
                             found_all.push((controller, registry, names[0].0.clone()));
+                        }
+                        // Instance-driven discovery: R8/upcast holders
+                        // keep the registry in an Object-typed field, so
+                        // the declared-type scan above can never match —
+                        // the runtime class of the instance is the only
+                        // witness (whatsopen: frag.R typed
+                        // androidx/activity/s holds the registry in its
+                        // `.c` Object field; consume then reads exactly
+                        // that chain inside the navController lazy).
+                        let mut controller = field_ref(vm, frag, g1);
+                        if controller == 0 {
+                            materialize_lazy_ref_field(vm, frag, g1, &t1);
+                            controller = field_ref(vm, frag, g1);
+                        }
+                        if controller != 0 {
+                            for registry in instance_refs(vm, controller) {
+                                if registry == 0 {
+                                    continue;
+                                }
+                                let rcls = class_of(vm, V::Ref(registry));
+                                if rcls.is_empty() || rcls == "Ljava/lang/Object;" {
+                                    continue;
+                                }
+                                let names = virtuals_by_sig(
+                                    vm,
+                                    &rcls,
+                                    &["Ljava/lang/String;"],
+                                    "Landroid/os/Bundle;",
+                                );
+                                if names.is_empty() {
+                                    continue;
+                                }
+                                if !found_all.iter().any(|(_, r, _)| *r == registry) {
+                                    found_all.push((controller, registry, names[0].0.clone()));
+                                }
+                            }
                         }
                     }
                 }
@@ -18155,7 +18268,17 @@ fn restore_fragment_savedstate(vm: &mut Vm, frag: u32) -> bool {
             )
             .is_ok()
         };
-        if consumes(vm) {
+        if fdbg {
+            let pre = consumes(vm);
+            eprintln!(
+                "[fragdbg] savedstate cand frag={frag} ctl=h{controller} reg=h{registry} regclass={} consume-name={consume} pre={pre}",
+                class_of(vm, V::Ref(registry))
+            );
+            if pre {
+                any_restored = true;
+                continue;
+            }
+        } else if consumes(vm) {
             any_restored = true;
             continue;
         }
@@ -18287,45 +18410,100 @@ fn seed_fragment_id_calibrated(vm: &mut Vm, manager: u32, frag: u32, id: i32) ->
         fdesc_walk = vm.super_desc(&fdesc_walk).unwrap_or_default();
     }
     let gcount = gidxs.len();
-    for g in gidxs {
-        let orig = match vm.get_object_field_gidx(frag, g) {
-            Some(V::I32(i)) => i,
-            _ => 0,
-        };
-        let sentinel = 0x7E00_0000i32.wrapping_add(g as i32);
-        vm.write_instance_field(frag, g, V::I32(sentinel));
-        let mut hit = false;
-        for name in &names {
-            let r = vm.call_virtual_sig(manager, name, &["I"], &[V::I32(sentinel)]);
-            if fdbg && gcount <= 40 {
-                match &r {
-                    Ok(Some(V::Ref(x))) => eprintln!(
-                        "[fragdbg] idcal probe g{} {name} -> Ref({x}){}",
-                        g as i32,
-                        if *x == frag { " HIT" } else { "" }
-                    ),
-                    Ok(Some(other)) => {
-                        eprintln!("[fragdbg] idcal probe g{} {name} -> {other:?}", g as i32)
+    let scan = |vm: &mut Vm| -> Option<GIdx> {
+        let mut hitfield = None;
+        for &g in &gidxs {
+            let orig = match vm.get_object_field_gidx(frag, g) {
+                Some(V::I32(i)) => i,
+                _ => 0,
+            };
+            let sentinel = 0x7E00_0000i32.wrapping_add(g as i32);
+            vm.write_instance_field(frag, g, V::I32(sentinel));
+            let mut hit = false;
+            for name in &names {
+                let r = vm.call_virtual_sig(manager, name, &["I"], &[V::I32(sentinel)]);
+                if fdbg && gcount <= 40 {
+                    match &r {
+                        Ok(Some(V::Ref(x))) => eprintln!(
+                            "[fragdbg] idcal probe g{} {name} -> Ref({x}){}",
+                            g as i32,
+                            if *x == frag { " HIT" } else { "" }
+                        ),
+                        Ok(Some(other)) => {
+                            eprintln!("[fragdbg] idcal probe g{} {name} -> {other:?}", g as i32)
+                        }
+                        Ok(None) => {
+                            eprintln!("[fragdbg] idcal probe g{} {name} -> None", g as i32)
+                        }
+                        Err(e) => {
+                            eprintln!("[fragdbg] idcal probe g{} {name} -> ERR {e:?}", g as i32)
+                        }
                     }
-                    Ok(None) => eprintln!("[fragdbg] idcal probe g{} {name} -> None", g as i32),
-                    Err(e) => eprintln!("[fragdbg] idcal probe g{} {name} -> ERR {e:?}", g as i32),
+                }
+                if let Ok(Some(V::Ref(r))) = r {
+                    if r == frag {
+                        hit = true;
+                        break;
+                    }
                 }
             }
-            if let Ok(Some(V::Ref(r))) = r {
-                if r == frag {
-                    hit = true;
-                    break;
+            vm.write_instance_field(frag, g, V::I32(orig));
+            if hit {
+                hitfield = Some(g);
+                break;
+            }
+        }
+        hitfield
+    };
+    // Baseline: whatever registration already landed.
+    let mut hitfield = scan(vm);
+    // Registration verification by list sweep: R8 erases the store's
+    // mAdded/fragmentStore field names AND upcasts the list field to
+    // Object, so the heuristic push lands in a list the dex lookup
+    // never iterates (whatsopen). Use the lookup itself as the oracle:
+    // push the fragment into each ArrayList reachable within two hops
+    // of the manager and rescan — the correct list makes the lookup
+    // hit. Wrong-list pushes are reverted so the dex state is
+    // untouched.
+    if hitfield.is_none() {
+        let mut cand_lists: Vec<u32> = Vec::new();
+        let mut todo = vec![(manager, 0u32)];
+        let mut seen: std::collections::HashSet<u32> = std::collections::HashSet::new();
+        while let Some((hh, depth)) = todo.pop() {
+            if hh == 0 || depth > 2 || !seen.insert(hh) || seen.len() > 192 {
+                continue;
+            }
+            if class_of(vm, V::Ref(hh)).contains("ArrayList") && !cand_lists.contains(&hh) {
+                cand_lists.push(hh);
+            }
+            if depth < 2 {
+                for r in instance_refs(vm, hh) {
+                    todo.push((r, depth + 1));
                 }
             }
         }
-        if hit {
-            vm.write_instance_field(frag, g, V::I32(id));
-            if fdbg {
-                eprintln!("[fragdbg] id-calibrate: mFragmentId field hit, seeded {id}");
+        for list in cand_lists {
+            let before = list_mut(vm, list).map(|l| l.len());
+            let Some(before) = before else { continue };
+            push_fragment_unique(vm, list, frag);
+            hitfield = scan(vm);
+            if hitfield.is_some() {
+                if fdbg {
+                    eprintln!("[fragdbg] id-calibrate: hit after push into list h{list}");
+                }
+                break;
             }
-            return true;
+            if let Some(items) = list_mut(vm, list) {
+                items.truncate(before);
+            }
         }
-        vm.write_instance_field(frag, g, V::I32(orig));
+    }
+    if let Some(g) = hitfield {
+        vm.write_instance_field(frag, g, V::I32(id));
+        if fdbg {
+            eprintln!("[fragdbg] id-calibrate: mFragmentId field hit, seeded {id}");
+        }
+        return true;
     }
     if fdbg {
         eprintln!("[fragdbg] id-calibrate: no int field matched (not registered?)");
