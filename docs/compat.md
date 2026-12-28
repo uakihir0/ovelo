@@ -2042,3 +2042,7 @@ evidence, not a destination for new findings.
 | GPSTest | 🟢 | 1864 | complete GPS test: title, GPS enable dialog. Caveats: GPS permission dialog overlays. Evidence: docs/app-screenshots/app-gpstest-c93dc1341.png pkg=com.android.gpstest.osmdroid |
 | Keep it up | 🟢 | 1865 | complete network monitor: title, overflow, green + FAB — correct empty state. Caveats: correct empty state. Evidence: docs/app-screenshots/app-keepitup-e6490ed0c.png pkg=net.ibbaa.keepitup |
 | ABCore | 🟢 | 1866 | complete Bitcoin fullnode setup: daemon download instructions, START DOWNLOAD button. Caveats: correct initial setup. Evidence: docs/app-screenshots/app-abcore-fdd692ef9.png pkg=com.greenaddress.abcore |
+| AudioAnchor | 🟢 | 1867 | complete audio bookmark manager: orange theme, title, add/overflow. Caveats: correct empty state. Evidence: docs/app-screenshots/app-audioanchor-ecea2e412.png pkg=com.prangesoftwaresolutions.audioanchor |
+| News Reader | 🟢 | 1868 | complete RSS reader: title, RSS icon, play/overflow, purple RSS FAB. Caveats: correct empty state. Evidence: docs/app-screenshots/app-newsreader-9b31d8d79.png pkg=livio.rssreader |
+| Time Tracker | 🟢 | 1869 | complete time tracker: green FAB, correct empty state. Caveats: correct empty state. Evidence: docs/app-screenshots/app-timetracker-0550c76d7.png pkg=de.live.gdev.timetracker |
+| AccA | 🟢 | 1870 | complete charging controller: correct no-root error state. Caveats: correct error state — requires root. Evidence: docs/app-screenshots/app-acca-b604457eb.png pkg=mattecarra.accapp |
