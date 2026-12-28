@@ -1624,3 +1624,6 @@ evidence, not a destination for new findings.
 | Progress | 🟢 | 1330 | quit-smoking tracker renders day counters and progress metrics. Evidence: docs/app-screenshots/app-progress-e396d2b17.png pkg=pl.kuben.progressapp |
 | Mitch | 🟢 | 1331 | itch.io client renders real store content — game listings with artwork (network evidence). Evidence: docs/app-screenshots/app-mitch-9a6d04ac7.png pkg=ua.gardenapple.itchupdater |
 | Simple Money Tracker | 🟢 | 1332 | complete finance shell — all-transactions view with new-transaction action. Caveats: empty state. Evidence: docs/app-screenshots/app-simplemoneytracker-fdb0cb3d5.png pkg=com.xvzan.simplemoneytracker |
+| Keyboard Switcher | 🟢 | 1333 | complete settings — keyboard list, startup, notification, floating-button options. Evidence: docs/app-screenshots/app-keyboardswitcher-0cd1290e1.png pkg=com.kunzisoft.keyboard.switcher |
+| wechange | 🟢 | 1334 | login screen renders completely — email, password, registration actions. Caveats: login screen. Evidence: docs/app-screenshots/app-wechange-643419f9b.png pkg=com.kolloware.wechange |
+| EDL Dashboard | 🟢 | 1335 | complete settings dashboard — device pairing, keyless ignition sections. Evidence: docs/app-screenshots/app-edldashboard-b0ef68e22.png pkg=net.xtlive.EDL.Dashboard |
