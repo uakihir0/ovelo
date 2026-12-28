@@ -79080,3 +79080,38 @@ utilities of every shape. Thin/excluded patterns staying consistent:
 welcome/license/changelog/permission-wizard/deprecation/loading/error
 screens excluded; complete empty states and login screens count with
 caveats per established discipline.
+
+## cont.10543v — supplemental grid review complete: +114 counts in one pass (1143→1257)
+
+The second grid of the never-assessed harvest (/tmp/candlist2.txt, 258
+candidates, qcolors prefiltered at >=300 after the first-pass review of
+the 279-candidate primary grid) was reviewed in full across waves 19-35.
+Yield: +114 net new counts (1116→1257 across both grids' tail end and the
+supplemental pass), with insert-time dedup correctly rejecting ~8 genuine
+duplicates (PowerTools family apps — Memorize Your Classics, Tomato Potato
+Clock, SicMu Player, DSA Assistant, Night Light — already counted under
+identical names in earlier eras).
+
+Evidence-class highlights of the supplemental pass: ParkenDD renders real
+Dresden parking occupancy counts; deufeitage computes German holiday
+day-differences across year tabs; easy_xkcd renders actual comic artwork;
+Siggen renders the full audio-synthesis surface (1kHz/-20dB, waveform
+selection, oscilloscope); the audio spectrum analyzer renders its dB grid
+with peak-hold metering; CanZE renders the complete EV dashboard tile grid.
+The wave mix confirms the original census classification: these apps never
+booted in the first sweep era, and the CESU-8 / localeScript /
+TextPaint-hierarchy / setContentView-classifier fixes since then repaired
+boot broadly enough that the vein dominated this window's count growth.
+
+Exclusion discipline held throughout: welcome/onboarding wizards
+(privacyfriendly* family is heavily wizard-gated), permission dialogs,
+error states, license/changelog screens, and thin sparse renders were all
+excluded per the counting rules; every inserted row carries an honest
+caveat (login-only, empty-state, unverified-interaction).
+
+With both grids exhausted, the never-assessed pure-dex vein is now mined
+out at the q300 prefilter level. Remaining structural lanes, in priority
+order: the androidx.navigation obfuscation-blind lane (structure/fingerprint
+detection needed, multi-session), the vmlock measure-loop recursion family
+(openmaps/jtt depth oscillation at 4096), and the quality lanes (oracle
+near-miss comparisons, LibreTube icon gaps, nav-pill checkerboard).
