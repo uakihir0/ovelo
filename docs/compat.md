@@ -1644,3 +1644,6 @@ evidence, not a destination for new findings.
 | Droplets | 🟢 | 1350 | DigitalOcean client login screen renders completely. Caveats: login screen. Evidence: docs/app-screenshots/app-droplets-2e320659e.png pkg=com.yassirh.digitalocean |
 | Metadata Remover | 🟢 | 1351 | complete empty state — open-picture flow with instructions. Caveats: empty state. Evidence: docs/app-screenshots/app-metadataremover-f5af48a15.png pkg=rocks.poopjournal.metadataremover |
 | Patolli | 🟢 | 1352 | complete game menu — one player, two players, settings, how to play. Evidence: docs/app-screenshots/app-patolli-e16a32456.png pkg=ru.henridellal.patolli |
+| Edifier RC18A Remote | 🟢 | 1353 | complete remote control — power, volume, input selection, bluetooth, transport buttons. Evidence: docs/app-screenshots/app-edifierrc18aremote-56b9cdcb0.png pkg=ir.remote.edifier.rc18a |
+| Edifier RC10E Remote | 🟢 | 1354 | complete remote control — full button grid rendering. Evidence: docs/app-screenshots/app-edifierrc10eremote-e002cea74.png pkg=ir.remote.edifier.rc10e |
+| UsbGps | 🟢 | 1355 | complete GPS status shell — satellites, accuracy, location, altitude, time fields. Evidence: docs/app-screenshots/app-usbgps-29fdbbfa2.png pkg=org.broeuschmeul.android.gps.usb.provider |
