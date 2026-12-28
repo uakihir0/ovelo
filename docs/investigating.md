@@ -80189,3 +80189,28 @@ Open: why measure width (real font advances via char_advances at eff weight)
 underestimates the draw-side shaped width by ~15-20% for this title. Suspects:
 weight resolution mismatch (programmatic typeface), faux-bold widening on
 draw only, or custom fontFamily resource resolution diverging between lanes.
+
+## cont.10545z — custom-font measure width fix lands; versionName res-id fallback
+
+**FIXED (commit 2431e76d2): measure-side width estimation now resolves the
+view's custom fontFamily/typeface face.** The draw lane shapes with
+`for_custom(view_text_fontkey)` but the measure estimate used only the
+system face — for bundled-font apps the measure/draw widths diverge by the
+faces' advance difference (~15-20% for audionote's font), and on
+wrap_content frames the narrower measurement wins the frame, so draw-time
+text wraps into lines the measured height cannot hold — the visible overlap
+family. Decisive evidence: "Hi there," ts=21.6 system-face width 80 vs
+custom-face 94; post-fix desired_w=94, draw renders one line, zero overlap.
+Sites wired: leaf measure widths, word-wrap upfloor, text_width_floor.
+
+**FIXED (commit 88eb7fc65): versionName/versionCode resolve by framework
+resource id.** Binary manifests encode android:* attributes without the
+name string in the pool — the resmap id is the identity (verified: 40/40
+store manifests carry res ids 0x0101021b/c, only 1/80 carries the literal
+name string). Name-only matching read versionName as absent → "Version:
+null" in package-listing apps. Post-fix 60/60 parse correct versions.
+
+Investigation pitfall recorded: the mcdbg resolve print originally read
+P_TEXT directly instead of the resolved text chain, yielding text=""
+evidence that contradicts the leaf print — debug prints must read the exact
+variable the logic consumes.
