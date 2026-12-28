@@ -211,6 +211,22 @@ artifact. Use small deltas (8000 then 900/900/...) for spaced taps.
   Prime suspects: reflective invocation results (Method.invoke must
   box primitives — JVM contract), move-result/move-result-object width
   confusion, coroutine register spill/restore mismatches.
+- Blend/pixel censuses mislead when transparent content dominates:
+  simpletimetracker's "392k blends, all transparent black" looked like
+  an alpha/compositing defect but was just views with no opaque
+  background blending nothing over their rects — the real content was
+  simply positioned off-screen. Before theorizing about rendering,
+  check WHERE content draws (position census), not just what color.
+- Pager/RecyclerView positioning: verify the CURRENT page's frame
+  before theorizing scroll defects — in stt the pages were correctly
+  positioned all along ((-411,0) / (0,0) / (+411,0)); the off-screen
+  content visible in position censuses belonged to adjacent pages,
+  which is correct behavior. Off-screen content in a census is not
+  evidence of mispositioning.
+- A rich mirror tree + correct chrome positions + blank window can
+  mean the app is genuinely stuck in a loading state (count the
+  ProgressBars in the viewdbg census) — distinguish "rendering broken"
+  from "data never arrives" before investing in render-lane theories.
 - OVELO_TRACE_FIELD='Lcls;.fieldName' traces both iget and iput for
   one field — the decisive tool for "is the field corrupt or is the
   reader confused" questions.
