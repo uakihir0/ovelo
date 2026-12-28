@@ -696,10 +696,21 @@ pub fn parse_manifest(b: &[u8]) -> Result<ManifestInfo> {
                     {
                         info.package = s.clone();
                     }
+                    // Match by name OR by framework resource id: most
+                    // binary manifests carry android:* attributes without
+                    // the name string in the pool (the resmap id is the
+                    // identity), so a name-only match reads versionName
+                    // as absent and PackageInfo downstream shows null.
+                    let is_vc = |a: &Attribute| {
+                        a.name == "versionCode" || a.res_id == attr_id::VERSION_CODE
+                    };
+                    let is_vn = |a: &Attribute| {
+                        a.name == "versionName" || a.res_id == attr_id::VERSION_NAME
+                    };
                     info.version_code = el
                         .attrs
                         .iter()
-                        .find(|a| a.name == "versionCode")
+                        .find(|a| is_vc(a))
                         .and_then(|a| match &a.value {
                             Value::Int(i) => Some(*i),
                             _ => None,
@@ -708,7 +719,7 @@ pub fn parse_manifest(b: &[u8]) -> Result<ManifestInfo> {
                     info.version_name =
                         el.attrs
                             .iter()
-                            .find(|a| a.name == "versionName")
+                            .find(|a| is_vn(a))
                             .and_then(|a| match &a.value {
                                 Value::Str(s) => Some(s.clone()),
                                 _ => None,
