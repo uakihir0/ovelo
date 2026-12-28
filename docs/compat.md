@@ -1954,3 +1954,4 @@ evidence, not a destination for new findings.
 | PlusPlay | 🟢 | 1776 | music library renders real scan data: Internal Storage folder with 1 items badge, complete app bar with sort/filter controls. Caveats: playback unverified. Evidence: docs/app-screenshots/app-plusplay-172021705.png pkg=com.plusplay.app |
 | Aisleron | 🟢 | 1777 | 🟡. Caveats: welcome cards overflow right edge slightly (margin/measure defect); content fully materializes. Evidence: docs/app-screenshots/app-aisleron-817a883c9.png pkg=com.aisleron |
 | EncryptText | 🟢 | 1778 | 🟢. Evidence: docs/app-screenshots/app-encrypttext-884c12d2d.png pkg=dk.meznik.jan.encrypttext |
+| Birthday Adapter | 🟢 | 1779 | 🟢. Caveats: complete main screen: tabs, setup checklist, sync status. Evidence: docs/app-screenshots/app-birthdayadapter-b5d00a09a.png pkg=org.birthdayadapter |
