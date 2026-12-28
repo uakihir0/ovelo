@@ -2165,3 +2165,4 @@ evidence, not a destination for new findings.
 | SQLiteViewer | 🟢 | 1987 | complete sqlite browser: header, search, file navigation. Caveats: correct file browser state. Evidence: docs/app-screenshots/app-sqliteviewer-935723bcf.png pkg=com.orpheusdroid.sqliteviewer |
 | Ocelot | 🟢 | 1988 | complete XMPP client setup: user/server info, auto-connect, finish. Caveats: correct setup wizard. Evidence: docs/app-screenshots/app-ocelot-abf3cded9.png pkg=org.shirakumo.ocelot |
 | Child Monitor | 🟢 | 1989 | complete baby monitor: child/parent device mode selection. Caveats: correct mode selection. Evidence: docs/app-screenshots/app-childmonitor-e2cdd945f.png pkg=de.rochefort.childmonitor |
+| Barcode Buddy Scanner | 🟢 | 1990 | complete welcome: scan instructions, scan button, privacy policy. Caveats: correct welcome. Evidence: docs/app-screenshots/app-barcodebuddyscanner-9e6c0f3b7.png pkg=de.bulling.barcodebuddyscanner |
