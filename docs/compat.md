@@ -2097,3 +2097,4 @@ evidence, not a destination for new findings.
 | Easy Open Link | 🟢 | 1919 | complete open link: instructions/source code buttons, GPL license, library credits. Evidence: docs/app-screenshots/app-easyopenlink-8f052a9c1.png pkg=de.audioattack.openlink |
 | Fencing Scores | 🟢 | 1920 | complete fencing tournament table: round numbers, fencer grid, V/D/%/P columns. Caveats: correct empty state. Evidence: docs/app-screenshots/app-fencingscores-e058d3057.png pkg=com.fencing.scores |
 | aWhip | 🟢 | 1921 | complete whip app: safety notice, checkbox, understood button. Caveats: correct safety dialog, slight text clipping. Evidence: docs/app-screenshots/app-awhip-ae08c572a.png pkg=at.h4x.awhip |
+| Simple Flashlight | 🟢 | 1922 | complete flashlight: orange header, SOS, strobe toggle, brightness. Caveats: correct initial state, icon images not loading. Evidence: docs/app-screenshots/app-simpleflashlight-5a455d7f2.png pkg=com.simplemobiletools.flashlight |
