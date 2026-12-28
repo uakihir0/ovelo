@@ -1999,3 +1999,6 @@ evidence, not a destination for new findings.
 | Sekreto | 🟢 | 1821 | complete steganography app: title, settings, back, hide/show action cards with icons+descriptions (Esperanto). Evidence: docs/app-screenshots/app-sekreto-474a58788.png pkg=com.example.sekreto |
 | Barcodegen | 🟢 | 1822 | complete barcode generator: type dropdown (CODE_128), input field. Evidence: docs/app-screenshots/app-barcodegen-da26e01b2.png pkg=de.cryptobitch.muelli.barcodegen |
 | Watomatic | 🟢 | 1823 | complete auto-reply settings: toggles, text editor, app selector, frequency seekbar, Community button. Evidence: docs/app-screenshots/app-watomatic-09f0c77cf.png pkg=com.parishod.watomatic |
+| Yeeemp | 🟢 | 1824 | complete chrome: title, overflow, green back FAB — correct empty state. Caveats: correct empty state. Evidence: docs/app-screenshots/app-yeeemp-2432f5f00.png pkg=art.pegasko.yeeemp |
+| Lingva Translate | 🟢 | 1825 | complete translation UI: language selectors, swap, settings, source text input — network error dialog. Caveats: network error on first launch. Evidence: docs/app-screenshots/app-lingvatranslate-dd50227d4.png pkg=dev.atajan.lingva_android |
+| Achie | 🟢 | 1826 | complete habit tracker chrome: back, title, overflow, FAB — correct empty state. Caveats: correct empty state. Evidence: docs/app-screenshots/app-achie-dfe67d915.png pkg=ru.ikkui.achie |
