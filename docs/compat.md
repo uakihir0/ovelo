@@ -1623,3 +1623,4 @@ evidence, not a destination for new findings.
 | De1984 | 🟢 | 1329 | complete firewall shell — app search, firewall start flow, bottom navigation. Evidence: docs/app-screenshots/app-de1984-0d68a7d56.png pkg=io.github.dorumrr.de1984 |
 | Progress | 🟢 | 1330 | quit-smoking tracker renders day counters and progress metrics. Evidence: docs/app-screenshots/app-progress-e396d2b17.png pkg=pl.kuben.progressapp |
 | Mitch | 🟢 | 1331 | itch.io client renders real store content — game listings with artwork (network evidence). Evidence: docs/app-screenshots/app-mitch-9a6d04ac7.png pkg=ua.gardenapple.itchupdater |
+| Simple Money Tracker | 🟢 | 1332 | complete finance shell — all-transactions view with new-transaction action. Caveats: empty state. Evidence: docs/app-screenshots/app-simplemoneytracker-fdb0cb3d5.png pkg=com.xvzan.simplemoneytracker |
