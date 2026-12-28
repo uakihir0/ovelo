@@ -1876,3 +1876,8 @@ evidence, not a destination for new findings.
 | Hawaiian for AnySoftKeyboard | 🟢 | 1582 | language pack preview fully rendered with keyboard layout. Evidence: docs/app-screenshots/app-hawaiianforanysoftke-fb7b25cfd.png pkg=com.anysoftkeyboard.languagepack.hawaiian |
 | Kachin for AnySoftKeyboard | 🟢 | 1583 | language pack preview fully rendered with keyboard layout. Evidence: docs/app-screenshots/app-kachinforanysoftkeyb-a0e095512.png pkg=com.anysoftkeyboard.languagepack.kachin |
 | Termux:API | 🟢 | 1584 | complete documentation/instruction content rendering. Caveats: plugin companion UI. Evidence: docs/app-screenshots/app-termuxapi-df7a86ce5.png pkg=com.termux.api |
+| Primary | 🟢 | 1585 | complete functional flow: user selection, math subject choices, CSV recording options. Evidence: docs/app-screenshots/app-primary-6e3da0129.png pkg=com.quaap.primary |
+| BMS | 🟢 | 1586 | correct empty state with guidance for switch panel configuration and bottom nav. Evidence: docs/app-screenshots/app-bms-b56aa206b.png pkg=com.vanaccess.bms |
+| Armenian for AnySoftKeyboard | 🟢 | 1587 | language pack preview fully rendered with keyboard layout. Evidence: docs/app-screenshots/app-armenianforanysoftke-d157a7136.png pkg=com.anysoftkeyboard.languagepack.armenian2 |
+| Basque for AnySoftKeyboard | 🟢 | 1588 | language pack preview fully rendered with keyboard layout. Evidence: docs/app-screenshots/app-basqueforanysoftkeyb-eefe4ea1f.png pkg=com.anysoftkeyboard.languagepack.basque |
+| Italian for AnySoftKeyboard | 🟢 | 1589 | language pack preview fully rendered with keyboard layout. Evidence: docs/app-screenshots/app-italianforanysoftkey-034664d77.png pkg=com.anysoftkeyboard.languagepack.italian |
