@@ -1583,3 +1583,4 @@ evidence, not a destination for new findings.
 | Momkin | 🟢 | 1289 | renders empty media selection state with usage instructions and add FAB. Caveats: empty state. Evidence: docs/app-screenshots/app-momkin-c0ff12ef8.png |
 | Qed Chat | 🟢 | 1290 | chat interface renders complete with message input and send action. Caveats: empty conversation. Evidence: docs/app-screenshots/app-qedchat-2594d1bf5.png |
 | NLWeer | 🟢 | 1291 | renders live precipitation map of the Netherlands with rainfall markers (10.0/10.5/8.6mm) — real weather data. Evidence: docs/app-screenshots/app-nlweer-6a4ac701d.png |
+| BlueGate | 🟢 | 1292 | renders device key with copy action — complete single-purpose utility. Evidence: docs/app-screenshots/app-bluegate-b1645c8b9.png |
