@@ -1722,3 +1722,11 @@ evidence, not a destination for new findings.
 | Night Clock | 🟢 | 1428 | Nightdream clock: live time/date display rendering correctly as the complete app function. Evidence: docs/app-screenshots/app-nightclock-6f2471d1a.png pkg=com.firebirdberlin.nightdream.noGms |
 | AURdroid | 🟢 | 1429 | AURdroid: terminal-style package interface with real text content. Evidence: docs/app-screenshots/app-aurdroid-e1fd55a6f.png pkg=com.rascarlo.aurdroid |
 | Carnet | 🟢 | 1430 | QuickNote: complete notes chrome with correct empty state and action bar. Evidence: docs/app-screenshots/app-carnet-35ec604be.png pkg=com.spisoft.quicknote |
+| Počasí v krajích | 🟢 | 1431 | Czech weather forecast: dense real forecast text content for multiple days rendered end to end. Evidence: docs/app-screenshots/app-poasvkrajch-615c8fdfc.png pkg=cz.jirkovsky.lukas.chmupocasi |
+| Score sheets | 🟢 | 1432 | Score sheets: real game-picker list with multiple games in complete chrome. Evidence: docs/app-screenshots/app-scoresheets-83adfa083.png pkg=de.beisteiners.spieleblock |
+| Blackjack | 🟢 | 1433 | Blackjack: green table rendering with betting chips and balance display. Evidence: docs/app-screenshots/app-blackjack-7689d8f86.png pkg=crypto.o0o0o0o0o.games.blackjack |
+| To Do | 🟢 | 1434 | Todo: complete task-list chrome with correct empty initial state and toolbar actions. Evidence: docs/app-screenshots/app-todo-f564477d5.png pkg=com.xmission.trevin.android.todo |
+| GM Dice | 🟢 | 1435 | GameMaster Dice: complete dice-roller UI with roll instructions and configurable dice buttons. Evidence: docs/app-screenshots/app-gmdice-2ffa187c3.png pkg=de.duenndns.gmdice |
+| Habits | 🟢 | 1436 | Habits: complete tracker chrome with correct empty-state guidance and FAB. Evidence: docs/app-screenshots/app-habits-5f0d045b6.png pkg=com.willbsp.habits |
+| QR & Barcode Scanner | 🟢 | 1437 | Barcode scanner: complete scan interface with frame guides and bottom controls. Caveats: camera feed itself is host-dependent. Evidence: docs/app-screenshots/app-qrbarcodescanner-9b49e8d8e.png pkg=com.example.barcodescanner |
+| Twig | 🟢 | 1438 | Twig: complete document list UI with items and actions in green chrome. Evidence: docs/app-screenshots/app-twig-1ddd12b07.png pkg=com.twig.app |
