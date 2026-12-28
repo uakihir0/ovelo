@@ -2177,3 +2177,4 @@ evidence, not a destination for new findings.
 | SDCard Storyteller | 🟢 | 1999 | correct device-error state: insert sdcard prompt, retry button. Caveats: correct device-error state. Evidence: docs/app-screenshots/app-sdcardstoryteller-8c58cf7e4.png pkg=com.sdcardstoryteller |
 | Widget for Trello | 🟢 | 2000 | complete trello widget settings: sign-in prompt, text size, color pickers, switches, refresh interval. Caveats: color values show NULL. Evidence: docs/app-screenshots/app-widgetfortrello-a1e38afb8.png pkg=com.oryanmat.trellowidget |
 | BARIA | 🟢 | 2001 | complete backup app: header, backup/restore tabs. Caveats: correct empty state. Evidence: docs/app-screenshots/app-baria-2e0a9a6f6.png pkg=com.easwareapps.baria |
+| mpv remote | 🟢 | 2002 | complete mpv remote: ytsearch, library, subtitles, seekbar. Caveats: correct remote control state. Evidence: docs/app-screenshots/app-mpvremote-9ebac3fd3.png pkg=miccah.mpvremote |
