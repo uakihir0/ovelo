@@ -2148,3 +2148,4 @@ evidence, not a destination for new findings.
 | Iris Keyboard | 🟢 | 1970 | complete keyboard setup: enable instructions, OK/Cancel dialog. Caveats: correct initial setup. Evidence: docs/app-screenshots/app-iriskeyboard-0de8d4775.png pkg=nabu.iris.keyboard |
 | PassAndroid | 🟢 | 1971 | complete passbook app: crash report dialog, empty pass state. Caveats: correct initial state with crash dialog. Evidence: docs/app-screenshots/app-passandroid-bb5f4c807.png pkg=org.ligi.passandroid |
 | aaaaa keyboard | 🟢 | 1972 | complete minimal keyboard setup: enable instructions, test input area. Caveats: correct initial setup. Evidence: docs/app-screenshots/app-aaaaakeyboard-a7a4c2417.png pkg=io.github.dkter.aaaaa |
+| Decred Address Scanner | 🟢 | 1973 | complete crypto scanner: empty state, scan FAB. Caveats: correct empty state. Evidence: docs/app-screenshots/app-decredaddressscanner-95991bc2a.png pkg=com.decred.decredaddressscanner |
