@@ -79487,3 +79487,37 @@ is inside the replay/blend implementation itself.
   invocations, trace why the mirror never requests content images
   (dirty propagation or measure-collapse upstream). If invocations
   happen with empty ops, the capture recording is the broken link.
+
+## cont.10544o — stt ROOT CAUSE cornered: zero frames in the entire dex tree (2026-12-28)
+
+The blank-window mystery reshaped completely through a capture-census
+and fresh treedbg evidence chain:
+
+1. Capture census (OVELO_CAPTUREDBG): extraction IS driven for stt —
+   thousands of captures per run on real content-sized views
+   (RecyclerView 411x785 etc). But they return ops=0 — EXPECTED for
+   framework widgets, because AppCompat text/image rendering is
+   host-mirrored, not dex-captured. The extraction lane was a red
+   herring for this family.
+2. Theme colors resolve CORRECTLY (treedbg bg= census: 0xffffffff,
+   0xffeceff1 material surface, 0xffff4081 pink accent) — the
+   color-resolution theory is dead too.
+3. **Fresh single-run treedbg: 18978 frame=None vs ZERO framed views.
+   Every visible text node carries real content ("Indonesia",
+   "Italiano", "日本語" — a language-picker list renders in the tree!)
+   yet not one view in the entire dex hierarchy has a frame.** The
+   392k transparent blends were never content — they were structural
+   no-op drawing over a frameless tree.
+4. Both alpha lanes (P_ALPHA, PK_RN_ALPHA) force-exonerated earlier;
+   animator completion chain verified working. Every visual-property
+   theory is dead. **stt is a pure LAYOUT failure: measure/layout never
+   publishes frames into the dex view tree.**
+
+Next: compare against a working control (do its frames populate?),
+then trace the frame-publish lane — P_LEFT/P_TOP/P_RIGHT/P_BOTTOM
+writes come from View.setFrame during the dex layout pass. Suspects:
+(a) the choreographer traversal never reaches layout for stt's decor;
+(b) layout runs but crashes mid-pass before setFrame (silent error
+swallowing); (c) requestLayout never invalidates because the attach
+state is wrong (the host-emulated attach lane again); (d) measure
+crashes on a specific widget aborting the whole traversal.

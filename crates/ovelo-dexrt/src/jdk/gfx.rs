@@ -6453,13 +6453,32 @@ pub(crate) fn compose_measure_active(vm: &mut Vm, view: u32) -> bool {
 }
 
 fn guest_draw_ops_impl(vm: &mut Vm, view: u32, w: i32, h: i32, expand: bool) -> Vec<CanvasOp> {
+    let ops = guest_draw_ops_inner(vm, view, w, h, expand);
     if crate::dbg_flag("OVELO_CAPTUREDBG") {
         static CAPN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let n = CAPN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         if n.is_multiple_of(600) {
-            eprintln!("[capdbg] capture n{n} h{view} {} {w}x{h}", vm.dbg_class_of(view));
+            let mut colors = std::collections::HashSet::new();
+            fn walk(ops: &[CanvasOp], colors: &mut std::collections::HashSet<i32>, depth: u32) {
+                if depth > 4 { return; }
+                for op in ops.iter().take(200) {
+                    match op {
+                        CanvasOp::Rect { paint, .. } | CanvasOp::RoundRect { paint, .. }
+                        | CanvasOp::Oval { paint, .. } | CanvasOp::Circle { paint, .. } => { colors.insert(paint.argb); }
+                        CanvasOp::Text { paint, .. } => { colors.insert(paint.argb); }
+                        CanvasOp::Color { argb, .. } => { colors.insert(*argb); }
+                        _ => {}
+                    }
+                }
+            }
+            walk(&ops, &mut colors, 0);
+            eprintln!("[capdbg] capture n{n} h{view} {} {w}x{h} ops={} colors={:x?}", vm.dbg_class_of(view), ops.len(), colors.iter().take(8).collect::<Vec<_>>());
         }
     }
+    return ops;
+}
+
+fn guest_draw_ops_inner(vm: &mut Vm, view: u32, w: i32, h: i32, expand: bool) -> Vec<CanvasOp> {
     // Host capture can be triggered from inside Compose's own measure
     // pass when placement updates the host view frame. Re-entering
     // dispatchDraw then violates MeasureAndLayoutDelegate's reentrancy
