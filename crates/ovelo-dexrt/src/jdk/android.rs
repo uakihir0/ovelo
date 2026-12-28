@@ -9637,9 +9637,8 @@ pub(crate) fn call(
         }
     } else if class == "Lorg/xmlpull/v1/XmlPullParserFactory;" {
         xml::factory_call(vm, name, args)
-    } else if class == "Lorg/xmlpull/v1/sax2/Driver;" {
-        xml::sax_call(vm, class, name, args)?
-    } else if class.starts_with("Ljavax/xml/parsers/")
+    } else if class == "Lorg/xmlpull/v1/sax2/Driver;"
+        || class.starts_with("Ljavax/xml/parsers/")
         || class.starts_with("Ljavax/xml/transform/")
         || class.starts_with("Ljavax/xml/xpath/")
         || class == "Ljavax/xml/namespace/QName;"
