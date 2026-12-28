@@ -1579,3 +1579,7 @@ evidence, not a destination for new findings.
 | TSViewer | 🟢 | 1285 | complete shell with service toggle and bottom navigation (Home/Data/Settings) rendering empty-state guidance. Caveats: no credentials configured; service stopped state. Evidence: docs/app-screenshots/app-tsviewer-431e3da89.png |
 | Streak Alarm | 🟢 | 1286 | renders time-since-last-streak display with reminder configuration text. Evidence: docs/app-screenshots/app-streakalarm-6039b28f2.png |
 | Itinerary Planner | 🟢 | 1287 | renders greeting and empty trip-plans state with navigation FAB. Caveats: empty state. Evidence: docs/app-screenshots/app-itineraryplanner-81990a2a2.png |
+| Noise Cancel | 🟢 | 1288 | noise-cancellation control renders toggle state and configured-headphones section. Caveats: no headphones configured. Evidence: docs/app-screenshots/app-noisecancel-f15ef2597.png |
+| Momkin | 🟢 | 1289 | renders empty media selection state with usage instructions and add FAB. Caveats: empty state. Evidence: docs/app-screenshots/app-momkin-c0ff12ef8.png |
+| Qed Chat | 🟢 | 1290 | chat interface renders complete with message input and send action. Caveats: empty conversation. Evidence: docs/app-screenshots/app-qedchat-2594d1bf5.png |
+| NLWeer | 🟢 | 1291 | renders live precipitation map of the Netherlands with rainfall markers (10.0/10.5/8.6mm) — real weather data. Evidence: docs/app-screenshots/app-nlweer-6a4ac701d.png |
