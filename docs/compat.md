@@ -2111,3 +2111,4 @@ evidence, not a destination for new findings.
 | Omni Notes | 🟢 | 1933 | complete notes app onboarding: logo, description, page dots, navigation. Caveats: correct onboarding. Evidence: docs/app-screenshots/app-omninotes-2813a311f.png pkg=it.feio.android.omninotes.foss |
 | Clock | 🟢 | 1934 | complete clock app onboarding: feature list, permission info, Later/Now. Caveats: correct onboarding. Evidence: docs/app-screenshots/app-clock-e03270f31.png pkg=com.best.deskclock |
 | JemRec | 🟢 | 1935 | complete call recorder setup: USB debugging explanation, notification preferences. Caveats: correct onboarding. Evidence: docs/app-screenshots/app-jemrec-7219fd20a.png pkg=com.jemcik.jemrec |
+| AwayDoomscrollin | 🟢 | 1936 | complete digital wellbeing onboarding: feature cards, developer letter. Caveats: correct onboarding. Evidence: docs/app-screenshots/app-awaydoomscrollin-f08bd1dc2.png pkg=com.resolvecommunity.awaydoomscrollin |
