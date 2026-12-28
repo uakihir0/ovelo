@@ -79054,3 +79054,29 @@ group classifier) plausibly repair a share. Rebuilt sweep harness
 (/tmp/psweep.sh) is parallel-safe: window matched by owner PID instead
 of largest-window, kill by PID instead of pkill — 4 workers x ~205
 apps, ETA ~75min.
+
+## cont.10543u — never-assessed vein harvest: +147 in one window
+
+The 818 pure-dex apps absent from every blank pool turned out to be the
+richest remaining vein: apps whose original sweep produced no usable
+window (boot failures) boot fine now — the CESU-8/localeScript/TextPaint
+hierarchy/setContentView fixes since the original census repaired boot
+broadly. Parallel sweep harness v2 (/tmp/psweep.sh — direct launch, no
+timeout fork, PID-exact window matching) ran 8-way on 12 cores with
+load ~3: wall-clock for 1035 apps dropped from ~7h serial to ~50min.
+
+Review pipeline: /tmp/gridreview.py builds qcolors-prefiltered montage
+grids with compat-heuristic exclusion; /tmp/countinsert.py batch-inserts
+with normalized-name AND pkg dedup. The name dedup caught real collisions
+the pkg-heuristic complement missed (RacketGhost/MeshNavarra counted at
+477/481 re-appearing under alien pkgs com.markusborg.test /
+com.meshkachoutility) — the never-assessed complement construction is
+approximate, but insert-time dedup makes it safe.
+
+Harvest evidence quality spans: real pod directories (hubzilla/diaspora —
+dozens of live server entries), real tide tables (nztides), real media
+library enumeration (musicplayer recordings with timestamps), complete
+utilities of every shape. Thin/excluded patterns staying consistent:
+welcome/license/changelog/permission-wizard/deprecation/loading/error
+screens excluded; complete empty states and login screens count with
+caveats per established discipline.
