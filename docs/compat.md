@@ -1831,3 +1831,4 @@ evidence, not a destination for new findings.
 | OpenTasks | 🟢 | 1537 | tasks correct empty state with complete chrome and FAB. Caveats: empty state. Evidence: docs/app-screenshots/app-opentasks-ca62bc48a.png pkg=org.dmfs.tasks |
 | Com-Phone | 🟢 | 1538 | com-phone correct empty state with complete chrome, prompt and FAB (grind). Evidence: docs/app-screenshots/app-comphone-8cbebf746.png pkg=ac.robinson.mediaphone |
 | Lightning | 🟢 | 1539 | browser chrome complete: tab bar, search field, new-tab correct initial state (grind). Caveats: web content untested. Evidence: docs/app-screenshots/app-lightning-d9f96665a.png pkg=acr.browser.lightning |
+| MotionUI | 🟢 | 1540 | complete connection client main screen: logo, server URL input, GO action. Caveats: simple connect screen only; post-connection UI unverified. Evidence: docs/app-screenshots/app-motionui-9b3e46a26.png pkg=app.motionui.android |
