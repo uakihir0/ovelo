@@ -6475,7 +6475,7 @@ fn guest_draw_ops_impl(vm: &mut Vm, view: u32, w: i32, h: i32, expand: bool) -> 
             eprintln!("[capdbg] capture n{n} h{view} {} {w}x{h} ops={} colors={:x?}", vm.dbg_class_of(view), ops.len(), colors.iter().take(8).collect::<Vec<_>>());
         }
     }
-    return ops;
+    ops
 }
 
 fn guest_draw_ops_inner(vm: &mut Vm, view: u32, w: i32, h: i32, expand: bool) -> Vec<CanvasOp> {

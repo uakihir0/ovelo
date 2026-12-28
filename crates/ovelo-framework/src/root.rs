@@ -296,7 +296,6 @@ impl ViewRootImpl {
                         colors.insert((chunk[0] >> 4, chunk[1] >> 4, chunk[2] >> 4, chunk[3] >> 4));
                     }
                     eprintln!("[paintdbg] n{n} nonbg={nonbg}/{} qcolors={} bg={:?}", px.len() / 4, colors.len(), bg);
-                    return;
                 }
             }
         }
