@@ -12914,10 +12914,11 @@ pub(crate) fn call(
                     }
                     if pint(vm, top, P_ATTACHED) == 1 {
                         if std::env::var_os("OVELO_INSETDBG").is_some() {
-                            eprintln!("[insetdbg] reg-redispatch root=h{top} for h{this}");
+                            eprintln!("[insetdbg] reg-redispatch deferred root=h{top} for h{this}");
                         }
-                        let insets = window_insets_obj(vm, 24, 24);
-                        let _ = vm.call_virtual(top, "dispatchApplyWindowInsets", &[insets]);
+                        if !vm.pending_insets_dispatch.contains(&top) {
+                            vm.pending_insets_dispatch.push(top);
+                        }
                     }
                 }
             }
@@ -16520,7 +16521,7 @@ pub(crate) fn call(
             let ib = pint(vm, this, P_RECT_B);
             let t = if mask & 1 != 0 { it } else { 0 };
             let b = if mask & 2 != 0 { ib } else { 0 };
-            Some(Some(match ret(sig) {
+            let out = match ret(sig) {
                 "Z" => V::I32(if mask & 3 != 0 { 1 } else { 0 }),
                 "Landroid/graphics/Insets;" => {
                     if t == 0 && b == 0 {
@@ -16530,7 +16531,11 @@ pub(crate) fn call(
                     }
                 }
                 _ => V::I32(0),
-            }))
+            };
+            if std::env::var_os("OVELO_INSETDBG").is_some() {
+                eprintln!("[insetdbg] getInsets name={name} mask={mask} sig={sig} cls={class} out={out:?}");
+            }
+            Some(Some(out))
         }
         // WindowInsets$Type static masks — AOSP bit constants androidx
         // WindowInsetsCompat maps 1:1 in inset math.

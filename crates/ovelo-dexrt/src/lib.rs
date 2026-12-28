@@ -5211,6 +5211,14 @@ pub nav_bar_color: Option<u32>,
     /// as `doFrame(J)V`; the Compose Recomposer's frame clock and
     /// `View.postOnAnimation` both schedule through it.
     pub(crate) frame_callbacks: Vec<(u32, u64)>,
+    /// Window roots owed an insets re-dispatch. AOSP fires
+    /// OnApplyWindowInsetsListeners at the NEXT traversal after
+    /// registration, not synchronously inside it — firing inline during
+    /// an app's onCreate meant dex listeners ran before the content
+    /// they look up existed (aisleron hk1.v findViewById NPE aborting
+    /// the navigate chain). Registration queues the root here and the
+    /// drain loop delivers once the current dex call chain unwinds.
+    pub(crate) pending_insets_dispatch: Vec<u32>,
     /// The most recent frame callback handle. On real hardware the vsync
     /// pulse is external and continuous — a suspended `withFrameNanos`
     /// waiter always gets another chance to re-post. On this cooperative
@@ -6380,6 +6388,7 @@ impl Vm {
             executor_thread: HashMap::new(),
             pending_attach_callbacks: std::collections::VecDeque::new(),
             frame_callbacks: Vec::new(),
+            pending_insets_dispatch: Vec::new(),
             last_frame_cb: 0,
             recent_frame_cbs: std::collections::VecDeque::new(),
             fired_frame_cbs: std::collections::HashSet::new(),
@@ -9849,6 +9858,7 @@ impl Vm {
         // registered them (those die with their registering frame).
         roots.extend(self.activity_callbacks.iter().copied());
         roots.extend(self.frame_callbacks.iter().map(|(h, _)| *h));
+        roots.extend(self.pending_insets_dispatch.iter().copied());
         // The re-arm ring must root its handles too: an unrooted entry
         // collects and the handle is recycled for an unrelated object —
         // observed in the wild as doFrame firing on a compose-resources
@@ -10444,6 +10454,18 @@ impl Vm {
                 }
             }
             self.coroutine_ready.insert(r);
+        }
+        // Deferred insets re-dispatch (see the field doc): deliver
+        // registration-time listener fires now that the initiating dex
+        // call chain has unwound — one drain turn later, matching the
+        // AOSP next-traversal ordering closely enough for listeners
+        // that look up freshly-inflated content.
+        if !workers_only && !self.pending_insets_dispatch.is_empty() {
+            let pending = std::mem::take(&mut self.pending_insets_dispatch);
+            for root in pending {
+                let insets = jdk::view::window_insets_obj(self, 24, 24);
+                let _ = self.call_virtual(root, "dispatchApplyWindowInsets", &[insets]);
+            }
         }
         // CountDownTimer pump: fire onTick for due intervals and
         // onFinish at expiry, mirroring AOSP's handler messages on the
