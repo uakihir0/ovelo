@@ -1674,3 +1674,4 @@ evidence, not a destination for new findings.
 | Pitcher | 🟢 | 1380 | music library UI with import control; legitimate empty library state fully rendered. Evidence: docs/app-screenshots/app-pitcher-d31a85c26.png pkg=com.k1.pitcher |
 | monocles translator | 🟢 | 1381 | translation UI fully rendered — input field with language pair selectors. Evidence: docs/app-screenshots/app-monoclestranslator-ef0fc6d66.png pkg=de.monocles.translator |
 | WP/VPN Switcher | 🟢 | 1382 | complete settings UI — monitoring toggles, mode dropdowns, app list and advanced sections. Evidence: docs/app-screenshots/app-wpvpnswitcher-dcc4b3a3b.png pkg=io.github.snood21.workprofilevpnswitcher |
+| OneBox | 🟢 | 1383 | tool-collection grid fully rendered with bottom navigation. Caveats: some tool thumbnails render black. Evidence: docs/app-screenshots/app-onebox-c8bd32935.png pkg=com.shifenmiao.app |
