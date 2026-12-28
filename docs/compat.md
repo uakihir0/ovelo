@@ -1590,3 +1590,4 @@ evidence, not a destination for new findings.
 | Auth Token | 🟢 | 1296 | renders empty token list state — complete shell. Caveats: empty state. Evidence: docs/app-screenshots/app-authtoken-649e0bc02.png |
 | SOS Flashlight | 🟢 | 1297 | renders power toggle control — complete single-purpose utility. Evidence: docs/app-screenshots/app-sosflashlight-afd3a34f0.png |
 | FreePaint | 🟢 | 1298 | paint canvas renders complete with undo/redo/color tooling and edit FAB — empty canvas is the correct initial state. Evidence: docs/app-screenshots/app-freepaint-b8111a40b.png |
+| IzzyOnDroid | 🟢 | 1299 | wizard passed via tap-through, repo index fetched over network and full app-store grid renders — yetCalc/Zood Location/NeoStumbler/X-Mapper/Materialious/Mindwtr with descriptions plus Latest/Categories/Installed/Settings bottom nav. Caveats: needed patient settle for index download. Evidence: docs/app-screenshots/app-izzyondroid-f01d47ff0.png |
