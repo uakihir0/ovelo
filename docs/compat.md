@@ -1942,3 +1942,7 @@ evidence, not a destination for new findings.
 | DA Translator | 🟢 | 1648 | complete translation interface: language selectors, input, dictionary. Evidence: docs/app-screenshots/app-datranslator-4025e05f0.png pkg=com.sakusaku3939.datranslator |
 | Hacker Keyboard Layout for AnySoftKeyboard | 🟢 | 1649 | language pack preview fully rendered with keyboard layout. Evidence: docs/app-screenshots/app-hackerkeyboardlayout-b24efba1d.png pkg=com.anysoftkeyboard.languagepack.hackerkeyboardlayout |
 | Klock | 🟢 | 1650 | complete timer interface: countdown inputs and submit. Evidence: docs/app-screenshots/app-klock-9efd17d33.png pkg=com.koshai_limited.klock |
+| RunnerUp | 🟢 | 1651 | correct empty state with complete chrome: workout management and device sync sections. Evidence: docs/app-screenshots/app-runnerup-40d25df1f.png pkg=org.runnerup.free |
+| GeoShare | 🟢 | 1652 | complete functional UI: map-link input, coordinate display, supported-maps reference. Evidence: docs/app-screenshots/app-geoshare-73d1095a2.png pkg=page.ooooo.geoshare |
+| JedenTagEinSet | 🟢 | 1653 | real podcast feed: episode entries with artist photos and dates. Evidence: docs/app-screenshots/app-jedentageinset-61cc0d50b.png pkg=org.schabi.jedentageinset |
+| Timescale | 🟢 | 1654 | geological timescale chart fully rendered with period colors and labels. Evidence: docs/app-screenshots/app-timescale-737b139a5.png pkg=org.tengel.timescale |
