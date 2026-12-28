@@ -1744,3 +1744,16 @@ evidence, not a destination for new findings.
 | Dynamic Night Light | 🟢 | 1450 | Dynamic night light: large clock display rendering as the complete app function. Evidence: docs/app-screenshots/app-dynamicnightlight-8f485410c.png pkg=de.quaddyservices.dynamicnightlight |
 | good-echo | 🟢 | 1451 | Echo: complete time-delay picker UI as functional first screen. Evidence: docs/app-screenshots/app-goodecho-fabfc5cf1.png pkg=com.goodecho.app |
 | Spool Maker | 🟢 | 1452 | Spool Maker: complete NFC spool read/write UI with tabs and result area. Evidence: docs/app-screenshots/app-spoolmaker-17f5fd888.png pkg=de.spoolmaker.android |
+| KMySync | 🟢 | 1453 | Ausgaben expense tracker: category grid rendering in complete chrome. Evidence: docs/app-screenshots/app-kmysync-77e582b43.png pkg=de.spahr.ausgaben |
+| MorseTrainer | 🟢 | 1454 | ECWT: complete morse-training menu (Sounder/Koch Training/Settings/About) as first screen. Evidence: docs/app-screenshots/app-morsetrainer-8d531a1d9.png pkg=es.eoinrul.ecwt |
+| Brainstonz for Android | 🟢 | 1455 | Brainstonz: board game rendering with symbol stones on wood texture. Evidence: docs/app-screenshots/app-brainstonzforandroid-f815e0e4c.png pkg=eu.veldsoft.brainstonz |
+| Learning Memory | 🟢 | 1456 | Memory game: card grid with image tiles rendering as active game. Evidence: docs/app-screenshots/app-learningmemory-079ffee5d.png pkg=eu.quelltext.memory |
+| Fish Rings for Android | 🟢 | 1457 | Fish Rings: colorful rings puzzle rendering as active game. Evidence: docs/app-screenshots/app-fishringsforandroid-91f6e8848.png pkg=eu.veldsoft.fish.rings |
+| Hungarian Rings for Android | 🟢 | 1458 | Hungarian Rings: colorful rings puzzle rendering as active game. Evidence: docs/app-screenshots/app-hungarianringsforand-90dc410c9.png pkg=eu.veldsoft.hungarian.rings |
+| DSA Assistent | 🟢 | 1459 | DSA Assistant: real character-stats table (courage/sagacity/intuition/healthpoints) in complete chrome. Evidence: docs/app-screenshots/app-dsaassistent-dab9a11fb.png pkg=eu.roggstar.luigithehunter.dsaassistent |
+| DavNotes | 🟢 | 1460 | Noter: complete notes chrome with correct empty-state guidance and new-note action. Evidence: docs/app-screenshots/app-davnotes-26c24647e.png pkg=dk.rpix.noter |
+| Tri Peaks Solitaire for Android | 🟢 | 1461 | Tri Peaks Solitaire: complete game menu (new game/about/help/exit). Evidence: docs/app-screenshots/app-tripeakssolitairefor-0782aeefd.png pkg=eu.veldsoft.tri.peaks |
+| Don du Sang | 🟢 | 1462 | Blood donation: complete donor form (sex/name/city/postal/blood group) as functional first screen. Evidence: docs/app-screenshots/app-dondusang-1b5f525ac.png pkg=fr.mobdev.blooddonation |
+| No Thanks for Android | 🟢 | 1463 | No Thanks: complete game menu (single player/exit) as first screen. Evidence: docs/app-screenshots/app-nothanksforandroid-c304d8ce1.png pkg=eu.veldsoft.no.thanks |
+| MasterMindy | 🟢 | 1464 | Mastermindy: colorful code-breaking board rendering as active game. Evidence: docs/app-screenshots/app-mastermindy-576d38911.png pkg=eth.matteljay.mastermindy |
+| Echo | 🟢 | 1465 | Echo memory: real recording-stats content (memory window, save instructions) in complete chrome. Evidence: docs/app-screenshots/app-echo-7ca20c8af.png pkg=eu.mrogalski.saidit |
