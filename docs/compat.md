@@ -1757,3 +1757,17 @@ evidence, not a destination for new findings.
 | No Thanks for Android | 🟢 | 1463 | No Thanks: complete game menu (single player/exit) as first screen. Evidence: docs/app-screenshots/app-nothanksforandroid-c304d8ce1.png pkg=eu.veldsoft.no.thanks |
 | MasterMindy | 🟢 | 1464 | Mastermindy: colorful code-breaking board rendering as active game. Evidence: docs/app-screenshots/app-mastermindy-576d38911.png pkg=eth.matteljay.mastermindy |
 | Echo | 🟢 | 1465 | Echo memory: real recording-stats content (memory window, save instructions) in complete chrome. Evidence: docs/app-screenshots/app-echo-7ca20c8af.png pkg=eu.mrogalski.saidit |
+| Breakout 71 | 🟢 | 1466 | full breakout game screen: brick rows, paddle, score, press-and-hold prompt rendered. Evidence: docs/app-screenshots/app-breakout71-597743b91.png pkg=me.lecaro.breakout |
+| Keep Alive Lite | 🟢 | 1467 | complete simple main UI: monitoring status, test alarm buttons, permission link. Caveats: very simple app. Evidence: docs/app-screenshots/app-keepalivelite-e2c846770.png pkg=io.keepalive.lite.android |
+| Wake Me | 🟢 | 1468 | alarm list correct empty state with complete chrome and FAB. Evidence: docs/app-screenshots/app-wakeme-55e90f84f.png pkg=io.github.anka1981.weckmich |
+| lWS | 🟢 | 1469 | lightweight web server running: port info + live request log rendered. Evidence: docs/app-screenshots/app-lws-715e88b65.png pkg=net.basov.lws.fdroid |
+| HACS | 🟢 | 1470 | complete frequency counter UI with mode buttons. Caveats: very simple app. Evidence: docs/app-screenshots/app-hacs-8989e7802.png pkg=io.mainframe.hacs |
+| MyHackerspace | 🟢 | 1471 | real hackerspace directory data: status/location/contact sections rendered for actual spaces. Evidence: docs/app-screenshots/app-myhackerspace-bc51f1110.png pkg=io.spaceapi.community.myhackerspace |
+| DiVOC Schedule | 🟢 | 1472 | conference schedule list with day bars and talk rows rendered. Caveats: colors slightly washed. Evidence: docs/app-screenshots/app-divocschedule-569ffc800.png pkg=info.metadude.android.divoc.schedule |
+| SaveAsTxt | 🟢 | 1473 | complete save-as-text UI with format checkboxes and share/save buttons. Caveats: very simple app. Evidence: docs/app-screenshots/app-saveastxt-7231b40c6.png pkg=io.github.saveastxt |
+| เคร\u{e37}\u{e48}องฉ\u{e34}\u{e48}ง | 🟢 | 1474 | complete rich control UI: BPM rows, preset buttons, Thai text all rendered. Evidence: docs/app-screenshots/app-ue37ue48ue34ue48-459e0b130.png pkg=io.github.dlbeswick.kreuungching |
+| μlogger | 🟢 | 1475 | complete tracking dashboard: current track/status/synchronization rows rendered dark theme. Evidence: docs/app-screenshots/app-logger-c45173797.png pkg=net.fabiszewski.ulogger |
+| Vibrato | 🟢 | 1476 | schedules screen correct empty state with complete chrome and FAB. Evidence: docs/app-screenshots/app-vibrato-3f8b0702b.png pkg=io.gitlab.danielrparks.vibrato |
+| Oblivion | 🟢 | 1477 | complete secure-wipe UI with key rows and wipe controls rendered. Evidence: docs/app-screenshots/app-oblivion-5cb4507ef.png pkg=net.oblivion.wipe |
+| SFTP Documents Provider | 🟢 | 1478 | complete sftp UI: browse files/generate keypair/import certificate buttons rendered. Caveats: very simple app. Evidence: docs/app-screenshots/app-sftpdocumentsprovide-1fffec627.png pkg=lu.knaff.alain.saf_sftp |
+| Boilr | 🟢 | 1479 | complete alarm list UI with entries rendered dark theme. Evidence: docs/app-screenshots/app-boilr-ecb2d6dc3.png pkg=mobi.boilr.boilr |

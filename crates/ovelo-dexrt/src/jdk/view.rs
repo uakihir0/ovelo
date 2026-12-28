@@ -18902,7 +18902,18 @@ fn inflate_static_fragment(
         _ => 0,
     };
     if fv == 0 || !performed {
-        if let Ok(Some(V::Ref(direct))) = vm.call_virtual(frag, "onCreateView", &create_args) {
+        if let Ok(Some(V::Ref(direct))) = call_virtual_or_sig(
+            vm,
+            frag,
+            "onCreateView",
+            &[
+                "Landroid/view/LayoutInflater;",
+                "Landroid/view/ViewGroup;",
+                "Landroid/os/Bundle;",
+            ],
+            "Landroid/view/View;",
+            &create_args,
+        ) {
             fv = direct;
             set_named_field_all(vm, frag, "mView", "Landroid/view/View;", V::Ref(fv));
         }
@@ -19382,6 +19393,29 @@ fn wire_fragment_host(vm: &mut Vm, frag: u32, act: u32) {
     }
 }
 
+// Obfuscation-proof virtual dispatch: when the name-keyed call misses
+// (R8 renamed the method), resolve a same-proto virtual on the receiver's
+// class chain by (params, ret) and invoke that. Protos survive renaming
+// because they are semantic; names do not.
+fn call_virtual_or_sig(
+    vm: &mut Vm,
+    obj: u32,
+    name: &str,
+    params: &[&str],
+    ret: &str,
+    args: &[V],
+) -> Result<Option<V>> {
+    let r = vm.call_virtual(obj, name, args);
+    if r.is_ok() {
+        return r;
+    }
+    let cd = class_of(vm, V::Ref(obj));
+    if let Some(alt) = virtuals_by_sig(vm, &cd, params, ret).into_iter().next() {
+        return vm.call_virtual(obj, &alt, args);
+    }
+    r
+}
+
 fn drive_fragment_lifecycle(vm: &mut Vm, frag: u32, ctx: V, include_create: bool) {
     let fdesc = "Landroidx/fragment/app/Fragment;";
     let container = match vm.get_object_field(frag, fdesc, "mContainerId") {
@@ -19414,11 +19448,25 @@ fn drive_fragment_lifecycle(vm: &mut Vm, frag: u32, ctx: V, include_create: bool
         // path itself is missing.
         let ra = vm.call_virtual(frag, "performAttach", &[]);
         if ra.is_err() {
-            let _ = vm.call_virtual(frag, "onAttach", &[ctx]);
+            let _ = call_virtual_or_sig(
+                vm,
+                frag,
+                "onAttach",
+                &["Landroid/content/Context;"],
+                "V",
+                &[ctx],
+            );
         }
         let rc = vm.call_virtual(frag, "performCreate", &[V::Ref(0)]);
         if rc.is_err() {
-            let _ = vm.call_virtual(frag, "onCreate", &[V::Ref(0)]);
+            let _ = call_virtual_or_sig(
+                vm,
+                frag,
+                "onCreate",
+                &["Landroid/os/Bundle;"],
+                "V",
+                &[V::Ref(0)],
+            );
         }
         if crate::hotflags().fragdbg {
             eprintln!("[fragdbg] dynamic frag h{frag} attach={ra:?} create={rc:?}");
@@ -19433,7 +19481,19 @@ fn drive_fragment_lifecycle(vm: &mut Vm, frag: u32, ctx: V, include_create: bool
     let performed = if have_view {
         true
     } else {
-        vm.call_virtual(frag, "performCreateView", &create_args).is_ok()
+        call_virtual_or_sig(
+            vm,
+            frag,
+            "performCreateView",
+            &[
+                "Landroid/view/LayoutInflater;",
+                "Landroid/view/ViewGroup;",
+                "Landroid/os/Bundle;",
+            ],
+            "Landroid/view/View;",
+            &create_args,
+        )
+        .is_ok()
     };
     let mut fv = match vm.get_object_field(frag, fdesc, "mView") {
         Some(V::Ref(v)) if v != 0 => v,
@@ -19457,7 +19517,14 @@ fn drive_fragment_lifecycle(vm: &mut Vm, frag: u32, ctx: V, include_create: bool
         // onViewCreated completes cleanly; onStart/onResume only once it
         // has. P_FRAG_VIEW_READY records the first clean completion.
         if pseudo_get(vm, frag, P_FRAG_VIEW_READY).map(i32v) != Some(1) {
-            let rv = vm.call_virtual(frag, "onViewCreated", &[V::Ref(fv), V::Ref(0)]);
+            let rv = call_virtual_or_sig(
+                vm,
+                frag,
+                "onViewCreated",
+                &["Landroid/view/View;", "Landroid/os/Bundle;"],
+                "V",
+                &[V::Ref(fv), V::Ref(0)],
+            );
             if rv.is_ok() {
                 pseudo_set(vm, frag, P_FRAG_VIEW_READY, V::I32(1));
                 drive_fragment_start_resume(vm, frag);
