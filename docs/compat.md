@@ -2190,3 +2190,5 @@ evidence, not a destination for new findings.
 | Bierverkostung | 🟢 | 2012 | complete beer tasting: dark header, add FAB. Caveats: correct empty state. Evidence: docs/app-screenshots/app-bierverkostung-8d0cfa224.png pkg=de.retujo.bierverkostung |
 | TTRSS Reader | 🟢 | 2013 | correct first-run error: no server specified, preferences button. Caveats: correct error state. Evidence: docs/app-screenshots/app-ttrssreader-e24ee4c49.png pkg=org.ttrssreader |
 | Crazyflie Control | 🟢 | 2014 | complete drone controller: dual joysticks, telemetry readouts, controls. Caveats: fully rendered landscape controller. Evidence: docs/app-screenshots/app-crazyfliecontrol-4057aee4d.png pkg=se.bitcraze.crazyfliecontrol2 |
+| Simple Keyboard | 🟢 | 2015 | correct enablement dialog: not enabled, ok/cancel. Caveats: correct device state. Evidence: docs/app-screenshots/app-simplekeyboard-2a460e56e.png pkg=rkr.simplekeyboard.inputmethod |
+| The Verge Wallpapers | 🟢 | 2016 | complete muzei plugin about: version, copyright, link. Caveats: correct about screen. Evidence: docs/app-screenshots/app-thevergewallpapers-70db4fd74.png pkg=de.salomax.muzei.thevergewallpapers |
