@@ -2178,3 +2178,5 @@ evidence, not a destination for new findings.
 | Widget for Trello | 🟢 | 2000 | complete trello widget settings: sign-in prompt, text size, color pickers, switches, refresh interval. Caveats: color values show NULL. Evidence: docs/app-screenshots/app-widgetfortrello-a1e38afb8.png pkg=com.oryanmat.trellowidget |
 | BARIA | 🟢 | 2001 | complete backup app: header, backup/restore tabs. Caveats: correct empty state. Evidence: docs/app-screenshots/app-baria-2e0a9a6f6.png pkg=com.easwareapps.baria |
 | mpv remote | 🟢 | 2002 | complete mpv remote: ytsearch, library, subtitles, seekbar. Caveats: correct remote control state. Evidence: docs/app-screenshots/app-mpvremote-9ebac3fd3.png pkg=miccah.mpvremote |
+| Taskbar | 🟢 | 2003 | complete taskbar settings: toggle, about/donate links. Caveats: correct main screen. Evidence: docs/app-screenshots/app-taskbar-3e54ceaa0.png pkg=com.farmerbb.taskbar |
+| Elpe Efpe | 🟢 | 2004 | complete app: header, add FAB. Caveats: correct empty state. Evidence: docs/app-screenshots/app-elpeefpe-27138b647.png pkg=koeln.mop.elpeefpe |
