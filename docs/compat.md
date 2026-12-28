@@ -2074,3 +2074,5 @@ evidence, not a destination for new findings.
 | Ad Silence | 🟢 | 1896 | complete ad silencer: notification access dialog with explanation. Caveats: correct permission wall. Evidence: docs/app-screenshots/app-adsilence-acd84f7ab.png pkg=bluepie.ad_silence |
 | Disky | 🟢 | 1897 | complete disk analyzer welcome: teal theme, illustration, setup instructions. Caveats: correct onboarding. Evidence: docs/app-screenshots/app-disky-b00cfa963.png pkg=de.felixnuesse.disky |
 | log28 | 🟢 | 1898 | complete period tracker welcome: blue theme, bookmark icon, period tracking description. Caveats: correct onboarding. Evidence: docs/app-screenshots/app-log28-41d321741.png pkg=com.log28 |
+| Actualizador OpenDNS | 🟢 | 1899 | complete OpenDNS updater: orange theme, large green update button. Caveats: correct minimal state. Evidence: docs/app-screenshots/app-actualizadoropendns-587dffacb.png pkg=pc.javier.actualizadoropendns |
+| NoiseCapture | 🟢 | 1900 | complete noise measurement privacy policy: detailed text, consent checkboxes, CONTINUE. Caveats: correct consent screen. Evidence: docs/app-screenshots/app-noisecapture-d9cccaeaf.png pkg=org.noise_planet.noisecapture |
