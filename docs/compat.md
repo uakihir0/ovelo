@@ -2112,3 +2112,4 @@ evidence, not a destination for new findings.
 | Clock | 🟢 | 1934 | complete clock app onboarding: feature list, permission info, Later/Now. Caveats: correct onboarding. Evidence: docs/app-screenshots/app-clock-e03270f31.png pkg=com.best.deskclock |
 | JemRec | 🟢 | 1935 | complete call recorder setup: USB debugging explanation, notification preferences. Caveats: correct onboarding. Evidence: docs/app-screenshots/app-jemrec-7219fd20a.png pkg=com.jemcik.jemrec |
 | AwayDoomscrollin | 🟢 | 1936 | complete digital wellbeing onboarding: feature cards, developer letter. Caveats: correct onboarding. Evidence: docs/app-screenshots/app-awaydoomscrollin-f08bd1dc2.png pkg=com.resolvecommunity.awaydoomscrollin |
+| LocalTube Console | 🟢 | 1937 | complete LocalTube: control/casting tabs, status, YouTube import dialog. Caveats: correct initial state, minor text overlap. Evidence: docs/app-screenshots/app-localtubeconsole-2e604a811.png pkg=org.schabi.newpipe.localserver |
