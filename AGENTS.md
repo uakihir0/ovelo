@@ -59,6 +59,15 @@
   was misclassified blank this way (cont.10543n). For WebView-lane
   verification use host-side capture: find the window id with Quartz
   CGWindowListCopyWindowInfo and `screencapture -l<wid> -o -x out.png`.
+- HOST-CAPTURE qcolors ARTIFACT (cont.10543t): the macOS titlebar's
+  anti-aliased caption text contributes hundreds of unique colors by
+  itself — a blank solid-fill window with a captioned titlebar measures
+  qcolors in the hundreds. qcolors from screencapture is a PRE-FILTER
+  ONLY; every count decision requires visual grid review.
+- PARALLEL SWEEP HARNESS (/tmp/psweep.sh): window matched by owner PID,
+  kill by PID, no pkill — safe for N-way parallelism on one machine.
+  Never wrap the launch in `timeout` when PID-matching: timeout FORKS,
+  so `$!` is the timeout process and the window owner PID never matches.
 - INPUT INJECTION IS GLOBAL: OVELO_INPUT_SCRIPT taps/types go to whatever
   window is focused, so NEVER run a scripted app probe concurrently with
   the gate suite — the gates boot their own apps and steal focus, both
