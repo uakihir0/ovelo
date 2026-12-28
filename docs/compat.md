@@ -2172,3 +2172,5 @@ evidence, not a destination for new findings.
 | PolyCal | 🟢 | 1994 | complete widget info screen: explanation, ok button. Caveats: correct widget info. Evidence: docs/app-screenshots/app-polycal-5ebef3f94.png pkg=com.gyorog.polycal |
 | Show a Picture | 🟢 | 1995 | complete picture lock app: lock instructions, view button. Caveats: correct instructions. Evidence: docs/app-screenshots/app-showapicture-03cd0e292.png pkg=com.gtp.showapicturetoyourfriend |
 | Mirror | 🟢 | 1996 | complete backup app: header, add button, setup tooltip. Caveats: correct empty state. Evidence: docs/app-screenshots/app-mirror-e3f844513.png pkg=fr.hellpc.mirror |
+| Les Pas | 🟢 | 1997 | complete photo album splash: footprint logo, welcome text. Caveats: correct splash screen. Evidence: docs/app-screenshots/app-lespas-898d9969e.png pkg=site.leos.apps.lespas |
+| MidAndPad | 🟢 | 1998 | correct device-error: MIDI not supported dialog rendered correctly. Caveats: correct device-error state (MIDI unimplemented). Evidence: docs/app-screenshots/app-midandpad-5a2350e03.png pkg=org.gnu.itsmoroto.midandpad |
