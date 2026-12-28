@@ -1953,3 +1953,4 @@ evidence, not a destination for new findings.
 | PaperLaunch | 🟢 | 1775 | correct empty state with complete chrome: folder view, FAB, toast PaperLaunch running/Pause, no wall. Caveats: entry creation unverified. Evidence: docs/app-screenshots/app-paperlaunch-b6283958f.png pkg=de.devmil.paperlaunch |
 | PlusPlay | 🟢 | 1776 | music library renders real scan data: Internal Storage folder with 1 items badge, complete app bar with sort/filter controls. Caveats: playback unverified. Evidence: docs/app-screenshots/app-plusplay-172021705.png pkg=com.plusplay.app |
 | Aisleron | 🟢 | 1777 | 🟡. Caveats: welcome cards overflow right edge slightly (margin/measure defect); content fully materializes. Evidence: docs/app-screenshots/app-aisleron-817a883c9.png pkg=com.aisleron |
+| EncryptText | 🟢 | 1778 | 🟢. Evidence: docs/app-screenshots/app-encrypttext-884c12d2d.png pkg=dk.meznik.jan.encrypttext |
