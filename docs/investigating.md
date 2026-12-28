@@ -80214,3 +80214,20 @@ Investigation pitfall recorded: the mcdbg resolve print originally read
 P_TEXT directly instead of the resolved text chain, yielding text=""
 evidence that contradicts the leaf print — debug prints must read the exact
 variable the logic consumes.
+
+### cont.10545z addendum — newly catalogued defect repros (sweep 702 review)
+
+- botox subscription fields: Material outlined text fields render as
+  diagonal-line scribbles over the field area — the outline stroke path
+  (android.graphics.Path with label cutout, dex-built) rasterizes with
+  wrong segment geometry. Repro: com.destructo.botox post-wizard
+  subscription page.
+- moasdawiki: double overflow-menu dots in app bar (host chrome + dex
+  toolbar both rendering); ankieditor: double dialog button rows (dex
+  AlertController button bar + host-synthesized fallback buttons
+  co-existing) — the chrome-duplication family has concrete repros now;
+  synthesis needs suppression when dex inflation already produced the
+  affordance.
+- ietfsched: menu-row labels render on top of their icons (x-offset not
+  accounting for icon width) — sub-family of overlap distinct from the
+  wrap family.
