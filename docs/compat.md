@@ -1955,3 +1955,4 @@ evidence, not a destination for new findings.
 | Aisleron | 🟢 | 1777 | 🟡. Caveats: welcome cards overflow right edge slightly (margin/measure defect); content fully materializes. Evidence: docs/app-screenshots/app-aisleron-817a883c9.png pkg=com.aisleron |
 | EncryptText | 🟢 | 1778 | 🟢. Evidence: docs/app-screenshots/app-encrypttext-884c12d2d.png pkg=dk.meznik.jan.encrypttext |
 | Birthday Adapter | 🟢 | 1779 | 🟢. Caveats: complete main screen: tabs, setup checklist, sync status. Evidence: docs/app-screenshots/app-birthdayadapter-b5d00a09a.png pkg=org.birthdayadapter |
+| YAACC | 🟢 | 1780 | 🟢. Caveats: complete chrome: app bar, UPnP server controls; device list correctly empty (no UPnP devices on host network). Evidence: docs/app-screenshots/app-yaacc-69b82ccac.png pkg=de.yaacc |
