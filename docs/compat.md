@@ -2047,3 +2047,5 @@ evidence, not a destination for new findings.
 | Time Tracker | 🟢 | 1869 | complete time tracker: green FAB, correct empty state. Caveats: correct empty state. Evidence: docs/app-screenshots/app-timetracker-0550c76d7.png pkg=de.live.gdev.timetracker |
 | AccA | 🟢 | 1870 | complete charging controller: correct no-root error state. Caveats: correct error state — requires root. Evidence: docs/app-screenshots/app-acca-b604457eb.png pkg=mattecarra.accapp |
 | Smouldering Durtles | 🟢 | 1871 | complete WaniKani client: API token input, SAVE button, setup instructions. Caveats: correct initial token setup. Evidence: docs/app-screenshots/app-smoulderingdurtles-a6aec551d.png pkg=com.smouldering_durtles.wk |
+| PIN Notes | 🟢 | 1872 | complete note app with timer: 0:30 countdown, note input, close button. Caveats: correct empty state. Evidence: docs/app-screenshots/app-pinnotes-f7bc90b28.png pkg=de.nproth.pin |
+| Comfort Reader | 🟢 | 1873 | complete speed reader: settings, progress info, TAP TO PLAY, playback controls. Evidence: docs/app-screenshots/app-comfortreader-7aa4e4ca5.png pkg=com.mschlauch.comfortreader |
