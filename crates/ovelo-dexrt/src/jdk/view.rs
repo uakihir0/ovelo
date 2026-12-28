@@ -17690,6 +17690,546 @@ fn register_static_fragment(vm: &mut Vm, manager: u32, frag: u32) -> bool {
     false
 }
 
+/// Breadth-first search for a live instance assignable to `ty` —
+/// descriptor-identity matching survives R8 renaming where the
+/// `find_named_object` contains-match does not.
+fn find_assignable_instance(vm: &Vm, root: u32, ty: &str) -> u32 {
+    let mut todo = vec![(root, 0u32)];
+    let mut seen = std::collections::HashSet::new();
+    while let Some((hh, depth)) = todo.pop() {
+        if hh == 0 || depth > 5 || !seen.insert(hh) || seen.len() > 256 {
+            continue;
+        }
+        let cd = class_of(vm, V::Ref(hh));
+        if cd == ty || vm.assignable_desc(&cd, ty) {
+            return hh;
+        }
+        for r in instance_refs(vm, hh) {
+            todo.push((r, depth + 1));
+        }
+    }
+    0
+}
+
+/// Whether `desc` DIRECTLY declares `iface` among its interfaces
+/// (sub-interface assignability counts; superclass inheritance does
+/// not — the point is identifying the declaring class).
+fn declares_interface(vm: &Vm, desc: &str, iface: &str) -> bool {
+    let Some(ty) = vm.type_index_of(desc) else {
+        return false;
+    };
+    let Some((cg, def)) = vm.def_loc_of(ty) else {
+        return false;
+    };
+    if def.interfaces_off == 0 {
+        return false;
+    }
+    let Some(d) = vm.dex_of(cg) else {
+        return false;
+    };
+    let Ok(list) = d.type_list(def.interfaces_off) else {
+        return false;
+    };
+    list.iter().any(|&t| {
+        vm.type_desc_of(crate::gx(crate::gd(cg), t as u32))
+            .map(|id| id == iface || vm.assignable_desc(&id, iface))
+            .unwrap_or(false)
+    })
+}
+
+/// The androidx `Fragment` class on `frag`'s superclass chain — the
+/// class that directly declares `android.content.ComponentCallbacks`
+/// (a framework descriptor R8 cannot rename).
+fn fragment_base_desc(vm: &Vm, frag: u32) -> Option<String> {
+    let mut desc = class_of(vm, V::Ref(frag));
+    for _ in 0..32 {
+        if desc.is_empty() || desc == "Ljava/lang/Object;" {
+            return None;
+        }
+        if declares_interface(vm, &desc, "Landroid/content/ComponentCallbacks;") {
+            return Some(desc);
+        }
+        desc = vm.super_desc(&desc).unwrap_or_default();
+    }
+    None
+}
+
+/// Does class `desc` declare a virtual method `params -> ret`?
+fn has_virtual_sig(vm: &Vm, desc: &str, params: &[&str], ret: &str) -> bool {
+    let Some(ty) = vm.type_index_of(desc) else {
+        return false;
+    };
+    let Some((cg, _)) = vm.def_loc_of(ty) else {
+        return false;
+    };
+    let Ok(Some(cd)) = vm.class_data_of(cg) else {
+        return false;
+    };
+    cd.virtual_methods.iter().any(|m| {
+        let g = crate::gx(crate::gd(cg), m.method_idx);
+        vm.method_param_descs(g)
+            .iter()
+            .map(String::as_str)
+            .eq(params.iter().copied())
+            && vm.method_return_desc(g).as_deref() == Some(ret)
+    })
+}
+
+/// Name-blind FragmentManager class discovery (aisleron/hail family):
+/// R8 renames androidx.fragment wholesale — the activity's mFragments,
+/// HostCallbacks, getSupportFragmentManager and even the fragment's
+/// mFragmentManager field name all vanish, so every lookup above
+/// misses. The anchor that survives: the fragment class implements
+/// `android.content.ComponentCallbacks`, and its mFragmentManager field
+/// is typed by a class that declares an `(I)->Fragment` virtual method
+/// (findFragmentById). That field's type IS the manager class.
+fn fragment_manager_desc(vm: &Vm, frag: u32) -> Option<String> {
+    let fdesc = fragment_base_desc(vm, frag)?;
+    let ty = vm.type_index_of(&fdesc)?;
+    let (cg, _) = vm.def_loc_of(ty)?;
+    let cd = vm.class_data_of(cg).ok()??;
+    for f in cd.instance_fields.iter() {
+        let g = vm.canon_field(crate::gx(crate::gd(cg), f.field_idx));
+        let Some(fty) = vm.field_type_desc(g) else {
+            continue;
+        };
+        if fty.starts_with('L') && has_virtual_sig(vm, &fty, &["I"], &fdesc) {
+            return Some(fty);
+        }
+    }
+    None
+}
+
+/// Name-blind FragmentHostCallback discovery: on renamed androidx the
+/// mHost declared-type scan cannot even name the type, but the
+/// HostCallbacks instance itself is identifiable — it's the object
+/// holding references to BOTH the activity and the manager.
+fn fragment_host_instance(vm: &Vm, act: u32, manager: u32) -> u32 {
+    // The androidx HostCallbacks instance holds BOTH the activity and
+    // the manager — `uk1` in aisleron keeps Activity/Context/Handler +
+    // the FM + the typed activity. Search the activity's object graph
+    // for the object pointing at both.
+    let mut todo = vec![(act, 0u32)];
+    let mut seen = std::collections::HashSet::new();
+    while let Some((hh, depth)) = todo.pop() {
+        if hh == 0 || depth > 5 || !seen.insert(hh) || seen.len() > 256 {
+            continue;
+        }
+        let refs = instance_refs(vm, hh);
+        if refs.contains(&manager) && refs.contains(&act) {
+            return hh;
+        }
+        for r in refs {
+            todo.push((r, depth + 1));
+        }
+    }
+    0
+}
+
+/// fragdbg dump of a dex object's live field map (types + values).
+fn dump_instance_fields(vm: &Vm, label: &str, h: u32) {
+    let fields: Vec<(GIdx, V)> = match vm.heap.get(h) {
+        Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
+            fields.iter().map(|(g, v)| (*g, *v)).collect()
+        }
+        _ => Vec::new(),
+    };
+    for (g, v) in fields {
+        eprintln!(
+            "[fragdbg]   {label} f{g} ty={:?} v={:?}",
+            vm.field_type_desc(g),
+            v
+        );
+    }
+}
+
+/// Names of virtual methods on `desc` (and up its superclass chain)
+/// matching an exact `(params)ret` signature — name-blind, for
+/// R8-renamed androidx internals.
+fn virtuals_by_sig(vm: &Vm, desc: &str, params: &[&str], ret: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut cur = desc.to_string();
+    for _ in 0..8 {
+        if cur.is_empty() || cur == "Ljava/lang/Object;" {
+            break;
+        }
+        if let Some(ty) = vm.type_index_of(&cur) {
+            if let Some((cg, _)) = vm.def_loc_of(ty) {
+                if let Ok(Some(cd)) = vm.class_data_of(cg) {
+                    for m in cd.virtual_methods.iter() {
+                        let g = crate::gx(crate::gd(cg), m.method_idx);
+                        if vm
+                            .method_param_descs(g)
+                            .iter()
+                            .map(String::as_str)
+                            .eq(params.iter().copied())
+                            && vm.method_return_desc(g).as_deref() == Some(ret)
+                        {
+                            if let Some(d) = vm.dex_of(g) {
+                                if let Ok(mid) = d.method(crate::gl(g)) {
+                                    if let Ok(nm) = d.string_rc(mid.name_idx) {
+                                        let s = nm.to_string();
+                                        if !out.contains(&s) {
+                                            out.push(s);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        cur = vm.super_desc(&cur).unwrap_or_default();
+    }
+    out
+}
+
+/// Read a field's L-typed value through a (owner-class, gidx) pair.
+fn field_ref(vm: &Vm, h: u32, g: GIdx) -> u32 {
+    match vm.get_object_field_gidx(h, g) {
+        Some(V::Ref(r)) => r,
+        _ => 0,
+    }
+}
+
+/// Name-blind child-FragmentManager attach (aisleron/hail family): the
+/// name-keyed `mChildFragmentManager` lane misses on R8-renamed
+/// androidx, leaving the child's mHost null — every fragment
+/// instantiate through the child's FragmentFactory NPEs on
+/// `<manager>.<mHost>.<context>` (NavInflater destination creation
+/// inside MainActivity.onCreate). Find the child as the frag field of
+/// the manager's class family that declares an (I)->Fragment lookup,
+/// then drive attachController by the same proto-shape rule the
+/// activity-level lane uses: (host, container, parent-fragment).
+fn attach_child_manager_shape(vm: &mut Vm, frag: u32, manager: u32, host: u32) {
+    let fdbg = crate::hotflags().fragdbg;
+    let mdesc = class_of(vm, V::Ref(manager));
+    let msup = vm.super_desc(&mdesc).unwrap_or_default();
+    let Some(fdesc) = fragment_base_desc(vm, frag) else {
+        return;
+    };
+    let mut child = 0u32;
+    for r in instance_refs(vm, frag) {
+        if r == 0 || r == manager {
+            continue;
+        }
+        let rd = class_of(vm, V::Ref(r));
+        let family = rd == mdesc
+            || vm.assignable_desc(&rd, &mdesc)
+            || (!msup.is_empty() && vm.assignable_desc(&rd, &msup));
+        if family && has_virtual_sig(vm, &rd, &["I"], &fdesc) {
+            child = r;
+            break;
+        }
+    }
+    if child == 0 {
+        if fdbg {
+            eprintln!("[fragdbg] child-mgr: no fm-family field on frag");
+        }
+        return;
+    }
+    let hdesc = class_of(vm, V::Ref(host));
+    let attached = instance_refs(vm, child)
+        .iter()
+        .any(|r| *r != 0 && vm.assignable_desc(&class_of(vm, V::Ref(*r)), &hdesc));
+    if attached {
+        if fdbg {
+            eprintln!("[fragdbg] child-mgr h{child} already attached");
+        }
+        return;
+    }
+    // attachController shape: exactly three L params, assignable from
+    // (host-class, host-as-container, fragment-class). Declared on the
+    // manager BASE in androidx — walk the child's chain.
+    let mut cdesc = class_of(vm, V::Ref(child));
+    let mut cands = Vec::new();
+    for _ in 0..8 {
+        if cdesc.is_empty() {
+            break;
+        }
+        cands = vm.virtual_methods_by_shape(&cdesc, 3);
+        if !cands.is_empty() {
+            break;
+        }
+        cdesc = vm.super_desc(&cdesc).unwrap_or_default();
+    }
+    let fd2 = class_of(vm, V::Ref(frag));
+    for (nm, ps) in &cands {
+        if vm.assignable_desc(&hdesc, &ps[0])
+            && vm.assignable_desc(&hdesc, &ps[1])
+            && vm.assignable_desc(&fd2, &ps[2])
+        {
+            let r = vm.call_virtual(
+                child,
+                nm,
+                &[V::Ref(host), V::Ref(host), V::Ref(frag)],
+            );
+            if fdbg {
+                eprintln!(
+                    "[fragdbg] child-mgr attachController {nm} -> {:?}",
+                    r.as_ref().map(|x| x.is_some())
+                );
+            }
+            return;
+        }
+    }
+    // Shape missed — direct typed writes as the smaller-fix fallback.
+    let okh = set_instance_field_typed_named(vm, child, host, "mHost");
+    let okp = set_instance_field_typed_named(vm, child, frag, "mParent");
+    if fdbg {
+        eprintln!("[fragdbg] child-mgr attach shape-miss typed host={okh} parent={okp}");
+    }
+}
+
+/// Drive the fragment's SavedStateRegistryController through its real
+/// dex methods (name-blind for R8-renamed androidx — aisleron/hail).
+/// The fragment's controller is identifiable without names: it's the
+/// instance reachable through a field whose class declares a
+/// `(String)->Bundle` virtual (consumeRestoredStateForKey on the
+/// SavedStateRegistry it owns). If the dex doesn't performCreate, the
+/// registry's mRestored flag stays false and every consume call throws
+/// "component has moved to the 'CREATED' state" (NavHostFragment's
+/// navController lazy dies inside MainActivity.onCreate).
+fn restore_fragment_savedstate(vm: &mut Vm, frag: u32) -> bool {
+    let fdbg = crate::hotflags().fragdbg;
+    // Locate (controller, registry, consume-name) — controller type T1
+    // is a frag field type; T1 owns a field typed T2 where T2 declares
+    // consumeRestoredStateForKey's signature.
+    let mut found: Option<(u32, u32, String)> = None;
+    let mut fdesc = class_of(vm, V::Ref(frag));
+    'outer: for _ in 0..32 {
+        if fdesc.is_empty() || fdesc == "Ljava/lang/Object;" {
+            break;
+        }
+        if let Some(ty) = vm.type_index_of(&fdesc) {
+            if let Some((cg, _)) = vm.def_loc_of(ty) {
+                if let Ok(Some(cd)) = vm.class_data_of(cg) {
+                    for f1 in cd.instance_fields.iter() {
+                        let g1 = vm.canon_field(crate::gx(crate::gd(cg), f1.field_idx));
+                        let Some(t1) = vm.field_type_desc(g1) else {
+                            continue;
+                        };
+                        if !t1.starts_with('L') {
+                            continue;
+                        }
+                        // One hop: the field IS the registry/controller
+                        // (R8 merges SavedStateRegistry into the
+                        // controller — aisleron's ii3).
+                        let names = virtuals_by_sig(
+                            vm,
+                            &t1,
+                            &["Ljava/lang/String;"],
+                            "Landroid/os/Bundle;",
+                        );
+                        if !names.is_empty() {
+                            let registry = field_ref(vm, frag, g1);
+                            if registry != 0 {
+                                found = Some((registry, registry, names[0].clone()));
+                                break 'outer;
+                            }
+                        }
+                        let Some(t1ty) = vm.type_index_of(&t1) else {
+                            continue;
+                        };
+                        let Some((cg1, _)) = vm.def_loc_of(t1ty) else {
+                            continue;
+                        };
+                        let Ok(Some(cd1)) = vm.class_data_of(cg1) else {
+                            continue;
+                        };
+                        for f2 in cd1.instance_fields.iter() {
+                            let g2 = vm.canon_field(crate::gx(crate::gd(cg1), f2.field_idx));
+                            let Some(t2) = vm.field_type_desc(g2) else {
+                                continue;
+                            };
+                            let names = virtuals_by_sig(
+                                vm,
+                                &t2,
+                                &["Ljava/lang/String;"],
+                                "Landroid/os/Bundle;",
+                            );
+                            if names.is_empty() {
+                                continue;
+                            }
+                            let controller = field_ref(vm, frag, g1);
+                            if controller == 0 {
+                                continue;
+                            }
+                            let registry = field_ref(vm, controller, g2);
+                            if registry == 0 {
+                                continue;
+                            }
+                            found = Some((controller, registry, names[0].clone()));
+                            break 'outer;
+                        }
+                    }
+                }
+            }
+        }
+        fdesc = vm.super_desc(&fdesc).unwrap_or_default();
+    }
+    let Some((controller, registry, consume)) = found else {
+        if fdbg {
+            eprintln!("[fragdbg] savedstate: controller/registry not located");
+        }
+        return false;
+    };
+    // Probe: is restore already done? consume with an unknown key must
+    // return null instead of throwing once mRestored is set.
+    let probe = jstr(vm, "__ovelo_probe__");
+    let probe_args = [probe];
+    let consumes = |vm: &mut Vm| -> bool {
+        vm.call_virtual_sig(
+            registry,
+            &consume,
+            &["Ljava/lang/String;"],
+            &probe_args,
+        )
+        .is_ok()
+    };
+    if consumes(vm) {
+        return true;
+    }
+    // Drive the controller's real perform- chain: the ()V candidate is
+    // performAttach; (Bundle)V candidates are performRestore/performSave
+    // — postcondition-checked so a wrong order/member can't stick.
+    let cdesc = class_of(vm, V::Ref(controller));
+    for name in virtuals_by_sig(vm, &cdesc, &[], "V") {
+        let _ = vm.call_virtual_sig(controller, &name, &[], &[]);
+        if consumes(vm) {
+            if fdbg {
+                eprintln!("[fragdbg] savedstate: restored via {name}()");
+            }
+            return true;
+        }
+    }
+    for name in virtuals_by_sig(vm, &cdesc, &["Landroid/os/Bundle;"], "V") {
+        let _ = vm.call_virtual_sig(
+            controller,
+            &name,
+            &["Landroid/os/Bundle;"],
+            &[V::Ref(0)],
+        );
+        if consumes(vm) {
+            if fdbg {
+                eprintln!("[fragdbg] savedstate: restored via {name}(Bundle)");
+            }
+            return true;
+        }
+    }
+    if fdbg {
+        eprintln!("[fragdbg] savedstate: no perform* method unblocked consume");
+    }
+    false
+}
+
+/// Obfuscation-proof mFragmentId seeding: name-keyed pokes miss on
+/// renamed androidx, and the dex findFragmentById — which reads the
+/// renamed id field — then returns null for a fragment that IS in the
+/// store's added list (aisleron/hail MainActivity NPE family).
+/// Calibrate instead: write a unique sentinel into each int field on
+/// the fragment and call the manager's own (I)->Fragment lookup — the
+/// field whose value makes it return our fragment IS mFragmentId under
+/// whatever name R8 chose.
+fn seed_fragment_id_calibrated(vm: &mut Vm, manager: u32, frag: u32, id: i32) -> bool {
+    let fdbg = crate::hotflags().fragdbg;
+    let Some(fdesc) = fragment_base_desc(vm, frag) else {
+        return false;
+    };
+    // Every (I)L<Fragment>; virtual on the manager's class chain.
+    let mut names: Vec<String> = Vec::new();
+    let mut mdesc = class_of(vm, V::Ref(manager));
+    for _ in 0..8 {
+        if mdesc.is_empty() {
+            break;
+        }
+        if let Some(ty) = vm.type_index_of(&mdesc) {
+            if let Some((cg, _)) = vm.def_loc_of(ty) {
+                if let Ok(Some(cd)) = vm.class_data_of(cg) {
+                    for m in cd.virtual_methods.iter() {
+                        let g = crate::gx(crate::gd(cg), m.method_idx);
+                        if vm.method_param_descs(g).as_slice() == ["I"]
+                            && vm.method_return_desc(g).as_deref() == Some(fdesc.as_str())
+                        {
+                            if let Some(d) = vm.dex_of(g) {
+                                if let Ok(mid) = d.method(crate::gl(g)) {
+                                    if let Ok(nm) = d.string_rc(mid.name_idx) {
+                                        names.push(nm.to_string());
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        mdesc = vm.super_desc(&mdesc).unwrap_or_default();
+    }
+    if names.is_empty() {
+        if fdbg {
+            eprintln!("[fragdbg] id-calibrate: no (I)->{fdesc} lookup on manager");
+        }
+        return false;
+    }
+    // Candidate int fields = every DECLARED int field on the fragment's
+    // class chain — instance maps only hold already-written slots, and
+    // the id fields are untouched zeros at static-inflation time.
+    let mut gidxs: Vec<GIdx> = Vec::new();
+    let mut fdesc_walk = class_of(vm, V::Ref(frag));
+    for _ in 0..32 {
+        if fdesc_walk.is_empty() || fdesc_walk == "Ljava/lang/Object;" {
+            break;
+        }
+        if let Some(ty) = vm.type_index_of(&fdesc_walk) {
+            if let Some((cg, _)) = vm.def_loc_of(ty) {
+                if let Ok(Some(cd)) = vm.class_data_of(cg) {
+                    for f in cd.instance_fields.iter() {
+                        let g = vm.canon_field(crate::gx(crate::gd(cg), f.field_idx));
+                        if vm.field_type_desc(g).as_deref() == Some("I")
+                            && !gidxs.contains(&g)
+                        {
+                            gidxs.push(g);
+                        }
+                    }
+                }
+            }
+        }
+        fdesc_walk = vm.super_desc(&fdesc_walk).unwrap_or_default();
+    }
+    for g in gidxs {
+        let orig = match vm.get_object_field_gidx(frag, g) {
+            Some(V::I32(i)) => i,
+            _ => 0,
+        };
+        let sentinel = 0x7E00_0000i32.wrapping_add(g as i32);
+        vm.write_instance_field(frag, g, V::I32(sentinel));
+        let mut hit = false;
+        for name in &names {
+            if let Ok(Some(V::Ref(r))) =
+                vm.call_virtual_sig(manager, name, &["I"], &[V::I32(sentinel)])
+            {
+                if r == frag {
+                    hit = true;
+                    break;
+                }
+            }
+        }
+        if hit {
+            vm.write_instance_field(frag, g, V::I32(id));
+            if fdbg {
+                eprintln!("[fragdbg] id-calibrate: mFragmentId field hit, seeded {id}");
+            }
+            return true;
+        }
+        vm.write_instance_field(frag, g, V::I32(orig));
+    }
+    if fdbg {
+        eprintln!("[fragdbg] id-calibrate: no int field matched (not registered?)");
+    }
+    false
+}
+
 fn new_fragment_host_callbacks(vm: &mut Vm, activity: u32) -> Option<u32> {
     let desc = "Landroidx/fragment/app/FragmentActivity$HostCallbacks;";
     vm.type_index_of(desc)?;
@@ -17909,6 +18449,43 @@ fn inflate_static_fragment(
                 }
             }
         }
+        if manager == 0 {
+            // Fully-R8-renamed androidx.fragment (aisleron/hail family):
+            // every field/class name above is gone, so all name lanes
+            // miss. Resolve the manager class off the fragment's own
+            // class instead — it implements ComponentCallbacks and its
+            // manager-typed field points at the class declaring
+            // (I)->Fragment — then find a live instance of it.
+            if let Some(mty) = fragment_manager_desc(vm, frag) {
+                manager = find_assignable_instance(vm, act, &mty);
+                if crate::hotflags().fragdbg {
+                    eprintln!("[fragdbg] name-blind fm scan ty={mty} -> h{manager}");
+                }
+            }
+        }
+        if host == 0 && manager != 0 {
+            // Name-blind host discovery: on renamed androidx the mHost
+            // declared-type scan below cannot even name the type — but
+            // the manager's host field is live and its class declares
+            // the FragmentHostCallback getter triple.
+            host = fragment_host_instance(vm, act, manager);
+            if crate::hotflags().fragdbg {
+                eprintln!("[fragdbg] name-blind host scan -> h{host}");
+                if host != 0 {
+                    dump_instance_fields(vm, "host", host);
+                    // The manager's FragmentFactory also holds a host —
+                    // dump every manager-field object whose class has a
+                    // same-typed field to catch a detached second host.
+                    for r in instance_refs(vm, manager) {
+                        let rd = class_of(vm, V::Ref(r));
+                        if !rd.starts_with("Ljava/") {
+                            eprintln!("[fragdbg]   mgr-field h{r} class={rd}");
+                            dump_instance_fields(vm, "mrf", r);
+                        }
+                    }
+                }
+            }
+        }
         if host == 0 {
             if let Some(hc) = new_fragment_host_callbacks(vm, act) {
                 host = hc;
@@ -18003,6 +18580,25 @@ fn inflate_static_fragment(
         let pushed = register_static_fragment(vm, manager, frag);
         if crate::hotflags().fragdbg {
             eprintln!("[fragdbg] register static mgr={} frag={} pushed={}", manager, frag, pushed);
+        }
+        if pushed && id != 0 {
+            // The mFragmentId name-keyed write above is a no-op on
+            // renamed androidx — seed the renamed field by calibrating
+            // against the manager's own findFragmentById.
+            let calibrated = seed_fragment_id_calibrated(vm, manager, frag, id);
+            if crate::hotflags().fragdbg {
+                eprintln!("[fragdbg] id-calibrate frag={frag} id={id} hit={calibrated}");
+            }
+        }
+        // Same rename family: the SavedStateRegistryController's
+        // perform* names are gone, so the registry stays unrestored and
+        // every consumeRestoredStateForKey throws (NavController lazy).
+        let restored = restore_fragment_savedstate(vm, frag);
+        if crate::hotflags().fragdbg {
+            eprintln!("[fragdbg] savedstate frag={frag} restored={restored}");
+        }
+        if host != 0 {
+            attach_child_manager_shape(vm, frag, manager, host);
         }
         // Structural completion (cont.1705): the activity-level manager's
         // own attachController never runs in the host-driven activity
