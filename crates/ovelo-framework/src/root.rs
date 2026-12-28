@@ -263,6 +263,31 @@ impl ViewRootImpl {
                 overlay.draw(&mut c);
             }
             c.restore();
+            if dbg_flag("OVELO_PAINTDBG") {
+                static PN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                let n = PN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                if n.is_multiple_of(120) {
+                    drop(c);
+                    let px = surf.pixels();
+                    let bg = self.bg;
+                    let mut nonbg = 0u32;
+                    for chunk in px.chunks(4) {
+                        let (r, g, b) = (chunk[0], chunk[1], chunk[2]);
+                        if (r as i32 - bg.r as i32).abs() > 8
+                            || (g as i32 - bg.g as i32).abs() > 8
+                            || (b as i32 - bg.b as i32).abs() > 8
+                        {
+                            nonbg += 1;
+                        }
+                    }
+                    let mut colors = std::collections::HashSet::new();
+                    for chunk in px.chunks(4).step_by(7) {
+                        colors.insert((chunk[0] >> 4, chunk[1] >> 4, chunk[2] >> 4, chunk[3] >> 4));
+                    }
+                    eprintln!("[paintdbg] n{n} nonbg={nonbg}/{} qcolors={} bg={:?}", px.len() / 4, colors.len(), bg);
+                    return;
+                }
+            }
         }
     }
 }

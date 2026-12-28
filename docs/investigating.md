@@ -79385,3 +79385,54 @@ com.apple.WebKit.WebCrypto.master+ovelo) pile up modally during probes
 field, so they can only be Deny-clicked. Mitigated host-side by
 deleting the item and recreating it with `security add-generic-password
 -A` (open access). Watch for recurrence on rebuilds.
+
+## cont.10544l — stt render lane: animator completion chain exonerated; paint-walk census is next (2026-12-28)
+
+Exclusion cascade continued with decisive probes (all single-run,
+host-side window capture + surface census):
+
+- **Production render path correction**: `RootView::draw_to` is TEST-ONLY
+  — production renders through `perform_traversals(ANativeWindow)` with
+  an `is_dirty` gate. The PAINTDBG patch added to draw_to never fires
+  in production; existing OVELO_TRAVDBG/OVELO_PIXDBG/OVELO_FRAMEDUMP
+  instrumentation in perform_traversals is the correct probe surface.
+- **PIXDBG verdict**: frames DO render (dirty gate passes), but the
+  surface census shows `nonwhite=822/366k colors=[00000000]` with
+  `ok=392343` blends — hundreds of thousands of blend operations land
+  per frame and EVERY one is transparent black (premul alpha zero).
+  The presentation/compositing lane is exonerated: the draw pass
+  itself produces nothing.
+- **Alpha chain anatomy** (alphadbg): dex writes `setAlpha(0)` then
+  `setAlpha(1)` IN ORDER on the same handles (e.g. h19733
+  ConstraintLayout 0→1 within consecutive lines) — transition setup and
+  restoration both run. ValueAnimators create with correct values
+  (0→1 alpha fades), start() registers them, `drain_animators` completes
+  them after duration, `onAnimationUpdate` listener calls return ok=true
+  (animdbg census). The animator completion chain WORKS.
+- **Yet**: extraction-time alpha reads sit at 0 (3043 reads) and 0.4
+  (3000 reads) across only ~29 distinct handles — including app-custom
+  views (RecordsCalendarView setAlpha(0) written by the APP ITSELF,
+  possibly intentional hiding) and a large population stuck at exactly
+  0.4 (ViewPager2 page-transform or Material disabled-state value —
+  suggests the pager believes it is mid-scroll or pages are
+  transition-frozen).
+- OVELO_ALPHA1 forcing extraction-visibility alpha to 1 does NOT
+  repaint the window: even if invisible views were force-composited,
+  the offscreen capture bakes dex alpha INTO the captured bitmap —
+  a visibility-check override cannot recover transparent captures.
+  OVELO_ANIMSYNC (synchronous run-to-end on start) likewise no-op —
+  consistent with the completion chain already working.
+
+Open suspects, narrowed: (1) the 0.4-alpha population — investigate
+whether ViewPager2's scroll state is frozen mid-transform, freezing
+every page at partial alpha; (2) the capture-replay lane applying
+alpha twice (once in capture, once in composite) making even alpha=1
+content vanish — needs a paint-walk census counting views visited in
+`v.draw` with their effective alphas vs the pixels that land;
+(3) pager offset never settling because scroll-state machine never
+receives the settle event.
+
+Instrumentation added this round (all env-gated, zero-cost when off):
+OVELO_ANIMDBG animator create/start/complete/drain census,
+onAnimationUpdate result logging. PAINTDBG patch in draw_to is dead
+in production (test-only path) — harmless, left in place.

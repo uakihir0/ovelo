@@ -1791,6 +1791,14 @@ fn run_animator_to_end(vm: &mut Vm, this: u32) {
     };
     st.started_at = 0;
     let final_v = st.values.last().copied().unwrap_or(1.0);
+    if std::env::var_os("OVELO_ANIMDBG").is_some() {
+        eprintln!(
+            "[animdbg] complete h{this} final={final_v} target=h{} upd={} end={}",
+            st.target,
+            st.update_listeners.len(),
+            st.listeners.len(),
+        );
+    }
     let (target, property, update_listeners, listeners) = (
         st.target,
         st.property.clone(),
@@ -1807,7 +1815,10 @@ fn run_animator_to_end(vm: &mut Vm, this: u32) {
     }
     // Update listeners receive the animator with its final value.
     for l in &update_listeners {
-        let _ = vm.call_virtual(*l, "onAnimationUpdate", &[V::Ref(this)]);
+        let r = vm.call_virtual(*l, "onAnimationUpdate", &[V::Ref(this)]);
+        if std::env::var_os("OVELO_ANIMDBG").is_some() {
+            eprintln!("[animdbg] onAnimationUpdate l=h{l} ok={}", r.is_ok());
+        }
     }
     // End listeners fire so animation completion machinery proceeds.
     for l in &listeners {
@@ -1828,6 +1839,14 @@ pub(crate) fn drain_animators(vm: &mut Vm) {
         .filter(|(_, st)| st.started_at != 0 && now.saturating_sub(st.started_at) >= st.duration)
         .map(|(h, _)| *h)
         .collect();
+    if std::env::var_os("OVELO_ANIMDBG").is_some() {
+        static DN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let n = DN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if n.is_multiple_of(200) {
+            let running = vm.animators.values().filter(|st| st.started_at != 0).count();
+            eprintln!("[animdbg] drain n{n} total={} running={running} due={}", vm.animators.len(), due.len());
+        }
+    }
     for h in due {
         run_animator_to_end(vm, h);
     }
@@ -12742,6 +12761,15 @@ pub(crate) fn call(
                         _ => {}
                     }
                 }
+                if std::env::var_os("OVELO_ANIMDBG").is_some() {
+                    eprintln!(
+                        "[animdbg] create {desc} h{h} target=h{}({}) prop={:?} values={:?}",
+                        st.target,
+                        if st.target != 0 { vm.dbg_class_of(st.target) } else { "-".to_string() },
+                        st.property,
+                        st.values,
+                    );
+                }
                 vm.animators.insert(h, st);
                 Some(Some(V::Ref(h)))
             }
@@ -12908,7 +12936,14 @@ pub(crate) fn call(
             "removeUpdateListener" | "removeListener" | "removeAllListeners" => Some(None),
             "start" => {
                 if let Some(V::Ref(this)) = args.first() {
-                    if let Some(st) = vm.animators.get_mut(this) {
+                    if std::env::var_os("OVELO_ANIMDBG").is_some() {
+                        let cls = vm.dbg_class_of(*this);
+                        let known = vm.animators.contains_key(this);
+                        eprintln!("[animdbg] start h{this} {cls} known={known}");
+                    }
+                    if std::env::var_os("OVELO_ANIMSYNC").is_some() {
+                        run_animator_to_end(vm, *this);
+                    } else if let Some(st) = vm.animators.get_mut(this) {
                         st.started_at = crate::jdk::now_ms() as u64;
                     }
                 }
