@@ -1607,3 +1607,5 @@ evidence, not a destination for new findings.
 | SimpleHIIT | 🟢 | 1313 | complete shell — no-user empty state with settings guidance and open-settings action. Caveats: empty state. Evidence: docs/app-screenshots/app-simplehiit-2fc52f332.png pkg=fr.shiningcat.simplehiit |
 | Tjoeke | 🟢 | 1314 | transit app renders stop selection with real Amsterdam stop names. Evidence: docs/app-screenshots/app-tjoeke-518a11cad.png pkg=nl.tjoeke.android |
 | Webmon | 🟢 | 1315 | web monitoring list renders with per-entry status icons. Evidence: docs/app-screenshots/app-webmon-27f17173f.png pkg=ooo.akito.webmon |
+| Ludo | 🟢 | 1316 | complete game setup — add player, start game. Evidence: docs/app-screenshots/app-ludo-1353bca87.png pkg=org.secuso.privacyfriendlyludo |
+| Memo Game | 🟢 | 1317 | complete memory-game setup — dual player mode, difficulty, new game. Evidence: docs/app-screenshots/app-memogame-92adde698.png pkg=org.secuso.privacyfriendlymemory |
