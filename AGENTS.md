@@ -331,3 +331,20 @@ if dead. If the hardcoded IPs ever rot, find fresh ones via
   truncates process names to 15 chars so `oveloprobe9` appears as
   `oveloprob`. Use `pkill -f oveloprobe9` — a stale probe once
   contaminated an entire experiment round (zombie window + empty logs).
+
+## Fragment/navigation lanes (hard-won, cont.10544a)
+
+- androidx NavHostFragment.onViewCreated parent-tags the layout container
+  ONLY when `view.getParent().getId() == fragment.getId()` — the container
+  id must be seeded BEFORE static fragment inflation drives the lifecycle,
+  or findNavController throws in MainActivity.onCreate and the whole
+  nav-host lane dies with chrome intact and content empty.
+- Navigation destination fragments live in the NavHostFragment's CHILD
+  FragmentManager — any fragment scan must recurse into child managers
+  (mChildFragmentManager) or it sees only the host.
+- Kotlin-compiled androidx (navigation 2.6+) field names: graphId,
+  viewParent, navHostController$delegate — NOT the java-era m-prefixed
+  names. Field-trace filters must match the kotlin spellings.
+- OVELO_METHDBG prints to block-buffered stdout: narrow filters never
+  flush before pkill and produce false-negative evidence. Use a broad
+  filter ('Nav') so trace volume flushes blocks early.

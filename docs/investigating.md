@@ -79144,3 +79144,48 @@ That parent-tagging branch is not firing (or not landing) in ovelo. Historical
 journal entries mark this lane "lane-owned, no further work" but those predate
 the cont.101xx fragment-lifecycle infrastructure — the lane is now tractable
 and is the largest remaining pure-dex structural family (130 apps).
+
+## cont.10544a androidx.navigation lane ROOTED — two cooperating breaks, 130-app family opened
+
+The "chrome renders but nav content stays empty" family — the largest
+remaining pure-dex structural lane (130 unobfuscated uncounted apps) —
+fell to two cooperating fixes:
+
+**Break 1 — inflater id-seeding order.** ovelo's layout inflater seeds
+android:id in the outer inflation loop AFTER view creation returns, but
+static fragment inflation runs INSIDE creation. NavHostFragment's
+onViewCreated therefore observed the container id as -1, and the androidx
+parent-tagging identity check (`mViewParent.getId() == getId()`) never
+fired — the layout container never received the nav_controller_view_tag,
+`Navigation.findNavController` threw "Activity does not have a
+NavController set" inside MainActivity.onCreate, and the entire nav-host
+lane died at boot. VIEWDBG instrumentation caught the exact transition:
+`getId h1781 -> 0xffffffff` during onViewCreated, then `0x7f08013d` later.
+Fix: seed P_VIEW_ID from the attrs before inflate_static_fragment runs.
+
+**Break 2 — child fragment managers invisible to the dynamic scan.**
+androidx.navigation adds destination fragments to the NavHostFragment's
+CHILD FragmentManager, never the activity-level one the scan walked. The
+scan now recurses into child managers discovered on any scanned fragment
+(mChildFragmentManager field or FragmentManagerImpl-typed field scan).
+
+Verification chain on opendrummer (unobfuscated): graphId written and
+read back correctly (2131689472 — the TypedArray/styleable path works),
+NavInflater.inflate runs, NavGraph startDestination 2131231035 parsed,
+FragmentNavigator.navigate instantiates HomeFragment, view tree fully
+populates (drawer menu with real style data — "Blues - 106 bpm" etc,
+17 RecyclerView rows). AntennaPod regression check PASSES with visibly
+richer home rendering (Echo 2026 card, Continue listening carousel).
+3746 tests green.
+
+Instrumentation lessons: OVELO_METHDBG negative evidence is meaningless
+under pkill (block-buffered stdout) but a BROAD filter ('Nav') produces
+enough volume to flush blocks before the kill — positive tracing works.
+Kotlin-compiled androidx navigation uses field names graphId/viewParent,
+not the java-era mGraphId/mViewParent.
+
+Harvest so far: ~20 counts from the 130-app sample sweep; many apps
+already counted through non-nav paths (dedup confirmed working). Remaining
+blanks split into compose+nav compound cases (simpletimetracker),
+permission/config walls, and slow-boot candidates under longer-settle
+re-probe.
