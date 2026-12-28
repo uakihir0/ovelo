@@ -19705,8 +19705,14 @@ fn drive_fragment_lifecycle(vm: &mut Vm, frag: u32, ctx: V, include_create: bool
         // performCreate registers the lifecycle observers the registries
         // rely on. Fall back to the bare callbacks only if the perform
         // path itself is missing.
+        // cont.10545i: gate on RESOLUTION, not error — a missing method
+        // falls through to the jdk host builtin answering Ok(None), so
+        // is_err never fires for R8-renamed androidx and the bare
+        // callbacks never ran (aisleron WelcomeFragment stuck state=-1
+        // forever). Same trap the static-inflation lane documented.
+        let cd = class_of(vm, V::Ref(frag));
         let ra = vm.call_virtual(frag, "performAttach", &[]);
-        if ra.is_err() {
+        if !chain_has_virtual_named(vm, &cd, "performAttach") {
             let _ = call_virtual_or_sig(
                 vm,
                 frag,
@@ -19717,7 +19723,7 @@ fn drive_fragment_lifecycle(vm: &mut Vm, frag: u32, ctx: V, include_create: bool
             );
         }
         let rc = vm.call_virtual(frag, "performCreate", &[V::Ref(0)]);
-        if rc.is_err() {
+        if !chain_has_virtual_named(vm, &cd, "performCreate") {
             let _ = call_virtual_or_sig(
                 vm,
                 frag,

@@ -79847,3 +79847,22 @@ the true chain (the qm.p/attachBaseContext frames under MainActivity.onCreate we
 pollution — qm.p is a locale helper, not a dispatcher). Trust only the top frames.
 
 Tests 3747+1 green.
+
+### cont.10545i — dynamic-fragment silent-success trap fixed; breadth still negative
+
+drive_fragment_lifecycle called performAttach/performCreate and gated the bare
+fallback on is_err — but a missing method falls through to the jdk host builtin
+answering Ok(None), so for R8-renamed androidx the fallback NEVER fired and
+dynamically-created fragments (nav destinations, e.g. aisleron WelcomeFragment)
+stayed state=-1 forever. Fixed with the same resolution gate the static lane uses
+(chain_has_virtual_named).
+
+Honest measurement: the 47-candidate blank-family sweep with the restore fix +
+lifecycle fire + this fix shows ZERO qcolors movement (47/47 measured, no jumps,
+no drops). aisleron itself now boots crash-free with full lifecycle and renders
+the navigation chrome ("Getting Started" header), but the nav content area stays
+blank — the destination fragment view materialization is the next layer down.
+The structural lane remains a multi-layer campaign; each layer is verified
+progress but visual unlock needs the full stack.
+
+Tests 3747+1 green.
