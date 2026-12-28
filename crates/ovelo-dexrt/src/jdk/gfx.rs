@@ -7107,6 +7107,7 @@ fn expand_nested_alpha_into(
         }
         let node_alpha = alpha
             * match pseudo_get(vm, *node, PK_RN_ALPHA) {
+                _ if crate::dbg_flag("OVELO_ALPHAALL1") => 1.0,
                 Some(V::F32(f)) => f,
                 Some(V::I32(bits)) => f32::from_bits(bits as u32),
                 Some(v) => f64v(v) as f32,

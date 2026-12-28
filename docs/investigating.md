@@ -79460,3 +79460,30 @@ rect fill color) for stt vs a working control app. If stt's ops carry
 alpha-0 colors while the control's don't, trace the theme resolution
 chain for the failing attrs. If the ops carry CORRECT colors, the loss
 is inside the replay/blend implementation itself.
+
+## cont.10544n — stt: control comparison + both alpha lanes forced — alpha exonerated completely (2026-12-28)
+
+- Control experiment (de.duenndns.gmdice, working): PIXDBG shows
+  `nonwhite=365170` (99.7% of surface) with a rich color list
+  (`[00000000, 0a0a0917, 5d8051b1, ...]` — note transparent-black is
+  present even in healthy frames, presumably AA-edge no-ops). stt shows
+  `nonwhite=822` and `colors=[00000000]` ONLY. The contrast is clean:
+  stt's draw stream carries nothing but transparent black.
+- ALPHAALL1 extended to the display-list lane (PK_RN_ALPHA forced in
+  expand_nested_alpha): window STILL blank. Both view-alpha (P_ALPHA)
+  and render-node-alpha (PK_RN_ALPHA) lanes are now force-exonerated —
+  alpha is definitively not the cause in any lane.
+- OVELO_DRAWDBG_DUMP probe produced ZERO nested-op output for stt
+  despite clean boot (all lifecycle callbacks complete) — either the
+  capture ops are flat (no Nested expansion) or the extraction lane
+  never runs for stt's content at all. This tilts suspicion back
+  toward the extraction lane never being driven (views never
+  content-imaged), with the 392k transparent blends coming from
+  structural host-view drawing (backgrounds/frames at alpha zero
+  because the mirror views carry no content and no colors).
+- NEXT instrument (when this lane is resumed): census inside
+  guest_draw_ops_impl itself — count invocations per view handle and
+  the ops length returned, for stt vs control. If stt shows zero
+  invocations, trace why the mirror never requests content images
+  (dirty propagation or measure-collapse upstream). If invocations
+  happen with empty ops, the capture recording is the broken link.
