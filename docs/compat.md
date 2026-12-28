@@ -2098,3 +2098,4 @@ evidence, not a destination for new findings.
 | Fencing Scores | 🟢 | 1920 | complete fencing tournament table: round numbers, fencer grid, V/D/%/P columns. Caveats: correct empty state. Evidence: docs/app-screenshots/app-fencingscores-e058d3057.png pkg=com.fencing.scores |
 | aWhip | 🟢 | 1921 | complete whip app: safety notice, checkbox, understood button. Caveats: correct safety dialog, slight text clipping. Evidence: docs/app-screenshots/app-awhip-ae08c572a.png pkg=at.h4x.awhip |
 | Simple Flashlight | 🟢 | 1922 | complete flashlight: orange header, SOS, strobe toggle, brightness. Caveats: correct initial state, icon images not loading. Evidence: docs/app-screenshots/app-simpleflashlight-5a455d7f2.png pkg=com.simplemobiletools.flashlight |
+| iTracing2 | 🟢 | 1923 | complete Bluetooth tracker: welcome instructions, device pairing guide, search FAB. Evidence: docs/app-screenshots/app-itracing2-2f37eba0b.png pkg=net.sylvek.itracing2 |
