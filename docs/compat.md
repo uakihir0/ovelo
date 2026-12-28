@@ -1574,3 +1574,4 @@ evidence, not a destination for new findings.
 | PiGrid | 🟢 | 1280 | Device controller renders complete device hub past onboarding — device list with add action. Caveats: device control unverified. Evidence: docs/app-screenshots/app-pigrid-22ef5f198.png |
 | Checkers | 🟢 | 1281 | Checkers game renders complete menu past onboarding — opponent selection, new/continue game. Caveats: gameplay unverified. Evidence: docs/app-screenshots/app-checkers-a5c19fa43.png |
 | OSMTracker | 🟢 | 1282 | GPS tracker renders complete interface past onboarding — track list empty state with recording action. Caveats: tracking unverified. Evidence: docs/app-screenshots/app-osmtracker-84c0a5038.png |
+| Etar Calendar | 🟢 | 1283 | wizard tap-through passes onboarding; month view renders current month (December 2026) with hamburger menu, week grid and FAB. Caveats: empty calendar state; month grid cells sparse. Evidence: docs/app-screenshots/app-etarcalendar-42ea4cd31.png |
