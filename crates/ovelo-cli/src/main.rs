@@ -1976,6 +1976,13 @@ fn run_activity_cbs(vm: &mut ovelo_dexrt::Vm, this: u32, callbacks: &[String]) {
         let r = vm
             .call_virtual(this, cb, first_args)
             .inspect_err(|e| println!("callback {cb} crashed: {e}"));
+        if cb == "onCreate" {
+            // cont.10545g experiment: real Android dispatches ON_CREATE
+            // through ReportFragment after onCreate returns — firing it
+            // pre-onCreate hits the enableSavedStateHandles observer's
+            // consume with isRestored still false (chicken-and-egg).
+            ovelo_dexrt::pre_drive_activity_state(vm, this);
+        }
         let ran = matches!(r, Ok(Some(_)));
         println!(
             "callback {} ({})",

@@ -79769,3 +79769,51 @@ NEXT TOOL NEEDED: an invoke-entry tracer that logs (method, pc, receiver)
 for y0/S0/performRestore-shaped entries without coverage gaps — the
 current methdbg lane misses virtual entries. Until then the lane is
 blocked; the pre-drive was reverted as strictly-no-better.
+
+cont.10545f — "Version: null" cross-package metadata defect (parked)
+====================================================================
+com.apk.editor rows show "Version: null" for every installed package.
+Static verification: the manifest parser correctly extracts
+versionName (ac.robinson.mediaphone vn=Some("1.8.2"), string pool
+utf-16 index present), so the data exists. mint_package_info_impl
+always pseudo_sets SOME non-null value (empty string fallback), yet
+the dex reads null — so either installed_apk_info lookup fails AND the
+empty-string write also misses, or the iget resolution path for
+versionName doesn't hit the pseudo slot the write used (packageName
+resolves fine on the same object — so the pseudo lane itself works).
+NEXT: runtime probe of the iget resolution for versionName vs
+packageName on a minted PackageInfo — compare canonical gidxs.
+
+### cont.10545g — structural lifecycle fire: discovery works, ordering puzzle deepens (aisleron)
+
+Built `find_lifecycle_registry_structural`: BFS activity refs depth≤2, class-chain
+scan for single-enum-param void virtual methods, enum shape = ≥5 self-typed static
+fields. R8-proof (arity/constants survive renaming). Verified working on aisleron:
+found registry, method `d` = handleLifecycleEvent.
+
+Experiment cascade:
+1. Fire-before-onCreate with constants[0]: threw "ON_ANY has no target state" —
+   dex static field order is NOT declaration order. Enum constant NAMES survive R8
+   (toString exposes them) — fixed by matching "ON_CREATE" by name.
+2. Fire-before-onCreate with ON_CREATE: the observer dispatch itself dies —
+   `k44.p` (an ON_CREATE observer, the enableSavedStateHandles lane) calls
+   consumeRestoredStateForKey which requires isRestored — chicken-and-egg:
+   in real Android performRestore (inside super.onCreate) runs BEFORE the
+   framework dispatches ON_CREATE post-onCreate.
+3. Fire-after-onCreate: fire succeeds (Ok) — but the in-onCreate consume crash
+   persists identically. CONCLUSION: the consume IS pre-super in ovelo (post-super
+   would pass since performRestore evidently completes inside the super chain —
+   proven by the observer consume passing post-onCreate).
+
+THE OPEN PARADOX, sharpened: real Android runs the same pre-super dex yet doesn't
+crash → either restored=true at onCreate entry there (restore at attach time) or
+the pre-super lazy access doesn't happen there. Decisive observation in the crash
+frames: `MainActivity.onCreate ← Lqm;.p(Landroid/content/Context;) ←
+Lfm;.attachBaseContext` — in ovelo the onCreate dispatch ROUTES THROUGH the dex's
+attachBaseContext chain via qm.p. If qm.p is ovelo's own lifecycle driver invoking
+onCreate from inside attach (host-injected or dex-shim), the ordering vs real
+Android (separate framework-invoked callbacks) diverges structurally. NEXT:
+identify Lqm; — if it is the dispatch shim, the fix is to drive restore inside
+attach before qm.p dispatches onCreate.
+
+Tests 3747+1 green. Count 1774 (SimpleReminder from grind).

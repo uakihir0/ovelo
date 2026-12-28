@@ -1949,3 +1949,4 @@ evidence, not a destination for new findings.
 | Thank You | 🟢 | 1771 | complete app content: support information and contact details. Caveats: donation-companion app. Evidence: docs/app-screenshots/app-thankyou-6d1a00bf3.png pkg=com.simplemobiletools.thankyou |
 | Alertly | 🟢 | 1772 | complete app-picker list with icons, checkboxes, action bar and FAB on first screen. Evidence: docs/app-screenshots/app-alertly-135d4129c.png pkg=com.example.notificationalerter |
 | OpenDrummer | 🟢 | 1773 | teal action bar with correct empty-state prompt on first run. Caveats: empty state only. Evidence: docs/app-screenshots/app-opendrummer-d9b7be899.png pkg=agrigolo.opendrummer |
+| SimpleReminder | 🟢 | 1774 | correct empty state with complete chrome: app bar with title + overflow, FAB, no wizard or wall. Caveats: reminder creation flow unverified. Evidence: docs/app-screenshots/app-simplereminder-b14fe2e4a.png pkg=felixwiemuth.simplereminder |

@@ -19101,10 +19101,137 @@ fn advance_activity_lifecycle(vm: &mut Vm, activity: u32) {
 /// and the probe short-circuits this to a no-op; on the R8-renamed lane
 /// the perform* names are gone and this structural drive is the only
 /// path that sets the registry's restored flag in time.
+/// Structural LifecycleRegistry discovery (obfuscation-proof): the
+/// registry is the object reachable from the activity whose class
+/// declares a virtual method taking a single enum-typed parameter —
+/// handleLifecycleEvent(Event) — where the event enum is identified by
+/// shape: a class carrying five or more static fields of its own type.
+/// R8 renames the registry class and every method but cannot change the
+/// enum's constant count or the method's arity. Returns
+/// (registry, method-name, ordered enum constant values).
+fn find_lifecycle_registry_structural(
+    vm: &mut Vm,
+    activity: u32,
+) -> Option<(u32, String, Vec<(String, V)>)> {
+    let mut todo = vec![(activity, 0u32)];
+    let mut seen = std::collections::HashSet::new();
+    while let Some((h, depth)) = todo.pop() {
+        if h == 0 || depth > 2 || !seen.insert(h) || seen.len() > 128 {
+            continue;
+        }
+        let cd = class_of(vm, V::Ref(h));
+        if cd.starts_with("Landroid/") || cd == "Ljava/lang/Object;" {
+            // Host-framework objects never carry the dex registry.
+            if depth != 0 {
+                continue;
+            }
+        }
+        // Scan the class chain for a single-enum-param void method.
+        let mut cur = cd.clone();
+        for _ in 0..8 {
+            if cur.is_empty() || cur == "Ljava/lang/Object;" {
+                break;
+            }
+            if let Some(ty) = vm.type_index_of(&cur) {
+                if let Some((cg, _)) = vm.def_loc_of(ty) {
+                    if let Ok(Some(cdata)) = vm.class_data_of(cg) {
+                        for m in cdata.virtual_methods.iter() {
+                            let g = crate::gx(crate::gd(cg), m.method_idx);
+                            let mp = vm.method_param_descs(g);
+                            if mp.len() != 1 || vm.method_return_desc(g).as_deref() != Some("V") {
+                                continue;
+                            }
+                            let p0 = mp[0].clone();
+                            if !p0.starts_with('L') {
+                                continue;
+                            }
+                            // Enum shape: >=5 static fields of its own type.
+                            // Field order in the dex is NOT declaration
+                            // order (verified: first came out ON_ANY) —
+                            // collect names and pick ON_CREATE explicitly;
+                            // enum constant names survive R8 because
+                            // toString()/name() expose them.
+                            let mut constants: Vec<(String, V)> = Vec::new();
+                            if let Some(ety) = vm.type_index_of(&p0) {
+                                if let Some((ecg, _)) = vm.def_loc_of(ety) {
+                                    if let Ok(Some(ecdata)) = vm.class_data_of(ecg) {
+                                        for f in ecdata.static_fields.iter() {
+                                            let fg = vm.canon_field(crate::gx(
+                                                crate::gd(ecg),
+                                                f.field_idx,
+                                            ));
+                                            if vm.field_type_desc(fg).as_deref() == Some(p0.as_str())
+                                            {
+                                                if let Some(val) = vm.sget_pub(fg) {
+                                                    if matches!(val, V::Ref(r) if r != 0) {
+                                                        let fname = vm
+                                                            .dex_of(fg)
+                                                            .and_then(|d| {
+                                                                d.field(crate::gl(fg)).ok().and_then(
+                                                                    |fid| {
+                                                                        d.string_rc(fid.name_idx)
+                                                                            .ok()
+                                                                            .map(|s| s.to_string())
+                                                                    },
+                                                                )
+                                                            })
+                                                            .unwrap_or_default();
+                                                        constants.push((fname, val));
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            if constants.len() >= 5 {
+                                if let Some(d) = vm.dex_of(g) {
+                                    if let Ok(mid) = d.method(crate::gl(g)) {
+                                        if let Ok(nm) = d.string_rc(mid.name_idx) {
+                                            return Some((h, nm.to_string(), constants));
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            cur = vm.super_desc(&cur).unwrap_or_default();
+        }
+        for r in instance_refs(vm, h) {
+            todo.push((r, depth + 1));
+        }
+    }
+    None
+}
+
 pub fn pre_drive_activity_state(vm: &mut Vm, activity: u32) {
-    let restored = restore_fragment_savedstate(vm, activity);
-    if crate::hotflags().fragdbg {
-        eprintln!("[fragdbg] activity pre-drive savedstate restored={restored}");
+    // Lifecycle-first drive (cont.10545g): androidx's performRestore
+    // state-checks the registry against CREATED, so the consume chain
+    // inside onCreate only passes when ON_CREATE was delivered before
+    // the app's body runs — real Android delivers it through the
+    // performCreate apparatus; ovelo's frame-cadence drive is far too
+    // late. Fire ordinal 0 (ON_CREATE is the first-declared constant of
+    // Lifecycle.Event) exactly once per registry.
+    if let Some((registry, method, constants)) = find_lifecycle_registry_structural(vm, activity) {
+        let guard = u32::MAX - 7065;
+        if crate::jdk::pseudo_get(vm, registry, guard).is_none() {
+            crate::jdk::pseudo_set(vm, registry, guard, V::I32(1));
+            let create_ev = constants
+                .iter()
+                .find(|(n, _)| n.as_str() == "ON_CREATE")
+                .or_else(|| constants.first())
+                .map(|(_, v)| *v);
+            if let Some(ev) = create_ev {
+                let r = vm.call_virtual(registry, &method, &[ev]);
+                if crate::hotflags().fragdbg {
+                    eprintln!(
+                        "[fragdbg] structural ON_CREATE fire registry h{registry} via {method} -> {r:?}"
+                    );
+                }
+            }
+        }
     }
 }
 
