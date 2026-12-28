@@ -1584,3 +1584,8 @@ evidence, not a destination for new findings.
 | Qed Chat | 🟢 | 1290 | chat interface renders complete with message input and send action. Caveats: empty conversation. Evidence: docs/app-screenshots/app-qedchat-2594d1bf5.png |
 | NLWeer | 🟢 | 1291 | renders live precipitation map of the Netherlands with rainfall markers (10.0/10.5/8.6mm) — real weather data. Evidence: docs/app-screenshots/app-nlweer-6a4ac701d.png |
 | BlueGate | 🟢 | 1292 | renders device key with copy action — complete single-purpose utility. Evidence: docs/app-screenshots/app-bluegate-b1645c8b9.png |
+| 4PDA Plus | 🟢 | 1293 | forum client renders real image content past nav-host fix. Caveats: content partial; login-dependent sections unverified. Evidence: docs/app-screenshots/app-4pdaplus-33c64677c.png |
+| Password Generator (wbftw) | 🟢 | 1294 | renders length slider, character class toggles and a real generated password output. Evidence: docs/app-screenshots/app-passwordgeneratorwbf-94476e782.png |
+| Platypush | 🟢 | 1295 | service scanner renders complete empty scan state. Caveats: no services on network. Evidence: docs/app-screenshots/app-platypush-af429f5b2.png |
+| Auth Token | 🟢 | 1296 | renders empty token list state — complete shell. Caveats: empty state. Evidence: docs/app-screenshots/app-authtoken-649e0bc02.png |
+| SOS Flashlight | 🟢 | 1297 | renders power toggle control — complete single-purpose utility. Evidence: docs/app-screenshots/app-sosflashlight-afd3a34f0.png |
