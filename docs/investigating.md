@@ -79620,3 +79620,18 @@ stack of (a) data-loading never completing, (b) nav-icon paint gap, (c) possibly
 Before investing further in any one app, sample several windowed-clean apps for their
 dominant defect — the census lane (compose vs nav vs loading vs paint) decides where the
 123-app prize actually sits. Parked here; wave-count lanes take priority.
+
+## cont.10544s — webclick lane proven: WebView-wizard input wall is OPEN
+
+hkTransport's welcome screen (language picker) rendered but never responded to
+tryview needles (`tapview "ENGLISH" -> None` — not in the host mirror tree) nor to
+coordinate taps — the WebView-input wall that parked the hybrid-app lane as
+"structural". The `webclick` input-script primitive (resolves visible text INSIDE
+the WKWebView page and clicks via javascript) hit immediately:
+`webclick "ENGLISH" fired hit=true` and the app advanced to its fully-rendered
+main screen (bus route search, keypad toggle, MTR/Minibus/Tram bottom nav).
+
+Implication: hybrid/WebView-heavy apps are no longer input-blocked. The overnight
+grind script now interleaves a webclick needle vocabulary alongside tryview and
+early swipes. Counting note: hkTransport itself was already counted (dup-name at
+insert), so the lane value is forward-looking.
