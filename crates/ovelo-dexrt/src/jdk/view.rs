@@ -19259,9 +19259,11 @@ pub fn pre_drive_activity_state(vm: &mut Vm, activity: u32) {
     // late. Fire ordinal 0 (ON_CREATE is the first-declared constant of
     // Lifecycle.Event) exactly once per registry.
     if let Some((registry, method, constants)) = find_lifecycle_registry_structural(vm, activity) {
-        let guard = u32::MAX - 7065;
-        if crate::jdk::pseudo_get(vm, registry, guard).is_none() {
-            crate::jdk::pseudo_set(vm, registry, guard, V::I32(1));
+        // Repeat firing is safe: androidx moveToState no-ops when the
+        // target state equals the current state, and re-firing covers
+        // observers that register after earlier fires (the fragment
+        // manager's attachController ordering).
+        {
             let create_ev = constants
                 .iter()
                 .find(|(n, _)| n.as_str() == "ON_CREATE")
@@ -19289,6 +19291,8 @@ pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
     if crate::hotflags().no_dyndrive {
         return;
     }
+    // (cont.10545j experiment: cadence re-firing ON_CREATE measured zero
+    // benefit on aisleron — reverted; the ordering-miss theory is dead.)
     // The scan walks manager/store object graphs — far too expensive
     // for every frame. Fragments appear in bursts during navigation, so
     // a 30-frame cadence catches them within half a second of commit.
