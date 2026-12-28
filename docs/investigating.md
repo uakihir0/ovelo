@@ -80160,3 +80160,32 @@ come from the dex solver — the LP-materialization gap (constraints failing to
 materialize in dex heap) is the real root there and remains the open
 structural lane. The floor still lands the non-CL half of the family
 (LinearLayout/RelativeLayout trees where frames follow measurements).
+
+## cont.10545y — requestLayout dex-fallthrough (dirty-hierarchy arming) + audionote measure chain evidence
+
+Root hypothesis confirmed partially: androidx ConstraintLayout (both 1.1.3 and
+2.1.4, verified against google maven artifacts) overrides requestLayout() to
+arm mDirtyHierarchy. ovelo's host intercept consumed requestLayout entirely, so
+the dex override NEVER executed — the solver stayed clean forever. Fix: the
+chain walk in mark_layout_requested now invokes dex requestLayout overrides
+once per chain view (recursion guard P_RL_DEX makes the override's super-call
+re-entry a no-op since the host walk already propagates). Verified firing:
+audionote CL instances resolve requestLayout -> Ok(Some) and the dex runs.
+
+Post-fix evidence chain (audionote):
+1. ConstraintLayout$Measurer.measure DOES drive leaf measures — the solver
+   runs; MaterialTextViews receive specs AT_MOST 411x843 from it.
+2. measure-time text IS populated (text="Hi there,") — earlier text="" was a
+   debug-print artifact reading P_TEXT only instead of the resolved chain.
+3. Title LP is wrap_content x wrap_content constrained to parent top-start.
+   Measured width 80px; draw wraps because the real shaped width is wider
+   (draw tw implies full-width ~95+; lines break "Hi"/"there,").
+4. The overlap therefore reduces to measure-vs-draw width divergence, NOT
+   solver misframes: the frame is the measured width for a wrap_content leaf.
+5. Rendered content otherwise improved substantially post-fix (full screen:
+   illustration, empty-list text, mic FAB all present).
+
+Open: why measure width (real font advances via char_advances at eff weight)
+underestimates the draw-side shaped width by ~15-20% for this title. Suspects:
+weight resolution mismatch (programmatic typeface), faux-bold widening on
+draw only, or custom fontFamily resource resolution diverging between lanes.

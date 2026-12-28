@@ -490,6 +490,11 @@ pub(crate) const P_LAYOUT_REQ: u32 = 0xFFFD_FFEA;
 /// drive; real content arriving later re-triggers through dex-side
 /// `requestLayout` dirtying as usual.
 const P_ZERO_REDRIVES: u32 = 0xFFFD_FFC1;
+/// Reentrancy guard for the dex requestLayout fallthrough: while the host
+/// chain walk drives a dex override, the override's super.call re-enters
+/// the intercept — the guard makes the re-entry a no-op because the host
+/// walk already propagates upward (cont.10545y).
+const P_RL_DEX: u32 = 0xFFFD_FFC2;
 pub(crate) const P_LEFT: u32 = 0xFFFD_FFE9;
 pub(crate) const P_TOP: u32 = 0xFFFD_FFE8;
 pub(crate) const P_RIGHT: u32 = 0xFFFD_FFE7;
@@ -3696,6 +3701,22 @@ pub fn mark_layout_requested(vm: &mut Vm, h: u32) {
             marked = true;
         }
         vm.measure_memo.retain(|(v, _, _), _| *v != cur);
+        // AOSP requestLayout semantics for overriding subclasses: androidx
+        // ConstraintLayout overrides requestLayout to arm mDirtyHierarchy —
+        // the signal that makes its solver re-run and re-measure children on
+        // the next pass. The host intercept consumes the originating call,
+        // so without this fallthrough the dex override NEVER executes: the
+        // solver stays clean forever, leaves are never re-measured after
+        // their initial (often pre-text) measure, and wrap_content text
+        // frames freeze at empty-content widths — the audionote overlap
+        // family (cont.10545y). Drive the dex override once per chain view;
+        // the guard makes its super.requestLayout re-entry a no-op since
+        // this walk already performs the upward propagation.
+        if pint(vm, cur, P_RL_DEX) == 0 && vm.has_dex_virtual(cur, "requestLayout", &[]) {
+            pseudo_set(vm, cur, P_RL_DEX, V::I32(1));
+            let _ = vm.call_virtual(cur, "requestLayout", &[]);
+            pseudo_set(vm, cur, P_RL_DEX, V::I32(0));
+        }
         // A dex-side requestLayout is explicit notice that the hierarchy
         // changed — the zero-scan stagnation budget (cont.9854) exists to
         // stop churn on content that will never measure, but an explicit
@@ -15290,6 +15311,12 @@ pub(crate) fn call(
             Some(Some(V::I32(v)))
         }
         "requestLayout" | "forceLayout" => {
+            if pint(vm, this, P_RL_DEX) != 0 {
+                // Re-entry from the host-driven dex fallthrough (see
+                // mark_layout_requested): the walk propagates upward
+                // itself, so the super chain consumes here.
+                return Ok(Some(None));
+            }
             if crate::hotflags().measdbg {
                 static RLQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
                 let n = RLQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -23355,6 +23382,40 @@ fn estimated_text_width_w(text: &str, ts: f32, weight: u16) -> i32 {
     sum.ceil() as i32
 }
 
+/// Measure-side width estimation must use the exact font the draw lane
+/// shapes with — including the view's custom fontFamily/typeface face.
+/// The draw side resolves `for_custom(view_text_fontkey)` (widget.rs);
+/// measuring with only the system face while drawing with the bundled
+/// face diverges the widths by the faces' advance difference, and on
+/// wrap_content frames the narrower measurement wins the frame — the
+/// draw then wraps onto lines the measured height has no room for
+/// (audionote "Hi there," overlap, cont.10545z).
+fn estimated_text_width_fk(text: &str, ts: f32, weight: u16, fontkey: u32) -> i32 {
+    if text.is_empty() {
+        return 0;
+    }
+    if fontkey == 0 {
+        return estimated_text_width_w(text, ts, weight);
+    }
+    let advances = super::gfx::bitmap_fonts(|fonts| {
+        if weight == 400 {
+            fonts.for_custom(fontkey).char_advances(text, ts)
+        } else {
+            fonts.for_weight(weight).for_custom(fontkey).char_advances(text, ts)
+        }
+    });
+    let mut sum = 0.0f32;
+    for (ci, ch) in text.chars().enumerate() {
+        let adv = advances.get(ci).copied().unwrap_or(0.0);
+        if adv > 0.0 {
+            sum += adv;
+        } else {
+            sum += em_width(ch) * 1.15 * ts;
+        }
+    }
+    sum.ceil() as i32
+}
+
 fn direct_edit_child(vm: &Vm, h: u32) -> Option<u32> {
     // Material's TextInputLayout wraps the edit field in an inner
     // FrameLayout — a direct-child scan misses it entirely and the
@@ -23471,12 +23532,13 @@ pub(crate) fn text_multiline_upfloor(vm: &mut Vm, this: u32) {
     // words; word-level simulation is what the draw lane effectively
     // does.
     let ew = view_eff_text_weight(vm, this);
-    let space_w = estimated_text_width_w(" ", ts, ew).max(1);
+    let fk = view_text_fontkey(vm, this);
+    let space_w = estimated_text_width_fk(" ", ts, ew, fk).max(1);
     let mut lines = 1i32;
     let mut cur = 0i32;
     let mut any_wrap = false;
     for word in text.split_whitespace() {
-        let ww = estimated_text_width_w(word, ts, ew);
+        let ww = estimated_text_width_fk(word, ts, ew, fk);
         let need = if cur == 0 { ww } else { cur + space_w + ww };
         // wrap_content-measured leaves pin avail to exactly the content
         // width — the trailing word then reads as a borderline overflow
@@ -23557,9 +23619,10 @@ pub(crate) fn text_width_floor(vm: &mut Vm, this: u32, wspec: i32) {
     }
     let ts = view_text_size(vm, this);
     let ew = view_eff_text_weight(vm, this);
+    let fk = view_text_fontkey(vm, this);
     let widest = text
         .split('\n')
-        .map(|p| estimated_text_width_w(p, ts, ew))
+        .map(|p| estimated_text_width_fk(p, ts, ew, fk))
         .max()
         .unwrap_or(0);
     if widest == 0 {
@@ -24399,9 +24462,10 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
             // reserves two line heights even without a width constraint.
             let paragraphs: Vec<&str> = text_to_measure.split('\n').collect();
             let ew = view_eff_text_weight(vm, this);
+            let fk = view_text_fontkey(vm, this);
             let widths: Vec<i32> = paragraphs
                 .iter()
-                .map(|p| estimated_text_width_w(p, ts, ew))
+                .map(|p| estimated_text_width_fk(p, ts, ew, fk))
                 .collect();
             let real_w = widths.iter().copied().max().unwrap_or(0);
             // REVERTED (cont.6594): the compound-icon width addition was
@@ -24502,10 +24566,10 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
             let cd2 = class_of(vm, V::Ref(this));
             if cd2.contains("TextView") {
                 let ts = view_text_size(vm, this);
-                let txt = pseudo_get(vm, this, P_TEXT)
-                    .and_then(|v| text_value_string(vm, v))
-                    .unwrap_or_default();
-                eprintln!("[mcdbg] resolve h{this} pw={pw:#x} desired_w={desired_w} -> {resolved_w} ts={ts} text={:?}", &txt[..txt.len().min(24)]);
+                let ew_dbg = view_eff_text_weight(vm, this);
+                let w400 = estimated_text_width_w(&text, ts, 400);
+                let w700 = estimated_text_width_w(&text, ts, 700);
+                eprintln!("[mcdbg] resolve h{this} pw={pw:#x} desired_w={desired_w} -> {resolved_w} ts={ts} cw={cw} pad_w={pad_w} ew={ew_dbg} w400={w400} w700={w700} text={:?}", &text[..text.len().min(24)]);
             }
         }
         pseudo_set(
