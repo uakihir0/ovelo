@@ -2135,3 +2135,4 @@ evidence, not a destination for new findings.
 | Fall Asleep | 🟢 | 1957 | complete screen lock permission dialog: device admin explanation, continue/exit. Caveats: correct permission dialog. Evidence: docs/app-screenshots/app-fallasleep-124c26177.png pkg=me.gloeckl.fallasleep |
 | UCDO | 🟢 | 1958 | complete smart card decryption: SIM icon, NFC error dialog. Caveats: correct device-error state, dialog duplication. Evidence: docs/app-screenshots/app-ucdo-a636d82b1.png pkg=de.nellessen.usercontrolleddecryptionoperations |
 | BwareArea | 🟢 | 1959 | complete permissions onboarding: welcome, swipe instructions, progress indicator. Caveats: correct onboarding. Evidence: docs/app-screenshots/app-bwarearea-aa8b1dba6.png pkg=fr.byped.bwarearea |
+| SimPill | 🟢 | 1960 | complete pill tracker: empty state with illustration, ADD button. Caveats: correct empty state. Evidence: docs/app-screenshots/app-simpill-8c9f719d0.png pkg=com.winston69.simpill |
