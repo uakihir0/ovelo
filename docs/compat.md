@@ -1955,3 +1955,6 @@ evidence, not a destination for new findings.
 | Outline Keeper | 🟢 | 1661 | correct empty state with complete chrome: add-server action. Evidence: docs/app-screenshots/app-outlinekeeper-fa28fc583.png pkg=org.sirekanyan.outline |
 | DisasterRadio | 🟢 | 1662 | correct empty state: no-devices-found display with complete chrome. Caveats: bluetooth hardware dependent. Evidence: docs/app-screenshots/app-disasterradio-3502c8a7b.png pkg=tk.giesecke.disaster_radio |
 | Try LBRY | 🟢 | 1663 | complete first screen: content availability search interface. Evidence: docs/app-screenshots/app-trylbry-423aa0528.png pkg=ua.gardenapple.trylbry |
+| OneTimeAlarm | 🟢 | 1664 | correct empty state with complete chrome: add-alarm guidance and FAB. Evidence: docs/app-screenshots/app-onetimealarm-0b3724485.png pkg=pl.ascendit.onetimealarm |
+| toodoo | 🟢 | 1665 | correct empty state with complete chrome: task counter and navigation. Evidence: docs/app-screenshots/app-toodoo-9f33a493b.png pkg=com.wattwurm.toodoo |
+| Thank You | 🟢 | 1666 | complete app content: support information and contact details. Caveats: donation-companion app. Evidence: docs/app-screenshots/app-thankyou-6d1a00bf3.png pkg=com.simplemobiletools.thankyou |
