@@ -1594,6 +1594,10 @@ pub(crate) fn install(vm: &mut Vm) {
     for sig in [
         "(Lcoil3/request/ImageRequest;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;",
         "(Lcoil3/request/ImageRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;",
+        // R8 full-mode rewrites the Continuation interface to its concrete
+        // implementation class in method signatures — match that form too.
+        "(Lcoil3/request/ImageRequest;ILkotlin/coroutines/jvm/internal/ContinuationImpl;)Ljava/lang/Object;",
+        "(Lcoil3/request/ImageRequest;Lkotlin/coroutines/jvm/internal/ContinuationImpl;)Ljava/lang/Object;",
     ] {
         let ok = vm.register_host(
             "Lcoil3/RealImageLoader;",
@@ -1608,16 +1612,23 @@ pub(crate) fn install(vm: &mut Vm) {
     // Coil3's suspend pipeline parks on a dispatcher we never resume —
     // the host bridge fetches `request.data` straight to the target's
     // ImageView instead (`drain_coil` delivers).
-    let ok = vm.register_host(
-        "Lcoil3/RealImageLoader;",
-        "enqueue",
+    let enqueue_cb = std::rc::Rc::new(std::cell::RefCell::new(|vm: &mut Vm, a: &[V]| {
+        coil_enqueue(vm, a)
+    }));
+    for sig in [
         "(Lcoil3/request/ImageRequest;)Lcoil3/request/Disposable;",
-        std::rc::Rc::new(std::cell::RefCell::new(|vm: &mut Vm, a: &[V]| {
-            coil_enqueue(vm, a)
-        })),
-    );
-    if httpdbg() {
-        eprintln!("[http] registered coil3 enqueue={ok:?}");
+        // R8 strips the return type to void in bridge/override methods.
+        "(Lcoil3/request/ImageRequest;)V",
+    ] {
+        let ok = vm.register_host(
+            "Lcoil3/RealImageLoader;",
+            "enqueue",
+            sig,
+            enqueue_cb.clone(),
+        );
+        if httpdbg() {
+            eprintln!("[http] registered coil3 enqueue {sig}={ok:?}");
+        }
     }
     let ok = vm.register_host(
         "Lorg/fdroid/download/coil/DownloadRequestFetcher;",
