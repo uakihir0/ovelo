@@ -2066,3 +2066,5 @@ evidence, not a destination for new findings.
 | Weather Forecast | 🟢 | 1888 | complete weather app: dark theme, weather icon, Add/Import/Configure buttons. Caveats: correct empty state. Evidence: docs/app-screenshots/app-weatherforecast-cb70aca12.png pkg=uk.org.boddie.android.weatherforecast |
 | JelloDog Chat | 🟢 | 1889 | complete chat login: branding, email/password inputs, passkey/verification options. Caveats: correct initial login. Evidence: docs/app-screenshots/app-jellodogchat-d64f41eb6.png pkg=com.jellodog.chat |
 | JSLab | 🟢 | 1890 | complete JavaScript lab: computed output, input field — correct REPL state. Evidence: docs/app-screenshots/app-jslab-9ad9c24c0.png pkg=eu.dfdx.jslab |
+| Vector Camera | 🟢 | 1891 | complete camera app: settings, camera switch, HDR, gallery, flash, timer, palette controls. Caveats: correct empty state — no camera. Evidence: docs/app-screenshots/app-vectorcamera-3ff4c2b93.png pkg=com.dozingcatsoftware.vectorcamera |
+| Txori | 🟢 | 1892 | complete dark note editor: edit icon, teal accent — correct minimal state. Caveats: correct minimal state. Evidence: docs/app-screenshots/app-txori-daf042c62.png pkg=com.rama.txori |
