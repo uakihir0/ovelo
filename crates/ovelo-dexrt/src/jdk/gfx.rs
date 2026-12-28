@@ -6453,6 +6453,13 @@ pub(crate) fn compose_measure_active(vm: &mut Vm, view: u32) -> bool {
 }
 
 fn guest_draw_ops_impl(vm: &mut Vm, view: u32, w: i32, h: i32, expand: bool) -> Vec<CanvasOp> {
+    if crate::dbg_flag("OVELO_CAPTUREDBG") {
+        static CAPN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let n = CAPN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if n.is_multiple_of(600) {
+            eprintln!("[capdbg] capture n{n} h{view} {} {w}x{h}", vm.dbg_class_of(view));
+        }
+    }
     // Host capture can be triggered from inside Compose's own measure
     // pass when placement updates the host view frame. Re-entering
     // dispatchDraw then violates MeasureAndLayoutDelegate's reentrancy
