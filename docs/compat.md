@@ -1619,3 +1619,4 @@ evidence, not a destination for new findings.
 | Solitaire | 🟢 | 1325 | complete game menu — new game with card artwork. Evidence: docs/app-screenshots/app-solitaire-ef874033d.png pkg=org.secuso.privacyfriendlysolitaire |
 | Todo List | 🟢 | 1326 | complete task shell — all-tasks view, add-new-task actions, no-tasks empty state. Caveats: empty state. Evidence: docs/app-screenshots/app-todolist-89e508ab2.png pkg=org.secuso.privacyfriendlytodolist |
 | Yahtzee Dice Game | 🟢 | 1327 | complete dice game — dice board, round counter, roll action. Evidence: docs/app-screenshots/app-yahtzeedicegame-5919ff2ae.png pkg=org.secuso.privacyfriendlyyahtzeedicer |
+| Circle to Share | 🟢 | 1328 | complete setup UI — assistant configuration guide with permission steps and toggles. Caveats: setup-instructions main UI. Evidence: docs/app-screenshots/app-circletoshare-702c56860.png pkg=eu.woshicado.circletoshare |
