@@ -203,8 +203,154 @@ fn resolve_ns(scopes: &[HashMap<String, String>], prefix: &str) -> String {
         .unwrap_or_default()
 }
 
+// Real-world XML (RSS especially) carries bare `&` in URLs and text —
+// technically ill-formed, but Android's XmlPullParser treats them as
+// literal text. quick_xml scans for `;` instead, errors out, and the
+// whole document dies at the first bare ampersand. Escape exactly the
+// ampersands that do not open a syntactically valid reference
+// (`&name;`, `&#123;`, `&#x1f;`), leaving CDATA and comments untouched.
+fn sanitize_bare_ampersands(input: &str) -> std::borrow::Cow<'_, str> {
+    let bytes = input.as_bytes();
+    if !bytes.contains(&b'&') {
+        return std::borrow::Cow::Borrowed(input);
+    }
+    #[derive(PartialEq)]
+    enum Mode {
+        Text,
+        Tag,
+        Cdata,
+        Comment,
+    }
+    let mut mode = Mode::Text;
+    let mut quote = 0u8;
+    // Build bytes (not chars): multi-byte UTF-8 sequences copy verbatim,
+    // and the only inserted bytes are ASCII `&amp;`, so the output stays
+    // valid UTF-8.
+    let mut out: Vec<u8> = Vec::with_capacity(bytes.len() + 64);
+    let mut i = 0usize;
+    let mut changed = false;
+    while i < bytes.len() {
+        let b = bytes[i];
+        match mode {
+            Mode::Cdata => {
+                out.push(b);
+                if b == b']' && bytes[i..].starts_with(b"]]>") {
+                    out.push(b']');
+                    out.push(b'>');
+                    i += 3;
+                    mode = Mode::Text;
+                    continue;
+                }
+                i += 1;
+                continue;
+            }
+            Mode::Comment => {
+                out.push(b);
+                if b == b'-' && bytes[i..].starts_with(b"-->") {
+                    out.push(b'-');
+                    out.push(b'>');
+                    i += 3;
+                    mode = Mode::Text;
+                    continue;
+                }
+                i += 1;
+                continue;
+            }
+            _ => {}
+        }
+        if mode == Mode::Text && bytes[i..].starts_with(b"<![CDATA[") {
+            out.extend_from_slice(b"<![CDATA[");
+            i += 9;
+            mode = Mode::Cdata;
+            continue;
+        }
+        if mode == Mode::Text && bytes[i..].starts_with(b"<!--") {
+            out.extend_from_slice(b"<!--");
+            i += 4;
+            mode = Mode::Comment;
+            continue;
+        }
+        if mode == Mode::Text && b == b'<' {
+            mode = Mode::Tag;
+            out.push(b'<');
+            i += 1;
+            continue;
+        }
+        if mode == Mode::Tag && b != b'&' {
+            if quote != 0 {
+                if b == quote {
+                    quote = 0;
+                }
+            } else if b == b'"' || b == b'\'' {
+                quote = b;
+            } else if b == b'>' {
+                mode = Mode::Text;
+            }
+            out.push(b);
+            i += 1;
+            continue;
+        }
+        if b != b'&' {
+            out.push(b);
+            i += 1;
+            continue;
+        }
+        // At `&` in text or tag content: a valid reference is `&name;`,
+        // `&#123;` or `&#x1f;` with nothing else in between.
+        let mut j = i + 1;
+        let valid = if j < bytes.len() && bytes[j] == b'#' {
+            j += 1;
+            let hex = j < bytes.len() && (bytes[j] == b'x' || bytes[j] == b'X');
+            if hex {
+                j += 1;
+            }
+            let start = j;
+            while j < bytes.len()
+                && if hex {
+                    bytes[j].is_ascii_hexdigit()
+                } else {
+                    bytes[j].is_ascii_digit()
+                }
+            {
+                j += 1;
+            }
+            j > start && j < bytes.len() && bytes[j] == b';'
+        } else if j < bytes.len() && (bytes[j].is_ascii_alphabetic() || bytes[j] == b'_') {
+            j += 1;
+            while j < bytes.len()
+                && (bytes[j].is_ascii_alphanumeric()
+                    || bytes[j] == b'_'
+                    || bytes[j] == b'.'
+                    || bytes[j] == b'-')
+            {
+                j += 1;
+            }
+            j < bytes.len() && bytes[j] == b';'
+        } else {
+            false
+        };
+        if valid {
+            out.push(b'&');
+        } else {
+            out.extend_from_slice(b"&amp;");
+            changed = true;
+        }
+        i += 1;
+    }
+    if changed {
+        match String::from_utf8(out) {
+            Ok(s) => std::borrow::Cow::Owned(s),
+            Err(_) => std::borrow::Cow::Borrowed(input),
+        }
+    } else {
+        std::borrow::Cow::Borrowed(input)
+    }
+}
+
 fn parse_text_xml(input: &str) -> Vec<TextXmlEvent> {
     let mut out = vec![TextXmlEvent::StartDocument];
+    let input = sanitize_bare_ampersands(input);
+    let input: &str = &input;
     let mut reader = quick_xml::Reader::from_str(input);
     reader.config_mut().trim_text(false);
     let mut scopes: Vec<HashMap<String, String>> = vec![HashMap::new()];
@@ -7140,5 +7286,67 @@ mod xpnorm_probe_tests {
             Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).unwrap_or_default(), "a b", "collapse and trim"),
             other => panic!("normalize-space unresolved — non-vacuous: {}", other.is_err()),
         }
+    }
+}
+
+#[cfg(test)]
+mod bare_amp_tests {
+    use super::*;
+
+    #[test]
+    fn bare_ampersand_in_text_is_escaped() {
+        let out = sanitize_bare_ampersands("<a>fish & chips</a>");
+        assert_eq!(out, "<a>fish &amp; chips</a>");
+    }
+
+    #[test]
+    fn valid_entities_untouched() {
+        let out = sanitize_bare_ampersands("<a>&amp;&#039;&#x27;&nbsp;</a>");
+        assert_eq!(out, "<a>&amp;&#039;&#x27;&nbsp;</a>");
+    }
+
+    #[test]
+    fn cdata_not_touched() {
+        let out = sanitize_bare_ampersands("<a><![CDATA[fish & chips]]></a>");
+        assert_eq!(out, "<a><![CDATA[fish & chips]]></a>");
+    }
+
+    #[test]
+    fn comment_not_touched() {
+        let out = sanitize_bare_ampersands("<a><!-- fish & chips --></a>");
+        assert_eq!(out, "<a><!-- fish & chips --></a>");
+    }
+
+    #[test]
+    fn bare_amp_in_attribute_escaped() {
+        let out = sanitize_bare_ampersands("<a href=\"x?a=1&b=2\">t</a>");
+        assert_eq!(out, "<a href=\"x?a=1&amp;b=2\">t</a>");
+    }
+
+    #[test]
+    fn entity_in_attribute_untouched() {
+        let out = sanitize_bare_ampersands("<a href=\"x?a=1&amp;b=2\">t</a>");
+        assert_eq!(out, "<a href=\"x?a=1&amp;b=2\">t</a>");
+    }
+
+    #[test]
+    fn utf8_preserved() {
+        let out = sanitize_bare_ampersands("<a>日本語 & 中文</a>");
+        assert_eq!(out, "<a>日本語 &amp; 中文</a>");
+    }
+
+    #[test]
+    fn lequipe_style_url_escaped() {
+        let out = sanitize_bare_ampersands("<link>http://x/?a=1&box=103#at_medium=RSS_feeds</link>");
+        assert_eq!(out, "<link>http://x/?a=1&amp;box=103#at_medium=RSS_feeds</link>");
+    }
+
+    #[test]
+    fn real_feed_parses_to_eof() {
+        let text = std::fs::read_to_string("/tmp/lequipe.xml").expect("reference feed");
+        let events = parse_text_xml(&text);
+        let malformed = events.iter().any(|e| matches!(e, TextXmlEvent::Malformed { .. }));
+        assert!(!malformed, "feed must parse cleanly");
+        assert!(events.len() > 1000, "events={}", events.len());
     }
 }

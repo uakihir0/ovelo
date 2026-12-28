@@ -8,6 +8,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+quick-xml = "0.41"
 libc = "0.2"
 memmap2 = "0.9.12"
 hashbrown = "0.15"
