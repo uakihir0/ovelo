@@ -1771,3 +1771,14 @@ evidence, not a destination for new findings.
 | Oblivion | 🟢 | 1477 | complete secure-wipe UI with key rows and wipe controls rendered. Evidence: docs/app-screenshots/app-oblivion-5cb4507ef.png pkg=net.oblivion.wipe |
 | SFTP Documents Provider | 🟢 | 1478 | complete sftp UI: browse files/generate keypair/import certificate buttons rendered. Caveats: very simple app. Evidence: docs/app-screenshots/app-sftpdocumentsprovide-1fffec627.png pkg=lu.knaff.alain.saf_sftp |
 | Boilr | 🟢 | 1479 | complete alarm list UI with entries rendered dark theme. Evidence: docs/app-screenshots/app-boilr-ecb2d6dc3.png pkg=mobi.boilr.boilr |
+| Send Reduced Lite | 🟢 | 1480 | complete settings UI with quality/format checkboxes and options rendered. Evidence: docs/app-screenshots/app-sendreducedlite-4d7178332.png pkg=mobi.omegacentauri.SendReduced |
+| PinPoi | 🟢 | 1481 | complete POI form: longitude/name/category fields, checkboxes, slider rendered. Evidence: docs/app-screenshots/app-pinpoi-cb5e40b2e.png pkg=io.github.fvasco.pinpoi |
+| Revolution IRC | 🟢 | 1482 | IRC client correct empty state with complete chrome and FAB. Caveats: empty state. Evidence: docs/app-screenshots/app-revolutionirc-c0cf23fc8.png pkg=io.mrarm.irc |
+| Blitz | 🟢 | 1483 | chess clock fully rendered with dual timers. Evidence: docs/app-screenshots/app-blitz-6055ebb84.png pkg=net.leodesouza.blitz |
+| Stratum 0 Widget | 🟢 | 1484 | real space status data: opened-by/date rows plus action buttons rendered. Evidence: docs/app-screenshots/app-stratum0widget-19eee409d.png pkg=horse.amazin.my.stratum0.statuswidget |
+| Android CUPS Print | 🟢 | 1485 | CUPS print manual-printer instructions fully rendered. Caveats: very simple app. Evidence: docs/app-screenshots/app-androidcupsprint-7148737b3.png pkg=io.github.benoitduffez.cupsprint |
+| Always On Clock | 🟢 | 1486 | clock face rendered with correct current date and time. Caveats: very simple app. Evidence: docs/app-screenshots/app-alwaysonclock-4047fced8.png pkg=io.github.aoc_normal |
+| Wyoming Android TTS | 🟢 | 1487 | TTS service control UI with start/stop service buttons rendered. Evidence: docs/app-screenshots/app-wyomingandroidtts-ba9b3a24d.png pkg=home.wyoming_android_tts.indigane |
+| OpenRedmine | 🟢 | 1488 | home screen correct empty state with connections/favorites sections and complete chrome. Caveats: empty state. Evidence: docs/app-screenshots/app-openredmine-debf131f7.png pkg=jp.redmine.redmineclient |
+| Halachic Prayer Times | 🟢 | 1489 | halachic times list fully rendered with real zmanim times for the date. Evidence: docs/app-screenshots/app-halachicprayertimes-659a3c952.png pkg=net.sf.times |
+| MasterClock Complete | 🟢 | 1490 | game clock fully rendered: dual timers plus play/pause controls. Evidence: docs/app-screenshots/app-masterclockcomplete-b8c26f75a.png pkg=io.github.usernamealreadytakensht.masterclock.app.complete |

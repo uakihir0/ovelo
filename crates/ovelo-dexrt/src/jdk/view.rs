@@ -19404,7 +19404,7 @@ fn call_virtual_or_sig(
     params: &[&str],
     ret: &str,
     args: &[V],
-) -> Result<Option<V>> {
+) -> ovelo_error::Result<Option<V>> {
     let r = vm.call_virtual(obj, name, args);
     if r.is_ok() {
         return r;
