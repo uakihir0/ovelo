@@ -2116,3 +2116,4 @@ evidence, not a destination for new findings.
 | IITC Mobile | 🟢 | 1938 | complete IITC splash: hexagonal logo, branding, dark theme. Caveats: correct splash/loading state. Evidence: docs/app-screenshots/app-iitcmobile-f24627d34.png pkg=org.exarhteam.iitc_mobile |
 | No meu bairro | 🟢 | 1939 | correct network error state: server hostname not found, loading screen. Caveats: correct network error — no server reachable. Evidence: docs/app-screenshots/app-nomeubairro-0dfcc8c16.png pkg=com.in.my.district |
 | Nitter | 🟢 | 1940 | complete Nitter status page: legal update, contact info, real web content. Caveats: correct WebView render. Evidence: docs/app-screenshots/app-nitter-53f3391ec.png pkg=com.plexer0.nitter |
+| Always On Display | 🟢 | 1941 | complete AOD setup: display-over-apps permission, Skip/Continue. Caveats: correct permission onboarding. Evidence: docs/app-screenshots/app-alwaysondisplay-d6f0b68bf.png pkg=io.github.domi04151309.alwayson |
