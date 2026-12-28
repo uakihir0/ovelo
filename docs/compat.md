@@ -2138,3 +2138,4 @@ evidence, not a destination for new findings.
 | SimPill | 🟢 | 1960 | complete pill tracker: empty state with illustration, ADD button. Caveats: correct empty state. Evidence: docs/app-screenshots/app-simpill-8c9f719d0.png pkg=com.winston69.simpill |
 | Quick Draw Everywhere | 🟢 | 1961 | complete drawing overlay: permission buttons for overlay/storage. Caveats: correct permission setup. Evidence: docs/app-screenshots/app-quickdraweverywhere-ffac9de8f.png pkg=com.tomer.draw |
 | Pile | 🟢 | 1962 | complete document management onboarding: welcome, description, Skip/Next. Caveats: correct onboarding, image placeholder not loading. Evidence: docs/app-screenshots/app-pile-e83018455.png pkg=es.pile |
+| SkyTube | 🟢 | 1963 | complete SkyTube: update notification, Google certification dialog. Caveats: correct update dialog, content behind not yet loaded. Evidence: docs/app-screenshots/app-skytube-27f6ae127.png pkg=free.rm.skytube.oss |
