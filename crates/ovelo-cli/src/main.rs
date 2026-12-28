@@ -1681,6 +1681,7 @@ fn drain_pending_activity(
                 if let Err(e) = vm.call_virtual(h2, "attachBaseContext", &[appv]) {
                     println!("activity attachBaseContext failed: {e}");
                 }
+
                 // Stamp the resolved theme on the activity context —
                 // TypedArray resolution reads the receiver's P_THEME_ID
                 // before falling back to the global, and launch-time
@@ -2895,6 +2896,7 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                         ) {
                             println!("activity attachBaseContext failed: {e}");
                         }
+
                         // First-launcher path bypasses drain's per-activity
                         // resolution — stamp the boot-time theme here too.
                         let boot_theme = v.theme_id;

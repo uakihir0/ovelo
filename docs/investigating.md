@@ -79748,3 +79748,24 @@ on real Android, restored-state must be complete before onCreate entry;
 the dex's own performRestore is never traced in a clean run, so the
 restore must normally happen at attach time through a path ovelo does
 not yet drive.
+
+cont.10545e — savedstate ordering: the double-restore paradox
+=============================================================
+Attach-time pre-drive experiment (restored=true before onCreate): the dex
+super chain then provably invokes ii3.S0(performRestore) from ze0.onCreate
+← fm.onCreate ← MainActivity.onCreate and dies on "already restored".
+Combined with the clean-run evidence (consume crashes because restored is
+false), the ordering constraints are contradictory under every simple
+theory:
+  - if the lazy consume is pre-super (Koin resolution IS at pc23, before
+    invoke-super at pc31 — methdump proof) and restore is inside super,
+    real Android would crash identically. Since it does not, either the
+    consume does not execute on real Android (lazy access genuinely
+    post-super — meaning the pre-super Koin resolution does not touch the
+    SavedState path there but does in ovelo), or the dex's performRestore
+    silently never completes in ovelo's clean run while completing in the
+    pre-driven run.
+NEXT TOOL NEEDED: an invoke-entry tracer that logs (method, pc, receiver)
+for y0/S0/performRestore-shaped entries without coverage gaps — the
+current methdbg lane misses virtual entries. Until then the lane is
+blocked; the pre-drive was reverted as strictly-no-better.
