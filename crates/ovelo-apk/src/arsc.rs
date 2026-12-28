@@ -931,6 +931,49 @@ mod tests {
 }
 
 #[cfg(test)]
+mod locale_script_config_tests {
+    /// Regression coverage for the ResTable_config localeScript fix:
+    /// `values-b+en+Shaw` is English-in-Shavian, NOT plain English —
+    /// dropping the script byte made the Shavian bucket outrank default
+    /// on en-US devices and replaced every LibreTube label with Shavian
+    /// glyphs.
+    fn cfg(lang: [u8; 2], region: [u8; 2], script: &[u8; 4], size: usize) -> Vec<u8> {
+        let mut b = vec![0u8; size.max(48)];
+        b[8] = lang[0];
+        b[9] = lang[1];
+        b[10] = region[0];
+        b[11] = region[1];
+        b[36..40].copy_from_slice(script);
+        b.truncate(size.max(48));
+        b
+    }
+
+    #[test]
+    fn shavian_script_is_tagged_not_plain_english() {
+        let b = cfg(*b"en", *b"US", b"Shaw", 48);
+        let name = super::config_name(&b, 0, 48);
+        assert!(name.contains("-sShaw"), "script survives in {name}");
+        assert!(name.starts_with("en"), "language leads in {name}");
+    }
+
+    #[test]
+    fn plain_english_has_no_script_tag() {
+        let b = cfg(*b"en", *b"US", &[0; 4], 48);
+        let name = super::config_name(&b, 0, 48);
+        assert!(!name.contains("-s"), "no script tag in {name}");
+    }
+
+    #[test]
+    fn short_config_without_script_extension_reads_clean() {
+        // Pre-extension configs (size < 40) have no script field at
+        // all — must not read past the declared size into garbage.
+        let b = cfg(*b"en", *b"US", b"Shaw", 48);
+        let name = super::config_name(&b, 0, 36);
+        assert!(!name.contains("-s"), "size-gated in {name}");
+    }
+}
+
+#[cfg(test)]
 mod cesu8_decode_tests {
     /// Regression coverage for the CESU-8 lenient decode (cont.10543e
     /// era): aapt2 writes astral-plane characters into UTF-8 string
