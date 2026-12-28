@@ -1601,3 +1601,4 @@ evidence, not a destination for new findings.
 | Microphone | 🟢 | 1307 | complete utility — mic control with input/output/mode dropdowns. Evidence: docs/app-screenshots/app-microphone-562f011c0.png pkg=net.bitplane.android.microphone |
 | Duress | 🟢 | 1308 | complete single-purpose utility — BROADCAST/WIPE/TEST panic actions. Evidence: docs/app-screenshots/app-duress-6b6d5f537.png pkg=me.lucky.duress |
 | DroidFish | 🟢 | 1309 | chess engine menu fully renders — engine strength, board edit, opening book, engine management, settings. Evidence: docs/app-screenshots/app-droidfish-e8638f602.png pkg=org.petero.droidfish |
+| Deadman | 🟢 | 1310 | complete deadman-switch utility — stopped state, deadline configuration with day/hour/minute pickers, bottom nav. Evidence: docs/app-screenshots/app-deadman-4fbfe0dc4.png pkg=com.javimetallab.deadmanshot |
