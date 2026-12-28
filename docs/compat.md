@@ -1604,3 +1604,6 @@ evidence, not a destination for new findings.
 | Deadman | 🟢 | 1310 | complete deadman-switch utility — stopped state, deadline configuration with day/hour/minute pickers, bottom nav. Evidence: docs/app-screenshots/app-deadman-4fbfe0dc4.png pkg=com.javimetallab.deadmanshot |
 | BatteryBot | 🟢 | 1311 | live battery telemetry — 100% charge, charging-since timer, 86F temperature, health, 5.0V. Evidence: docs/app-screenshots/app-batterybot-2f422ab7a.png pkg=com.darshancomputing.BatteryIndicator |
 | Nheengatu | 🟢 | 1312 | nheengatu dictionary renders real word list content. Evidence: docs/app-screenshots/app-nheengatu-df588a8cb.png pkg=simbio.se.nheengare |
+| SimpleHIIT | 🟢 | 1313 | complete shell — no-user empty state with settings guidance and open-settings action. Caveats: empty state. Evidence: docs/app-screenshots/app-simplehiit-2fc52f332.png pkg=fr.shiningcat.simplehiit |
+| Tjoeke | 🟢 | 1314 | transit app renders stop selection with real Amsterdam stop names. Evidence: docs/app-screenshots/app-tjoeke-518a11cad.png pkg=nl.tjoeke.android |
+| Webmon | 🟢 | 1315 | web monitoring list renders with per-entry status icons. Evidence: docs/app-screenshots/app-webmon-27f17173f.png pkg=ooo.akito.webmon |
