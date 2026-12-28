@@ -2154,3 +2154,5 @@ evidence, not a destination for new findings.
 | Discord Timestamp Inserter | 🟢 | 1976 | complete timestamp tool: enable input method toggle. Caveats: correct initial setup. Evidence: docs/app-screenshots/app-discordtimestampinse-86a56afdc.png pkg=org.quicksc0p3r.discordtimestamp |
 | Tridenta | 🟢 | 1977 | complete Trentino transit: data source notice, disclaimer, accept. Caveats: correct initial disclaimer. Evidence: docs/app-screenshots/app-tridenta-cc9184851.png pkg=org.stypox.tridenta |
 | SafeKey Authenticator | 🟢 | 1978 | complete authenticator: unofficial build warning, exit/continue. Caveats: correct security warning. Evidence: docs/app-screenshots/app-safekeyauthenticator-75955e06c.png pkg=com.safekey.authenticator |
+| SavaPage Print | 🟢 | 1979 | complete print service: green header, add FAB. Caveats: correct empty state. Evidence: docs/app-screenshots/app-savapageprint-44d90235c.png pkg=org.savapage.android.print |
+| ANNO 1404 Calculator | 🟢 | 1980 | complete game calculator: blue header, info, add FAB. Caveats: correct empty state. Evidence: docs/app-screenshots/app-anno1404calculator-14fe1896d.png pkg=de.ktran.anno1404warenrechner |
