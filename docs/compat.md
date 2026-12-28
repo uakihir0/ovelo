@@ -2076,3 +2076,4 @@ evidence, not a destination for new findings.
 | log28 | 🟢 | 1898 | complete period tracker welcome: blue theme, bookmark icon, period tracking description. Caveats: correct onboarding. Evidence: docs/app-screenshots/app-log28-41d321741.png pkg=com.log28 |
 | Actualizador OpenDNS | 🟢 | 1899 | complete OpenDNS updater: orange theme, large green update button. Caveats: correct minimal state. Evidence: docs/app-screenshots/app-actualizadoropendns-587dffacb.png pkg=pc.javier.actualizadoropendns |
 | NoiseCapture | 🟢 | 1900 | complete noise measurement privacy policy: detailed text, consent checkboxes, CONTINUE. Caveats: correct consent screen. Evidence: docs/app-screenshots/app-noisecapture-d9cccaeaf.png pkg=org.noise_planet.noisecapture |
+| SuperFreezZ | 🟢 | 1901 | complete app freezer welcome: lightning bolt logo, blue theme, onboarding. Caveats: correct onboarding. Evidence: docs/app-screenshots/app-superfreezz-8c605ac14.png pkg=superfreeze.tool.android |
