@@ -80091,3 +80091,37 @@ the dex chain); whether draw uses a larger effective size. Next step:
 instrument draw-time size_px vs measure-time ts on the same view.
 The defect family blocks counting across zazentimer, audionote,
 apk.editor and likely most two-line list items store-wide.
+
+## cont.10545w — text-weight measure/draw divergence ROOT FIXED; audionote re-measure-stall documented as next structural lane
+
+**FIXED (commit e13062ca9): the zazentimer overlap family.** Measure-side width
+estimates always used the regular font face; the draw lane shapes with the
+weight-matched face (`for_weight(eff_weight)`). Bold advances run wider, so on
+wrap_content frames decided by sub-pixel margins, draw-time text overflowed
+the measured frame and wrapped onto a second line the measured height had no
+room for — the title-overlaps-subtitle family. Decisive instrumentation:
+`[mcdbg] resolve` now prints ts+text, `[wrapdbg]` (widget.rs draw path) prints
+ts/sw/avail/lines. zazen evidence: measure ts=16 desired_w=123, draw ts=16
+avail=123 lines=2 — same size, different widths — font face mismatch proved.
+Fix: `estimated_text_width_w` takes the effective weight
+(`view_eff_text_weight`: fontWeight/fontFamily/textStyle-bold chain, same as
+the extraction lane) and both the leaf-measure width estimates and the
+word-wrap upfloor use weight-aware advances. Verified: desired_w 123→124,
+wrapdbg silent, zazentimer/apk.editor overlap gone visually. Tests 3985/0.
+
+**OPEN — audionote sub-family: programmatic-setText re-measure stall inside
+ConstraintLayout.** Evidence chain: title measured ONCE with text=""
+(desired_w=80 = padding/min-width only), resolve never fires again despite
+requestLayout chains correctly propagating to the root (hops=8 top=h1757).
+speccomp for the top CL child fires twice (a second pass starts) but leaf
+measures never re-run. NOT the memo (OVELO_NO_MEAS_MEMO=1 → identical
+render). The draw side wraps at the frozen narrow width: "Hi there," ts=21.6
+sw=80 avail=80 lines=2 — a wrap_content title frozen at its empty-text
+measurement. Hypothesis space: (a) the CL measure lane (dex onMeasure or
+host fallback) skips children that already carry nonzero measured dims, so
+the post-setText pass never re-measures leaves; (b) measure cache_hit path
+(same spec pair re-offered) serves the stale measurement — note the spec
+reset to i32::MIN in mark_layout_requested only helps if the re-measure is
+actually attempted. This affects any app setting text programmatically in
+constraint-layout trees — likely a wide family. Needs dedicated measure-
+engine work; do not bandaid.
