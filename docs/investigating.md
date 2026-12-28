@@ -80009,3 +80009,23 @@ Two more walls of the obfuscated family fell in sequence on whatsopen:
 Also: the earlier "no lazy getter exists" finding — kotlin fragment controller backing fields have NO 0-param method returning the controller type in this dex; materialization is a no-op here and the instance-driven path is what actually fires.
 
 Remaining lane for whatsopen: content area blank — package-scan data loading, the potdroid-type layer.
+
+## cont.10545s — match_parent margin fill: the width-fidelity root fix
+
+The width/measure "dual-authority war" resolved to a single arithmetic
+defect: `group_layout_fallback` (the sole layout authority for
+host-skeleton LinearLayout-family containers) expanded match_parent
+children to the parent's inner width WITHOUT subtracting the child's
+own margins. AOSP semantics: match_parent = parent-inner minus the
+child's margins, in both dimensions. aisleron's 16dp-margin cards
+extended to x=427 inside a 411-wide window (right edge outside the
+window), and every nested container inherited the overshoot — text
+clipped mid-glyph at the card's right edge, exactly the user's
+"layout is badly broken" observation. The FRAMEBT alternation
+(116,16,395,67 <-> 116,16,527,67) was the fallback overwriting
+correct dex-computed frames with margin-blind ones; once the fallback
+math is correct both authorities converge. Fix: subtract ml+mr / mt+mb
+in the width/height fill enforcement. Verified visually on aisleron
+(cards fit with correct margins, text wraps inside cards) and catima
+(unchanged). Tests 3985/0. Counts: Unexpected Keyboard (complete setup
+main screen), Metric Time (1783-1784).
