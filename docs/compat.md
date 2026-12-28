@@ -1676,3 +1676,4 @@ evidence, not a destination for new findings.
 | WP/VPN Switcher | 🟢 | 1382 | complete settings UI — monitoring toggles, mode dropdowns, app list and advanced sections. Evidence: docs/app-screenshots/app-wpvpnswitcher-dcc4b3a3b.png pkg=io.github.snood21.workprofilevpnswitcher |
 | OneBox | 🟢 | 1383 | tool-collection grid fully rendered with bottom navigation. Caveats: some tool thumbnails render black. Evidence: docs/app-screenshots/app-onebox-c8bd32935.png pkg=com.shifenmiao.app |
 | Siteswap Generator | 🟢 | 1384 | juggling siteswap generator UI fully rendered — object count, pattern input, generation mode options and controls. Caveats: minor toolbar icon overlap on title. Evidence: docs/app-screenshots/app-siteswapgenerator-078dc7ec8.png pkg=namlit.siteswapgenerator |
+| Chess Clock | 🟢 | 1385 | chess clock fully rendered — dual 10:00 faces with settings and reset controls. Evidence: docs/app-screenshots/app-chessclock-7fd6bc6d8.png pkg=com.chessclock.android |
