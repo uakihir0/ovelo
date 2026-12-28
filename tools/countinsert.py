@@ -56,7 +56,7 @@ for line in sys.stdin:
     row = f"| {d['name']} | 🟢 | {maxnum} | {ev}."
     if cav:
         row += f" Caveats: {cav}."
-    row += f" Evidence: {dst} |"
+    row += f" Evidence: {dst} pkg={d['pkg']} |"
     rows.append((row, d['name']))
     existing_names.add(norm(d['name']))
     print(f"INSERT {maxnum} {d['name']}", file=sys.stderr)
