@@ -1947,3 +1947,5 @@ evidence, not a destination for new findings.
 | OneTimeAlarm | 🟢 | 1769 | correct empty state with complete chrome: add-alarm guidance and FAB. Evidence: docs/app-screenshots/app-onetimealarm-0b3724485.png pkg=pl.ascendit.onetimealarm |
 | toodoo | 🟢 | 1770 | correct empty state with complete chrome: task counter and navigation. Evidence: docs/app-screenshots/app-toodoo-9f33a493b.png pkg=com.wattwurm.toodoo |
 | Thank You | 🟢 | 1771 | complete app content: support information and contact details. Caveats: donation-companion app. Evidence: docs/app-screenshots/app-thankyou-6d1a00bf3.png pkg=com.simplemobiletools.thankyou |
+| Alertly | 🟢 | 1772 | complete app-picker list with icons, checkboxes, action bar and FAB on first screen. Evidence: docs/app-screenshots/app-alertly-135d4129c.png pkg=com.example.notificationalerter |
+| OpenDrummer | 🟢 | 1773 | teal action bar with correct empty-state prompt on first run. Caveats: empty state only. Evidence: docs/app-screenshots/app-opendrummer-d9b7be899.png pkg=agrigolo.opendrummer |
