@@ -2139,3 +2139,4 @@ evidence, not a destination for new findings.
 | Quick Draw Everywhere | 🟢 | 1961 | complete drawing overlay: permission buttons for overlay/storage. Caveats: correct permission setup. Evidence: docs/app-screenshots/app-quickdraweverywhere-ffac9de8f.png pkg=com.tomer.draw |
 | Pile | 🟢 | 1962 | complete document management onboarding: welcome, description, Skip/Next. Caveats: correct onboarding, image placeholder not loading. Evidence: docs/app-screenshots/app-pile-e83018455.png pkg=es.pile |
 | SkyTube | 🟢 | 1963 | complete SkyTube: update notification, Google certification dialog. Caveats: correct update dialog, content behind not yet loaded. Evidence: docs/app-screenshots/app-skytube-27f6ae127.png pkg=free.rm.skytube.oss |
+| And Bible | 🟢 | 1964 | complete Bible study splash: open book logo with ichthys symbol. Caveats: correct splash state. Evidence: docs/app-screenshots/app-andbible-260dd899c.png pkg=net.bible.android.activity |
