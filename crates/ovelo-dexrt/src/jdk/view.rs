@@ -19786,6 +19786,12 @@ fn drive_fragment_lifecycle(vm: &mut Vm, frag: u32, ctx: V, include_create: bool
             eprintln!("[fragdbg] dynamic frag h{frag} attach={ra:?} create={rc:?}");
         }
     }
+    // The view-lifecycle owner must exist BEFORE onCreateView runs —
+    // aisleron's WelcomeFragment accesses viewLifecycleOwner mid-inflate
+    // and throws when it is null, so no view is ever produced. The
+    // name-keyed owner path is blind under R8; the structural lane keys
+    // off the dex getter body instead.
+    let _ = ensure_view_owner_structural(vm, frag);
     let inf = inflater(vm, Some(ctx));
     let create_args = [inf, V::Ref(container), V::Ref(0)];
     // Skip re-inflation when the view already exists: the retry path
@@ -19900,6 +19906,127 @@ fn drive_fragment_lifecycle(vm: &mut Vm, frag: u32, ctx: V, include_create: bool
         }
         advance_fragment_view_lifecycle(vm, frag);
     }
+}
+
+
+/// Structural discovery of the R8-renamed view-lifecycle-owner field
+/// (cont.10545o): androidx `Fragment.getViewLifecycleOwner` survives in
+/// the merged fragment class as a no-param virtual returning the owner
+/// type, opening with iget-object of a same-typed instance field and
+/// carrying a throw path for the null case ("Can't access the Fragment
+/// View's LifecycleOwner"). Name-keyed mViewLifecycleOwner access is
+/// blind here, so the dex body itself is the oracle: decode the method,
+/// match the shape, take the field ref it reads.
+fn discover_fragment_owner_field(vm: &Vm, frag_desc: &str) -> Option<(crate::GIdx, String)> {
+    let mut cur = frag_desc.to_string();
+    for _ in 0..8 {
+        if cur.is_empty() || cur == "Ljava/lang/Object;" {
+            break;
+        }
+        if let Some(ty) = vm.type_index_of(&cur) {
+            if let Some((cg, _)) = vm.def_loc_of(ty) {
+                if let Ok(Some(cd)) = vm.class_data_of(cg) {
+                    for m in cd.virtual_methods.iter() {
+                        let g = crate::gx(crate::gd(cg), m.method_idx);
+                        if !vm.method_param_descs(g).is_empty() {
+                            continue;
+                        }
+                        let Some(ret) = vm.method_return_desc(g) else {
+                            continue;
+                        };
+                        if !ret.starts_with('L') {
+                            continue;
+                        }
+                        let Some(d) = vm.dex_of(g) else {
+                            continue;
+                        };
+                        let Ok(Some(code)) = d.code_item(m.code_off) else {
+                            continue;
+                        };
+                        let Ok(insns) = ovelo_dex::decode_all(&code.insns) else {
+                            continue;
+                        };
+                        // Shape: 4-60 insns (the trivial 2-insn simple
+                        // getter is NOT the owner getter — that one
+                        // carries the null-throw path), first insn
+                        // iget-object of a field typed exactly the return
+                        // type, an early return-object, a throw later.
+                        if insns.len() < 4 || insns.len() > 60 {
+                            continue;
+                        }
+                        let first = &insns[0];
+                        if first.opcode != 0x54 {
+                            continue;
+                        }
+                        let Some(fidx) = first.idx else {
+                            continue;
+                        };
+                        let Ok(fid) = d.field(fidx) else {
+                            continue;
+                        };
+                        let Ok(fty) = d.type_descriptor(fid.type_idx as u32) else {
+                            continue;
+                        };
+                        if fty != ret {
+                            continue;
+                        }
+                        if !insns.iter().take(4).any(|i| i.opcode == 0x11) {
+                            continue;
+                        }
+                        // The null-throw lives inside the callee (s0.q in
+                        // aisleron), not in the getter body — the
+                        // observable shape is iget immediately followed by
+                        // the null check that guards it.
+                        if !matches!(insns.get(1).map(|i| i.opcode), Some(0x38 | 0x39)) {
+                            continue;
+                        }
+                        let fg = crate::gx(crate::gd(cg), fidx);
+                        return Some((vm.canon_field(fg), ret));
+                    }
+                }
+            }
+        }
+        cur = vm.super_desc(&cur).unwrap_or_default();
+    }
+    None
+}
+
+/// Host-construct the FragmentViewLifecycleOwner for an R8-renamed
+/// fragment: instantiate the discovered merged owner class with the
+/// fragment as first ctor arg (the androidx ctor shape is
+/// (fragment, viewModelStore, savedStateRegistryController) — the ctor
+/// body is a plain field-store, so null trailing refs are inert until
+/// the savedstate/viewmodel paths actually run) and write it into the
+/// discovered field slot so the dex getter stops throwing.
+fn ensure_view_owner_structural(vm: &mut Vm, frag: u32) -> u32 {
+    const P_OWNER_STRUCT: u32 = u32::MAX - 7066;
+    if let Some(v) = pseudo_get(vm, frag, P_OWNER_STRUCT) {
+        if i32v(v) > 0 {
+            return i32v(v) as u32;
+        }
+    }
+    let fcd = class_of(vm, V::Ref(frag));
+    let Some((fkey, owner_desc)) = discover_fragment_owner_field(vm, &fcd) else {
+        if crate::hotflags().fragdbg {
+            eprintln!("[fragdbg] h{frag} owner discovery MISS in {fcd}");
+        }
+        pseudo_set(vm, frag, P_OWNER_STRUCT, V::I32(-1));
+        return 0;
+    };
+    let ownr = vm.instantiate_with(&owner_desc, &[V::Ref(frag), V::Ref(0), V::Ref(0)]);
+    if crate::hotflags().fragdbg {
+        eprintln!("[fragdbg] h{frag} owner instantiate {owner_desc} -> {:?}", ownr.is_ok());
+    }
+    let Ok(owner) = ownr else {
+        pseudo_set(vm, frag, P_OWNER_STRUCT, V::I32(-1));
+        return 0;
+    };
+    vm.write_instance_field(frag, fkey, V::Ref(owner));
+    pseudo_set(vm, frag, P_OWNER_STRUCT, V::I32(owner as i32));
+    if crate::hotflags().fragdbg {
+        eprintln!("[fragdbg] h{frag} structural owner h{owner} ({owner_desc}) written");
+    }
+    owner
 }
 
 // Construct the FragmentViewLifecycleOwner host-side when the fragment has

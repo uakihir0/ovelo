@@ -79947,3 +79947,23 @@ throws "A boolean NavType only accepts true or false values" from
 la3.c(TypedArray, Resources, I) — TypedArray boolean attr reads surface as
 neither-true-nor-false strings. Affects nav-graph inflation broadly (even
 unobfuscated apps). Next target.
+
+### cont.10545o — BREAKTHROUGH: structural view-lifecycle-owner discovery unblanked the family
+
+Root cause of the final blank layer: under R8 full-mode the fragment's
+mViewLifecycleOwner field is renamed, so the dex getViewLifecycleOwner
+(null-checked, throws deep inside onCreateView — aisleron WelcomeFragment
+died mid-inflate with "Can't access the Fragment View's LifecycleOwner")
+made view creation impossible. Name-keyed host writes were blind at three
+levels. Fix: runtime bytecode-driven discovery — walk the fragment class
+chain for a no-param virtual returning a reference type whose body opens
+with iget-object of a field typed exactly the return type, immediately
+followed by the null check (the throw itself lives in the callee — the
+0x27-in-body requirement was wrong and missed). Instantiate the merged
+owner class (ctor shape: fragment + two trailing refs, plain field-store
+body so nulls are inert) and write it into the discovered canon field.
+VERDICT: aisleron renders its full WelcomeFragment — logo, copy, four
+option cards — the first content render of the obfuscated blank family.
+Known remaining fidelity defect: cards clip at the right edge (width
+measurement). Also documented: the boolean-NavType throw is androidx
+type-inference trial parsing — normal control flow, NOT a defect.
