@@ -2166,3 +2166,5 @@ evidence, not a destination for new findings.
 | Ocelot | 🟢 | 1988 | complete XMPP client setup: user/server info, auto-connect, finish. Caveats: correct setup wizard. Evidence: docs/app-screenshots/app-ocelot-abf3cded9.png pkg=org.shirakumo.ocelot |
 | Child Monitor | 🟢 | 1989 | complete baby monitor: child/parent device mode selection. Caveats: correct mode selection. Evidence: docs/app-screenshots/app-childmonitor-e2cdd945f.png pkg=de.rochefort.childmonitor |
 | Barcode Buddy Scanner | 🟢 | 1990 | complete welcome: scan instructions, scan button, privacy policy. Caveats: correct welcome. Evidence: docs/app-screenshots/app-barcodebuddyscanner-9e6c0f3b7.png pkg=de.bulling.barcodebuddyscanner |
+| F-Droid Classic | 🟢 | 1991 | complete fdroid classic: available/installed/updates tabs. Caveats: correct initial state before repo sync. Evidence: docs/app-screenshots/app-fdroidclassic-c65d77138.png pkg=eu.bubu1.fdroidclassic |
+| Sms2Call | 🟢 | 1992 | complete sms2call: header, add button. Caveats: correct empty state. Evidence: docs/app-screenshots/app-sms2call-89b426f2b.png pkg=dev.n4n5.sms2call |
