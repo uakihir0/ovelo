@@ -1946,3 +1946,12 @@ evidence, not a destination for new findings.
 | GeoShare | 🟢 | 1652 | complete functional UI: map-link input, coordinate display, supported-maps reference. Evidence: docs/app-screenshots/app-geoshare-73d1095a2.png pkg=page.ooooo.geoshare |
 | JedenTagEinSet | 🟢 | 1653 | real podcast feed: episode entries with artist photos and dates. Evidence: docs/app-screenshots/app-jedentageinset-61cc0d50b.png pkg=org.schabi.jedentageinset |
 | Timescale | 🟢 | 1654 | geological timescale chart fully rendered with period colors and labels. Evidence: docs/app-screenshots/app-timescale-737b139a5.png pkg=org.tengel.timescale |
+| Traductor Softcatala | 🟢 | 1655 | complete translation interface: input, variant options. Evidence: docs/app-screenshots/app-traductorsoftcatala-d4ce86a56.png pkg=org.softcatala.traductor |
+| Morse | 🟢 | 1656 | complete morse conversion UI: text/morse fields with playback controls. Evidence: docs/app-screenshots/app-morse-277639627.png pkg=rocks.poopjournal.morse |
+| LiveWallpaperIt | 🟢 | 1657 | complete configuration UI: API key, sources, Muzei activation. Evidence: docs/app-screenshots/app-livewallpaperit-b0d88fd60.png pkg=rocks.tbog.livewallpaperit |
+| Bimba | 🟢 | 1658 | complete transit interface: bottom navigation with map/home/journey tabs. Evidence: docs/app-screenshots/app-bimba-6eba6de05.png pkg=xyz.apiote.bimba.czwek |
+| Friend Alert | 🟢 | 1659 | correct empty state with complete chrome: search and FAB. Evidence: docs/app-screenshots/app-friendalert-e2bd2b127.png pkg=xyz.crucitti.friendalert |
+| aNewJKU | 🟢 | 1660 | correct empty state with complete chrome: timetable guidance banner. Evidence: docs/app-screenshots/app-anewjku-0b3d5b5a5.png pkg=org.voidsink.anewjkuapp |
+| Outline Keeper | 🟢 | 1661 | correct empty state with complete chrome: add-server action. Evidence: docs/app-screenshots/app-outlinekeeper-fa28fc583.png pkg=org.sirekanyan.outline |
+| DisasterRadio | 🟢 | 1662 | correct empty state: no-devices-found display with complete chrome. Caveats: bluetooth hardware dependent. Evidence: docs/app-screenshots/app-disasterradio-3502c8a7b.png pkg=tk.giesecke.disaster_radio |
+| Try LBRY | 🟢 | 1663 | complete first screen: content availability search interface. Evidence: docs/app-screenshots/app-trylbry-423aa0528.png pkg=ua.gardenapple.trylbry |
