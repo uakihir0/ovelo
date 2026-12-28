@@ -1660,3 +1660,5 @@ evidence, not a destination for new findings.
 | Android Video Player | 🟢 | 1366 | main screen complete empty state: no-video guidance text and working PICK A FOLDER button, fully rendered. Evidence: docs/app-screenshots/app-androidvideoplayer-15ec47d71.png pkg=com.drejo.androidvideoplayer.fdroid |
 | DerDieDas | 🟢 | 1367 | main menu with Practise/Stats/Settings fully rendered — complete first screen. Evidence: docs/app-screenshots/app-derdiedas-8fd4fac68.png pkg=com.machiav3lli.derdiedas |
 | SAI (Split APKs Installer) | 🟢 | 1368 | main screen complete empty state: no-installer-sessions message with full chrome and action button. Evidence: docs/app-screenshots/app-saisplitapksinstalle-5f126107f.png pkg=com.aefyr.sai.fdroid |
+| Tuty Fruity | 🟢 | 1369 | slot machine game UI fully rendered. Evidence: docs/app-screenshots/app-tutyfruity-fbcc88a1f.png pkg=eu.veldsoft.tuty.fruty.slot |
+| Oracle Marie | 🟢 | 1370 | devotional image with scripture text overlay fully rendered — complete first screen. Evidence: docs/app-screenshots/app-oraclemarie-a0f9da7e2.png pkg=com.kim.oraclemarie |
