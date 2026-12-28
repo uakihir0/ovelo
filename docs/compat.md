@@ -2192,3 +2192,6 @@ evidence, not a destination for new findings.
 | Crazyflie Control | 🟢 | 2014 | complete drone controller: dual joysticks, telemetry readouts, controls. Caveats: fully rendered landscape controller. Evidence: docs/app-screenshots/app-crazyfliecontrol-4057aee4d.png pkg=se.bitcraze.crazyfliecontrol2 |
 | Simple Keyboard | 🟢 | 2015 | correct enablement dialog: not enabled, ok/cancel. Caveats: correct device state. Evidence: docs/app-screenshots/app-simplekeyboard-2a460e56e.png pkg=rkr.simplekeyboard.inputmethod |
 | The Verge Wallpapers | 🟢 | 2016 | complete muzei plugin about: version, copyright, link. Caveats: correct about screen. Evidence: docs/app-screenshots/app-thevergewallpapers-70db4fd74.png pkg=de.salomax.muzei.thevergewallpapers |
+| Ethic Keyboard | 🟢 | 2017 | correct enablement dialog: not enabled, ok/cancel. Caveats: correct device state. Evidence: docs/app-screenshots/app-ethickeyboard-92b4cd756.png pkg=org.jpi59.teclado |
+| Flashy | 🟢 | 2018 | correct device state: no flashlight hardware message. Caveats: correct device-error state. Evidence: docs/app-screenshots/app-flashy-6a6a060b5.png pkg=rocks.poopjournal.flashy |
+| Project Wave | 🟢 | 2019 | complete radio app: radio/settings nav, add fab. Caveats: correct empty state. Evidence: docs/app-screenshots/app-projectwave-aa6fb8f70.png pkg=com.metalshard.projectwave |
