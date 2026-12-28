@@ -2143,3 +2143,4 @@ evidence, not a destination for new findings.
 | LiveTempo | 🟢 | 1965 | complete music tempo app login: email/password, sign in, language selector. Caveats: correct login screen. Evidence: docs/app-screenshots/app-livetempo-c462838bd.png pkg=it.livetempo.app |
 | NFC Quick Settings | 🟢 | 1966 | complete NFC tile utility: add to quick settings, version info. Evidence: docs/app-screenshots/app-nfcquicksettings-329715888.png pkg=au.id.colby.nfcquicksettings |
 | Better Schedule | 🟢 | 1967 | complete Czech school schedule onboarding: description, crash reporting, start. Caveats: correct onboarding. Evidence: docs/app-screenshots/app-betterschedule-2dcca3515.png pkg=cz.vitskalicky.lepsirozvrh |
+| Worktime Recording | 🟢 | 1968 | complete German work time tracker: initial setup, data transfer, backup search. Caveats: correct initial setup. Evidence: docs/app-screenshots/app-worktimerecording-da987a43f.png pkg=askanimus.arbeitszeiterfassung2 |
