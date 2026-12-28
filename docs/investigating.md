@@ -79888,3 +79888,28 @@ deep. Sweep v4 (all fixes): zero qcolors movement across 47 candidates — hones
 negative, documented.
 
 Tests 3747+1 green. Count unchanged at 1775 (grind yield thin: mostly walls).
+
+### cont.10545k — sig-drive executes cleanly; nav graph is programmatic in aisleron
+
+Verified by instrumentation: the sig-driven fallback DOES execute — K/R/V/f0
+(Bundle)V candidates all run without crashing on the static-inflated
+NavHostFragment. So onCreate executes. Yet no navigation downstream.
+
+Layout forensics: aisleron's main layout uses
+`<androidx.fragment.app.FragmentContainerView name=androidx.navigation.fragment.NavHostFragment defaultNavHost=true>`
+with NO navGraph attribute — the graph (res/Db.xml) is set PROGRAMMATICALLY in
+app dex code. Consequence: no host-side shortcut exists — the entire navigation
+bootstrap depends on the app's own dex chain executing correctly end-to-end
+(MainActivity/onCreate → nav controller setup → destination transaction). The
+blank-content family (retromusic/whatsopen/aisleron all show chrome+bottomnav
+with blank content) is the purest measure of how far the dex machinery really
+gets. Every layer fixed so far is verified-necessary but the chain is not yet
+complete.
+
+### cont.10545l — overlap-defect framing gap clue
+
+framedbg on zazentimer: host-mirror frames stop at the FragmentContainerView —
+the session rows (visibly overlapping in captures) never appear in the host
+frame log at all. Rows render through a path that bypasses the logged frame
+machinery — likely relevant to why their measure/draw geometry diverges.
+Parked: needs a row-materialization-path trace.

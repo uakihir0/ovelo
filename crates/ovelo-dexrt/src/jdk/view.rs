@@ -18950,7 +18950,10 @@ fn inflate_static_fragment(
                 if arity != 1 {
                     continue;
                 }
-                let _ = vm.call_virtual(frag, &alt, &[V::Ref(0)]);
+                let r = vm.call_virtual(frag, &alt, &[V::Ref(0)]);
+                if crate::hotflags().fragdbg {
+                    eprintln!("[fragdbg] sigdrive h{frag} {alt}(Bundle) -> {:?}", r.is_ok());
+                }
             }
             r = Ok(None);
         }
