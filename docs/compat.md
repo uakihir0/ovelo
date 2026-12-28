@@ -1647,3 +1647,6 @@ evidence, not a destination for new findings.
 | Edifier RC18A Remote | 🟢 | 1353 | complete remote control — power, volume, input selection, bluetooth, transport buttons. Evidence: docs/app-screenshots/app-edifierrc18aremote-56b9cdcb0.png pkg=ir.remote.edifier.rc18a |
 | Edifier RC10E Remote | 🟢 | 1354 | complete remote control — full button grid rendering. Evidence: docs/app-screenshots/app-edifierrc10eremote-e002cea74.png pkg=ir.remote.edifier.rc10e |
 | UsbGps | 🟢 | 1355 | complete GPS status shell — satellites, accuracy, location, altitude, time fields. Evidence: docs/app-screenshots/app-usbgps-29fdbbfa2.png pkg=org.broeuschmeul.android.gps.usb.provider |
+| Anlight | 🟢 | 1356 | complete flashlight — power toggle, SOS mode. Caveats: single-purpose utility. Evidence: docs/app-screenshots/app-anlight-81b4b7758.png pkg=com.series.anlight |
+| Edifier RC10D1 Remote | 🟢 | 1357 | complete remote control — full button grid rendering. Evidence: docs/app-screenshots/app-edifierrc10d1remote-d1555c93b.png pkg=ir.remote.edifier.rc10d1 |
+| Mines 3D | 🟢 | 1358 | complete game menu — difficulty selection, options. Evidence: docs/app-screenshots/app-mines3d-00cacce91.png pkg=cos.premy.mines |
