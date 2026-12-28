@@ -2137,3 +2137,4 @@ evidence, not a destination for new findings.
 | BwareArea | 🟢 | 1959 | complete permissions onboarding: welcome, swipe instructions, progress indicator. Caveats: correct onboarding. Evidence: docs/app-screenshots/app-bwarearea-aa8b1dba6.png pkg=fr.byped.bwarearea |
 | SimPill | 🟢 | 1960 | complete pill tracker: empty state with illustration, ADD button. Caveats: correct empty state. Evidence: docs/app-screenshots/app-simpill-8c9f719d0.png pkg=com.winston69.simpill |
 | Quick Draw Everywhere | 🟢 | 1961 | complete drawing overlay: permission buttons for overlay/storage. Caveats: correct permission setup. Evidence: docs/app-screenshots/app-quickdraweverywhere-ffac9de8f.png pkg=com.tomer.draw |
+| Pile | 🟢 | 1962 | complete document management onboarding: welcome, description, Skip/Next. Caveats: correct onboarding, image placeholder not loading. Evidence: docs/app-screenshots/app-pile-e83018455.png pkg=es.pile |
