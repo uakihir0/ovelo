@@ -79297,3 +79297,40 @@ registry including orphaned language-picker adapter rows (CheckedTextView
 roots) — the registry pollution itself may be a symptom. Surface shot
 command renders the bare guest surface — capture piping confirmed working
 (the blank IS the true surface state, not a capture artifact).
+
+## cont.10544h — stt render lane: frames exist in dex, materialize sees None
+TREEDBG x-ray of simpletimetracker at 18s: the tree is VISIBLE (vis=1
+throughout — `info.visible` is a bool, not the Android constant) and
+dex-side frames are real (e.g. tab icon ImageViews at (39,16,63,40)).
+The invisible-ancestor lead (skip-culprit h29860 FrameLayout) is a red
+herring: it hides exactly ONE node, a ProgressBar — plausibly correct.
+The real anomaly: materialize_dex node passes show `frame=None` for the
+SAME TabLayout/tree nodes that later have dex frames. Reading: nodes
+materialize BEFORE the dex layout pass publishes frames, and the frame
+never reaches the materialized host views afterwards — the frame-sync
+lane from dex frames to host views is the next suspect (does any
+per-generation frame re-sync exist for non-decor nodes, or only at
+materialize time?). 138 unique nodes materialize with 256 visible
+passes, so the tree walk itself is healthy. Blankness = everything
+draws at zero size / nowhere. NEXT: instrument whether host-side
+GuestView frames ever update post-materialize for stt (compare a
+working app where node frame=Some at materialize time).
+
+## cont.10544i — stt render lane REFINED: stale-generation mount
+Correction to cont.10544h's framing: the h29911 root tree is COMPLETE
+and fully framed in the dex census — FitWindowsLinearLayout →
+ContentFrameLayout → FragmentContainerView chain → ConstraintLayout →
+TabLayout at real position (0,787,411,843). But the materialize node
+passes reference DIFFERENT handles for the same widgets (TabLayout
+h19894 frame=None in materialize vs h19921 fully framed in treedbg).
+Two parallel generations of the same tree exist; the materialized
+generation was never laid out (frame=None everywhere downstream) while
+the live generation is healthy. Reading: the host mount is pinned to a
+STALE generation — the view_gen rollover that should remount the live
+tree either never fires for this root or the root registry keeps the
+old generation's handles. This is the dead-generation orphan family
+(cont.1403/1424) at WHOLE-TREE scale. NEXT: census view_gen vs the
+mounted generation's handle provenance; check why gen rollover doesn't
+remount (the early-return fast path keys on dex_root identity — if the
+root handle itself is stable across generations while its children are
+re-minted, the fast path never invalidates).

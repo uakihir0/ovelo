@@ -1651,3 +1651,5 @@ evidence, not a destination for new findings.
 | Edifier RC10D1 Remote | 🟢 | 1357 | complete remote control — full button grid rendering. Evidence: docs/app-screenshots/app-edifierrc10d1remote-d1555c93b.png pkg=ir.remote.edifier.rc10d1 |
 | Mines 3D | 🟢 | 1358 | complete game menu — difficulty selection, options. Evidence: docs/app-screenshots/app-mines3d-00cacce91.png pkg=cos.premy.mines |
 | Bummerlzaehler | 🟢 | 1359 | complete score keeper — player-count selection, game options. Evidence: docs/app-screenshots/app-bummerlzaehler-ac9cabe78.png pkg=com.mobile.bummerzaehler |
+| Megalith LIDAR | 🟢 | 1360 | UK LIDAR aerial cropmark map — real interactive map with survey detections/benchmarks and layer controls. Evidence: docs/app-screenshots/app-megalithlidar-73eebccad.png pkg=uk.megalith.lidar |
+| Kore | 🟢 | 1361 | Kodi remote main shell with Add Media Center flow — complete empty state. Caveats: no media center configured. Evidence: docs/app-screenshots/app-kore-56a2c7122.png pkg=org.xbmc.kore |
