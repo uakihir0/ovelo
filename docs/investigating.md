@@ -80231,3 +80231,7 @@ variable the logic consumes.
 - ietfsched: menu-row labels render on top of their icons (x-offset not
   accounting for icon width) — sub-family of overlap distinct from the
   wrap family.
+- wgautoconnect: dark-theme contrast inversion repro — structurally
+  complete screen (instructions, Select Network / Enable Auto Connect
+  buttons) but text renders dark-grey-on-black, nearly unreadable.
+  Theme/color resolution lane.

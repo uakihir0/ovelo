@@ -36149,12 +36149,7 @@ fn content_has_text_button(
     }
     let desc = class_of(vm, V::Ref(h));
     if desc.contains("Button") && !desc.contains("ImageButton") {
-        let has_text = pseudo_get(vm, h, P_TEXT)
-            .and_then(|v| text_value_string(vm, v))
-            .is_some_and(|t| !t.is_empty());
-        if has_text {
-            return true;
-        }
+        return true;
     }
     children(vm, h)
         .into_iter()
