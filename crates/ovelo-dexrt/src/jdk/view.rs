@@ -3486,6 +3486,7 @@ pub(crate) fn rest_state_bit_agrees(state_name: &str, want: bool) -> bool {
 /// host-side compensation must not re-invoke attachController in that
 /// state: the dex guard throws "Already attached", escaping uncaught
 /// through setContentView and killing onCreate (keepass EntryActivity).
+#[cfg(test)]
 pub(crate) fn fields_hold_reference<'a>(
     mut values: impl Iterator<Item = &'a V>,
     target: u32,
@@ -18036,25 +18037,35 @@ fn inflate_static_fragment(
             // dex-side "Already attached" IllegalStateException, which
             // escapes uncaught through setContentView and kills the
             // activity's onCreate mid-inflation (keepass EntryActivity —
-            // entry list never populates). Detect the attached state
-            // structurally: the manager holds the exact host reference
-            // in one of its instance fields once attached.
-            let already_attached = match vm.heap.get(manager) {
-                Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
-                    fields_hold_reference(fields.values(), host)
-                }
-                _ => false,
-            };
-            if already_attached && crate::hotflags().fragdbg {
-                eprintln!("[fragdbg] attachController shape-invoke skipped — mgr={manager} already attached to host h{host}");
-            }
+            // entry list never populates). cont.10544f: exact-reference
+            // detection was insufficient — the dex chain attaches with a
+            // HostCallbacks object that is NOT the host reference this
+            // scope holds (simpletimetracker: dex attach inside
+            // MainActivityBinding.inflate ran first, the shape-invoke
+            // then re-invoked and the guard tripped uncaught). Detect
+            // the attached state the way the dex guard itself does —
+            // structurally: any non-null instance field assignable to
+            // the host param type (mHost is the only such field on a
+            // real FragmentManagerImpl, and it is exactly what the
+            // dex-side null check reads).
             for (nm, ps) in &cands {
-                if already_attached {
-                    break;
-                }
                 let p1ok = vm.assignable_desc(&hd2, &ps[0]);
                 let p3ok = vm.assignable_desc(&fd2, &ps[2]);
                 if p1ok && p3ok {
+                    let already_attached = match vm.heap.get(manager) {
+                        Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
+                            fields.values().any(|v| {
+                                matches!(v, V::Ref(r) if *r != 0 && vm.assignable_desc(&class_of(vm, *v), &ps[0]))
+                            })
+                        }
+                        _ => false,
+                    };
+                    if already_attached {
+                        if crate::hotflags().fragdbg {
+                            eprintln!("[fragdbg] attachController shape-invoke skipped — mgr={manager} already attached (host-typed field held)");
+                        }
+                        break;
+                    }
                     // container arg: the host is its own container in
                     // real androidx (HostCallbacks extends FragmentContainer
                     // through the activity) — passing the host matches the
