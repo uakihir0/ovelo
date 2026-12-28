@@ -79595,3 +79595,28 @@ This defect family = the windowed-clean census (123 apps at stake): "tree rich, 
 correct for chrome, content blank" — pager/list scroll offsets missing. Every exonerated
 lane (alpha, animators, theme colors, clipping, dirty, measure passes) is documented above
 and in cont.10544l-p so no future probe re-pays those costs.
+
+## cont.10544r — stt lane recharacterized: not one defect but a stack; pager positioning EXONERATED
+
+Follow-up measurements after cont.10544q:
+
+- scroll census: ZERO nonzero scroll init or change anywhere (expected — RecyclerView
+  offsets children directly); translation census: all zero.
+- ViewPager2/RecyclerViewImpl frames: RV correctly sized (0,0,411,787), and the pager
+  pages are CORRECTLY positioned: previous page (-411,0,0,785), CURRENT page (0,0,411,785),
+  next (411,0,822,785). **The pager scroll DID apply — positioning theory itself dead.**
+- The x=415+ calendar columns belong to ADJACENT pages (the week-view in the next tab),
+  not the visible one. Their off-screen position is correct behavior.
+- The real visible-page story: the tree carries ~20 ProgressBars and the app appears
+  stuck in loading state — data layer (Room/flow) never delivers. Additionally the
+  bottom nav (correctly positioned at y=811, icons present in extraction img=Some((24,24)))
+  renders nothing but a hairline — an independent image/label paint gap.
+- scrollTo(0,0) repeats on one handle; offsetLR events are small positive/negative
+  adjustments — no smoking gun.
+- OVELO_MEAS_QUIESCENT / MEAS_SECOND_PASS / MEAS_UNLIMITED: all no change.
+
+Conclusion: the windowed-clean family is NOT a single root cause. stt specifically is a
+stack of (a) data-loading never completing, (b) nav-icon paint gap, (c) possibly more.
+Before investing further in any one app, sample several windowed-clean apps for their
+dominant defect — the census lane (compose vs nav vs loading vs paint) decides where the
+123-app prize actually sits. Parked here; wave-count lanes take priority.
