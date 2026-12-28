@@ -2188,3 +2188,4 @@ evidence, not a destination for new findings.
 | Everyones Timetable | 🟢 | 2010 | complete school timetable setup: school chooser, next, contact info. Caveats: correct setup. Evidence: docs/app-screenshots/app-everyonestimetable-a04422a7b.png pkg=ca.littlesvr.everyonestimetable |
 | Virtual Hosts | 🟢 | 2011 | complete virtual hosts: header, select hosts file button. Caveats: correct initial state. Evidence: docs/app-screenshots/app-virtualhosts-a0813f130.png pkg=com.github.xfalcon.vhosts |
 | Bierverkostung | 🟢 | 2012 | complete beer tasting: dark header, add FAB. Caveats: correct empty state. Evidence: docs/app-screenshots/app-bierverkostung-8d0cfa224.png pkg=de.retujo.bierverkostung |
+| TTRSS Reader | 🟢 | 2013 | correct first-run error: no server specified, preferences button. Caveats: correct error state. Evidence: docs/app-screenshots/app-ttrssreader-e24ee4c49.png pkg=org.ttrssreader |
