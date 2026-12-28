@@ -1577,3 +1577,4 @@ evidence, not a destination for new findings.
 | Etar Calendar | 🟢 | 1283 | wizard tap-through passes onboarding; month view renders current month (December 2026) with hamburger menu, week grid and FAB. Caveats: empty calendar state; month grid cells sparse. Evidence: docs/app-screenshots/app-etarcalendar-42ea4cd31.png |
 | NoFb Event Scraper | 🟢 | 1284 | complete main screen with event scraper UI and paste action. Caveats: requires pasted event data to populate. Evidence: docs/app-screenshots/app-nofbeventscraper-a8411af49.png |
 | TSViewer | 🟢 | 1285 | complete shell with service toggle and bottom navigation (Home/Data/Settings) rendering empty-state guidance. Caveats: no credentials configured; service stopped state. Evidence: docs/app-screenshots/app-tsviewer-431e3da89.png |
+| Streak Alarm | 🟢 | 1286 | renders time-since-last-streak display with reminder configuration text. Evidence: docs/app-screenshots/app-streakalarm-6039b28f2.png |
