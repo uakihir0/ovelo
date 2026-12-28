@@ -1642,3 +1642,5 @@ evidence, not a destination for new findings.
 | Finder | 🟢 | 1348 | complete SMS tracker shell — numbers for requests, trusted numbers, settings/history tabs. Evidence: docs/app-screenshots/app-finder-61c361818.png pkg=ru.seva.finder |
 | OpenBanners Overlay | 🟢 | 1349 | complete companion configuration — language, location, ingress, mission card, layout sections. Evidence: docs/app-screenshots/app-openbannersoverlay-299ecfdb0.png pkg=org.openbanners.overlay |
 | Droplets | 🟢 | 1350 | DigitalOcean client login screen renders completely. Caveats: login screen. Evidence: docs/app-screenshots/app-droplets-2e320659e.png pkg=com.yassirh.digitalocean |
+| Metadata Remover | 🟢 | 1351 | complete empty state — open-picture flow with instructions. Caveats: empty state. Evidence: docs/app-screenshots/app-metadataremover-f5af48a15.png pkg=rocks.poopjournal.metadataremover |
+| Patolli | 🟢 | 1352 | complete game menu — one player, two players, settings, how to play. Evidence: docs/app-screenshots/app-patolli-e16a32456.png pkg=ru.henridellal.patolli |
