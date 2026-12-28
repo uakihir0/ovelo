@@ -2085,3 +2085,4 @@ evidence, not a destination for new findings.
 | QR Scanner | 🟢 | 1907 | complete QR scanner onboarding: welcome, QR icon, SKIP/NEXT. Caveats: correct onboarding. Evidence: docs/app-screenshots/app-qrscanner-8f9180330.png pkg=com.secuso.privacyFriendlyCodeScanner |
 | Pain Diary | 🟢 | 1908 | complete pain diary onboarding: body diagram, pain tracking description, SKIP/NEXT. Caveats: correct onboarding. Evidence: docs/app-screenshots/app-paindiary-ae42036a7.png pkg=org.secuso.privacyfriendlypaindiary |
 | Gas Prices | 🟢 | 1909 | complete gas prices onboarding: gas pump icon, description, NEXT. Caveats: correct onboarding. Evidence: docs/app-screenshots/app-gasprices-e141bf945.png pkg=org.woheller69.spritpreise |
+| GIF Wallpaper | 🟢 | 1910 | complete GIF wallpaper: activate button, correct minimal initial state. Caveats: correct initial state. Evidence: docs/app-screenshots/app-gifwallpaper-c73fc1d68.png pkg=net.redwarp.gifwallpaper |
