@@ -2095,3 +2095,4 @@ evidence, not a destination for new findings.
 | Tuner | 🟢 | 1917 | complete instrument tuner: note display, frequency readouts, staff, cents scale. Evidence: docs/app-screenshots/app-tuner-e49285b14.png pkg=org.billthefarmer.tuner |
 | WiFiAnalyzer | 🟢 | 1918 | complete WiFi analyzer: filter/pause, Access/ChannelRating/ChannelGraph/TimeGraph tabs. Caveats: correct empty state — no WiFi hardware. Evidence: docs/app-screenshots/app-wifianalyzer-d9a1d7139.png pkg=com.vrem.wifianalyzer |
 | Easy Open Link | 🟢 | 1919 | complete open link: instructions/source code buttons, GPL license, library credits. Evidence: docs/app-screenshots/app-easyopenlink-8f052a9c1.png pkg=de.audioattack.openlink |
+| Fencing Scores | 🟢 | 1920 | complete fencing tournament table: round numbers, fencer grid, V/D/%/P columns. Caveats: correct empty state. Evidence: docs/app-screenshots/app-fencingscores-e058d3057.png pkg=com.fencing.scores |
