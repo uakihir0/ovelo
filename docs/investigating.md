@@ -79211,3 +79211,26 @@ arrow near logical y≈500-540, not 740).
 
 countinsert.py hardened: pkg-sha1 filename dedup added (catches cross-name
 duplicates when evidence screenshots carry the hash suffix).
+
+## cont.10544c — wizard lane reclassification: taps work, patience was missing (2026-12-28)
+
+Decisive izzyondroid experiment (inputdbg + dumpview): tapview "Start" matched
+the MaterialButton at correct center and the click REGISTERED — the welcome
+text flipped to "Initializing…" and the button went GONE. The wizard wall was
+never input failure: the app's post-tap initialization needs uninterrupted
+time, and the dense needle rotation kept firing while it tried. Patient v4
+harness (dense taps in first 12s, then 55s silence) passes izzyondroid fully:
+repo index downloads and the complete app-store grid renders (COUNTED 1299).
+cryptomator/haven/bugbane/sosalerter remain stuck on their first wizard page
+despite visible needle-matching buttons — genuine click-resistance lane,
+needs per-app dumpview analysis (their buttons may be custom-drawn or the
+listeners gated on unscrolled text/smsecure-style disabled-until-scrolled
+CONTINUE states).
+
+simpletimetracker structural lane (frag=True unobf-nav blanks): activity
+layout inflates (bottom divider visible), RecordsFragmentBinding.inflate
+runs, yet content never renders. FragmentManager.attachController throws
+"Already attached" from inside MainActivityBinding inflation — the static
+fragment inflation path mints a second controller instead of reusing the
+activity's attached one. Whether that throw is fatal or caught is open;
+lane deferred pending deeper diff against opendrummer's working chain.
