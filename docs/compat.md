@@ -2099,3 +2099,4 @@ evidence, not a destination for new findings.
 | aWhip | 🟢 | 1921 | complete whip app: safety notice, checkbox, understood button. Caveats: correct safety dialog, slight text clipping. Evidence: docs/app-screenshots/app-awhip-ae08c572a.png pkg=at.h4x.awhip |
 | Simple Flashlight | 🟢 | 1922 | complete flashlight: orange header, SOS, strobe toggle, brightness. Caveats: correct initial state, icon images not loading. Evidence: docs/app-screenshots/app-simpleflashlight-5a455d7f2.png pkg=com.simplemobiletools.flashlight |
 | iTracing2 | 🟢 | 1923 | complete Bluetooth tracker: welcome instructions, device pairing guide, search FAB. Evidence: docs/app-screenshots/app-itracing2-2f37eba0b.png pkg=net.sylvek.itracing2 |
+| SnapKey Map | 🟢 | 1924 | complete key mapping setup: step wizard, Shizuku/ADB options, detailed descriptions. Caveats: correct setup wizard. Evidence: docs/app-screenshots/app-snapkeymap-ef3a20a44.png pkg=com.heykay.snapkeymap |
