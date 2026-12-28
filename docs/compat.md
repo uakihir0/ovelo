@@ -1873,3 +1873,6 @@ evidence, not a destination for new findings.
 | Tamazight for AnySoftKeyboard | 🟢 | 1579 | language pack preview fully rendered with keyboard layout. Evidence: docs/app-screenshots/app-tamazightforanysoftk-aee9d368c.png pkg=com.anysoftkeyboard.languagepack.tamazight |
 | Spanish for AnySoftKeyboard | 🟢 | 1580 | language pack preview fully rendered with Spanish keyboard layout. Evidence: docs/app-screenshots/app-spanishforanysoftkey-f0e832ae1.png pkg=com.anysoftkeyboard.languagepack.spain |
 | Romanian for AnySoftKeyboard | 🟢 | 1581 | language pack preview fully rendered with Romanian keyboard layout. Evidence: docs/app-screenshots/app-romanianforanysoftke-217464775.png pkg=com.anysoftkeyboard.languagepack.romanian |
+| Hawaiian for AnySoftKeyboard | 🟢 | 1582 | language pack preview fully rendered with keyboard layout. Evidence: docs/app-screenshots/app-hawaiianforanysoftke-fb7b25cfd.png pkg=com.anysoftkeyboard.languagepack.hawaiian |
+| Kachin for AnySoftKeyboard | 🟢 | 1583 | language pack preview fully rendered with keyboard layout. Evidence: docs/app-screenshots/app-kachinforanysoftkeyb-a0e095512.png pkg=com.anysoftkeyboard.languagepack.kachin |
+| Termux:API | 🟢 | 1584 | complete documentation/instruction content rendering. Caveats: plugin companion UI. Evidence: docs/app-screenshots/app-termuxapi-df7a86ce5.png pkg=com.termux.api |
