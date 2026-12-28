@@ -1594,3 +1594,4 @@ evidence, not a destination for new findings.
 | TimeTable (asdoi) | 🟢 | 1300 | school timetable week grid renders with day columns. Caveats: empty timetable. Evidence: docs/app-screenshots/app-timetableasdoi-66c5053f1.png |
 | Stopwatch | 🟢 | 1301 | complete stopwatch utility — timer display with START/STOP and RESET plus bottom navigation. Evidence: docs/app-screenshots/app-stopwatch-432640de8.png |
 | Remember the Date | 🟢 | 1302 | complete shell — search bar, empty date list, add FAB and bottom navigation. Caveats: empty state. Evidence: docs/app-screenshots/app-rememberthedate-ec50b9ae0.png |
+| moreDays | 🟢 | 1303 | complete shell — Today empty list, bottom navigation with icons, add FAB. Caveats: empty state. Evidence: docs/app-screenshots/app-moredays-34262fe34.png |
