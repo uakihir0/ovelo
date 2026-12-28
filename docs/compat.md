@@ -1595,3 +1595,4 @@ evidence, not a destination for new findings.
 | Stopwatch | 🟢 | 1301 | complete stopwatch utility — timer display with START/STOP and RESET plus bottom navigation. Evidence: docs/app-screenshots/app-stopwatch-432640de8.png |
 | Remember the Date | 🟢 | 1302 | complete shell — search bar, empty date list, add FAB and bottom navigation. Caveats: empty state. Evidence: docs/app-screenshots/app-rememberthedate-ec50b9ae0.png |
 | moreDays | 🟢 | 1303 | complete shell — Today empty list, bottom navigation with icons, add FAB. Caveats: empty state. Evidence: docs/app-screenshots/app-moredays-34262fe34.png |
+| Cryptomator | 🟢 | 1304 | welcome wizard passed via tryview tap-through — vault list shell with app bar and add-vault FAB renders. Caveats: empty vault list; crypto operations untested. Evidence: docs/app-screenshots/app-cryptomator-1d74c8beb.png |
