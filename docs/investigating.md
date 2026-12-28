@@ -79115,3 +79115,32 @@ order: the androidx.navigation obfuscation-blind lane (structure/fingerprint
 detection needed, multi-session), the vmlock measure-loop recursion family
 (openmaps/jtt depth oscillation at 4096), and the quality lanes (oracle
 near-miss comparisons, LibreTube icon gaps, nav-pill checkerboard).
+
+## cont.10543w wizard tap-through vein closes; androidx.navigation lane reopened with live evidence
+
+Wizard tap-through wave2 (repeated needles over a longer timeline) harvested
+Etar (count 1283) but the remaining 20 apps split into structural
+special-access walls (multilocale/ad_silence/paperlaunch/a2ln/notificationlog
+— shizuku, notification listener, draw-over-apps — correctly uncountable) and
+swipe-or-icon-button ViewPager wizards that text needles cannot pass
+(cryptomator/sosalerter/haven/izzyondroid/omninotes/smsecure/decx2/timedsilence).
+The needle-tap vein is mined out; further passes need swipe injection, not
+more needles.
+
+The bigger find: a census of NavHostFragment usage across the corpus split
+the lane by obfuscation — 231 nav apps total, 162 UNOBFUSCATED, of which 130
+are uncounted. Sample captures (opendrummer/mobilizon/arduia.expense) show
+the uniform failure shape: full activity chrome (app bar, FAB, bottom
+controls) renders but the nav-host content area is empty. Live instrumentation
+on opendrummer (unobfuscated) pinned the exact crash: MainActivity.onCreate
+dies in androidx `Navigation.findNavController` — "Activity does not have a
+NavController set on 2131231037". Since androidx throws a DIFFERENT exception
+when findViewById misses, the container lookup itself succeeds; the failure is
+in the tag mechanism. VIEWDBG trace shows the nav tag IS set on the dex-inner
+fragment view but the findNavController walk reads the host layout container
+(h1781) and finds nothing — real androidx tags the layout container too when
+`view.getParent().getId() == fragment.getId()` in NavHostFragment.onViewCreated.
+That parent-tagging branch is not firing (or not landing) in ovelo. Historical
+journal entries mark this lane "lane-owned, no further work" but those predate
+the cont.101xx fragment-lifecycle infrastructure — the lane is now tractable
+and is the largest remaining pure-dex structural family (130 apps).

@@ -1,38 +1,46 @@
 #!/bin/bash
 mkdir -p /tmp/wiz2-shots
 cat > /tmp/wiz2-script.txt <<'EOF'
-4500 tapview Skip
-700 tapview SKIP
-700 tapview NEXT
-700 tapview NEXT
-700 tapview NEXT
-700 tapview CONTINUE
-700 tapview Continue
-700 tapview Weiter
-700 tapview WEITER
-700 tapview Überspringen
-700 tapview Get started
-700 tapview GET STARTED
-700 tapview Got it
-700 tapview Later
-700 tapview Allow
-700 tapview ALLOW
-700 tapview While using the app
-700 tapview OK
-700 tapview Yes
-700 tapview yes
-700 tapview NEXT
-700 tapview NEXT
-700 tapview CONTINUE
+6000 tapview Skip
+650 tapview SKIP
+650 tapview Next
+650 tapview NEXT
+650 tapview Next
+650 tapview NEXT
+650 tapview Continue
+650 tapview CONTINUE
+650 tapview Continue
+650 tapview CONTINUE
+650 tapview Weiter
+650 tapview WEITER
+650 tapview Überspringen
+650 tapview Get started
+650 tapview GET STARTED
+650 tapview Got it
+650 tapview Later
+650 tapview Allow
+650 tapview ALLOW
+650 tapview While using the app
+650 tapview OK
+650 tapview Yes
+650 tapview yes
+650 tapview Next
+650 tapview NEXT
+650 tapview Continue
+650 tapview CONTINUE
+650 tapview Start
+650 tapview START
 1200 tap 355 740
 1200 tap 355 740
 1200 tap 200 740
+1200 tap 200 100
 EOF
+
 while read p; do
   [ -z "$p" ] && continue
   OVELO_PICKER_CANCEL=1 OVELO_INPUT_SCRIPT=/tmp/wiz2-script.txt /Users/devin/repos/ovelo/target/release/ovelo run "$p" > /tmp/wiz2-run-$p.log 2>&1 &
   PID=$!
-  sleep 30
+  sleep 38
   WID=$(/opt/homebrew/bin/python3.12 -c "
 import Quartz
 wl = Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly, Quartz.kCGNullWindowID)
