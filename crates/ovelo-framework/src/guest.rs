@@ -591,6 +591,9 @@ fn make_dex_view(vm: &Vm, info: &ovelo_dexrt::DexViewInfo, fonts: &Rc<FontSet>) 
         g.clip_children = info.clip_children;
         g.scroll_x = info.scroll_x;
         g.scroll_y = info.scroll_y;
+        if (info.scroll_x != 0 || info.scroll_y != 0) && std::env::var_os("OVELO_SCROLLDBG").is_some() {
+            eprintln!("[scrolldbg] init {} scroll=({},{})", info.desc, info.scroll_x, info.scroll_y);
+        }
         g.horizontal = !info.linear_vertical;
         GuestView::Group(g)
     } else if info.desc.contains("CompoundButton")
@@ -849,6 +852,9 @@ fn update_dex_view(g: &mut GuestView, info: &ovelo_dexrt::DexViewInfo, dh: u32) 
             gr.invalidate();
         }
         if gr.scroll_x != info.scroll_x || gr.scroll_y != info.scroll_y {
+            if std::env::var_os("OVELO_SCROLLDBG").is_some() {
+                eprintln!("[scrolldbg] sync {} scroll=({},{}) was=({},{})", info.desc, info.scroll_x, info.scroll_y, gr.scroll_x, gr.scroll_y);
+            }
             gr.scroll_x = info.scroll_x;
             gr.scroll_y = info.scroll_y;
             gr.invalidate();
@@ -3386,12 +3392,13 @@ impl GuestUi {
                 PASS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             }
             eprintln!(
-                "[viewdbg] node p{pass} {} h{h} vis={} kids={} text={:?} frame={:?} tc={:?} bg={:?} lp={}x{} img={:?} a={:.2}",
+                "[viewdbg] node p{pass} {} h{h} vis={} kids={} text={:?} frame={:?} tr={:?} tc={:?} bg={:?} lp={}x{} img={:?} a={:.2}",
                 info.desc,
                 info.visible as u8,
                 info.children.len(),
                 info.text,
                 info.frame,
+                info.translation,
                 info.text_color,
                 info.bg_color,
                 info.lp_w,

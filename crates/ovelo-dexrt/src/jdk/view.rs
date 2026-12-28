@@ -14896,6 +14896,9 @@ pub(crate) fn call(
         }
         "offsetLeftAndRight" => {
             let d = vint(args.get(1));
+            if d != 0 && crate::dbg_flag("OVELO_SCROLLDBG") {
+                eprintln!("[vscroll] offsetLR h{this} d{d}");
+            }
             pseudo_set(vm, this, P_LEFT, V::I32(pint(vm, this, P_LEFT) + d));
             pseudo_set(vm, this, P_RIGHT, V::I32(pint(vm, this, P_RIGHT) + d));
             Some(None)
@@ -15191,6 +15194,9 @@ pub(crate) fn call(
             Some(None)
         }
         "scrollTo" => {
+            if crate::dbg_flag("OVELO_SCROLLDBG") {
+                eprintln!("[vscroll] scrollTo h{this} ({},{})", vint(args.get(1)), vint(args.get(2)));
+            }
             let (sx, sy) = clamp_scroller_pos(vm, this, vint(args.get(1)), vint(args.get(2)));
             pseudo_set(vm, this, P_SCROLL_X, V::I32(sx));
             pseudo_set(vm, this, P_SCROLL_Y, V::I32(sy));
