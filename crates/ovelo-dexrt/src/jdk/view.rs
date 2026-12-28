@@ -17754,6 +17754,36 @@ fn fragment_base_desc(vm: &Vm, frag: u32) -> Option<String> {
     None
 }
 
+/// Signature-detect a FragmentManager class without any names: it
+/// declares a virtual `(I)->R` where R is a class implementing
+/// android.content.ComponentCallbacks — that is findFragmentById,
+/// which only FragmentManager implementations declare. The framework
+/// interface descriptor is the one anchor R8 cannot rename.
+fn is_fragment_manager_class(vm: &Vm, desc: &str) -> bool {
+    let Some(ty) = vm.type_index_of(desc) else {
+        return false;
+    };
+    let Some((cg, _)) = vm.def_loc_of(ty) else {
+        return false;
+    };
+    let Ok(Some(cd)) = vm.class_data_of(cg) else {
+        return false;
+    };
+    cd.virtual_methods.iter().any(|m| {
+        let g = crate::gx(crate::gd(cg), m.method_idx);
+        let ps = vm.method_param_descs(g);
+        if ps.len() != 1 || ps[0] != "I" {
+            return false;
+        }
+        let Some(ret) = vm.method_return_desc(g) else {
+            return false;
+        };
+        ret.starts_with('L')
+            && ret != "Ljava/lang/Object;"
+            && declares_interface(vm, &ret, "Landroid/content/ComponentCallbacks;")
+    })
+}
+
 /// Does class `desc` declare a virtual method `params -> ret`?
 fn has_virtual_sig(vm: &Vm, desc: &str, params: &[&str], ret: &str) -> bool {
     let Some(ty) = vm.type_index_of(desc) else {
@@ -19031,9 +19061,21 @@ pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
             // Obfuscated activities can hide the manager from both the
             // virtual call and the field scan. The FragmentManager is
             // effectively a per-activity singleton — scan the heap for
-            // any live FragmentManagerImpl-assignable object.
+            // any live FragmentManagerImpl-assignable object, or (fully
+            // R8-renamed androidx — aisleron nl1) any object whose
+            // class signature-matches findFragmentById.
             for h in vm.heap.live_handles() {
-                if vm.assignable_desc(&class_of(vm, V::Ref(h)), "Landroidx/fragment/app/FragmentManagerImpl;") {
+                let cd = class_of(vm, V::Ref(h));
+                if cd.starts_with("Ljava/")
+                    || cd.starts_with("Landroid/")
+                    || cd.starts_with("Lkotlin")
+                    || cd.starts_with('[')
+                {
+                    continue;
+                }
+                if vm.assignable_desc(&cd, "Landroidx/fragment/app/FragmentManagerImpl;")
+                    || is_fragment_manager_class(vm, &cd)
+                {
                     m = h;
                     break;
                 }
@@ -19054,7 +19096,35 @@ pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
     // destination fragments (HomeFragment et al), whose lifecycles then
     // never fired and every nav-host content lane stayed empty
     // (opendrummer/mobilizon/expense family, 100+ corpus apps).
-    let fdesc = "Landroidx/fragment/app/Fragment;";
+    // The fragment base descriptor is name-derived for unobfuscated
+    // androidx, but fully-renamed apps (aisleron sk1) have no such
+    // class at all — derive it from the manager's own findFragmentById
+    // signature `(I)->R`, the one anchor R8 cannot erase.
+    let mut fdesc = "Landroidx/fragment/app/Fragment;".to_string();
+    if vm.type_index_of(&fdesc).is_none() {
+        let cd = class_of(vm, V::Ref(manager));
+        if let Some(ty) = vm.type_index_of(&cd) {
+            if let Some((cg, _)) = vm.def_loc_of(ty) {
+                if let Ok(Some(cdd)) = vm.class_data_of(cg) {
+                    for mth in &cdd.virtual_methods {
+                        let g = crate::gx(crate::gd(cg), mth.method_idx);
+                        let ps = vm.method_param_descs(g);
+                        if ps.len() == 1 && ps[0] == "I" {
+                            if let Some(ret) = vm.method_return_desc(g) {
+                                if ret.starts_with('L')
+                                    && declares_interface(vm, &ret, "Landroid/content/ComponentCallbacks;")
+                                {
+                                    fdesc = ret;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let fdesc = fdesc.as_str();
     let mut pending_managers: Vec<u32> = vec![manager];
     let mut seen_managers: std::collections::HashSet<u32> = std::collections::HashSet::new();
     let mut scanned_fragments: std::collections::HashSet<u32> = std::collections::HashSet::new();
@@ -19114,6 +19184,15 @@ pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
                             .first()
                             .and_then(|f| vm.get_object_field_gidx(frag, *f))
                             .and_then(|v| match v { V::Ref(h) if h != 0 => Some(h), _ => None })
+                    })
+                    .or_else(|| {
+                        // Obfuscated lane: the child manager is the frag
+                        // field whose class signature-matches
+                        // findFragmentById (aisleron sk1.E).
+                        instance_refs(vm, frag).into_iter().find(|r| {
+                            *r != 0 && *r != manager
+                                && is_fragment_manager_class(vm, &class_of(vm, V::Ref(*r)))
+                        })
                     })
                 {
                     if !seen_managers.contains(&cm) {
