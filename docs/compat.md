@@ -1634,3 +1634,9 @@ evidence, not a destination for new findings.
 | Calculator You | 🟢 | 1340 | complete calculator keypad rendering. Caveats: single-purpose utility. Evidence: docs/app-screenshots/app-calculatoryou-0070547f2.png pkg=com.marktka.calculatorYou |
 | Minos | 🟢 | 1341 | maze game renders generated labyrinth. Evidence: docs/app-screenshots/app-minos-b2cab478d.png pkg=de.tcrass.minos |
 | Updater for Spotify | 🟢 | 1342 | renders installed and latest Spotify version comparison. Evidence: docs/app-screenshots/app-updaterforspotify-7ec89c416.png pkg=ru.ra66it.updaterforspotify |
+| TUI Music Player | 🟢 | 1343 | complete player shell — transport controls, shuffle, not-playing state. Evidence: docs/app-screenshots/app-tuimusicplayer-06b880a0d.png pkg=com.rama.tui |
+| Pepper&Carrot Reader | 🟢 | 1344 | complete content-language selection with dozens of locales. Evidence: docs/app-screenshots/app-peppercarrotreader-bf9bd41bf.png pkg=nightlock.peppercarrot |
+| Schlikk Calls | 🟢 | 1345 | complete call-filter configuration with sliders. Evidence: docs/app-screenshots/app-schlikkcalls-2f2677b7e.png pkg=de.schlikk.calls |
+| Soundtree | 🟢 | 1346 | complete audio recorder — timer, record action, bottom navigation. Evidence: docs/app-screenshots/app-soundtree-63562ce0a.png pkg=app.soundtree |
+| DSub2000 | 🟢 | 1347 | complete music player shell with now-playing chrome. Evidence: docs/app-screenshots/app-dsub2000-c39f551bf.png pkg=github.paroj.dsub2000 |
+| Finder | 🟢 | 1348 | complete SMS tracker shell — numbers for requests, trusted numbers, settings/history tabs. Evidence: docs/app-screenshots/app-finder-61c361818.png pkg=ru.seva.finder |
