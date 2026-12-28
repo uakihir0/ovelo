@@ -2146,3 +2146,4 @@ evidence, not a destination for new findings.
 | Worktime Recording | 🟢 | 1968 | complete German work time tracker: initial setup, data transfer, backup search. Caveats: correct initial setup. Evidence: docs/app-screenshots/app-worktimerecording-da987a43f.png pkg=askanimus.arbeitszeiterfassung2 |
 | OMWeather | 🟢 | 1969 | complete weather app: location header, manage locations instructions. Caveats: correct empty state — no city selected. Evidence: docs/app-screenshots/app-omweather-0f54de9de.png pkg=org.woheller69.omweather |
 | Iris Keyboard | 🟢 | 1970 | complete keyboard setup: enable instructions, OK/Cancel dialog. Caveats: correct initial setup. Evidence: docs/app-screenshots/app-iriskeyboard-0de8d4775.png pkg=nabu.iris.keyboard |
+| PassAndroid | 🟢 | 1971 | complete passbook app: crash report dialog, empty pass state. Caveats: correct initial state with crash dialog. Evidence: docs/app-screenshots/app-passandroid-bb5f4c807.png pkg=org.ligi.passandroid |
