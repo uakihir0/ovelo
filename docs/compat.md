@@ -1650,3 +1650,4 @@ evidence, not a destination for new findings.
 | Anlight | 🟢 | 1356 | complete flashlight — power toggle, SOS mode. Caveats: single-purpose utility. Evidence: docs/app-screenshots/app-anlight-81b4b7758.png pkg=com.series.anlight |
 | Edifier RC10D1 Remote | 🟢 | 1357 | complete remote control — full button grid rendering. Evidence: docs/app-screenshots/app-edifierrc10d1remote-d1555c93b.png pkg=ir.remote.edifier.rc10d1 |
 | Mines 3D | 🟢 | 1358 | complete game menu — difficulty selection, options. Evidence: docs/app-screenshots/app-mines3d-00cacce91.png pkg=cos.premy.mines |
+| Bummerlzaehler | 🟢 | 1359 | complete score keeper — player-count selection, game options. Evidence: docs/app-screenshots/app-bummerlzaehler-ac9cabe78.png pkg=com.mobile.bummerzaehler |
