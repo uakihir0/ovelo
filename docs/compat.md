@@ -2110,3 +2110,4 @@ evidence, not a destination for new findings.
 | Authnkey | 🟢 | 1932 | complete auth key manager: device status, credential list, PIN change. Caveats: correct device-error state — no NFC hardware. Evidence: docs/app-screenshots/app-authnkey-94d290bd3.png pkg=pl.lebihan.authnkey |
 | Omni Notes | 🟢 | 1933 | complete notes app onboarding: logo, description, page dots, navigation. Caveats: correct onboarding. Evidence: docs/app-screenshots/app-omninotes-2813a311f.png pkg=it.feio.android.omninotes.foss |
 | Clock | 🟢 | 1934 | complete clock app onboarding: feature list, permission info, Later/Now. Caveats: correct onboarding. Evidence: docs/app-screenshots/app-clock-e03270f31.png pkg=com.best.deskclock |
+| JemRec | 🟢 | 1935 | complete call recorder setup: USB debugging explanation, notification preferences. Caveats: correct onboarding. Evidence: docs/app-screenshots/app-jemrec-7219fd20a.png pkg=com.jemcik.jemrec |
