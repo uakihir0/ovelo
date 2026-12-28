@@ -79913,3 +79913,15 @@ the session rows (visibly overlapping in captures) never appear in the host
 frame log at all. Rows render through a path that bypasses the logged frame
 machinery — likely relevant to why their measure/draw geometry diverges.
 Parked: needs a row-materialization-path trace.
+
+### cont.10545m — nav host view IS created; attachment/render is the next layer
+
+Instrumentation verdict: the sig-driven onCreateView on the static-inflated
+NavHostFragment returns a real view (Ok(Some(Ref))) — view CREATION works end
+to end. The created view handle never appears anywhere else in the logs:
+it is never attached/laid out/drawn. Also noted: the static inflation ordering
+relative to the dex onCreate callback is interleaved suspiciously, and
+"h13148 no view lifecycle owner" persists. Next layer candidates: (1) the
+attach_at skip — the created view may carry a stale P_PARENT pseudo from the
+dex-side inflation, so the host attachment never happens; (2) zero-size layout;
+(3) the destination fragment content never landing inside.

@@ -18983,7 +18983,7 @@ fn inflate_static_fragment(
         _ => 0,
     };
     if fv == 0 || !performed {
-        if let Ok(Some(V::Ref(direct))) = call_virtual_or_sig(
+        let direct_r = call_virtual_or_sig(
             vm,
             frag,
             "onCreateView",
@@ -18994,7 +18994,11 @@ fn inflate_static_fragment(
             ],
             "Landroid/view/View;",
             &create_args,
-        ) {
+        );
+        if crate::hotflags().fragdbg {
+            eprintln!("[fragdbg] static-ocv-sigdrive h{frag} -> {direct_r:?}");
+        }
+        if let Ok(Some(V::Ref(direct))) = direct_r {
             fv = direct;
             set_named_field_all(vm, frag, "mView", "Landroid/view/View;", V::Ref(fv));
         }
