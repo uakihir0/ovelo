@@ -1609,3 +1609,7 @@ evidence, not a destination for new findings.
 | Webmon | 🟢 | 1315 | web monitoring list renders with per-entry status icons. Evidence: docs/app-screenshots/app-webmon-27f17173f.png pkg=ooo.akito.webmon |
 | Ludo | 🟢 | 1316 | complete game setup — add player, start game. Evidence: docs/app-screenshots/app-ludo-1353bca87.png pkg=org.secuso.privacyfriendlyludo |
 | Memo Game | 🟢 | 1317 | complete memory-game setup — dual player mode, difficulty, new game. Evidence: docs/app-screenshots/app-memogame-92adde698.png pkg=org.secuso.privacyfriendlymemory |
+| Coin Collection | 🟢 | 1318 | complete collection manager — new/delete/import/export actions, welcome dialog. Evidence: docs/app-screenshots/app-coincollection-1ea1a0025.png pkg=com.spencerpages |
+| LG Calculator | 🟢 | 1319 | complete calculator keypad rendering. Evidence: docs/app-screenshots/app-lgcalculator-483311589.png pkg=org.basic.lg |
+| Crosswords | 🟢 | 1320 | crossword game shell — new games and archive counts visible. Evidence: docs/app-screenshots/app-crosswords-58650898a.png pkg=org.eehouse.android.xw4 |
+| Tip Calculator | 🟢 | 1321 | complete tip calculator — subtotal, tip, result, calculate. Caveats: single-purpose utility. Evidence: docs/app-screenshots/app-tipcalculator-cb5fa7f8f.png pkg=quest.faraday.tip_calculator |
