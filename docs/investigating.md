@@ -79255,3 +79255,22 @@ most nav-census "uncounted" entries were already counted (the census
 hash-detection undercounts because old rows use non-hash filenames);
 countinsert name+pkg-hash dedup correctly rejected the duplicates, and
 the new pkghash check caught its first cross-name duplicate (momkin).
+
+## cont.10544e — rounded-corner garbage: premultiplied-invariant violation (2026-12-28, user-reported)
+
+User report: black areas at the edges of rounded UI. Isolated probe
+(elevation shadow + rounded-rect fill over white, corner scan) reproduced
+deterministic garbage pixels (rgba 45,65,141) at exactly the four corner
+anti-aliased arcs. Root cause: fill_rounded_rect's AA coverage path built
+the edge color as `Color { a, ..c }` — copying rgb at full strength under
+a coverage-reduced alpha. Color is premultiplied (channel<=alpha is THE
+invariant), so src_over's overflow-free premise broke and the wrapping
+`as u8` add wrote garbage — dark blue in the probe, magenta speckles on
+FAB edges in production. Fix scales all four channels by coverage;
+regression test asserts zero garbage. Unit probe: 20 garbage px -> 0.
+
+NOTE diagonal thin-line artifact (cryptomator empty state) is a SEPARATE
+unrelated defect — line/path rendering lane, open.
+
+secuso privacyfriendly family opens via tryview tap-through (Ludo/Memo
+counted; several were already counted from first-screen evidence).
