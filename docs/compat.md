@@ -2089,3 +2089,5 @@ evidence, not a destination for new findings.
 | Sketching | 🟢 | 1911 | complete sketching app onboarding: color palette icon, description, SKIP/NEXT. Caveats: correct onboarding. Evidence: docs/app-screenshots/app-sketching-35f85ddde.png pkg=org.secuso.privacyfriendlysketching |
 | PIM | 🟢 | 1912 | complete digital wellbeing app: motivational text, branding, get started. Evidence: docs/app-screenshots/app-pim-41404b2ef.png pkg=com.pleaseinconvenienceme.pim |
 | Gymnasium Wendelstein | 🟢 | 1913 | complete school app: logo, registration form, auto-update, sign in. Caveats: correct registration. Evidence: docs/app-screenshots/app-gymnasiumwendelstein-6a8243659.png pkg=com.asdoi.gymwen |
+| Nanna Baby Monitor | 🟢 | 1914 | complete baby monitor: owl logo, welcome, error report dialog, watch recording. Caveats: correct initial state. Evidence: docs/app-screenshots/app-nannababymonitor-9fc0e1115.png pkg=org.vpilo.babymonitor |
+| Buckwheat | 🟢 | 1915 | complete budget app onboarding: 3-step guide, set up budget. Caveats: correct onboarding. Evidence: docs/app-screenshots/app-buckwheat-1de6e722c.png pkg=com.danilkinkin.buckwheat |
