@@ -1890,3 +1890,11 @@ evidence, not a destination for new findings.
 | Piedmontese for AnySoftKeyboard | 🟢 | 1596 | language pack preview fully rendered with keyboard layout. Evidence: docs/app-screenshots/app-piedmonteseforanysof-6d01e8e96.png pkg=com.anysoftkeyboard.languagepack.piedmontese |
 | Songhay for AnySoftKeyboard | 🟢 | 1597 | language pack preview fully rendered with keyboard layout. Evidence: docs/app-screenshots/app-songhayforanysoftkey-3d294d696.png pkg=com.anysoftkeyboard.languagepack.songhay |
 | NS-USBLoader | 🟢 | 1598 | correct empty state with complete chrome: file list, Select files and Upload actions. Evidence: docs/app-screenshots/app-nsusbloader-966a4e055.png pkg=com.blogspot.developersu.ns_usbloader |
+| Catima | 🟢 | 1599 | correct empty state with complete chrome: welcome guidance and add-card action. Evidence: docs/app-screenshots/app-catima-2dd97e98d.png pkg=me.hackerchick.catima |
+| Dodge | 🟢 | 1600 | game actively rendering: level/lives HUD with play field and menu. Evidence: docs/app-screenshots/app-dodge-b25d29ed6.png pkg=com.dozingcatsoftware.dodge |
+| Go To Sleep | 🟢 | 1601 | complete settings UI: sleep timer options and effect toggles. Evidence: docs/app-screenshots/app-gotosleep-09e45c9a9.png pkg=com.kaeruct.gotosleep |
+| Prepaid Balance | 🟢 | 1602 | complete main screen with swipe-to-refresh guidance and settings note. Evidence: docs/app-screenshots/app-prepaidbalance-2e8da2998.png pkg=com.github.muellerma.prepaidbalance |
+| PC Numpad for AnySoftKeyboard | 🟢 | 1603 | keyboard layout preview fully rendered with numpad demo. Evidence: docs/app-screenshots/app-pcnumpadforanysoftke-9a2c4e32f.png pkg=com.anysoftkeyboard.languagepack.numpad |
+| French for AnySoftKeyboard | 🟢 | 1604 | language pack preview fully rendered with French keyboard layout. Evidence: docs/app-screenshots/app-frenchforanysoftkeyb-bdc663acf.png pkg=com.anysoftkeyboard.languagepack.french |
+| Belarusian for AnySoftKeyboard | 🟢 | 1605 | language pack preview fully rendered with keyboard layout. Evidence: docs/app-screenshots/app-belarusianforanysoft-7293c76bd.png pkg=com.anysoftkeyboard.languagepack.belarusian |
+| Georgian for AnySoftKeyboard | 🟢 | 1606 | language pack preview fully rendered with keyboard layout. Evidence: docs/app-screenshots/app-georgianforanysoftke-b1428c3f2.png pkg=com.anysoftkeyboard.languagepack.georgian |
