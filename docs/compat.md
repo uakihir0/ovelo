@@ -2157,3 +2157,5 @@ evidence, not a destination for new findings.
 | SavaPage Print | 🟢 | 1979 | complete print service: green header, add FAB. Caveats: correct empty state. Evidence: docs/app-screenshots/app-savapageprint-44d90235c.png pkg=org.savapage.android.print |
 | ANNO 1404 Calculator | 🟢 | 1980 | complete game calculator: blue header, info, add FAB. Caveats: correct empty state. Evidence: docs/app-screenshots/app-anno1404calculator-14fe1896d.png pkg=de.ktran.anno1404warenrechner |
 | RC3 Schedule | 🟢 | 1981 | complete conference schedule: day navigation, room info, time slots. Caveats: correct empty schedule state. Evidence: docs/app-screenshots/app-rc3schedule-93d509276.png pkg=info.metadude.android.rc3.schedule |
+| BugBane | 🟢 | 1982 | complete security scanner setup: developer options enable, ADB debugging. Caveats: correct setup. Evidence: docs/app-screenshots/app-bugbane-80e825567.png pkg=org.osservatorionessuno.bugbane.beta |
+| Bote | 🟢 | 1983 | complete event tracker: empty state, add FAB, sync/filter icons. Caveats: correct empty state, icon images not loading. Evidence: docs/app-screenshots/app-bote-3032634ee.png pkg=com.bote.app |
