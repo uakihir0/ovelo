@@ -2019,3 +2019,5 @@ evidence, not a destination for new findings.
 | MicroPinner | 🟢 | 1841 | complete settings: title, toggle — correct simple UI. Evidence: docs/app-screenshots/app-micropinner-0bfb197e4.png pkg=de.dotwee.micropinner |
 | Fabularium | 🟢 | 1842 | complete interactive fiction: PLAY/EXPLORE/CREATE tabs — correct empty state. Caveats: correct empty state — no games loaded. Evidence: docs/app-screenshots/app-fabularium-13a679f3e.png pkg=io.davidar.fabularium |
 | Clay Tablet | 🟢 | 1843 | complete cuneiform writing app: clay tablet toolbar buttons, dark writing surface. Evidence: docs/app-screenshots/app-claytablet-3fb6af9b5.png pkg=com.mehrphilalethes.claytablet |
+| Prevo | 🟢 | 1844 | complete Esperanto dictionary: language selection with real data — full language list in Esperanto. Evidence: docs/app-screenshots/app-prevo-0d70641b9.png pkg=uk.co.busydoingnothing.prevo |
+| Souvenirs | 🟢 | 1845 | complete memories app: back, title, + FAB — correct empty state. Caveats: correct empty state. Evidence: docs/app-screenshots/app-souvenirs-45a063d0d.png pkg=fr.nuage.souvenirs |
