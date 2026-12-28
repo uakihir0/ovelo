@@ -1514,3 +1514,10 @@ evidence, not a destination for new findings.
 | BluePass | 🟢 | 1220 | Bluetooth messenger renders complete configuration — sender/content patterns, device pairing selection. Caveats: messaging unverified. Evidence: docs/app-screenshots/app-bluepass-ae78a326b.png |
 | SyncTool | 🟢 | 1221 | File sync renders complete job management — all jobs/new job/settings/exit controls. Caveats: sync unverified. Evidence: docs/app-screenshots/app-synctool-a767ff9eb.png |
 | Prayer Mode | 🟢 | 1222 | Prayer companion renders real prayer schedule — Maghrib/Isha timing data with silent-duration configuration. Caveats: welcome overlay partial. Evidence: docs/app-screenshots/app-prayermode-7781062b2.png |
+| Titan Companion | 🟢 | 1223 | Gamebook companion renders complete adventure library — Fighting Fantasy book selection. Caveats: gameplay unverified. Evidence: docs/app-screenshots/app-titancompanion-9c739fe22.png |
+| NXBookmarks | 🟢 | 1224 | Bookmark manager renders complete Nextcloud authentication — single-sign-on flow. Caveats: login screen only. Evidence: docs/app-screenshots/app-nxbookmarks-1d340279e.png |
+| Ultrasonic | 🟢 | 1225 | Music client renders complete library shell — artists/albums/songs navigation. Caveats: server connection unverified. Evidence: docs/app-screenshots/app-ultrasonic-d8601a90c.png |
+| PhotoBackup | 🟢 | 1226 | Backup client renders complete settings — server configuration, upload targets, folder selection, journal access. Caveats: backup unverified. Evidence: docs/app-screenshots/app-photobackup-66dee5989.png |
+| Cat Hunt | 🟢 | 1227 | Game renders complete graphics surface — colorful game artwork with exit/hold/settings controls. Caveats: gameplay unverified. Evidence: docs/app-screenshots/app-cathunt-c9a278dc5.png |
+| SmsLoc | 🟢 | 1228 | Location SMS renders complete configuration — request whitelisting controls. Caveats: location flow unverified. Evidence: docs/app-screenshots/app-smsloc-56089e11d.png |
+| KnightStalker | 🟢 | 1229 | Portal monitor renders complete empty state — stalker portal configuration. Caveats: monitoring unverified. Evidence: docs/app-screenshots/app-knightstalker-44308c7ca.png |
