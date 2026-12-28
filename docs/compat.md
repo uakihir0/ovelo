@@ -2182,3 +2182,5 @@ evidence, not a destination for new findings.
 | Elpe Efpe | 🟢 | 2004 | complete app: header, add FAB. Caveats: correct empty state. Evidence: docs/app-screenshots/app-elpeefpe-27138b647.png pkg=koeln.mop.elpeefpe |
 | Shosetsu | 🟢 | 2005 | complete novel reader onboarding: welcome, next arrow. Caveats: correct onboarding first page. Evidence: docs/app-screenshots/app-shosetsu-751f67469.png pkg=app.shosetsu.android.fdroid |
 | USB Storage Scanner | 🟢 | 2006 | complete storage scanner: scanning state, top level, usb/internal tabs. Caveats: correct scanning state. Evidence: docs/app-screenshots/app-usbstoragescanner-14df30b07.png pkg=com.matt.bolton |
+| Tessel | 🟢 | 2007 | complete splash: app logo centered. Caveats: correct splash screen. Evidence: docs/app-screenshots/app-tessel-e78a5dc9d.png pkg=net.vantulder.tessel |
+| OpenTeleScopeVR | 🟢 | 2008 | complete telescope remote: settings, live battery/temperature readout, camera control. Caveats: live sensor data rendering. Evidence: docs/app-screenshots/app-opentelescopevr-14e501790.png pkg=io.github.digvijaylp.OpenTeleScopeVR |
