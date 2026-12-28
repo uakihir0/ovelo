@@ -2130,3 +2130,4 @@ evidence, not a destination for new findings.
 | Markdown Widget | 🟢 | 1952 | complete markdown widget: widget info, buy me a coffee. Caveats: base64 artifact at bottom. Evidence: docs/app-screenshots/app-markdownwidget-62966ab8a.png pkg=ch.tiim.markdown_widget |
 | PayNoWay | 🟢 | 1953 | complete bitcoin payment splash: logo, branding. Caveats: correct splash state. Evidence: docs/app-screenshots/app-paynoway-462c55136.png pkg=com.github.samotari.paynoway |
 | Phosphor | 🟢 | 1954 | complete camera app: offline error with retry/dismiss. Caveats: correct device-error state — no camera. Evidence: docs/app-screenshots/app-phosphor-9af2bdfc5.png pkg=site.aroy.phosphor |
+| Haven | 🟢 | 1955 | complete Haven onboarding: work profile isolation explanation, setup wizard. Caveats: correct onboarding. Evidence: docs/app-screenshots/app-haven-3e7c56506.png pkg=io.github.kennethchoinfosec.haven |
