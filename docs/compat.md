@@ -2087,3 +2087,4 @@ evidence, not a destination for new findings.
 | Gas Prices | 🟢 | 1909 | complete gas prices onboarding: gas pump icon, description, NEXT. Caveats: correct onboarding. Evidence: docs/app-screenshots/app-gasprices-e141bf945.png pkg=org.woheller69.spritpreise |
 | GIF Wallpaper | 🟢 | 1910 | complete GIF wallpaper: activate button, correct minimal initial state. Caveats: correct initial state. Evidence: docs/app-screenshots/app-gifwallpaper-c73fc1d68.png pkg=net.redwarp.gifwallpaper |
 | Sketching | 🟢 | 1911 | complete sketching app onboarding: color palette icon, description, SKIP/NEXT. Caveats: correct onboarding. Evidence: docs/app-screenshots/app-sketching-35f85ddde.png pkg=org.secuso.privacyfriendlysketching |
+| PIM | 🟢 | 1912 | complete digital wellbeing app: motivational text, branding, get started. Evidence: docs/app-screenshots/app-pim-41404b2ef.png pkg=com.pleaseinconvenienceme.pim |
