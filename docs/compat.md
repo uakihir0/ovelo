@@ -2163,3 +2163,5 @@ evidence, not a destination for new findings.
 | Aeropayout | 🟢 | 1985 | complete splash: airplane logo, title, live clock widget. Caveats: correct splash screen. Evidence: docs/app-screenshots/app-aeropayout-d43bb4bca.png pkg=com.aeropayout.game |
 | XMPP Admin | 🟢 | 1986 | complete XMPP admin sign-in: JID/password form. Caveats: correct login form. Evidence: docs/app-screenshots/app-xmppadmin-061cb3b6b.png pkg=de.jugendhacker.xmppadmin |
 | SQLiteViewer | 🟢 | 1987 | complete sqlite browser: header, search, file navigation. Caveats: correct file browser state. Evidence: docs/app-screenshots/app-sqliteviewer-935723bcf.png pkg=com.orpheusdroid.sqliteviewer |
+| Ocelot | 🟢 | 1988 | complete XMPP client setup: user/server info, auto-connect, finish. Caveats: correct setup wizard. Evidence: docs/app-screenshots/app-ocelot-abf3cded9.png pkg=org.shirakumo.ocelot |
+| Child Monitor | 🟢 | 1989 | complete baby monitor: child/parent device mode selection. Caveats: correct mode selection. Evidence: docs/app-screenshots/app-childmonitor-e2cdd945f.png pkg=de.rochefort.childmonitor |
