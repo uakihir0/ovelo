@@ -2079,3 +2079,4 @@ evidence, not a destination for new findings.
 | SuperFreezZ | 🟢 | 1901 | complete app freezer welcome: lightning bolt logo, blue theme, onboarding. Caveats: correct onboarding. Evidence: docs/app-screenshots/app-superfreezz-8c605ac14.png pkg=superfreeze.tool.android |
 | Food Tracker | 🟢 | 1902 | complete food tracker welcome: calorie tracking privacy description, SKIP/NEXT. Caveats: correct onboarding. Evidence: docs/app-screenshots/app-foodtracker-405121374.png pkg=org.secuso.privacyfriendlyfoodtracker |
 | YouTube Listing App | 🟢 | 1903 | correct network error state with retry. Caveats: correct network error. Evidence: docs/app-screenshots/app-youtubelistingapp-82597fd08.png pkg=tn.creativeteam.newyoutubelistingapp |
+| Tower | 🟢 | 1904 | complete tower app: gradient background, tower icon, back/overflow. Caveats: correct initial state. Evidence: docs/app-screenshots/app-tower-7e771aeaf.png pkg=truewatcher.tower |
