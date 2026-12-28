@@ -224,6 +224,13 @@ impl<'a> Canvas<'a> {
     }
 
     fn scaled_color(&self, c: Color) -> Color {
+        if std::env::var_os("OVELO_CALPHADBG").is_some() {
+            static CA: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            let n = CA.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if n.is_multiple_of(5000) {
+                eprintln!("[calpha] n{n} canvas_alpha={} color={},{},{}a{}", self.alpha, c.r, c.g, c.b, c.a);
+            }
+        }
         if self.alpha >= 1.0 {
             return c;
         }
