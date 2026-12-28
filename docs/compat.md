@@ -1679,3 +1679,4 @@ evidence, not a destination for new findings.
 | Chess Clock | 🟢 | 1385 | chess clock fully rendered — dual 10:00 faces with settings and reset controls. Evidence: docs/app-screenshots/app-chessclock-7fd6bc6d8.png pkg=com.chessclock.android |
 | DekaDico | 🟢 | 1386 | number-dictation trainer settings fully rendered — interval/increment controls, voice and number-base options, evaluation mode. Evidence: docs/app-screenshots/app-dekadico-34d68d53a.png pkg=com.example.spokennumbers |
 | Mj PDF Reader | 🟢 | 1387 | pdf reader chrome fully rendered — recent/library/folders navigation and add control; legitimate empty first-run state. Caveats: pdf opening unverified. Evidence: docs/app-screenshots/app-mjpdfreader-a0abcdb5a.png pkg=com.gitlab.mudlej.MjPdfReader |
+| ReminderMate | 🟢 | 1388 | reminder list UI fully rendered with navigation and add control; legitimate empty state. Evidence: docs/app-screenshots/app-remindermate-35065557c.png pkg=com.qspapps.remindermate |
