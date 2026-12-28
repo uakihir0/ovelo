@@ -80029,3 +80029,23 @@ in the width/height fill enforcement. Verified visually on aisleron
 (cards fit with correct margins, text wraps inside cards) and catima
 (unchanged). Tests 3985/0. Counts: Unexpected Keyboard (complete setup
 main screen), Metric Time (1783-1784).
+
+## cont.10545t — open lanes from batch9 triage
+
+- zazentimer (unobfuscated androidx.navigation): crashes in
+  NavHostFragment's lazy controller creation with
+  "SavedStateProvider with the given key is already registered".
+  NOT a regression from the margin fill fix (pre-fix binary renders
+  the same blank-with-appbar). Suspect: duplicate NavHostFragment
+  instantiation (static scan + dynamic) both registering the same
+  key into the activity-level registry, or lifecycle double-drive.
+  Affects the unobf-nav family breadth unknown — needs census.
+- Recurring fidelity defect: wizard title strikethrough artifact in
+  decsync.cc/flym welcome pages (line through heading mid-height).
+- Recurring chrome defect: double back-arrow in app bars (zazentimer,
+  vedroid, kolabnotes) — host chrome arrow + dex toolbar nav icon
+  both rendering.
+- fdroidclassic: zero network activity at boot — repo index download
+  never starts (boot-chain lane, not network).
+- passandroid: renders main screen but self-crashes into its own
+  crash-report dialog.
