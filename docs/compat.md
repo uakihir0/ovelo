@@ -1596,3 +1596,5 @@ evidence, not a destination for new findings.
 | Remember the Date | 🟢 | 1302 | complete shell — search bar, empty date list, add FAB and bottom navigation. Caveats: empty state. Evidence: docs/app-screenshots/app-rememberthedate-ec50b9ae0.png |
 | moreDays | 🟢 | 1303 | complete shell — Today empty list, bottom navigation with icons, add FAB. Caveats: empty state. Evidence: docs/app-screenshots/app-moredays-34262fe34.png |
 | Cryptomator | 🟢 | 1304 | welcome wizard passed via tryview tap-through — vault list shell with app bar and add-vault FAB renders. Caveats: empty vault list; crypto operations untested. Evidence: docs/app-screenshots/app-cryptomator-1d74c8beb.png |
+| FillMeUp! | 🟢 | 1305 | complete water-tracking UI past onboarding — today's intake bottles, 0ml/1500ml progress, quick add/remove dose buttons. Evidence: docs/app-screenshots/app-fillmeup-6b98277f7.png |
+| NFC Alarm Clock | 🟢 | 1306 | complete alarm shell — next alarm in 6 days 11 hours at 8:00 AM with weekdays/work, Alarms/Timers/Settings bottom nav and add FAB. Evidence: docs/app-screenshots/app-nfcalarmclock-f751226c2.png |
