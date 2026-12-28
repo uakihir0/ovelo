@@ -2134,3 +2134,4 @@ evidence, not a destination for new findings.
 | A2LN | 🟢 | 1956 | complete notification sync: permission dialog, Servers/Apps/Settings tabs, add FAB. Caveats: correct permission-needed state. Evidence: docs/app-screenshots/app-a2ln-e581c8242.png pkg=dev.patri9ck.a2ln |
 | Fall Asleep | 🟢 | 1957 | complete screen lock permission dialog: device admin explanation, continue/exit. Caveats: correct permission dialog. Evidence: docs/app-screenshots/app-fallasleep-124c26177.png pkg=me.gloeckl.fallasleep |
 | UCDO | 🟢 | 1958 | complete smart card decryption: SIM icon, NFC error dialog. Caveats: correct device-error state, dialog duplication. Evidence: docs/app-screenshots/app-ucdo-a636d82b1.png pkg=de.nellessen.usercontrolleddecryptionoperations |
+| BwareArea | 🟢 | 1959 | complete permissions onboarding: welcome, swipe instructions, progress indicator. Caveats: correct onboarding. Evidence: docs/app-screenshots/app-bwarearea-aa8b1dba6.png pkg=fr.byped.bwarearea |
