@@ -1627,3 +1627,7 @@ evidence, not a destination for new findings.
 | Keyboard Switcher | 🟢 | 1333 | complete settings — keyboard list, startup, notification, floating-button options. Evidence: docs/app-screenshots/app-keyboardswitcher-0cd1290e1.png pkg=com.kunzisoft.keyboard.switcher |
 | wechange | 🟢 | 1334 | login screen renders completely — email, password, registration actions. Caveats: login screen. Evidence: docs/app-screenshots/app-wechange-643419f9b.png pkg=com.kolloware.wechange |
 | EDL Dashboard | 🟢 | 1335 | complete settings dashboard — device pairing, keyless ignition sections. Evidence: docs/app-screenshots/app-edldashboard-b0ef68e22.png pkg=net.xtlive.EDL.Dashboard |
+| Bucharest Transit | 🟢 | 1336 | OpenStreetMap tiles fully rendered — Bucharest street map with zoom controls and map/live tabs. Evidence: docs/app-screenshots/app-bucharesttransit-5d9c60432.png pkg=ro.bucharest.transit |
+| SoundBored | 🟢 | 1337 | soundboard renders instrument pads on textured canvas. Evidence: docs/app-screenshots/app-soundbored-585a58293.png pkg=com.bri1.soundbored2 |
+| Brainf | 🟢 | 1338 | code editor renders actual Brainfuck source with editing chrome. Evidence: docs/app-screenshots/app-brainf-b0d62a119.png pkg=com.fredhappyface.brainf |
+| OCS-NG Agent | 🟢 | 1339 | complete inventory agent menu — send/show/store inventory actions. Evidence: docs/app-screenshots/app-ocsngagent-f7ba324ab.png pkg=org.ocsinventoryng.android.agent |
