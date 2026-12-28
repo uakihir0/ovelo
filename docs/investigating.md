@@ -79729,3 +79729,22 @@ Evidence chain established this window:
 OPEN: verify instance identity of the consumed registry vs the activity's
 own (trace object ids of ii3 receivers across S0/y0) — the methdbg
 virtual-invoke coverage is partial; needs an entry tracer on y0/S0.
+
+cont.10545d — sig-resolution fix: correct but insufficient (measured)
+====================================================================
+Verification sweep of 47 blank-family apps (qcolors 60-500 in rs2) with
+the arity-tolerant sig-resolution binary: ZERO qcolors movement (all 47
+unchanged). The fix is correct — MainActivity.onCreate now executes deep
+into the Koin injection chain on aisleron — but the whole family dies
+earlier at the savedstate ordering wall, so no rendering improvement is
+visible yet. The lane's critical path is the consume-before-restore
+ordering, not method resolution. Negative-result evidence value: future
+lane work must attack the ordering first.
+
+Static evidence from MainActivity.onCreate (methdump): the Koin scope
+resolution (og4.f at pc23) precedes invoke-super fm.onCreate (pc31) —
+app-level injection code runs before the super chain. For this to work
+on real Android, restored-state must be complete before onCreate entry;
+the dex's own performRestore is never traced in a clean run, so the
+restore must normally happen at attach time through a path ovelo does
+not yet drive.

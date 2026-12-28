@@ -38683,6 +38683,80 @@ mod tests {
 
     use ovelo_dex::testdex::*;
 
+    // R8 arity-stripping oracle (aisleron family): an override whose
+    // unused trailing Bundle was stripped must still resolve through the
+    // full-proto signature query, tagged with its real arity so the
+    // caller passes exactly the surviving parameter count. Exact-arity
+    // matches must win over truncated ones, and non-reference trailing
+    // parameters must never truncate.
+    #[test]
+    fn virtuals_by_sig_tolerates_r8_trailing_param_strip() {
+        let stripped = vec![M {
+            name: "x0",
+            ret: "Landroid/view/View;",
+            params: &["Landroid/view/LayoutInflater;", "Landroid/view/ViewGroup;"],
+            is_virtual: true,
+            regs: 3,
+            ins: 3,
+            outs: 0,
+            insns: vec![0x0012, 0x0011],
+            tries: vec![],
+            lits: &[],
+        }];
+        let exact = vec![M {
+            name: "y0",
+            ret: "Landroid/view/View;",
+            params: &[
+                "Landroid/view/LayoutInflater;",
+                "Landroid/view/ViewGroup;",
+                "Landroid/os/Bundle;",
+            ],
+            is_virtual: true,
+            regs: 4,
+            ins: 4,
+            outs: 0,
+            insns: vec![0x0012, 0x0011],
+            tries: vec![],
+            lits: &[],
+        }];
+        let (bytes, _ix) = build(&[
+            C {
+                ext: false,
+                class: "Ltest/Stripped;",
+                sup: Some("Ljava/lang/Object;"),
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: stripped,
+            },
+            C {
+                ext: false,
+                class: "Ltest/Exact;",
+                sup: Some("Ljava/lang/Object;"),
+                ifaces: &[],
+                sfields: &[],
+                ifields: &[],
+                methods: exact,
+            },
+        ]);
+        let vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let full = [
+            "Landroid/view/LayoutInflater;",
+            "Landroid/view/ViewGroup;",
+            "Landroid/os/Bundle;",
+        ];
+        let hits = virtuals_by_sig(&vm, "Ltest/Stripped;", &full, "Landroid/view/View;");
+        assert_eq!(hits, vec![("x0".to_string(), 2)], "stripped: {hits:?}");
+        let hits = virtuals_by_sig(&vm, "Ltest/Exact;", &full, "Landroid/view/View;");
+        assert_eq!(hits, vec![("y0".to_string(), 3)], "exact: {hits:?}");
+        let prim = ["Landroid/view/LayoutInflater;", "Landroid/view/ViewGroup;", "I"];
+        let hits = virtuals_by_sig(&vm, "Ltest/Stripped;", &prim, "Landroid/view/View;");
+        assert!(hits.is_empty(), "primitive trailing must not strip: {hits:?}");
+        let short = ["Landroid/view/LayoutInflater;"];
+        let hits = virtuals_by_sig(&vm, "Ltest/Stripped;", &short, "Landroid/view/View;");
+        assert!(hits.is_empty(), "short query must not match: {hits:?}");
+    }
+
     const TEXT_WATCHER_CLASS: &str = "Ltest/ProgrammaticTextWatcher;";
 
     fn text_watcher_fixture() -> (Vm, u32) {
