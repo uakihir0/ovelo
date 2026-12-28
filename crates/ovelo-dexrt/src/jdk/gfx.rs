@@ -2910,6 +2910,9 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
             Some(None)
         }
         "setStrokeWidth" => {
+            if crate::dbg_flag("OVELO_SWDBG") {
+                eprintln!("[swdbg] setStrokeWidth arg={:?}", arg(args, 1));
+            }
             let v = match arg(args, 1) {
                 V::F32(f) => V::F32(f),
                 x => V::F32(f64v(x) as f32),
