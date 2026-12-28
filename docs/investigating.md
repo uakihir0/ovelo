@@ -79691,3 +79691,41 @@ chrome (bottom nav Home/Apps/Settings/About + FAB) in the rs2 re-sweep
 and was counted (1614). Previously it sat in the blank/crash census.
 Reinforces: edge-to-edge listener reentrancy was a real cross-app boot
 killer for the modern androidx family.
+
+cont.10545c — obfuscated-nav lane: savedstate ordering forensics (aisleron)
+===========================================================================
+Evidence chain established this window:
+1. R8 full-mode strips unused trailing reference params: aisleron's
+   NavHostFragment.onCreateView is `L(LI;LG;)Landroid/view/View;` — the
+   Bundle is GONE. Exact-proto sig resolution missed everything. Fixed
+   with arity-tolerant virtuals_by_sig + chain_has_virtual_named oracle
+   (the fallback never fired before because call_virtual's host-builtin
+   fallthrough answers Ok(None), not an error). Committed f4bc4648d.
+2. With the fix live, MainActivity.onCreate now executes deep enough to
+   hit: "You can 'consumeRestoredStateForKey' only after the corresponding
+   component has moved to the 'CREATED' state" in ii3.y0 <- ug.b() <-
+   d75.getValue (lazy viewmodel delegate inside onCreate).
+3. The check inside y0 is a PLAIN BOOLEAN (af4.g), written exactly once
+   in the entire dex: inside ii3.S0(Bundle) = performRestore. No
+   lifecycle-state machinery in the check itself — "CREATED state" in
+   the message is aspirational; the gate is the restored flag.
+4. The dex DOES self-restore: with a pre-drive experiment, the dex's own
+   super chain reached ii3.S0 and threw "already restored" (ze0.onCreate
+   → S0 — ze0 has a genuinely-named onCreate, so it IS the androidx
+   activity superclass; the direct performRestore call exists in this
+   androidx version, NOT observer-based).
+5. Paradox: in the clean run, S0 is NEVER invoked (methdbg tracer shows
+   zero S0 entries) yet the chain provably reaches it when pre-restored.
+   Conclusion: the consume happens BEFORE the super chain reaches its
+   own performRestore — the lazy viewmodel access precedes it. Since the
+   real app works on real Android with identical dex ordering, the
+   resolution must be INSTANCE MISMATCH: the lazy chain's registry is
+   not the activity's own — or the host-driven entry ordering differs
+   from real Android (in real Android the activity is fully constructed
+   with restore complete before ANY app-visible code runs; ovelo's
+   invocation path may re-enter differently — the throw-chain bottom
+   frames `qm.p <- fm.attachBaseContext` suggest onCreate is reached
+   through an attach-time path rather than a clean performCreate).
+OPEN: verify instance identity of the consumed registry vs the activity's
+own (trace object ids of ii3 receivers across S0/y0) — the methdbg
+virtual-invoke coverage is partial; needs an entry tracer on y0/S0.
