@@ -11053,3 +11053,72 @@ mod pseudo_key_uniqueness_tests {
     }
 }
 
+
+#[cfg(test)]
+mod host_supers_chain_integrity_tests {
+    use super::host_supers_table;
+
+    /// Every host-implemented framework class must chain to Object
+    /// through the table alone — the invariant whose violation killed
+    /// compose text measurement in 22+ apps (dex subclasses check-cast
+    /// to framework grandparents; cont.10543l). Walk each probed class
+    /// and require the walk to terminate at java/lang/Object without
+    /// dead-ending on a class the table does not know.
+    fn chain_reaches_object(leaf: &str) -> bool {
+        let mut cur = leaf;
+        for _ in 0..64 {
+            if cur == "Ljava/lang/Object;" {
+                return true;
+            }
+            let supers = host_supers_table(cur);
+            if supers.is_empty() {
+                return cur == "Ljava/lang/Object;";
+            }
+            // The last entry is the superclass chain link in the
+            // table's convention (interfaces precede the class link).
+            cur = supers[supers.len() - 1];
+        }
+        false
+    }
+
+    #[test]
+    fn critical_framework_chains_reach_object() {
+        for leaf in [
+            "Landroid/text/TextPaint;",
+            "Landroid/graphics/Paint;",
+            "Landroid/text/style/CharacterStyle;",
+            "Landroid/text/style/ClickableSpan;",
+            "Landroid/text/style/ReplacementSpan;",
+            "Landroid/text/style/MetricAffectingSpan;",
+            "Landroid/view/ViewOutlineProvider;",
+            "Landroid/view/View$BaseSavedState;",
+            "Landroid/view/View$AccessibilityDelegate;",
+            "Landroid/view/accessibility/AccessibilityNodeProvider;",
+            "Landroid/app/AppComponentFactory;",
+            "Landroid/graphics/drawable/Drawable$ConstantState;",
+            "Landroid/widget/LinearLayout$LayoutParams;",
+            "Landroid/view/ActionMode;",
+            "Landroid/view/animation/AnimationSet;",
+        ] {
+            assert!(
+                chain_reaches_object(leaf),
+                "chain from {leaf} dead-ends before Object"
+            );
+        }
+    }
+
+    #[test]
+    fn table_has_no_self_loops() {
+        for leaf in [
+            "Landroid/text/TextPaint;",
+            "Landroid/view/View$BaseSavedState;",
+            "Landroid/widget/LinearLayout$LayoutParams;",
+        ] {
+            let supers = host_supers_table(leaf);
+            assert!(
+                !supers.contains(&leaf),
+                "{leaf} lists itself as a super — infinite chain walk"
+            );
+        }
+    }
+}
