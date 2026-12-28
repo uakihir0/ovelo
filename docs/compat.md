@@ -2180,3 +2180,5 @@ evidence, not a destination for new findings.
 | mpv remote | 🟢 | 2002 | complete mpv remote: ytsearch, library, subtitles, seekbar. Caveats: correct remote control state. Evidence: docs/app-screenshots/app-mpvremote-9ebac3fd3.png pkg=miccah.mpvremote |
 | Taskbar | 🟢 | 2003 | complete taskbar settings: toggle, about/donate links. Caveats: correct main screen. Evidence: docs/app-screenshots/app-taskbar-3e54ceaa0.png pkg=com.farmerbb.taskbar |
 | Elpe Efpe | 🟢 | 2004 | complete app: header, add FAB. Caveats: correct empty state. Evidence: docs/app-screenshots/app-elpeefpe-27138b647.png pkg=koeln.mop.elpeefpe |
+| Shosetsu | 🟢 | 2005 | complete novel reader onboarding: welcome, next arrow. Caveats: correct onboarding first page. Evidence: docs/app-screenshots/app-shosetsu-751f67469.png pkg=app.shosetsu.android.fdroid |
+| USB Storage Scanner | 🟢 | 2006 | complete storage scanner: scanning state, top level, usb/internal tabs. Caveats: correct scanning state. Evidence: docs/app-screenshots/app-usbstoragescanner-14df30b07.png pkg=com.matt.bolton |
