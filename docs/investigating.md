@@ -80314,3 +80314,41 @@ that holds lowercase String keys on Android holds CaseInsensitiveString
 keys here — a mis-dispatched put or wrong branch in header-map assembly.
 Instruction-level tracing required; parked as a deep lane. Lane size:
 44 store apps use ktor client, 13 reference CaseInsensitiveString.
+
+### cont.10546d — the BufferedInputStream/XML lane resolved: it was never the streams, it was the encoding declaration
+
+currencies (de.salomax.currencies) stuck at "Parsing data…" — the family
+probe showed `read_reader_text None` even though `GET XML_daily.asp`
+returned 200 with the full 9513 bytes. Chain instrumentation
+(`XMLDBG` chain-walk probe) proved the wrapper chain fully wired:
+
+```
+BufferedInputStream[host-empty] <- LH0/b[instance] <- BufferedInputStream[host-empty] <- ByteArrayInputStream[bytes len=9513 pos=0]
+```
+
+`LH0/b` is a dex `FilterInputStream` subclass overriding read/mark/reset:
+a byte-counting progress stream whose `read([BII)` is
+`invoke-super FilterInputStream.read` + tally into a `J` field — pure
+pass-through content. STREAMDBG then showed the delegation lane already
+working end-to-end (`<?xml` bytes flowed through exactly this chain),
+which contradicted the empty parse — the real defect was downstream of
+the byte delivery:
+
+**Root cause**: `read_reader_text` decoded the bytes strictly as UTF-8.
+cbr.ru serves `windows-1251` Cyrillic XML; the legacy bytes are invalid
+UTF-8 wholesale, `String::from_utf8` failed, and the None propagated as
+if the stream were empty. Fixed per the XML spec: scan the
+ASCII-representable `encoding` declaration in the first bytes and decode
+through `encoding_rs` (already a dependency). Result: events=1084,
+chars=10132 — full parse. Cross-cutting for shift_jis/euc-jp Japanese
+feeds, iso-8859-* European feeds etc.
+
+Adjacent fix in the same commit: `read_stream_bytes` now unwraps
+exact-`BufferedInputStream` host-empty wrappers to their delegate
+(byte-content identity; transforming filters keep their own lanes).
+
+**Lesson**: when byte delivery is proven, suspect the decode/parse layer
+before the transport. The empty-parse symptom was identical to a stream
+failure; only layered instrumentation (probe chain + streamdbg + the
+parse outcome) separated them. Rendering of currencies remains broken —
+the Compose overlapping-cards/missing-text family, a separate lane.
