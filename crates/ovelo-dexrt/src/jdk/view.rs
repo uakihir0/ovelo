@@ -18190,7 +18190,7 @@ fn restore_fragment_savedstate(vm: &mut Vm, frag: u32) -> bool {
         }
     }
     let mut fdesc = class_of(vm, V::Ref(frag));
-    'outer: for _ in 0..32 {
+    for _ in 0..32 {
         if fdesc.is_empty() || fdesc == "Ljava/lang/Object;" {
             break;
         }
@@ -19513,6 +19513,7 @@ fn find_lifecycle_registry_structural(
     None
 }
 
+/// Lifecycle-first drive hook — see the inline chain notes (cont.10545g).
 pub fn pre_drive_activity_state(vm: &mut Vm, activity: u32) {
     // Lifecycle-first drive (cont.10545g): androidx's performRestore
     // state-checks the registry against CREATED, so the consume chain
