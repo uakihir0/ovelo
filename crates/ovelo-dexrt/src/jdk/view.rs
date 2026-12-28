@@ -17881,8 +17881,16 @@ fn dump_instance_fields(vm: &Vm, label: &str, h: u32) {
 /// Names of virtual methods on `desc` (and up its superclass chain)
 /// matching an exact `(params)ret` signature — name-blind, for
 /// R8-renamed androidx internals.
-fn virtuals_by_sig(vm: &Vm, desc: &str, params: &[&str], ret: &str) -> Vec<String> {
-    let mut out = Vec::new();
+/// Virtual methods in the class chain matching (params, ret), as
+/// (name, param-count) pairs, most-derived first. R8 full-mode strips
+/// unused trailing reference parameters from overrides (aisleron's
+/// NavHostFragment.onCreateView loses its Bundle), so a method whose
+/// params are an exact PREFIX of the wanted list also matches when the
+/// dropped trailing params are all reference types — the caller passes
+/// exactly the method's own arity.
+fn virtuals_by_sig(vm: &Vm, desc: &str, params: &[&str], ret: &str) -> Vec<(String, usize)> {
+    let mut exact: Vec<(String, usize)> = Vec::new();
+    let mut truncated: Vec<(String, usize)> = Vec::new();
     let mut cur = desc.to_string();
     for _ in 0..8 {
         if cur.is_empty() || cur == "Ljava/lang/Object;" {
@@ -17893,20 +17901,31 @@ fn virtuals_by_sig(vm: &Vm, desc: &str, params: &[&str], ret: &str) -> Vec<Strin
                 if let Ok(Some(cd)) = vm.class_data_of(cg) {
                     for m in cd.virtual_methods.iter() {
                         let g = crate::gx(crate::gd(cg), m.method_idx);
-                        if vm
-                            .method_param_descs(g)
-                            .iter()
-                            .map(String::as_str)
-                            .eq(params.iter().copied())
-                            && vm.method_return_desc(g).as_deref() == Some(ret)
-                        {
-                            if let Some(d) = vm.dex_of(g) {
-                                if let Ok(mid) = d.method(crate::gl(g)) {
-                                    if let Ok(nm) = d.string_rc(mid.name_idx) {
-                                        let s = nm.to_string();
-                                        if !out.contains(&s) {
-                                            out.push(s);
+                        let mp = vm.method_param_descs(g);
+                        if vm.method_return_desc(g).as_deref() != Some(ret) {
+                            continue;
+                        }
+                        let is_exact = mp.iter().map(String::as_str).eq(params.iter().copied());
+                        let is_prefix = !is_exact
+                            && mp.len() < params.len()
+                            && mp.iter().map(String::as_str).eq(params.iter().take(mp.len()).copied())
+                            && params[mp.len()..]
+                                .iter()
+                                .all(|p| p.starts_with('L') || p.starts_with('['));
+                        if !is_exact && !is_prefix {
+                            continue;
+                        }
+                        if let Some(d) = vm.dex_of(g) {
+                            if let Ok(mid) = d.method(crate::gl(g)) {
+                                if let Ok(nm) = d.string_rc(mid.name_idx) {
+                                    let s = nm.to_string();
+                                    let entry = (s, mp.len());
+                                    if is_exact {
+                                        if !exact.contains(&entry) {
+                                            exact.push(entry);
                                         }
+                                    } else if !truncated.contains(&entry) {
+                                        truncated.push(entry);
                                     }
                                 }
                             }
@@ -17917,7 +17936,11 @@ fn virtuals_by_sig(vm: &Vm, desc: &str, params: &[&str], ret: &str) -> Vec<Strin
         }
         cur = vm.super_desc(&cur).unwrap_or_default();
     }
-    out
+    // Exact-arity matches win; among truncated matches prefer the
+    // longest surviving parameter list (closest to the real proto).
+    truncated.sort_by_key(|(_, n)| usize::MAX - n);
+    exact.extend(truncated);
+    exact
 }
 
 /// Read a field's L-typed value through a (owner-class, gidx) pair.
@@ -18060,7 +18083,7 @@ fn restore_fragment_savedstate(vm: &mut Vm, frag: u32) -> bool {
                         if !names.is_empty() {
                             let registry = field_ref(vm, frag, g1);
                             if registry != 0 {
-                                found = Some((registry, registry, names[0].clone()));
+                                found = Some((registry, registry, names[0].0.clone()));
                                 break 'outer;
                             }
                         }
@@ -18095,7 +18118,7 @@ fn restore_fragment_savedstate(vm: &mut Vm, frag: u32) -> bool {
                             if registry == 0 {
                                 continue;
                             }
-                            found = Some((controller, registry, names[0].clone()));
+                            found = Some((controller, registry, names[0].0.clone()));
                             break 'outer;
                         }
                     }
@@ -18130,7 +18153,10 @@ fn restore_fragment_savedstate(vm: &mut Vm, frag: u32) -> bool {
     // performAttach; (Bundle)V candidates are performRestore/performSave
     // — postcondition-checked so a wrong order/member can't stick.
     let cdesc = class_of(vm, V::Ref(controller));
-    for name in virtuals_by_sig(vm, &cdesc, &[], "V") {
+    for (name, arity) in virtuals_by_sig(vm, &cdesc, &[], "V") {
+        if arity != 0 {
+            continue;
+        }
         let _ = vm.call_virtual_sig(controller, &name, &[], &[]);
         if consumes(vm) {
             if fdbg {
@@ -18139,7 +18165,10 @@ fn restore_fragment_savedstate(vm: &mut Vm, frag: u32) -> bool {
             return true;
         }
     }
-    for name in virtuals_by_sig(vm, &cdesc, &["Landroid/os/Bundle;"], "V") {
+    for (name, arity) in virtuals_by_sig(vm, &cdesc, &["Landroid/os/Bundle;"], "V") {
+        if arity != 1 {
+            continue;
+        }
         let _ = vm.call_virtual_sig(
             controller,
             &name,
@@ -19065,6 +19094,20 @@ fn advance_activity_lifecycle(vm: &mut Vm, activity: u32) {
     }
 }
 
+/// Pre-onCreate state drive for the activity itself: the savedstate
+/// restoration must complete BEFORE the app's onCreate body consumes
+/// restored keys (aisleron's MainActivity dies inside a lazy delegate
+/// otherwise). On unobfuscated androidx the dex machinery self-restores
+/// and the probe short-circuits this to a no-op; on the R8-renamed lane
+/// the perform* names are gone and this structural drive is the only
+/// path that sets the registry's restored flag in time.
+pub fn pre_drive_activity_state(vm: &mut Vm, activity: u32) {
+    let restored = restore_fragment_savedstate(vm, activity);
+    if crate::hotflags().fragdbg {
+        eprintln!("[fragdbg] activity pre-drive savedstate restored={restored}");
+    }
+}
+
 /// Drive dynamically-added fragments through their lifecycle for the
 /// given activity — scans fragment managers and attached stores.
 pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
@@ -19428,6 +19471,42 @@ fn wire_fragment_host(vm: &mut Vm, frag: u32, act: u32) {
 // (R8 renamed the method), resolve a same-proto virtual on the receiver's
 // class chain by (params, ret) and invoke that. Protos survive renaming
 // because they are semantic; names do not.
+/// True when some class in the chain declares a virtual method with
+/// this exact NAME — the oracle for whether `call_virtual` can reach a
+/// dex implementation at all. On R8-renamed androidx the perform*
+/// names are gone; without this check the call falls through to the
+/// host builtin dispatcher, answers Ok(None), and the signature
+/// fallback never fires — the whole obfuscated-nav lane silently
+/// skipped every lifecycle drive (aisleron family).
+fn chain_has_virtual_named(vm: &Vm, desc: &str, name: &str) -> bool {
+    let mut cur = desc.to_string();
+    for _ in 0..8 {
+        if cur.is_empty() || cur == "Ljava/lang/Object;" {
+            break;
+        }
+        if let Some(ty) = vm.type_index_of(&cur) {
+            if let Some((cg, _)) = vm.def_loc_of(ty) {
+                if let Ok(Some(cd)) = vm.class_data_of(cg) {
+                    for m in cd.virtual_methods.iter() {
+                        let g = crate::gx(crate::gd(cg), m.method_idx);
+                        if let Some(d) = vm.dex_of(g) {
+                            if let Ok(mid) = d.method(crate::gl(g)) {
+                                if let Ok(nm) = d.string_rc(mid.name_idx) {
+                                    if nm.as_ref() == name {
+                                        return true;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        cur = vm.super_desc(&cur).unwrap_or_default();
+    }
+    false
+}
+
 fn call_virtual_or_sig(
     vm: &mut Vm,
     obj: u32,
@@ -19436,15 +19515,18 @@ fn call_virtual_or_sig(
     ret: &str,
     args: &[V],
 ) -> ovelo_error::Result<Option<V>> {
-    let r = vm.call_virtual(obj, name, args);
-    if r.is_ok() {
-        return r;
-    }
     let cd = class_of(vm, V::Ref(obj));
-    if let Some(alt) = virtuals_by_sig(vm, &cd, params, ret).into_iter().next() {
-        return vm.call_virtual(obj, &alt, args);
+    if chain_has_virtual_named(vm, &cd, name) {
+        let r = vm.call_virtual(obj, name, args);
+        if r.is_ok() {
+            return r;
+        }
     }
-    r
+    if let Some((alt, arity)) = virtuals_by_sig(vm, &cd, params, ret).into_iter().next() {
+        let n = arity.min(args.len());
+        return vm.call_virtual(obj, &alt, &args[..n]);
+    }
+    vm.call_virtual(obj, name, args)
 }
 
 fn drive_fragment_lifecycle(vm: &mut Vm, frag: u32, ctx: V, include_create: bool) {
@@ -19509,10 +19591,11 @@ fn drive_fragment_lifecycle(vm: &mut Vm, frag: u32, ctx: V, include_create: bool
     // re-enters this drive for not-yet-ready fragments and re-inflating
     // would churn the whole subtree.
     let have_view = matches!(vm.get_object_field(frag, fdesc, "mView"), Some(V::Ref(v)) if v != 0);
+    let mut performed_ret: Option<V> = None;
     let performed = if have_view {
         true
     } else {
-        call_virtual_or_sig(
+        match call_virtual_or_sig(
             vm,
             frag,
             "performCreateView",
@@ -19523,17 +19606,65 @@ fn drive_fragment_lifecycle(vm: &mut Vm, frag: u32, ctx: V, include_create: bool
             ],
             "Landroid/view/View;",
             &create_args,
-        )
-        .is_ok()
+        ) {
+            Ok(r) => {
+                performed_ret = r;
+                true
+            }
+            Err(_) => false,
+        }
     };
     let mut fv = match vm.get_object_field(frag, fdesc, "mView") {
         Some(V::Ref(v)) if v != 0 => v,
         _ => 0,
     };
+    // performCreateView returns the view it created — on the
+    // obfuscation lane mView reads miss (renamed field), so the return
+    // value is the only evidence the view exists.
+    if fv == 0 {
+        if let Some(V::Ref(r)) = performed_ret {
+            if r != 0 {
+                fv = r;
+            }
+        }
+    }
     if fv == 0 || !performed {
-        if let Ok(Some(V::Ref(direct))) = vm.call_virtual(frag, "onCreateView", &create_args) {
+        if let Ok(Some(V::Ref(direct))) = call_virtual_or_sig(
+            vm,
+            frag,
+            "onCreateView",
+            &[
+                "Landroid/view/LayoutInflater;",
+                "Landroid/view/ViewGroup;",
+                "Landroid/os/Bundle;",
+            ],
+            "Landroid/view/View;",
+            &create_args,
+        ) {
             fv = direct;
             set_named_field_all(vm, frag, "mView", "Landroid/view/View;", V::Ref(fv));
+        }
+    }
+    // Structural last resort (aisleron family): the fragment instance
+    // references exactly one View-assignable object once dex-internal
+    // machinery did create it — name-keyed mView can't see it.
+    if fv == 0 {
+        let mut best = 0;
+        for r in instance_refs(vm, frag) {
+            if r == 0 {
+                continue;
+            }
+            let rd = class_of(vm, V::Ref(r));
+            if vm.assignable_desc(&rd, "Landroid/view/View;") {
+                if best != 0 {
+                    best = 0;
+                    break;
+                }
+                best = r;
+            }
+        }
+        if best != 0 {
+            fv = best;
         }
     }
     if fv != 0 {
