@@ -2128,3 +2128,4 @@ evidence, not a destination for new findings.
 | Notification Vault | 🟢 | 1950 | complete notification vault: search, access instructions, Logs/Apps/Stats/Settings tabs. Caveats: correct permission-needed state. Evidence: docs/app-screenshots/app-notificationvault-4678be513.png pkg=com.zygisk_enc.notivault |
 | UnscopeMyData | 🟢 | 1951 | complete scoped storage tool: Shizuku status, direction buttons, add FAB. Caveats: correct device-error state — no Shizuku. Evidence: docs/app-screenshots/app-unscopemydata-379817209.png pkg=com.kepat.unscopemydata |
 | Markdown Widget | 🟢 | 1952 | complete markdown widget: widget info, buy me a coffee. Caveats: base64 artifact at bottom. Evidence: docs/app-screenshots/app-markdownwidget-62966ab8a.png pkg=ch.tiim.markdown_widget |
+| PayNoWay | 🟢 | 1953 | complete bitcoin payment splash: logo, branding. Caveats: correct splash state. Evidence: docs/app-screenshots/app-paynoway-462c55136.png pkg=com.github.samotari.paynoway |
