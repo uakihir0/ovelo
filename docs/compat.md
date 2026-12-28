@@ -1670,3 +1670,4 @@ evidence, not a destination for new findings.
 | CCGT | 🟢 | 1376 | instrument tuner live — pitch gauge with cents scale rendering and audio pipeline active (177fps). Evidence: docs/app-screenshots/app-ccgt-572aa0773.png pkg=de.fff.ccgt |
 | Enhancements for GO | 🟢 | 1377 | complete settings UI — floating menu, overlay, dim screen and battery saver sections with live toggles. Evidence: docs/app-screenshots/app-enhancementsforgo-34d47496e.png pkg=com.tomer.poke.notifier |
 | WiVeWa | 🟢 | 1378 | domain search UI fully rendered with input and search control. Evidence: docs/app-screenshots/app-wivewa-e79ea2ea1.png pkg=de.wivewa.android |
+| Boshiamy IME | 🟢 | 1379 | input-method keyboard fully rendered with complete key grid and candidate bar. Caveats: IME integration context limited. Evidence: docs/app-screenshots/app-boshiamyime-e3127cd27.png pkg=tw.igg.boshiamyime |
