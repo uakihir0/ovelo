@@ -2122,3 +2122,4 @@ evidence, not a destination for new findings.
 | KyuubiMask | 🟢 | 1944 | complete notification privacy onboarding: pixel art icon, description, SKIP/NEXT. Caveats: correct onboarding. Evidence: docs/app-screenshots/app-kyuubimask-e70d98fcb.png pkg=com.rtneg.kyuubimask |
 | Tutto Counter | 🟢 | 1945 | complete counter app: gradient header, navigation, correct empty state. Caveats: correct empty state. Evidence: docs/app-screenshots/app-tuttocounter-1ff7e0b09.png pkg=de.georgelsas.tuttocounter |
 | VolumeX | 🟢 | 1946 | complete volume tile setup: numbered instructions, privacy info, view source. Caveats: correct setup instructions, minor text overlap. Evidence: docs/app-screenshots/app-volumex-1be64d9ad.png pkg=com.zygisk_enc.volumeX |
+| hEARtest | 🟢 | 1947 | complete hearing test: orange header, Google certification dialog. Caveats: correct error dialog. Evidence: docs/app-screenshots/app-heartest-c0fee9bb2.png pkg=org.woheller69.audiometry |
