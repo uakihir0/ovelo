@@ -1400,3 +1400,11 @@ evidence, not a destination for new findings.
 | Crates.io | 🟢 | 1106 | Rust crate browser renders complete tabbed interface — new/most-downloaded/just-updated crate listings. Caveats: crate data unverified. Evidence: docs/app-screenshots/app-cratesio-d4548c15c.png |
 | NextCompanion | 🟢 | 1107 | Companion app renders complete sign-in — phone number and PIN entry. Caveats: login screen only. Evidence: docs/app-screenshots/app-nextcompanion-ef61f05ca.png |
 | YARC | 🟢 | 1108 | Calculator renders complete keypad — full digit/operator matrix with display. Caveats: calculation unverified. Evidence: docs/app-screenshots/app-yarc-bd4dc418b.png |
+| Copypus | 🟢 | 1109 | Clipboard manager renders complete empty state with history/images/favorites/settings navigation. Caveats: capture unverified. Evidence: docs/app-screenshots/app-copypus-de3cc4159.png |
+| Bout Scoring | 🟢 | 1110 | Combat-sport scoring renders complete empty state — my-bouts list with search. Caveats: scoring unverified. Evidence: docs/app-screenshots/app-boutscoring-918d86330.png |
+| 2050 | 🟢 | 1111 | Pressure gauge renders complete single-purpose instrument — analog dial with pressure readout. Caveats: sensor data unverified. Evidence: docs/app-screenshots/app-2050-14cdd2095.png |
+| UTurn | 🟢 | 1112 | Background-location utility renders complete operational documentation — battery-preservation behavior and Podcatcher integration guidance. Caveats: location function unverified. Evidence: docs/app-screenshots/app-uturn-3ee5df1b8.png |
+| CineLog | 🟢 | 1113 | Movie tracker renders complete empty state — movies list with add action. Caveats: tracking unverified. Evidence: docs/app-screenshots/app-cinelog-efd50404a.png |
+| Music Player GO | 🟢 | 1114 | Music player renders real media library — recordings enumerated with timestamps, import and playback controls. Caveats: playback unverified. Evidence: docs/app-screenshots/app-musicplayergo-4f0a1d299.png |
+| TimeClock | 🟢 | 1115 | Time tracker renders complete entry UI — task description with start action. Caveats: tracking unverified. Evidence: docs/app-screenshots/app-timeclock-62486207b.png |
+| Mastercom Workbook | 🟢 | 1116 | School workbook client renders complete login — school/user/password entry with class-code guidance. Caveats: login screen only. Evidence: docs/app-screenshots/app-mastercomworkbook-df91017d0.png |
