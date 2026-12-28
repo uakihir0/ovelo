@@ -2131,3 +2131,4 @@ evidence, not a destination for new findings.
 | PayNoWay | 🟢 | 1953 | complete bitcoin payment splash: logo, branding. Caveats: correct splash state. Evidence: docs/app-screenshots/app-paynoway-462c55136.png pkg=com.github.samotari.paynoway |
 | Phosphor | 🟢 | 1954 | complete camera app: offline error with retry/dismiss. Caveats: correct device-error state — no camera. Evidence: docs/app-screenshots/app-phosphor-9af2bdfc5.png pkg=site.aroy.phosphor |
 | Haven | 🟢 | 1955 | complete Haven onboarding: work profile isolation explanation, setup wizard. Caveats: correct onboarding. Evidence: docs/app-screenshots/app-haven-3e7c56506.png pkg=io.github.kennethchoinfosec.haven |
+| A2LN | 🟢 | 1956 | complete notification sync: permission dialog, Servers/Apps/Settings tabs, add FAB. Caveats: correct permission-needed state. Evidence: docs/app-screenshots/app-a2ln-e581c8242.png pkg=dev.patri9ck.a2ln |
