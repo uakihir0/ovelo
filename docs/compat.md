@@ -1668,3 +1668,5 @@ evidence, not a destination for new findings.
 | WorkTimer | 🟢 | 1374 | live work-session countdown running with break/end controls — functional timing evidence. Evidence: docs/app-screenshots/app-worktimer-057e87c86.png pkg=com.mcsnowflake.worktimer |
 | Potable | 🟢 | 1375 | water-quality search UI fully rendered — commune/postal search, near-me, instructions; legitimate pre-search state. Evidence: docs/app-screenshots/app-potable-7e1d5acf1.png pkg=io.github.mgdx.potable |
 | CCGT | 🟢 | 1376 | instrument tuner live — pitch gauge with cents scale rendering and audio pipeline active (177fps). Evidence: docs/app-screenshots/app-ccgt-572aa0773.png pkg=de.fff.ccgt |
+| Enhancements for GO | 🟢 | 1377 | complete settings UI — floating menu, overlay, dim screen and battery saver sections with live toggles. Evidence: docs/app-screenshots/app-enhancementsforgo-34d47496e.png pkg=com.tomer.poke.notifier |
+| WiVeWa | 🟢 | 1378 | domain search UI fully rendered with input and search control. Evidence: docs/app-screenshots/app-wivewa-e79ea2ea1.png pkg=de.wivewa.android |
