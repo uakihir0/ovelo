@@ -1997,3 +1997,5 @@ evidence, not a destination for new findings.
 | Personal Log | 🟢 | 1819 | complete personal log: back, title, overflow, correct empty state instructions, FAB. Caveats: correct empty state. Evidence: docs/app-screenshots/app-personallog-06bcc07b1.png pkg=com.tiwa.pl |
 | Am Sprung | 🟢 | 1820 | complete diving logbook: back, clipboard+title, overflow, search FAB, star/history tabs — correct empty state. Caveats: correct empty state. Evidence: docs/app-screenshots/app-amsprung-db0b7a44b.png pkg=at.h4x.amsprung |
 | Sekreto | 🟢 | 1821 | complete steganography app: title, settings, back, hide/show action cards with icons+descriptions (Esperanto). Evidence: docs/app-screenshots/app-sekreto-474a58788.png pkg=com.example.sekreto |
+| Barcodegen | 🟢 | 1822 | complete barcode generator: type dropdown (CODE_128), input field. Evidence: docs/app-screenshots/app-barcodegen-da26e01b2.png pkg=de.cryptobitch.muelli.barcodegen |
+| Watomatic | 🟢 | 1823 | complete auto-reply settings: toggles, text editor, app selector, frequency seekbar, Community button. Evidence: docs/app-screenshots/app-watomatic-09f0c77cf.png pkg=com.parishod.watomatic |
