@@ -1260,3 +1260,4 @@ evidence, not a destination for new findings.
 | OpenEar | 🟢 | 966 | Music-theory trainer renders complete exercise menu — scale degrees, chord functions, progressions. Caveats: exercises unverified. Evidence: docs/app-screenshots/app-openear-c37869238.png |
 | Passky | 🟢 | 967 | Password manager renders complete sign-in screen. Caveats: login screen only. Evidence: docs/app-screenshots/app-passky-c37869238.png |
 | Sapfir | 🟢 | 968 | Soundfont editor renders complete editing UI — sample import, soundfont info, license details. Caveats: editing unverified. Evidence: docs/app-screenshots/app-sapfir-c37869238.png |
+| Vibrator | 🟢 | 969 | Vibration control renders complete single-purpose UI — large start/stop targets. Caveats: hardware effect unverified. Evidence: docs/app-screenshots/app-vibrator-c37869238.png |
