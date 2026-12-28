@@ -80297,3 +80297,20 @@ an end-of-input parse error is NOT evidence of transport truncation —
 verify the INPUT text before suspecting the byte pipeline. Also: error
 strings the app displays can originate in host library internals
 (quick_xml here) — grep the crate deps, not just the host source.
+
+cont.10546c — value-class erasure landed; ktor CaseInsensitiveString lane mapped but parked
+
+bibleverseapp (loading-stuck minimal repro) fails its youversion.com
+request before the first byte: ClassCastException check-cast
+Lio/ktor/util/CaseInsensitiveString; -> Ljava/lang/String;. Two findings:
+(1) the app carries 46 box-impl/unbox-impl methods (kermit Message/Tag
+etc.) — Kotlin value-class erasure is now implemented in the exec
+funnel (identity answer, cached per midx, one hash lookup in the common
+case), committed as a general correctness fix. (2) CaseInsensitiveString
+itself is NOT a value class in this ktor version (no box-impl, instance
+equals/hashCode/toString shape) — the wrapper object is a legitimate dex
+instance, so the cast failure means an upstream divergence: some structure
+that holds lowercase String keys on Android holds CaseInsensitiveString
+keys here — a mis-dispatched put or wrong branch in header-map assembly.
+Instruction-level tracing required; parked as a deep lane. Lane size:
+44 store apps use ktor client, 13 reference CaseInsensitiveString.
