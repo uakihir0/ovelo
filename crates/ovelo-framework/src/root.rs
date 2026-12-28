@@ -125,7 +125,7 @@ impl ViewRootImpl {
         let Some(v) = &mut self.content else {
             return Ok(None);
         };
-        if !v.is_dirty() {
+        if !v.is_dirty() && std::env::var_os("OVELO_ALWAYSDIRTY").is_none() {
             return Ok(None);
         }
         let trav = dbg_flag("OVELO_TRAVDBG");

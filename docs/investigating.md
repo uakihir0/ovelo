@@ -79563,3 +79563,35 @@ NO_CLIP. wiz13-15 probes: anonvpn wizard is ViewPager edge-swipe
 needle-blind; hkTransport welcome screen does not respond to dex
 coordinate injection (WebView-rendered suspect) — both deprioritized.
 Keychain fix durable: zero keychain windows across all probes.
+
+## cont.10544q — stt blank lane CRACKED OPEN: pure positioning defect, rendering fully exonerated
+
+Chain of decisive experiments (all probes on simpletimetracker, main-binary):
+
+1. `OVELO_ALWAYSDIRTY=1` (force re-render every frame): still blank → dirty-stale-frame theory DEAD.
+2. `OVELO_POSDBG=1` leaf-draw census: 1390 text draws per run with CORRECT opaque colors
+   (e.g. color=ff191919, size 12-14) — but x positions 390..1090 on a 411-wide window.
+   The current week (Dec 25-31) day columns render at x≈415+64·col — shifted RIGHT by almost
+   exactly one page width (411). `'Fri'/'25'` at x=390-396 leaves a ~5px sliver at the window's
+   right edge — and the captured pixels DO show tiny artifacts exactly there (invisible in
+   thumbnails, confirmed by cropping). **Text rendering, color resolution, blending, compositing:
+   all CORRECT. The content is simply positioned off-screen.**
+3. The "392k all-transparent blends" census was a RED HERRING: views without opaque backgrounds
+   blend transparent black over their rects as a matter of course; the real content is a tiny
+   minority of pixels, mostly off-screen. colors=[00000000] dedupes to one entry because the
+   visible-in-window content never even reaches the blend stage in quantity.
+4. `OVELO_NO_CLIP=1`: still blank → clip-chain theory DEAD (it was never the clip).
+5. `OVELO_MEAS_SECOND_PASS=1` and `OVELO_MEAS_UNLIMITED=1`: both still blank → measure
+   convergence and layout-pass rate-limit theories DEAD.
+
+What remains (now the ONLY theory consistent with all evidence): the week pager
+(ViewPager2/RecyclerView or custom) lays out the current page at x=+411 — the scroll/translation
+offset that should bring it back to x=0 never lands in the dex layout state the mirror reads.
+Candidates inside the dex lane: initial `scrollToPosition`/`setCurrentItem` posted-but-lost,
+scroll-state reset by host-driven re-layout, translationX sign/application. The mirror copies
+dex frames verbatim, so the wrongness is INSIDE dex layout execution, not the mirror.
+
+This defect family = the windowed-clean census (123 apps at stake): "tree rich, positions
+correct for chrome, content blank" — pager/list scroll offsets missing. Every exonerated
+lane (alpha, animators, theme colors, clipping, dirty, measure passes) is documented above
+and in cont.10544l-p so no future probe re-pays those costs.
