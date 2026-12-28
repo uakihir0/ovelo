@@ -1915,3 +1915,10 @@ evidence, not a destination for new findings.
 | Calculator | 🟢 | 1621 | complete calculator interface with conversion units and bottom navigation. Evidence: docs/app-screenshots/app-calculator-80c653b71.png pkg=com.dumberkit.calculator |
 | Slideshow | 🟢 | 1622 | complete first screen: version changelog, document actions. Evidence: docs/app-screenshots/app-slideshow-d9316dd25.png pkg=link.standen.michael.slideshow |
 | FingerList | 🟢 | 1623 | correct empty state with complete chrome and add-entry guidance. Evidence: docs/app-screenshots/app-fingerlist-6b1a15423.png pkg=de.sirjofri.fingerlist |
+| Melodeon | 🟢 | 1624 | complete instrument interface: full button grid over photo texture. Evidence: docs/app-screenshots/app-melodeon-3a6be4131.png pkg=org.billthefarmer.melodeon |
+| DuckAssist | 🟢 | 1625 | complete chat interface: private-ask input, model selection, image/voice actions. Evidence: docs/app-screenshots/app-duckassist-c8902255c.png pkg=org.duckassist.app |
+| Shorty | 🟢 | 1626 | complete radio-station shortcut UI: name/url fields with playback controls. Evidence: docs/app-screenshots/app-shorty-9d476a22b.png pkg=org.billthefarmer.shorty |
+| Print | 🟢 | 1627 | complete utility documentation and instructions rendering. Evidence: docs/app-screenshots/app-print-f0c3d1d7b.png pkg=org.billthefarmer.print |
+| Gridle | 🟢 | 1628 | active word-game grid with colored letter tiles. Evidence: docs/app-screenshots/app-gridle-d908961e2.png pkg=org.billthefarmer.gridle |
+| Editor | 🟢 | 1629 | complete text editor with loaded content and toolbar. Evidence: docs/app-screenshots/app-editor-5711a6bfd.png pkg=org.billthefarmer.editor |
+| LinCal | 🟢 | 1630 | complete first screen: version changelog and FAB. Evidence: docs/app-screenshots/app-lincal-59fb2d227.png pkg=felixwiemuth.lincal |
