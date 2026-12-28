@@ -79925,3 +79925,25 @@ relative to the dex onCreate callback is interleaved suspiciously, and
 attach_at skip — the created view may carry a stale P_PARENT pseudo from the
 dex-side inflation, so the host attachment never happens; (2) zero-size layout;
 (3) the destination fragment content never landing inside.
+
+### cont.10545n — nav-host container fallback + the viewLifecycleOwner wall (3-layer dead path)
+
+Structural fallback: destination fragments whose mContainerId is unreadable
+(R8-renamed) now resolve their container by scanning for a FragmentContainerView
+nested inside another FragmentContainerView (the inner one NavHostFragment
+creates). Fires correctly on aisleron (h17391 -> h13482) — but view creation
+still fails: TRACE_THROW shows WelcomeFragment.onCreateView throwing
+"Can't access the Fragment View's LifecycleOwner" DEEP inside the inflate+populate
+chain. The host-side owner machinery is dead for obfuscated apps at THREE levels:
+(1) has_view gate reads mView by name — misses; (2) instantiate_with the owner
+class by name — the class itself is R8-renamed; (3) set_named_field_all
+mViewLifecycleOwner write — renamed field, dex getter never sees it. The correct
+fix is runtime field-discovery (disassemble the merged getter to find the field
+slot, instantiate the merged owner class by descriptor). Sized as a multi-hour
+structural project.
+
+ALSO found in the same trace, independent and well-scoped: nav graph inflation
+throws "A boolean NavType only accepts true or false values" from
+la3.c(TypedArray, Resources, I) — TypedArray boolean attr reads surface as
+neither-true-nor-false strings. Affects nav-graph inflation broadly (even
+unobfuscated apps). Next target.

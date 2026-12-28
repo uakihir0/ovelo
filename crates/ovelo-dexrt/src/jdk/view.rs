@@ -19733,6 +19733,19 @@ fn drive_fragment_lifecycle(vm: &mut Vm, frag: u32, ctx: V, include_create: bool
     if let V::Ref(act) = ctx {
         wire_fragment_host(vm, frag, act);
     }
+    let mut container = container;
+    if container == 0 {
+        if let V::Ref(act) = ctx {
+            if let Some(root) = activity_content(vm, act) {
+                if let Some(nhc) = find_nav_host_container(vm, root) {
+                    container = nhc;
+                    if crate::hotflags().fragdbg {
+                        eprintln!("[fragdbg] dynamic frag h{frag} navhost-container fallback -> h{nhc}");
+                    }
+                }
+            }
+        }
+    }
     if include_create {
         // Use the androidx perform* pipeline, not the bare callbacks:
         // performAttach wires the child fragment manager's controller
@@ -19854,6 +19867,9 @@ fn drive_fragment_lifecycle(vm: &mut Vm, frag: u32, ctx: V, include_create: bool
         if best != 0 {
             fv = best;
         }
+    }
+    if crate::hotflags().fragdbg {
+        eprintln!("[fragdbg] dynamic frag h{frag} drive-outcome fv={fv} container={container} performed={performed}");
     }
     if fv != 0 {
         if container != 0 && pseudo_get(vm, fv, P_PARENT).is_none() {
@@ -31871,6 +31887,38 @@ fn find_in_tree_at(vm: &Vm, root: u32, id: i32, depth: u32) -> Option<u32> {
         }
     }
     None
+}
+
+
+/// Structural nav-host container discovery: when a fragment's mContainerId
+/// is unreadable (R8-renamed field), the destination fragment's container
+/// is the inner FragmentContainerView that NavHostFragment.onCreateView
+/// created — identifiable structurally as a FragmentContainerView nested
+/// directly inside another FragmentContainerView (the layout-declared
+/// outer host). androidx.fragment keeps its real class names in apps whose
+/// layouts reference them, so the name match survives R8 full-mode.
+fn find_nav_host_container(vm: &Vm, root: u32) -> Option<u32> {
+    fn at(vm: &Vm, root: u32, depth: u32) -> Option<u32> {
+        if root == 0 || depth > 128 {
+            return None;
+        }
+        if class_of(vm, V::Ref(root)).contains("FragmentContainerView") {
+            if let Some(V::Ref(parent)) = pseudo_get(vm, root, P_PARENT) {
+                if parent != 0 && class_of(vm, V::Ref(parent)).contains("FragmentContainerView") {
+                    return Some(root);
+                }
+            }
+        }
+        for c in children(vm, root) {
+            if let V::Ref(ch) = c {
+                if let Some(f) = at(vm, ch, depth + 1) {
+                    return Some(f);
+                }
+            }
+        }
+        None
+    }
+    at(vm, root, 0)
 }
 
 /// Tag-keyed subtree search mirroring find_in_tree — KeePassDX's whole
