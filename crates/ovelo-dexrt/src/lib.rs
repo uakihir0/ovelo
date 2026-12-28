@@ -5005,6 +5005,16 @@ pub nav_bar_color: Option<u32>,
     /// `midx` → display name `Lcls;.name(sig)ret` — `last_call` was
     /// formatting one per invoke.
     method_desc_cache: std::cell::RefCell<HashMap<GIdx, std::rc::Rc<str>>>,
+    /// `midx` → Kotlin value-class erasure kind: 1 = ordinary method,
+    /// 2 = `box-impl`, 3 = `unbox-impl`. Kotlin `@JvmInline value class`
+    /// compiles the box operation to a static `box-impl` synthetic that
+    /// allocates a real wrapper instance — but the runtime semantics are
+    /// type erasure: the value IS the underlying object. Ktor's
+    /// `CaseInsensitiveString` keys blew up downstream with
+    /// `check-cast CaseInsensitiveString -> String` because the wrapper
+    /// object existed at all; answering the argument directly is the
+    /// erasure-correct behavior for both box and unbox.
+    vcbox_cache: std::cell::RefCell<HashMap<GIdx, u8>>,
     /// `midx` → whether it is `Dispatchers.getMain` — decoded once instead
     /// of decoding class/name strings for every static invoke.
     main_getter_cache: std::cell::RefCell<HashMap<GIdx, bool>>,
@@ -6486,6 +6496,7 @@ impl Vm {
             reg_pool: Vec::new(),
             nreg_pool: Vec::new(),
             method_desc_cache: std::cell::RefCell::new(HashMap::new()),
+            vcbox_cache: std::cell::RefCell::new(HashMap::new()),
             json_put_zparams_cache: std::cell::RefCell::new(HashMap::new()),
             compact_plan_cache: std::cell::RefCell::new(HashMap::new()),
             aot_lane_cache: std::cell::RefCell::new(hashbrown::HashMap::new()),
@@ -22334,12 +22345,47 @@ impl Vm {
             }
             return Err(self.throw_builtin("Ljava/lang/StackOverflowError;", "call depth exceeded"));
         }
+        if args.len() == 1 {
+            let kind = self.vcbox_kind(loc.midx);
+            if kind >= 2 {
+                // Kotlin value-class erasure: `box-impl`/`unbox-impl`
+                // are the identity function at runtime — the wrapper
+                // type exists only in the type system.
+                return Ok(Some(args[0]));
+            }
+        }
         self.depth += 1;
         self.stack.push(loc.midx);
         let r = self.exec_frame(loc, args);
         self.stack.pop();
         self.depth -= 1;
         r
+    }
+
+    /// Value-class erasure kind for `midx` (see `vcbox_cache`): resolved
+    /// once per method and cached — the check sits in the universal
+    /// `exec` funnel, so it must cost one hash lookup in the common case.
+    fn vcbox_kind(&self, midx: GIdx) -> u8 {
+        if let Some(hit) = self.vcbox_cache.borrow().get(&midx) {
+            return *hit;
+        }
+        let kind = match self.method_sig(midx) {
+            Ok(ms) => {
+                let name: &str = &ms.1;
+                if name.starts_with("box-impl") {
+                    2
+                } else if name.starts_with("unbox-impl") {
+                    3
+                } else {
+                    1
+                }
+            }
+            Err(_) => 1,
+        };
+        if let Ok(mut cache_guard) = self.vcbox_cache.try_borrow_mut() {
+            cache_guard.insert(midx, kind);
+        }
+        kind
     }
 
     fn exec_frame(&mut self, loc: Loc, args: Vec<V>) -> Rt<Option<V>> {
