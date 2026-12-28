@@ -1395,3 +1395,8 @@ evidence, not a destination for new findings.
 | Noice | 🟢 | 1101 | Ambient sound machine renders complete sound surface with library/effects toolbar. Caveats: playback unverified. Evidence: docs/app-screenshots/app-noice-01da19411.png |
 | Automation | 🟢 | 1102 | Device automation renders complete status UI — service/location state, rule history, sound-change lock configuration. Caveats: automation unverified. Evidence: docs/app-screenshots/app-automation-340bbac1b.png |
 | SleepTimer | 🟢 | 1103 | Sleep timer renders complete countdown configuration — hours/minutes/seconds with start control. Caveats: timer effect unverified. Evidence: docs/app-screenshots/app-sleeptimer-dd6ca6019.png |
+| GrayPause | 🟢 | 1104 | Digital-wellbeing tool renders complete grayscale control — quick-timer configuration, color-app exceptions, break management. Caveats: grayscale effect unverified. Evidence: docs/app-screenshots/app-graypause-6174a8950.png |
+| Stately | 🟢 | 1105 | NationStates client renders complete login — nation authentication and creation. Caveats: login screen only. Evidence: docs/app-screenshots/app-stately-b959b9295.png |
+| Crates.io | 🟢 | 1106 | Rust crate browser renders complete tabbed interface — new/most-downloaded/just-updated crate listings. Caveats: crate data unverified. Evidence: docs/app-screenshots/app-cratesio-d4548c15c.png |
+| NextCompanion | 🟢 | 1107 | Companion app renders complete sign-in — phone number and PIN entry. Caveats: login screen only. Evidence: docs/app-screenshots/app-nextcompanion-ef61f05ca.png |
+| YARC | 🟢 | 1108 | Calculator renders complete keypad — full digit/operator matrix with display. Caveats: calculation unverified. Evidence: docs/app-screenshots/app-yarc-bd4dc418b.png |
