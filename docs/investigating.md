@@ -80145,3 +80145,18 @@ why the measure-time text resolution misses it, and why requestLayout chains
 from the fragment population never reach these leaves (the reqchain diag
 fired for h8414 but the title hops may die mid-chain — check P_PARENT
 linkage for ConstraintLayout children whose lp fields fail to materialize).
+
+### cont.10545x — text_width_floor added (contract-directional, mirrors text_height_floor)
+
+The dex TextView.onMeasure chain measures through Layout objects this runtime
+only partially materializes; text leaves whose content never round-trips the
+dex mText field measure at padding/min-width. `text_width_floor` floors the
+measured width up to the weight-aware host content estimate (capped by the
+width spec) for wrap_content text leaves — AOSP wrap_content can never measure
+narrower than the content it must fit. Verified regression-free on zazentimer
+(99.7% sample-identical frames). audionote itself is NOT fixed by this: its
+titles are 0dp/match-constraint children inside ConstraintLayout, where frames
+come from the dex solver — the LP-materialization gap (constraints failing to
+materialize in dex heap) is the real root there and remains the open
+structural lane. The floor still lands the non-CL half of the family
+(LinearLayout/RelativeLayout trees where frames follow measurements).

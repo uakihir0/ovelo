@@ -14310,6 +14310,7 @@ pub(crate) fn call(
                 // error path too before propagating.
                 if r.is_err() && !crate::hotflags().no_meas_fixup {
                     text_height_floor(vm, this, i32v(args.get(2).copied().unwrap_or(V::I32(0))));
+                    text_width_floor(vm, this, i32v(args.get(1).copied().unwrap_or(V::I32(0))));
                 }
                 if r.is_err() && crate::hotflags().measdbg {
                     static MER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -14386,6 +14387,7 @@ pub(crate) fn call(
                 // at one line when the dex result came back zero.
                 if !crate::hotflags().no_meas_fixup {
                     text_height_floor(vm, this, i32v(args.get(2).copied().unwrap_or(V::I32(0))));
+                    text_width_floor(vm, this, i32v(args.get(1).copied().unwrap_or(V::I32(0))));
                     text_multiline_upfloor(vm, this);
                     // Container floor: a dex measure collapsing far below the
                     // content estimate is bind-timing noise (rows oscillate
@@ -23507,6 +23509,75 @@ pub(crate) fn text_multiline_upfloor(vm: &mut Vm, this: u32) {
 /// TextView subclasses can store a zero height when their layout text is
 /// empty (TextInputEditText evidence: height 0 collapsed the whole TIL
 /// chain and hid the password field). Floor at one line.
+/// Width twin of text_height_floor: a text leaf whose dex-chain measure
+/// reports a width far below the host-estimated content extent is not a
+/// real measurement — the dex TextView.onMeasure chain measures through
+/// Layout objects this runtime only partially materializes, so views whose
+/// text never round-trips the dex mText field (constructor/attr-applied
+/// text on androidx MaterialTextView, audionote cont.10545w) measure at
+/// padding/min-width and freeze: the frame then wraps the draw-time text
+/// onto lines the height has no room for, overlapping siblings. AOSP
+/// wrap_content width can never be narrower than the content it must fit
+/// (capped by the spec), so flooring upward is contract-directional.
+pub(crate) fn text_width_floor(vm: &mut Vm, this: u32, wspec: i32) {
+    let desc = class_of(vm, V::Ref(this));
+    if !(desc.contains("TextView") || desc.contains("EditText") || vm.extends_named(&desc, "TextView")) {
+        return;
+    }
+    if !children(vm, this).is_empty() {
+        return;
+    }
+    // EXACTLY widths are contractual.
+    if wspec as u32 & 0xC000_0000 == 0x4000_0000 {
+        return;
+    }
+    // Only wrap_content widths are content-driven: match_parent and
+    // explicit extents legitimately narrow below the content (the text
+    // then wraps or ellipsizes by design).
+    let lpw = view_lp_dims(vm, this).0;
+    if lpw != -2 {
+        return;
+    }
+    let resolve_string = |vm: &Vm, v: V| match v {
+        V::Ref(th) if th != 0 => s(vm, th),
+        V::I32(id) if id > 0 => vm
+            .apk_res
+            .as_ref()
+            .and_then(|r| r.string_of(id as u32))
+            .map(|x| x.to_string()),
+        _ => None,
+    };
+    let text = pseudo_get(vm, this, P_TEXT)
+        .and_then(|v| resolve_string(vm, v))
+        .filter(|t| !t.is_empty())
+        .or_else(|| attr_find(vm, this, "text").and_then(|v| resolve_string(vm, v)))
+        .unwrap_or_default();
+    if text.is_empty() {
+        return;
+    }
+    let ts = view_text_size(vm, this);
+    let ew = view_eff_text_weight(vm, this);
+    let widest = text
+        .split('\n')
+        .map(|p| estimated_text_width_w(p, ts, ew))
+        .max()
+        .unwrap_or(0);
+    if widest == 0 {
+        return;
+    }
+    let (pl, _, pr, _) = view_padding(vm, this);
+    let spec_cap = wspec & 0x3FFF_FFFF;
+    let cap = if spec_cap > 0 { spec_cap } else { i32::MAX };
+    let need = (widest + pl + pr).min(cap);
+    let cur = pint(vm, this, P_MEAS_W) & 0x00FF_FFFF;
+    if cur < need {
+        pseudo_set(vm, this, P_MEAS_W, V::I32(need));
+        if crate::hotflags().measdbg {
+            eprintln!("[measdbg] text-width-floor h{this} {cur} -> {need} (ts {ts} est {widest})");
+        }
+    }
+}
+
 pub(crate) fn text_height_floor(vm: &mut Vm, this: u32, hspec: i32) {
     let desc = class_of(vm, V::Ref(this));
     if !(desc.contains("TextView") || desc.contains("EditText") || vm.extends_named(&desc, "TextView")) {
