@@ -79436,3 +79436,27 @@ Instrumentation added this round (all env-gated, zero-cost when off):
 OVELO_ANIMDBG animator create/start/complete/drain census,
 onAnimationUpdate result logging. PAINTDBG patch in draw_to is dead
 in production (test-only path) — harmless, left in place.
+
+## cont.10544m — stt: alpha lane FULLY exonerated; color-resolution is the prime suspect (2026-12-28)
+
+Decisive experiment: OVELO_ALPHAALL1 forces EVERY P_ALPHA read to 1.0
+globally (pseudo_get interception) — the window is still blank white.
+Combined with the PIXDBG census (`colors=[00000000]`, 392k transparent
+blends landing per frame), this exonerates view-alpha entirely:
+the transparency lives in the COLORS being drawn, not the views' alpha.
+
+Prime suspect is now theme/color resolution: if the content colors
+(text primary, control tints) resolve to transparent black at draw
+time, every blend is a no-op exactly as observed — the window
+background resolves correctly (white) because it comes through a
+separate theme chain. xfer probes proving icon bitmaps carry content
+do not contradict this: icons are bitmap pixels, while everything
+drawn with a Paint (text, shapes, backgrounds) resolves through the
+broken color lane.
+
+Next instrument: capture-replay color census — log the ARGB of the
+first N draw ops replayed in the offscreen capture (text paint color,
+rect fill color) for stt vs a working control app. If stt's ops carry
+alpha-0 colors while the control's don't, trace the theme resolution
+chain for the failing attrs. If the ops carry CORRECT colors, the loss
+is inside the replay/blend implementation itself.

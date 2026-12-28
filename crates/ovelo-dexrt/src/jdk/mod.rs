@@ -3010,6 +3010,11 @@ pub(crate) fn field_set(vm: &mut Vm, h: u32, owner: &str, name: &str, v: V) {
 /// Read a pseudo field (`P_*` key) off a host/instance object.
 pub fn pseudo_get(vm: &Vm, h: u32, key: impl Into<u64>) -> Option<V> {
     let key = key.into();
+    // Experiment: force every view alpha read to fully opaque — decisive
+    // test for whether stuck-alpha is what blanks a window family.
+    if key == crate::jdk::view::P_ALPHA as u64 && crate::dbg_flag("OVELO_ALPHAALL1") {
+        return Some(V::F32(1.0));
+    }
     match vm.heap.get(h) {
         Some(Obj::Instance { fields, .. })
         | Some(Obj::Host { fields, .. })
