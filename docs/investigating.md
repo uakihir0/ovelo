@@ -80049,3 +80049,23 @@ main screen), Metric Time (1783-1784).
   never starts (boot-chain lane, not network).
 - passandroid: renders main screen but self-crashes into its own
   crash-report dialog.
+
+## cont.10545u — savedstate double-restore root fix + unobf-nav sweep
+
+zazentimer crash chain fully resolved: the host savedstate drive
+(cont.10545r) restored the registry BEFORE attach, then the dex's own
+performAttach-driven performRestore hit androidx's non-idempotent
+"already restored" guard, killing NavHostFragment.attach — every later
+lifecycle callback crashed in the lazy nav-controller registration
+("SavedStateProvider already registered" was the downstream symptom,
+not the cause). Gate: skip the host drive when performAttach resolves
+by name on the fragment class (unobf androidx — the dex chain
+self-restores); the drive now fires only for R8-renamed families that
+have no self-restore path. Verified: zazentimer renders Sessions with
+real data cards, aisleron unchanged, tests 3985/0.
+
+Census: 200 uncounted apps ship unobfuscated androidx.navigation —
+sweep running. zazentimer remaining fidelity defects (now a clean
+crash-free specimen): (a) two-line list item title/subtitle overlap —
+title wraps to two lines but subtitle y-position assumes one;
+(b) session cards bottom-anchored with a large empty gap above.
