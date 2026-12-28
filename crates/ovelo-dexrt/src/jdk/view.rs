@@ -18929,7 +18929,32 @@ fn inflate_static_fragment(
     let rc = if perform_resolves {
         vm.call_virtual(frag, "performCreate", &[V::Ref(0)])
     } else {
-        vm.call_virtual(frag, "onCreate", &[V::Ref(0)])
+        // cont.10545j: the bare-name fallback is itself a silent no-op on
+        // R8-renamed androidx — onCreate is renamed like everything else.
+        // Resolve by signature instead; when several (Bundle)V candidates
+        // exist (onCreate/onSaveInstanceState/onViewStateRestored share
+        // the shape), drive each in turn — null-Bundle lifecycle calls
+        // are the ordinary first-boot path and the wrong members
+        // (save-state writers) fail harmlessly on the null bundle.
+        let mut r = call_virtual_or_sig(
+            vm,
+            frag,
+            "onCreate",
+            &["Landroid/os/Bundle;"],
+            "V",
+            &[V::Ref(0)],
+        );
+        if !chain_has_virtual_named(vm, &class_of(vm, V::Ref(frag)), "onCreate") {
+            let cd = class_of(vm, V::Ref(frag));
+            for (alt, arity) in virtuals_by_sig(vm, &cd, &["Landroid/os/Bundle;"], "V") {
+                if arity != 1 {
+                    continue;
+                }
+                let _ = vm.call_virtual(frag, &alt, &[V::Ref(0)]);
+            }
+            r = Ok(None);
+        }
+        r
     };
     if rc.is_err() {
         let _ = vm.call_virtual(frag, "onCreate", &[V::Ref(0)]);

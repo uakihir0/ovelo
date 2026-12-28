@@ -79866,3 +79866,25 @@ The structural lane remains a multi-layer campaign; each layer is verified
 progress but visual unlock needs the full stack.
 
 Tests 3747+1 green.
+
+### cont.10545j — sig-driven onCreate fallback in static lane; visual unlock still pending
+
+The static-inflation lane's bare-name `onCreate`/`onAttach` fallbacks are themselves
+silent no-ops on R8-renamed androidx (the names are gone). Fixed: signature-driven
+fallback via call_virtual_or_sig, driving all (Bundle)V candidates when the name
+is absent (null-bundle lifecycle calls are the normal first-boot path; save-state
+writers fail harmlessly on null). NavHostFragment method map decoded statically:
+J=onAttach(Context), K=onCreate(Bundle), L=onCreateView(Inflater,Group)View
+(2-param, trailing Bundle stripped by R8), M=onDestroyView-ish, P=onInflate,
+R=onSaveInstanceState-ish, U=onViewCreated.
+
+Honest status: aisleron still renders chrome-only; WelcomeFragment view never
+materializes (no view_ok=true, no NavController evidence in logs). The chain of
+remaining unknowns: whether the sig-driven onCreate actually executes the right
+candidate, whether the NavController construction inside it succeeds, and whether
+the dex FragmentManager state machine can ever move fragments without the full
+activity-lifecycle cascade. Each layer is verified individually but the stack is
+deep. Sweep v4 (all fixes): zero qcolors movement across 47 candidates — honest
+negative, documented.
+
+Tests 3747+1 green. Count unchanged at 1775 (grind yield thin: mostly walls).
