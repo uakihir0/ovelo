@@ -1631,3 +1631,6 @@ evidence, not a destination for new findings.
 | SoundBored | 🟢 | 1337 | soundboard renders instrument pads on textured canvas. Evidence: docs/app-screenshots/app-soundbored-585a58293.png pkg=com.bri1.soundbored2 |
 | Brainf | 🟢 | 1338 | code editor renders actual Brainfuck source with editing chrome. Evidence: docs/app-screenshots/app-brainf-b0d62a119.png pkg=com.fredhappyface.brainf |
 | OCS-NG Agent | 🟢 | 1339 | complete inventory agent menu — send/show/store inventory actions. Evidence: docs/app-screenshots/app-ocsngagent-f7ba324ab.png pkg=org.ocsinventoryng.android.agent |
+| Calculator You | 🟢 | 1340 | complete calculator keypad rendering. Caveats: single-purpose utility. Evidence: docs/app-screenshots/app-calculatoryou-0070547f2.png pkg=com.marktka.calculatorYou |
+| Minos | 🟢 | 1341 | maze game renders generated labyrinth. Evidence: docs/app-screenshots/app-minos-b2cab478d.png pkg=de.tcrass.minos |
+| Updater for Spotify | 🟢 | 1342 | renders installed and latest Spotify version comparison. Evidence: docs/app-screenshots/app-updaterforspotify-7ec89c416.png pkg=ru.ra66it.updaterforspotify |
