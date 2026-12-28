@@ -79334,3 +79334,54 @@ mounted generation's handle provenance; check why gen rollover doesn't
 remount (the early-return fast path keys on dex_root identity — if the
 root handle itself is stable across generations while its children are
 re-minted, the fast path never invalidates).
+
+## cont.10544j — stt render lane: single-run consistent anatomy
+Combo ACTDBG+VIEWDBG single-run evidence (no cross-run mixing):
+- ONE decor only this run (h29884; no h29911 exists) — the two-decor
+  appearance was run-to-run nondeterminism, not systematic.
+- content-resolve AND sync materialize agree on the same root h29884.
+- The decor is healthy: ViewStubCompat correctly gone; ContentFrameLayout
+  h29905 holds the real content FrameLayout h17086 measured 411x891 with
+  repeated groupLayout passes — the dex layout engine is fine.
+- DECISIVE: materialize walks h17086 and h17098 (outer containers) but
+  the live framed inner generation (h19665 FragmentContainerView, h19921
+  TabLayout) NEVER materializes, while the frameless stale generation
+  (h19894 TabLayout) does. The fragment content is re-minted after first
+  materialization and the host tree stays pinned to the dead generation.
+- SMOKING GUN: zero `addView h17098 <- ...` events in the entire log —
+  nothing ever enters the FragmentContainerView through the addView lane,
+  yet treedbg shows children beneath it. The fragment view attachment
+  path bypasses the instrumented addView lane (direct mChildren
+  manipulation in the dex FragmentManager implementation, or host-side
+  fragment compensation inserting into the dex child list without the
+  addView protocol). Whichever lane populates the children evidently does
+  so WITHOUT the invalidation that would re-materialize the host tree.
+  NEXT: find where FragmentContainerView children get inserted
+  (grep fragment moveToState / ensureInflatedFragmentView lanes in
+  dexrt), check whether view_gen bumps on that insertion.
+
+## cont.10544k — stt render lane: paint-pipeline exclusion cascade + keychain discovery
+Full-pipeline verification (single-run, instrumented binary): root
+resolution correct, sync re-runs (view_gen/draw_gen DO advance —
+syncdbg showed 78128 vs 79668 diverging, the fast path does NOT hold),
+materialize runs 9x, `mount root h29911` succeeds, dex frames real,
+guest onDraw capture produces correct ops for leaf widgets (tab icon
+ImageViews 4 ops at (39,16)). Yet the window is blank on the real
+screen (not a capture artifact — confirmed with the computer tool).
+Also excluded: stale-invalidation (resize/refocus nudge reveals
+nothing), NO_DYNDRIVE gate (no change), keychain-dialog blockage
+(dialogs fully cleared, still blank). Remaining suspects, in order:
+(1) the host-side view tree beneath the mounted root — materialize
+node lines show ContentFrameLayout present but `mount root kids=1`
+suggests the host group child list may not reflect the dex children;
+the host paint walk may traverse an empty/shallow mirror even though
+the dex census is rich; (2) the transfer lane divergence noted in the
+treedbg xfer comments. NEXT: instrument the host paint pass itself
+(count views visited at draw time) rather than the materialize census.
+SEPARATE DISCOVERY this window: macOS keychain prompts for "ovelo
+WebCrypto Master Key" (WebKit IndexedDB encryption, account
+com.apple.WebKit.WebCrypto.master+ovelo) pile up modally during probes
+— and secure-event-input blocks synthetic typing into the password
+field, so they can only be Deny-clicked. Mitigated host-side by
+deleting the item and recreating it with `security add-generic-password
+-A` (open access). Watch for recurrence on rebuilds.

@@ -2275,6 +2275,20 @@ impl GuestUi {
         {
             return true;
         }
+        if std::env::var_os("OVELO_SYNCDBG").is_some() {
+            static SYNCN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            let n = SYNCN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if n.is_multiple_of(40) {
+                eprintln!(
+                    "[syncdbg] n{n} root=h{root} dex_root=h{} mounted={} vgen {} vs {} dgen {} vs {} tdp={}",
+                    self.dex_root,
+                    mounted as u8,
+                    self.dex_gen_seen, vm.view_gen,
+                    self.dex_draw_gen_seen, vm.draw_gen,
+                    treedump_pending as u8,
+                );
+            }
+        }
         // Window attachment is a property of being the activity content,
         // not of being visible enough to materialize. Even a root that
         // starts GONE/INVISIBLE must receive the callback: its listener

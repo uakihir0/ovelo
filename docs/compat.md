@@ -1653,3 +1653,4 @@ evidence, not a destination for new findings.
 | Bummerlzaehler | 🟢 | 1359 | complete score keeper — player-count selection, game options. Evidence: docs/app-screenshots/app-bummerlzaehler-ac9cabe78.png pkg=com.mobile.bummerzaehler |
 | Megalith LIDAR | 🟢 | 1360 | UK LIDAR aerial cropmark map — real interactive map with survey detections/benchmarks and layer controls. Evidence: docs/app-screenshots/app-megalithlidar-73eebccad.png pkg=uk.megalith.lidar |
 | Kore | 🟢 | 1361 | Kodi remote main shell with Add Media Center flow — complete empty state. Caveats: no media center configured. Evidence: docs/app-screenshots/app-kore-56a2c7122.png pkg=org.xbmc.kore |
+| FlashAlert | 🟢 | 1362 | flash notification utility main screen complete — version/permissions/changelog/source sections rendered. Caveats: flash/camera hardware not exercised. Evidence: docs/app-screenshots/app-flashalert-1b6b6a9a3.png pkg=fr.jnda.android.flashalert |
