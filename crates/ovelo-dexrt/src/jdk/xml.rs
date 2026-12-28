@@ -517,6 +517,28 @@ fn parse_text_xml(input: &str) -> Vec<TextXmlEvent> {
 }
 
 pub(crate) fn read_stream_bytes(vm: &mut Vm, h: u32) -> Option<Vec<u8>> {
+    // Pure-buffering wrappers (BufferedInputStream exactly — never the
+    // transforming filters gzip/inflater/cipher, whose content differs
+    // from the inner bytes) are byte-content identity: unwrap to the
+    // delegate when the wrapper carries no payload of its own. The
+    // constructor stores it in P_DATA and the `in` field.
+    if matches!(
+        vm.heap.get(h),
+        Some(Obj::Host {
+            desc,
+            state: HostState::Empty,
+            ..
+        }) if desc == "Ljava/io/BufferedInputStream;"
+    ) {
+        let inner = pseudo_get(vm, h, P_DATA).or_else(|| {
+            field_get(vm, h, "Ljava/io/FilterInputStream;", "in")
+        });
+        if let Some(V::Ref(inner_h)) = inner {
+            if inner_h != 0 && inner_h != h {
+                return read_stream_bytes(vm, inner_h);
+            }
+        }
+    }
     let direct = match vm.heap.get(h) {
         Some(Obj::Host {
             state: HostState::Bytes(data, pos),
@@ -555,6 +577,69 @@ pub(crate) fn read_stream_bytes(vm: &mut Vm, h: u32) -> Option<Vec<u8>> {
     Some(out)
 }
 
+/// Diagnostic: classify why a stream read yields nothing — host shape,
+/// single probe-read result. XMLDBG-only; never in production paths.
+fn read_stream_bytes_lenient_probe(vm: &mut Vm, h: u32) -> String {
+    // Walk the wrapper chain: class+state+position at each level.
+    let mut out = String::new();
+    let mut cur = h;
+    for _ in 0..6 {
+        let desc = vm.dbg_class_of(cur);
+        let shape = match vm.heap.get(cur) {
+            Some(Obj::Host { state: HostState::Bytes(d, pos), .. }) => format!("bytes len={} pos={pos}", d.len()),
+            Some(Obj::Host { state: HostState::Empty, .. }) => "host-empty".to_string(),
+            Some(Obj::Host { state, .. }) => format!("host-other:{state:?}").chars().take(30).collect(),
+            Some(Obj::Instance { .. }) => "instance".to_string(),
+            _ => "other".to_string(),
+        };
+        out.push_str(&format!("{desc}[{shape}]<-"));
+        let inner = pseudo_get(vm, cur, P_DATA).or_else(|| {
+            field_get(vm, cur, "Ljava/io/FilterInputStream;", "in")
+        });
+        match inner {
+            Some(V::Ref(nh)) if nh != 0 && nh != cur => cur = nh,
+            _ => break,
+        }
+    }
+    out.chars().take(200).collect()
+}
+/// XML spec encoding detection: the byte stream is decoded per the
+/// declaration inside the document itself (<?xml encoding="X"?>), with
+/// UTF-8 as the default. The declaration is ASCII-representable in
+/// every encoding, so scanning raw bytes is exact. kxml2/InputStream
+/// parsers on Android behave the same way — without it, windows-1251
+/// and other legacy-encoded feeds silently decoded to nothing since
+/// the cyrillic/legacy bytes are not valid UTF-8 (cbr.ru currencies).
+fn decode_xml_bytes(bytes: &[u8]) -> String {
+    if let Ok(s) = std::str::from_utf8(bytes) {
+        return s.to_string();
+    }
+    // scan the first 256 bytes for encoding="..." / encoding='...'
+    let head: Vec<u8> = bytes.iter().take(256).copied().collect();
+    let text = String::from_utf8_lossy(&head).to_lowercase();
+    let label = text
+        .find("encoding")
+        .and_then(|i| {
+            let rest = &text[i + 8..];
+            let rest = rest.trim_start_matches(|c: char| c.is_whitespace() || c == '=');
+            let quote = rest.chars().next()?;
+            if quote != '"' && quote != '\'' {
+                return None;
+            }
+            let inner: String = rest[1..]
+                .chars()
+                .take_while(|c| *c != quote)
+                .collect();
+            Some(inner.trim().to_string())
+        });
+    let enc = label
+        .as_deref()
+        .and_then(|l| encoding_rs::Encoding::for_label(l.as_bytes()))
+        .unwrap_or(encoding_rs::WINDOWS_1252);
+    let (s, _, _) = enc.decode(bytes);
+    s.into_owned()
+}
+
 fn read_reader_text(vm: &mut Vm, h: u32) -> Option<String> {
     let direct_chars = match vm.heap.get(h) {
         Some(Obj::Host {
@@ -572,6 +657,11 @@ fn read_reader_text(vm: &mut Vm, h: u32) -> Option<String> {
             *p = data.len();
         }
         return String::from_utf16(&data[pos.min(data.len())..]).ok();
+    }
+    if crate::dbg_flag("XMLDBG") {
+        let cls = vm.dbg_class_of(h);
+        let probe = read_stream_bytes_lenient_probe(vm, h);
+        eprintln!("[xml] reader class={cls} probe={probe}");
     }
     if let Some(bytes) = read_stream_bytes(vm, h) {
         if !bytes.is_empty() {
@@ -593,7 +683,7 @@ fn read_reader_text(vm: &mut Vm, h: u32) -> Option<String> {
                     .collect();
                 return String::from_utf16(&units).ok();
             }
-            return String::from_utf8(bytes).ok();
+            return Some(decode_xml_bytes(&bytes));
         }
     }
     match pseudo_get(vm, h, P_DATA) {
