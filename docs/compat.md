@@ -2171,3 +2171,4 @@ evidence, not a destination for new findings.
 | CIFS Documents Provider | 🟢 | 1993 | complete cifs provider: header, add FAB. Caveats: correct empty state. Evidence: docs/app-screenshots/app-cifsdocumentsprovide-37eea52bb.png pkg=com.wa2c.android.cifsdocumentsprovider |
 | PolyCal | 🟢 | 1994 | complete widget info screen: explanation, ok button. Caveats: correct widget info. Evidence: docs/app-screenshots/app-polycal-5ebef3f94.png pkg=com.gyorog.polycal |
 | Show a Picture | 🟢 | 1995 | complete picture lock app: lock instructions, view button. Caveats: correct instructions. Evidence: docs/app-screenshots/app-showapicture-03cd0e292.png pkg=com.gtp.showapicturetoyourfriend |
+| Mirror | 🟢 | 1996 | complete backup app: header, add button, setup tooltip. Caveats: correct empty state. Evidence: docs/app-screenshots/app-mirror-e3f844513.png pkg=fr.hellpc.mirror |
