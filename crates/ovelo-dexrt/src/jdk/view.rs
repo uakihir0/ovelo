@@ -11221,7 +11221,13 @@ pub(crate) fn call(
             }
             Some(Some(V::I32(cancel as i32)))
         }
-        "getParent" => Some(Some(pseudo_get(vm, this, P_PARENT).unwrap_or(V::Ref(0)))),
+        "getParent" => {
+            let p = pseudo_get(vm, this, P_PARENT).unwrap_or(V::Ref(0));
+            if crate::hotflags().viewdbg {
+                eprintln!("[viewdbg] getParent h{this} -> {p:?}");
+            }
+            Some(Some(p))
+        }
         "getRootView" => {
             let mut cur = this;
             for _ in 0..64 {
@@ -17437,6 +17443,19 @@ fn make_view_named(vm: &mut Vm, tag: &str, attrs: V, ctx: V) -> V {
                 _ => None,
             }) {
                 let id = attrset_value(vm, attrs, "id").map(i32v).unwrap_or(0);
+                // Real Android seeds a view's android:id in its constructor
+                // from the AttributeSet — long before any fragment lifecycle
+                // runs. ovelo's inflater seeds ids in the outer loop AFTER
+                // creation returns, so a statically-inflated fragment's
+                // onViewCreated observes the container id as -1 and
+                // androidx.navigation's parent-tagging identity check
+                // (`mViewParent.getId() == getId()` in NavHostFragment)
+                // never fires — findNavController then throws and the whole
+                // nav-host content lane dies in MainActivity.onCreate
+                // (opendrummer/mobilizon/expense family, 100+ apps).
+                if id != 0 {
+                    pseudo_set(vm, h, P_VIEW_ID, V::I32(id));
+                }
                 inflate_static_fragment(vm, &class_name, id, ctx, h, attrs);
             }
         }
@@ -18106,7 +18125,7 @@ fn inflate_static_fragment(
             }
         }
     }
-    let _ = vm.call_virtual_sig(
+    let oi = vm.call_virtual_sig(
         frag,
         "onInflate",
         &[
@@ -18116,6 +18135,10 @@ fn inflate_static_fragment(
         ],
         &[ctx, attrs, V::Ref(0)],
     );
+    if crate::hotflags().fragdbg {
+        let ng = attrset_value(vm, attrs, "navGraph");
+        eprintln!("[fragdbg] onInflate h{frag} -> {oi:?} navGraph-attr={ng:?}");
+    }
     if let V::Ref(acth) = ctx {
         wire_fragment_host(vm, frag, acth);
         // Framework fragments (android.app.Fragment) have no androidx
@@ -18411,6 +18434,21 @@ pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
         }
         return;
     }
+    // Walk child fragment managers too: androidx.navigation hosts the
+    // entire destination graph inside the NavHostFragment's CHILD
+    // FragmentManager, never the activity-level one — scanning only the
+    // activity manager saw the NavHost itself but none of the
+    // destination fragments (HomeFragment et al), whose lifecycles then
+    // never fired and every nav-host content lane stayed empty
+    // (opendrummer/mobilizon/expense family, 100+ corpus apps).
+    let fdesc = "Landroidx/fragment/app/Fragment;";
+    let mut pending_managers: Vec<u32> = vec![manager];
+    let mut seen_managers: std::collections::HashSet<u32> = std::collections::HashSet::new();
+    let mut scanned_fragments: std::collections::HashSet<u32> = std::collections::HashSet::new();
+    while let Some(manager) = pending_managers.pop() {
+    if !seen_managers.insert(manager) || seen_managers.len() > 16 {
+        continue;
+    }
     // The added-fragments list lives inside the manager's fragment
     // store. Class merging scatters the exact owner, so scan instance
     // refs the same way register_static_fragment does: any list nested
@@ -18428,7 +18466,6 @@ pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
             lists.push(direct);
         }
     }
-    let fdesc = "Landroidx/fragment/app/Fragment;";
     if crate::hotflags().fragdbg {
         eprintln!("[fragdbg] dynscan: manager h{manager} lists={}", lists.len());
     }
@@ -18450,6 +18487,29 @@ pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
             }
             if frag == 0 || !vm.assignable_desc(&class_of(vm, V::Ref(frag)), fdesc) {
                 continue;
+            }
+            // Every discovered fragment may host a child manager with
+            // its own added list — enqueue it regardless of this
+            // fragment's own driven state, or nested navigation hosts
+            // stay invisible.
+            if scanned_fragments.insert(frag) {
+                if let Some(cm) = vm
+                    .get_object_field(frag, fdesc, "mChildFragmentManager")
+                    .and_then(|v| match v { V::Ref(h) if h != 0 => Some(h), _ => None })
+                    .or_else(|| {
+                        vm.find_fields_by_type(fdesc, "Landroidx/fragment/app/FragmentManagerImpl;", false)
+                            .first()
+                            .and_then(|f| vm.get_object_field_gidx(frag, *f))
+                            .and_then(|v| match v { V::Ref(h) if h != 0 => Some(h), _ => None })
+                    })
+                {
+                    if !seen_managers.contains(&cm) {
+                        pending_managers.push(cm);
+                        if crate::hotflags().fragdbg {
+                            eprintln!("[fragdbg] dynscan: enqueue child manager h{cm} of frag h{frag}");
+                        }
+                    }
+                }
             }
             if pseudo_get(vm, frag, P_FRAG_HOST_DRIVEN).is_some() {
                 continue;
@@ -18546,6 +18606,7 @@ pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
             }
             drive_fragment_lifecycle(vm, frag, V::Ref(activity), needs_create);
         }
+    }
     }
 }
 
