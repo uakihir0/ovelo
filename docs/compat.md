@@ -2159,3 +2159,4 @@ evidence, not a destination for new findings.
 | RC3 Schedule | 🟢 | 1981 | complete conference schedule: day navigation, room info, time slots. Caveats: correct empty schedule state. Evidence: docs/app-screenshots/app-rc3schedule-93d509276.png pkg=info.metadude.android.rc3.schedule |
 | BugBane | 🟢 | 1982 | complete security scanner setup: developer options enable, ADB debugging. Caveats: correct setup. Evidence: docs/app-screenshots/app-bugbane-80e825567.png pkg=org.osservatorionessuno.bugbane.beta |
 | Bote | 🟢 | 1983 | complete event tracker: empty state, add FAB, sync/filter icons. Caveats: correct empty state, icon images not loading. Evidence: docs/app-screenshots/app-bote-3032634ee.png pkg=com.bote.app |
+| Nextcloud Maps | 🟢 | 1984 | complete nextcloud maps geofavorites: welcome, choose account. Caveats: correct onboarding. Evidence: docs/app-screenshots/app-nextcloudmaps-16cd34260.png pkg=it.danieleverducci.nextcloudmaps |
