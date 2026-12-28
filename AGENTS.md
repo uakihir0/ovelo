@@ -373,3 +373,12 @@ if dead. If the hardcoded IPs ever rot, find fresh ones via
 - OVELO_METHDBG prints to block-buffered stdout: narrow filters never
   flush before pkill and produce false-negative evidence. Use a broad
   filter ('Nav') so trace volume flushes blocks early.
+- SavedStateRegistry restore is NOT idempotent in androidx, and ovelo's
+  architecture double-drives it for unobfuscated fragments: the host
+  drive (for R8 families) plus the dex's own performAttach chain. The
+  second performRestore throws "SavedStateRegistry was already restored"
+  inside fragment attach; the downstream repeat symptom is
+  "SavedStateProvider with the given key is already registered" in the
+  NavHostController lazy — read the FIRST crash in the chain (attach),
+  not the later registration noise. Host drive must be gated on
+  performAttach name-resolution failure (cont.10545u).
