@@ -2156,3 +2156,4 @@ evidence, not a destination for new findings.
 | SafeKey Authenticator | 🟢 | 1978 | complete authenticator: unofficial build warning, exit/continue. Caveats: correct security warning. Evidence: docs/app-screenshots/app-safekeyauthenticator-75955e06c.png pkg=com.safekey.authenticator |
 | SavaPage Print | 🟢 | 1979 | complete print service: green header, add FAB. Caveats: correct empty state. Evidence: docs/app-screenshots/app-savapageprint-44d90235c.png pkg=org.savapage.android.print |
 | ANNO 1404 Calculator | 🟢 | 1980 | complete game calculator: blue header, info, add FAB. Caveats: correct empty state. Evidence: docs/app-screenshots/app-anno1404calculator-14fe1896d.png pkg=de.ktran.anno1404warenrechner |
+| RC3 Schedule | 🟢 | 1981 | complete conference schedule: day navigation, room info, time slots. Caveats: correct empty schedule state. Evidence: docs/app-screenshots/app-rc3schedule-93d509276.png pkg=info.metadude.android.rc3.schedule |
