@@ -2070,3 +2070,4 @@ evidence, not a destination for new findings.
 | Txori | 🟢 | 1892 | complete dark note editor: edit icon, teal accent — correct minimal state. Caveats: correct minimal state. Evidence: docs/app-screenshots/app-txori-daf042c62.png pkg=com.rama.txori |
 | BusyBox Installer | 🟢 | 1893 | complete busybox installer: title, INSTALL/REMOVE buttons. Caveats: correct initial state — requires root. Evidence: docs/app-screenshots/app-busyboxinstaller-b8d21ac88.png pkg=ru.meefik.busybox |
 | spaRSS DecSync | 🟢 | 1894 | complete RSS reader welcome: branding, RSS icon, DecSync description. Caveats: correct welcome screen. Evidence: docs/app-screenshots/app-sparssdecsync-53b345455.png pkg=org.decsync.sparss.floss |
+| PeakOrama | 🟢 | 1895 | complete peak viewer: title bar with search/location/compass icons, blue terrain view, Google dev identity dialog. Caveats: correct initial state. Evidence: docs/app-screenshots/app-peakorama-0805ed4e3.png pkg=org.woheller69.PeakOrama |
