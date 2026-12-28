@@ -1963,3 +1963,4 @@ evidence, not a destination for new findings.
 | 0x54ask | 🟢 | 1785 | 🟢. Caveats: complete chrome: drawer, search/filter actions, FAB; todo-file-missing toast is correct first-run behavior. Evidence: docs/app-screenshots/app-0x54ask-c48032a1b.png pkg=com.terokarvinen.x54ask |
 | Home Tiles | 🟢 | 1786 | tile launcher main screen: status bar clock/battery, six colored app tiles with icons and labels. Evidence: docs/app-screenshots/app-hometiles-39f0717ab.png pkg=dev.kicker.hometiles |
 | Shift Calendar | 🟢 | 1787 | main screen with bottom nav (Calendar/Stats/Settings) and welcome content, complete chrome. Caveats: first-run welcome content. Evidence: docs/app-screenshots/app-shiftcalendar-443886d97.png pkg=de.nulide.shiftcal |
+| 2048 (Secuso) | 🟢 | 1788 | complete 2048 game board with tiles, score, start/continue buttons. Evidence: docs/app-screenshots/app-2048secuso-b58af6623.png pkg=org.secuso.privacyfriendly2048 |
