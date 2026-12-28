@@ -196,6 +196,15 @@ artifact. Use small deltas (8000 then 900/900/...) for spaced taps.
 
 ## Debugging technique lessons (hard-won)
 
+- An end-of-input XML parse error is NOT evidence of transport
+  truncation. Before suspecting the byte pipeline, measure the text
+  the parser actually receives (XMLDBG=1 prints chars= at setInput).
+  websiterss's "entity reference not closed before end of input" was
+  quick_xml aborting the whole parse at the first bare `&` in a URL —
+  real-world feeds are full of technically-ill-formed ampersands that
+  Android's kxml2 tolerates. Error strings an app displays may come
+  from host dependency internals (quick_xml), not the host source
+  tree — grep the cargo registry, not just crates/.
 - A `[throw]` trace line is not proof of a defect: libraries use
   exceptions as control flow deliberately (Room's createOpenDelegate
   throws NotImplementedError by design as version detection, caught
