@@ -14096,6 +14096,13 @@ pub(crate) fn call(
                 if cd.contains("Toolbar") || cd.contains("ActionMenu") || cd.contains("OverflowMenu") {
                     eprintln!("[mcdbg] measure h{this} {cd} ws={ws_raw:#x} hs={hs_raw:#x}");
                 }
+                if cd.contains("TextView") {
+                    static MENT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                    let n = MENT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    if n < 400 {
+                        eprintln!("[mcdbg] mentry h{this} ws={ws_raw:#x} hs={hs_raw:#x}");
+                    }
+                }
             }
             // EXPERIMENT (env-gated): AT_MOST/0 offers are the circular-
             // collapse artifact — a wrap chain that already collapsed

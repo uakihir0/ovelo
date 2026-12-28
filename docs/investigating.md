@@ -80125,3 +80125,23 @@ reset to i32::MIN in mark_layout_requested only helps if the re-measure is
 actually attempted. This affects any app setting text programmatically in
 constraint-layout trees — likely a wide family. Needs dedicated measure-
 engine work; do not bandaid.
+
+### cont.10545w addendum — audionote timeline evidence (mentry/textdbg correlation)
+
+Decisive correlation probe (OVELO_MCDBG+OVELO_TEXTDBG): the overlapping texts
+("Hi there,", "Welcome back") NEVER pass through the setText funnel — zero
+textdbg lines for them though they render. Measure entries fire exactly twice
+per leaf, BOTH with the pre-text width spec; the second entries produce no
+resolve (cache_hit=true per skipcheck evidence — the first re-measure after
+invalidation re-cached the spec, every later entry hits). Leaf measure reads
+P_TEXT as empty at measure time. Draw-side attrs/pseudo resolution shows the
+text fine. Net: the width is frozen at the pre-text measurement and no lane
+ever re-measures with the real content. The failure is upstream of lane
+choice: neither OVELO_TEXT_SIMPLE nor OVELO_SETTEXT_DEX changes anything
+(verified visually) because the measure entries either predate the text or
+cache-hit. Next step when this lane is picked up: trace WHERE the visible
+text comes from at draw time for these views (attrs vs pseudo vs dex field),
+why the measure-time text resolution misses it, and why requestLayout chains
+from the fragment population never reach these leaves (the reqchain diag
+fired for h8414 but the title hops may die mid-chain — check P_PARENT
+linkage for ConstraintLayout children whose lp fields fail to materialize).
