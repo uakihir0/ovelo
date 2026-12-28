@@ -1671,3 +1671,6 @@ evidence, not a destination for new findings.
 | Enhancements for GO | 🟢 | 1377 | complete settings UI — floating menu, overlay, dim screen and battery saver sections with live toggles. Evidence: docs/app-screenshots/app-enhancementsforgo-34d47496e.png pkg=com.tomer.poke.notifier |
 | WiVeWa | 🟢 | 1378 | domain search UI fully rendered with input and search control. Evidence: docs/app-screenshots/app-wivewa-e79ea2ea1.png pkg=de.wivewa.android |
 | Boshiamy IME | 🟢 | 1379 | input-method keyboard fully rendered with complete key grid and candidate bar. Caveats: IME integration context limited. Evidence: docs/app-screenshots/app-boshiamyime-e3127cd27.png pkg=tw.igg.boshiamyime |
+| Pitcher | 🟢 | 1380 | music library UI with import control; legitimate empty library state fully rendered. Evidence: docs/app-screenshots/app-pitcher-d31a85c26.png pkg=com.k1.pitcher |
+| monocles translator | 🟢 | 1381 | translation UI fully rendered — input field with language pair selectors. Evidence: docs/app-screenshots/app-monoclestranslator-ef0fc6d66.png pkg=de.monocles.translator |
+| WP/VPN Switcher | 🟢 | 1382 | complete settings UI — monitoring toggles, mode dropdowns, app list and advanced sections. Evidence: docs/app-screenshots/app-wpvpnswitcher-dcc4b3a3b.png pkg=io.github.snood21.workprofilevpnswitcher |
