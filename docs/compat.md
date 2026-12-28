@@ -2068,3 +2068,5 @@ evidence, not a destination for new findings.
 | JSLab | 🟢 | 1890 | complete JavaScript lab: computed output, input field — correct REPL state. Evidence: docs/app-screenshots/app-jslab-9ad9c24c0.png pkg=eu.dfdx.jslab |
 | Vector Camera | 🟢 | 1891 | complete camera app: settings, camera switch, HDR, gallery, flash, timer, palette controls. Caveats: correct empty state — no camera. Evidence: docs/app-screenshots/app-vectorcamera-3ff4c2b93.png pkg=com.dozingcatsoftware.vectorcamera |
 | Txori | 🟢 | 1892 | complete dark note editor: edit icon, teal accent — correct minimal state. Caveats: correct minimal state. Evidence: docs/app-screenshots/app-txori-daf042c62.png pkg=com.rama.txori |
+| BusyBox Installer | 🟢 | 1893 | complete busybox installer: title, INSTALL/REMOVE buttons. Caveats: correct initial state — requires root. Evidence: docs/app-screenshots/app-busyboxinstaller-b8d21ac88.png pkg=ru.meefik.busybox |
+| spaRSS DecSync | 🟢 | 1894 | complete RSS reader welcome: branding, RSS icon, DecSync description. Caveats: correct welcome screen. Evidence: docs/app-screenshots/app-sparssdecsync-53b345455.png pkg=org.decsync.sparss.floss |
