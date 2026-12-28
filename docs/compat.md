@@ -1616,3 +1616,6 @@ evidence, not a destination for new findings.
 | Decisions | 🟢 | 1322 | complete decision tracker shell — app bar, settings, add FAB, no-issues empty state. Caveats: empty state. Evidence: docs/app-screenshots/app-decisions-9fd4dce43.png pkg=de.markusfisch.android.libra |
 | RSS Reader | 🟢 | 1323 | complete reader shell — app bar, add/refresh actions, no-feeds empty state. Caveats: empty state. Evidence: docs/app-screenshots/app-rssreader-c92ac57fa.png pkg=de.lolo.rssreader |
 | Piggsy | 🟢 | 1324 | complete piggy-bank tracker shell — no-banks empty state with add FAB. Caveats: empty state. Evidence: docs/app-screenshots/app-piggsy-2b162dc79.png pkg=com.nvllz.piggsy |
+| Solitaire | 🟢 | 1325 | complete game menu — new game with card artwork. Evidence: docs/app-screenshots/app-solitaire-ef874033d.png pkg=org.secuso.privacyfriendlysolitaire |
+| Todo List | 🟢 | 1326 | complete task shell — all-tasks view, add-new-task actions, no-tasks empty state. Caveats: empty state. Evidence: docs/app-screenshots/app-todolist-89e508ab2.png pkg=org.secuso.privacyfriendlytodolist |
+| Yahtzee Dice Game | 🟢 | 1327 | complete dice game — dice board, round counter, roll action. Evidence: docs/app-screenshots/app-yahtzeedicegame-5919ff2ae.png pkg=org.secuso.privacyfriendlyyahtzeedicer |
