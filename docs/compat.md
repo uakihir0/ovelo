@@ -1922,3 +1922,14 @@ evidence, not a destination for new findings.
 | Gridle | 🟢 | 1628 | active word-game grid with colored letter tiles. Evidence: docs/app-screenshots/app-gridle-d908961e2.png pkg=org.billthefarmer.gridle |
 | Editor | 🟢 | 1629 | complete text editor with loaded content and toolbar. Evidence: docs/app-screenshots/app-editor-5711a6bfd.png pkg=org.billthefarmer.editor |
 | LinCal | 🟢 | 1630 | complete first screen: version changelog and FAB. Evidence: docs/app-screenshots/app-lincal-59fb2d227.png pkg=felixwiemuth.lincal |
+| datum | 🟢 | 1631 | live OpenStreetMap tile rendering with search and attribution — real map data. Evidence: docs/app-screenshots/app-datum-734f7f51a.png pkg=org.freemaps.datum |
+| Slovak for AnySoftKeyboard | 🟢 | 1632 | language pack preview fully rendered with keyboard layout. Evidence: docs/app-screenshots/app-slovakforanysoftkeyb-4011395b0.png pkg=org.herrlado.ask.languagepack.slovak |
+| Suntime | 🟢 | 1633 | live sun-position clock rendering with time and solar visualization. Evidence: docs/app-screenshots/app-suntime-a00cf7cae.png pkg=com.gitlab.kreikenbaum.suntime.fdroid |
+| GLPI Agent | 🟢 | 1634 | correct empty state with complete chrome: inventory status and actions. Evidence: docs/app-screenshots/app-glpiagent-e225d9177.png pkg=org.glpi.inventory.agent |
+| Rolling Dashboard | 🟢 | 1635 | correct empty state with complete chrome: account configuration prompt. Evidence: docs/app-screenshots/app-rollingdashboard-900be819f.png pkg=fr.bux.rollingdashboard |
+| Pilaga for AnySoftKeyboard | 🟢 | 1636 | language pack preview fully rendered with keyboard layout. Evidence: docs/app-screenshots/app-pilagaforanysoftkeyb-8d5d84303.png pkg=com.anysoftkeyboard.languagepack.pilaga |
+| Aggregator | 🟢 | 1637 | correct empty state with complete chrome: feed navigation and bottom tabs. Evidence: docs/app-screenshots/app-aggregator-1346d701e.png pkg=com.tughi.aggregator |
+| Share to Computer | 🟢 | 1638 | complete functional UI: save-computer and share-file actions. Evidence: docs/app-screenshots/app-sharetocomputer-ae7264d17.png pkg=com.jim.sharetocomputer |
+| Hebrew for AnySoftKeyboard | 🟢 | 1639 | language pack preview fully rendered with Hebrew keyboard layout. Evidence: docs/app-screenshots/app-hebrewforanysoftkeyb-5c460e111.png pkg=com.anysoftkeyboard.languagepack.hebrew |
+| Vedroid Events | 🟢 | 1640 | correct empty state with complete chrome: search and FAB. Evidence: docs/app-screenshots/app-vedroidevents-2dbe53492.png pkg=com.vedroid.events |
+| TPMS Monitor | 🟢 | 1641 | complete main screen: sensor-reading access and status display. Caveats: sensor hardware dependent. Evidence: docs/app-screenshots/app-tpmsmonitor-084c72f2e.png pkg=nodomain.freeyourgadget.tpmsmonitor |
