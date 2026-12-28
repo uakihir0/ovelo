@@ -80235,3 +80235,34 @@ variable the logic consumes.
   complete screen (instructions, Select Network / Enable Auto Connect
   buttons) but text renders dark-grey-on-black, nearly unreadable.
   Theme/color resolution lane.
+
+## cont.10546a — rs2 cap scan exhaustion + loading-stuck coroutine lane hypothesis (2026-12-29)
+
+Systematic scan of rs2 caps completed: all body-rich caps examined
+(contrast pre-filter + body-region unique-color richness). Count
+1977→2023 almost entirely from this scan. Reject families observed
+in the tail: chrome-only blank content (dominant), loading-stuck
+spinners, dialog text overlap (bikesharinghub/xwifi/ical type),
+GL game corruption (tuxrider/glxy type), width-overflow clipping
+(heliodos type), missing text in settings rows (fossify.keyboard —
+rows render with dividers but labels never draw; new sub-family),
+oversized row heights (zandy type).
+
+websiterss investigation: app uses com.prof.rssparser
+(CoroutineEngine.fetchXML). No okhttp3 anywhere in its dex — the
+okhttp interception lane is irrelevant for it. URLDBG instrumentation
+shows ZERO [url] lines during a full launch: the app never reaches
+url_input_stream/ensure_urlconn_response at all, i.e. the coroutine
+fetch never executes. The visible "malformed XML: entity reference
+not closed before end of input" error is consistent with the parser
+running on EMPTY input — not truncation of a real document. Root
+lane hypothesis: coroutine dispatch (invokeSuspend chain) fails to
+schedule in a way specific to this app's dispatcher usage. This is
+the same signature as the whole loading-stuck family (mensaplan,
+forpdaplus, materialistic, openmoneybox "Parsing data...",
+feedwatcher, potdroid): chrome renders, data never arrives, no
+network traffic at all. UNVERIFIED — next step is tracing whether
+CoroutineEngine.fetchXML's continuation ever runs.
+
+scan-state file: /tmp/rs2_all_examined.txt (does not survive VM
+rebuild — regenerable but costly).
