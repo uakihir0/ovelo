@@ -1904,3 +1904,8 @@ evidence, not a destination for new findings.
 | Coptic for AnySoftKeyboard | 🟢 | 1610 | language pack preview fully rendered with keyboard layout. Evidence: docs/app-screenshots/app-anysoftkeyboardpackc-46701d3b2.png pkg=com.anysoftkeyboard.languagepack.coptic |
 | Kurdish for AnySoftKeyboard | 🟢 | 1611 | language pack preview fully rendered with keyboard layout. Evidence: docs/app-screenshots/app-anysoftkeyboardpackk-6d059886f.png pkg=com.anysoftkeyboard.languagepack.kurdish |
 | Chess | 🟢 | 1612 | complete game menu grid: Play/Lichess/Puzzles/Studies/Game database/Board settings. Evidence: docs/app-screenshots/app-chess-bd9a65a5d.png pkg=jwtc.android.chess |
+| AF Weather Widget | 🟢 | 1613 | complete documentation rendering with real temperature-graph visualization. Caveats: widget companion documentation UI. Evidence: docs/app-screenshots/app-afweatherwidget-0d561eaf0.png pkg=net.gitsaibot.af |
+| Hail | 🟢 | 1614 | correct empty state with complete chrome: bottom navigation and FAB. Evidence: docs/app-screenshots/app-hail-0f22c576b.png pkg=com.aistra.hail |
+| Brazilian Portuguese for AnySoftKeyboard | 🟢 | 1615 | language pack preview fully rendered with keyboard layout. Evidence: docs/app-screenshots/app-brazilianportuguesef-8cd5e3884.png pkg=com.anysoftkeyboard.languagepack.brazilian |
+| Bribri for AnySoftKeyboard | 🟢 | 1616 | language pack preview fully rendered with keyboard layout. Evidence: docs/app-screenshots/app-bribriforanysoftkeyb-61105a0c6.png pkg=com.anysoftkeyboard.languagepack.bribri |
+| Heimdall | 🟢 | 1617 | correct empty state: no-messages guidance with interception explanation. Evidence: docs/app-screenshots/app-heimdall-41eadb6f4.png pkg=com.heimdall.app |

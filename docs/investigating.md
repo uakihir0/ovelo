@@ -79681,3 +79681,13 @@ insert), so the lane value is forward-looking.
 - ROOT CAUSE FIXED: setOnApplyWindowInsetsListener fired the freshly-registered listener SYNCHRONOUSLY during registration. Edge-to-edge enforcement (zc1 = androidx.activity.EdgeToEdge) registers listeners mid-onCreate, so dex listeners ran before the content they look up existed — aisleron's hk1.v null-checked a findViewById result at pc 30 and the NPE propagated through ot5.onApplyWindowInsets back up into the navigate chain, aborting navigation. AOSP semantics fire listeners at the NEXT traversal. Fix: registration now queues the window root into Vm.pending_insets_dispatch and drain_runnables_impl delivers the re-dispatch one turn later (fields+GC rooting wired). Verified: the hk1.v NPE is gone from the boot trace; opendrummer unchanged.
 - NEXT LAYER EXPOSED (aisleron boot, uncaught): (1) SavedStateRegistry "consumeRestoredStateForKey only after the corresponding component has moved to the CREATED state" — the activity LifecycleRegistry never reaches CREATED in dex eyes, so all state restoration dies; (2) ii3.G0 check-cast ii3->an3 — statically verified an3 is a CLASS and ii3 extends Object with unrelated interfaces, so a true ii3 instance can NEVER pass that cast even on real Android: either control-flow or the object in that slot is the wrong type upstream (type confusion in state restoration). The lifecycle-state machine layer is the central remaining rock for the whole obfuscated/androidx-nav blank family.
 - Static dex parser note: class_def_item layout — superclass_idx at +8, interfaces_off at +12 (an earlier read at +4/+20 misreads access_flags as the superclass).
+
+## cont.10545b — hail unblocked by deferred insets dispatch
+
+Evidence that the insets-defer fix is a structural unlock, not capture
+noise: com.aistra.hail — one of the obfuscated structural-lane apps
+grouped with aisleron — now boots to a correct empty state with complete
+chrome (bottom nav Home/Apps/Settings/About + FAB) in the rs2 re-sweep
+and was counted (1614). Previously it sat in the blank/crash census.
+Reinforces: edge-to-edge listener reentrancy was a real cross-app boot
+killer for the modern androidx family.
