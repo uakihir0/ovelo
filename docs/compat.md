@@ -1662,3 +1662,4 @@ evidence, not a destination for new findings.
 | SAI (Split APKs Installer) | 🟢 | 1368 | main screen complete empty state: no-installer-sessions message with full chrome and action button. Evidence: docs/app-screenshots/app-saisplitapksinstalle-5f126107f.png pkg=com.aefyr.sai.fdroid |
 | Tuty Fruity | 🟢 | 1369 | slot machine game UI fully rendered. Evidence: docs/app-screenshots/app-tutyfruity-fbcc88a1f.png pkg=eu.veldsoft.tuty.fruty.slot |
 | Oracle Marie | 🟢 | 1370 | devotional image with scripture text overlay fully rendered — complete first screen. Evidence: docs/app-screenshots/app-oraclemarie-a0f9da7e2.png pkg=com.kim.oraclemarie |
+| Media Date Fix Legacy | 🟢 | 1371 | photo metadata fixing UI with selection and edit fields fully rendered. Evidence: docs/app-screenshots/app-mediadatefixlegacy-ed0067b0a.png pkg=com.srkovnar.mediadatefixlegacy |
