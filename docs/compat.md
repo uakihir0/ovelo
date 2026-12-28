@@ -1909,3 +1909,9 @@ evidence, not a destination for new findings.
 | Brazilian Portuguese for AnySoftKeyboard | 🟢 | 1615 | language pack preview fully rendered with keyboard layout. Evidence: docs/app-screenshots/app-brazilianportuguesef-8cd5e3884.png pkg=com.anysoftkeyboard.languagepack.brazilian |
 | Bribri for AnySoftKeyboard | 🟢 | 1616 | language pack preview fully rendered with keyboard layout. Evidence: docs/app-screenshots/app-bribriforanysoftkeyb-61105a0c6.png pkg=com.anysoftkeyboard.languagepack.bribri |
 | Heimdall | 🟢 | 1617 | correct empty state: no-messages guidance with interception explanation. Evidence: docs/app-screenshots/app-heimdall-41eadb6f4.png pkg=com.heimdall.app |
+| Trafic Paris | 🟢 | 1618 | correct empty state with complete chrome: no-disruptions display with navigation. Evidence: docs/app-screenshots/app-traficparis-b4cbd363d.png pkg=fr.corenting.traficparis |
+| Xia | 🟢 | 1619 | correct empty state with complete chrome: toolbar and new-resource action. Evidence: docs/app-screenshots/app-xia-bba902946.png pkg=fr.ac_versailles.dane.xiaexpress |
+| Crossword | 🟢 | 1620 | complete crossword game interface: letter rows with number keys. Evidence: docs/app-screenshots/app-crossword-6427f99da.png pkg=org.billthefarmer.crossword |
+| Calculator | 🟢 | 1621 | complete calculator interface with conversion units and bottom navigation. Evidence: docs/app-screenshots/app-calculator-80c653b71.png pkg=com.dumberkit.calculator |
+| Slideshow | 🟢 | 1622 | complete first screen: version changelog, document actions. Evidence: docs/app-screenshots/app-slideshow-d9316dd25.png pkg=link.standen.michael.slideshow |
+| FingerList | 🟢 | 1623 | correct empty state with complete chrome and add-entry guidance. Evidence: docs/app-screenshots/app-fingerlist-6b1a15423.png pkg=de.sirjofri.fingerlist |
