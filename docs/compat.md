@@ -2153,3 +2153,4 @@ evidence, not a destination for new findings.
 | Kuaizi IME | 🟢 | 1975 | complete Chinese keyboard splash: chopsticks logo, version. Caveats: correct splash state. Evidence: docs/app-screenshots/app-kuaiziime-b7991c48f.png pkg=org.crazydan.studio.app.ime.kuaizi |
 | Discord Timestamp Inserter | 🟢 | 1976 | complete timestamp tool: enable input method toggle. Caveats: correct initial setup. Evidence: docs/app-screenshots/app-discordtimestampinse-86a56afdc.png pkg=org.quicksc0p3r.discordtimestamp |
 | Tridenta | 🟢 | 1977 | complete Trentino transit: data source notice, disclaimer, accept. Caveats: correct initial disclaimer. Evidence: docs/app-screenshots/app-tridenta-cc9184851.png pkg=org.stypox.tridenta |
+| SafeKey Authenticator | 🟢 | 1978 | complete authenticator: unofficial build warning, exit/continue. Caveats: correct security warning. Evidence: docs/app-screenshots/app-safekeyauthenticator-75955e06c.png pkg=com.safekey.authenticator |
