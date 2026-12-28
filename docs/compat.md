@@ -2021,3 +2021,6 @@ evidence, not a destination for new findings.
 | Clay Tablet | 🟢 | 1843 | complete cuneiform writing app: clay tablet toolbar buttons, dark writing surface. Evidence: docs/app-screenshots/app-claytablet-3fb6af9b5.png pkg=com.mehrphilalethes.claytablet |
 | Prevo | 🟢 | 1844 | complete Esperanto dictionary: language selection with real data — full language list in Esperanto. Evidence: docs/app-screenshots/app-prevo-0d70641b9.png pkg=uk.co.busydoingnothing.prevo |
 | Souvenirs | 🟢 | 1845 | complete memories app: back, title, + FAB — correct empty state. Caveats: correct empty state. Evidence: docs/app-screenshots/app-souvenirs-45a063d0d.png pkg=fr.nuage.souvenirs |
+| OSRS Wiki | 🟢 | 1846 | complete wiki client: search bar, bottom nav (Home/Saved/Search/More) — network error. Caveats: network error — correct without connectivity. Evidence: docs/app-screenshots/app-osrswiki-bf8039511.png pkg=com.omiyawaki.osrswiki |
+| Metrodroid | 🟢 | 1847 | NFC card reader: back/overflow, NFC status dialog, supported cards behind. Caveats: NFC dialog overlays, some layout jumbling. Evidence: docs/app-screenshots/app-metrodroid-966a5aba5.png pkg=au.id.micolous.farebot |
+| Wasted | 🟢 | 1848 | complete chrome: hamburger, back, edit/copy/settings — correct empty state. Caveats: correct empty state. Evidence: docs/app-screenshots/app-wasted-56b592a53.png pkg=me.lucky.wasted |
