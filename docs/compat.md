@@ -1571,3 +1571,5 @@ evidence, not a destination for new findings.
 | Reckoning Skills | 🟢 | 1277 | Math trainer renders complete game configuration past onboarding — number range selection, arithmetic operator choice, new game. Caveats: gameplay unverified. Evidence: docs/app-screenshots/app-reckoningskills-d12967ea8.png |
 | Sudoku | 🟢 | 1278 | Sudoku renders complete game menu past onboarding — 9x9 grid preview, difficulty selection, new/continue game. Caveats: gameplay unverified. Evidence: docs/app-screenshots/app-sudoku-1ac24045b.png |
 | Pedometer | 🟢 | 1279 | Step tracker renders complete interface past onboarding — day/week/month tabs, activity summaries with dates. Caveats: step counting unverified. Evidence: docs/app-screenshots/app-pedometer-4f44964c3.png |
+| PiGrid | 🟢 | 1280 | Device controller renders complete device hub past onboarding — device list with add action. Caveats: device control unverified. Evidence: docs/app-screenshots/app-pigrid-22ef5f198.png |
+| Checkers | 🟢 | 1281 | Checkers game renders complete menu past onboarding — opponent selection, new/continue game. Caveats: gameplay unverified. Evidence: docs/app-screenshots/app-checkers-a5c19fa43.png |
