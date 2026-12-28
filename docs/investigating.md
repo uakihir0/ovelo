@@ -80069,3 +80069,25 @@ sweep running. zazentimer remaining fidelity defects (now a clean
 crash-free specimen): (a) two-line list item title/subtitle overlap —
 title wraps to two lines but subtitle y-position assumes one;
 (b) session cards bottom-anchored with a large empty gap above.
+
+## cont.10545v — overlap lane: measure/draw width mismatch evidence
+
+Specimen zazentimer (now crash-free): title h6581 frame 0,0,123,20
+(one line), subtitle h6587 at y=20 — yet the title visibly draws two
+lines ("Zazen and"/"Kinhin"), the second overlapping the subtitle.
+Evidence chain: (1) "Zazen and Kinhin" measures 123.2px at ts=16 via
+the shared shaped-advance pipeline (bold ratio only 1.006 — fake
+bold, NOT the cause); (2) frame width 123 < content 123.2 — marginal
+overflow makes the draw-time greedy wrap split at the last break;
+(3) the measure-side wrap count is self-consistent (lines = ceil
+division on the same estimates), so measured height stays one line;
+(4) drawn glyphs measure ~8% wider empirically (~133px for the
+string) than the measure-time estimate at the same nominal size —
+suspect a view-textsize vs draw-paint size divergence, UNVERIFIED.
+Open questions: where the fractional width truncates (ceil in
+estimated_text_width should yield 124 at ts exactly 16 — frame 123
+implies either a smaller effective ts in measure or a truncation in
+the dex chain); whether draw uses a larger effective size. Next step:
+instrument draw-time size_px vs measure-time ts on the same view.
+The defect family blocks counting across zazentimer, audionote,
+apk.editor and likely most two-line list items store-wide.
