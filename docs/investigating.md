@@ -79967,3 +79967,16 @@ option cards — the first content render of the obfuscated blank family.
 Known remaining fidelity defect: cards clip at the right edge (width
 measurement). Also documented: the boolean-NavType throw is androidx
 type-inference trial parsing — normal control flow, NOT a defect.
+
+### cont.10545p — owner-discovery census: family coverage quantified
+
+47-candidate deep census + 360-candidate broad census (in progress):
+discovery fires and views materialize in aisleron (fv=1), alwayson (1),
+sensors2.osc (8), saschpe.contactevents (2), com.mde.potdroid (3),
+phone.vishnu.quotes (2) — the mechanism is family-wide, not aisleron-specific.
+Heterogeneity finding: scan-positive blank apps are NOT uniformly the owner
+family — markor fragments reach state=5/7 view_ok=true (views fine; blankness
+is wizard-stuck or data-loading), so the grind (interaction) is the right tool
+for that sub-lane, not structural work. 30/47 deep candidates never even scan
+fragments — the upstream scan-coverage layer (child FragmentManager discovery /
+dex-driven dispatch) is the remaining structural frontier for those.
