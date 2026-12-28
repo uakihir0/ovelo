@@ -931,6 +931,53 @@ mod tests {
 }
 
 #[cfg(test)]
+mod cesu8_decode_tests {
+    /// Regression coverage for the CESU-8 lenient decode (cont.10543e
+    /// era): aapt2 writes astral-plane characters into UTF-8 string
+    /// pools as CESU-8 surrogate bytes, and strict UTF-8 lossy decode
+    /// mangles them into U+FFFD runs — 484 of LibreTube's 720 strings
+    /// were corrupted before the fix.
+    #[test]
+    fn cesu8_surrogate_pair_recombines_to_astral_scalar() {
+        // U+1F600 GRINNING FACE as CESU-8: ED A0 BD ED B8 80
+        // (high surrogate D83D, low surrogate DE00, each 3 bytes).
+        let cesu = [0xED, 0xA0, 0xBD, 0xED, 0xB8, 0x80];
+        assert_eq!(super::decode_pool_utf8(&cesu), "\u{1F600}");
+    }
+
+    #[test]
+    fn cesu8_mixed_with_ascii_text() {
+        let mut bytes = b"hi ".to_vec();
+        bytes.extend([0xED, 0xA0, 0xBD, 0xED, 0xB8, 0x80]);
+        bytes.extend(b" ok");
+        assert_eq!(super::decode_pool_utf8(&bytes), "hi \u{1F600} ok");
+    }
+
+    #[test]
+    fn standard_utf8_four_byte_still_decodes() {
+        // RFC-3629 encoding of U+1F600: F0 9F 98 80 — must survive the
+        // lenient path unchanged.
+        let std_bytes = "\u{1F600}".as_bytes();
+        assert_eq!(super::decode_pool_utf8(std_bytes), "\u{1F600}");
+    }
+
+    #[test]
+    fn bmp_multibyte_unchanged() {
+        // Japanese BMP characters (3-byte UTF-8, no surrogates).
+        let s = "\u{3053}\u{3093}\u{306b}\u{3061}\u{306f}";
+        assert_eq!(super::decode_pool_utf8(s.as_bytes()), s);
+    }
+
+    #[test]
+    fn isolated_surrogate_does_not_panic() {
+        // Lone high surrogate with no pair — lossy but never panics.
+        let lone = [0xED, 0xA0, 0xBD, b'a'];
+        let out = super::decode_pool_utf8(&lone);
+        assert!(out.ends_with('a'));
+    }
+}
+
+#[cfg(test)]
 mod arsc_mutation_fuzz_tests {
     /// Mutation fuzz on the resource-table parser: random byte flips in
     /// a minimal valid table must never panic.
