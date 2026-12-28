@@ -3127,6 +3127,19 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
                         script_events.push((t + 90, 3, key, 0, 1, 0));
                         t += 120;
                     }
+                    "tryview" if parts.len() >= 3 => {
+                        // Fire-once tapview: same resolution but the event
+                        // carries meta=60 so the miss-retry never re-arms —
+                        // multi-needle probe scripts can sweep a whole
+                        // vocabulary without one absent needle stalling
+                        // every later event ~42s behind it.
+                        let needle = parts[2..].join(" ");
+                        let key = tapview_targets.len() as i32;
+                        tapview_targets.push(needle);
+                        script_events.push((t, 3, key, 0, 0, 200));
+                        script_events.push((t + 90, 3, key, 0, 1, 200));
+                        t += 120;
+                    }
                     "webclick" if parts.len() >= 3 => {
                         // Hybrid-app click: resolve the target INSIDE the
                         // page by visible text and click it via javascript —
