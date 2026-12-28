@@ -2195,3 +2195,5 @@ evidence, not a destination for new findings.
 | Ethic Keyboard | 🟢 | 2017 | correct enablement dialog: not enabled, ok/cancel. Caveats: correct device state. Evidence: docs/app-screenshots/app-ethickeyboard-92b4cd756.png pkg=org.jpi59.teclado |
 | Flashy | 🟢 | 2018 | correct device state: no flashlight hardware message. Caveats: correct device-error state. Evidence: docs/app-screenshots/app-flashy-6a6a060b5.png pkg=rocks.poopjournal.flashy |
 | Project Wave | 🟢 | 2019 | complete radio app: radio/settings nav, add fab. Caveats: correct empty state. Evidence: docs/app-screenshots/app-projectwave-aa6fb8f70.png pkg=com.metalshard.projectwave |
+| Recorder Lite | 🟢 | 2020 | complete voice recorder: record/recordings/settings nav. Caveats: correct empty state. Evidence: docs/app-screenshots/app-recorderlite-0a5eaa09a.png pkg=io.github.leonidius20.recorder.lite |
+| HMDM Launcher | 🟢 | 2021 | correct first-run permission request: unknown sources, continue. Caveats: correct permission flow. Evidence: docs/app-screenshots/app-hmdmlauncher-f78550de0.png pkg=com.hmdm.launcher |
