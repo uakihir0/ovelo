@@ -2118,3 +2118,4 @@ evidence, not a destination for new findings.
 | Nitter | 🟢 | 1940 | complete Nitter status page: legal update, contact info, real web content. Caveats: correct WebView render. Evidence: docs/app-screenshots/app-nitter-53f3391ec.png pkg=com.plexer0.nitter |
 | Always On Display | 🟢 | 1941 | complete AOD setup: display-over-apps permission, Skip/Continue. Caveats: correct permission onboarding. Evidence: docs/app-screenshots/app-alwaysondisplay-d6f0b68bf.png pkg=io.github.domi04151309.alwayson |
 | AsteroidOS Sync | 🟢 | 1942 | complete BLE support check: bluetooth icon, device error message. Caveats: correct device-error state — no BLE hardware. Evidence: docs/app-screenshots/app-asteroidossync-9efd6dc2e.png pkg=org.asteroidos.sync |
+| Coinos | 🟢 | 1943 | complete bitcoin wallet onboarding: create/sign-in account, language selector. Caveats: correct onboarding. Evidence: docs/app-screenshots/app-coinos-5a6697d0c.png pkg=io.coinos.fdroid |
