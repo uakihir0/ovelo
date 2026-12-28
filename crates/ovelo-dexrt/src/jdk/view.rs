@@ -18255,6 +18255,12 @@ fn seed_fragment_id_calibrated(vm: &mut Vm, manager: u32, frag: u32, id: i32) ->
         }
         return false;
     }
+    if fdbg {
+        eprintln!(
+            "[fragdbg] id-calibrate: fdesc={fdesc} names={names:?} mgrclass={}",
+            class_of(vm, V::Ref(manager))
+        );
+    }
     // Candidate int fields = every DECLARED int field on the fragment's
     // class chain — instance maps only hold already-written slots, and
     // the id fields are untouched zeros at static-inflation time.
@@ -18280,6 +18286,7 @@ fn seed_fragment_id_calibrated(vm: &mut Vm, manager: u32, frag: u32, id: i32) ->
         }
         fdesc_walk = vm.super_desc(&fdesc_walk).unwrap_or_default();
     }
+    let gcount = gidxs.len();
     for g in gidxs {
         let orig = match vm.get_object_field_gidx(frag, g) {
             Some(V::I32(i)) => i,
@@ -18289,9 +18296,22 @@ fn seed_fragment_id_calibrated(vm: &mut Vm, manager: u32, frag: u32, id: i32) ->
         vm.write_instance_field(frag, g, V::I32(sentinel));
         let mut hit = false;
         for name in &names {
-            if let Ok(Some(V::Ref(r))) =
-                vm.call_virtual_sig(manager, name, &["I"], &[V::I32(sentinel)])
-            {
+            let r = vm.call_virtual_sig(manager, name, &["I"], &[V::I32(sentinel)]);
+            if fdbg && gcount <= 40 {
+                match &r {
+                    Ok(Some(V::Ref(x))) => eprintln!(
+                        "[fragdbg] idcal probe g{} {name} -> Ref({x}){}",
+                        g as i32,
+                        if *x == frag { " HIT" } else { "" }
+                    ),
+                    Ok(Some(other)) => {
+                        eprintln!("[fragdbg] idcal probe g{} {name} -> {other:?}", g as i32)
+                    }
+                    Ok(None) => eprintln!("[fragdbg] idcal probe g{} {name} -> None", g as i32),
+                    Err(e) => eprintln!("[fragdbg] idcal probe g{} {name} -> ERR {e:?}", g as i32),
+                }
+            }
+            if let Ok(Some(V::Ref(r))) = r {
                 if r == frag {
                     hit = true;
                     break;

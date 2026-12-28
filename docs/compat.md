@@ -1956,3 +1956,5 @@ evidence, not a destination for new findings.
 | EncryptText | 🟢 | 1778 | 🟢. Evidence: docs/app-screenshots/app-encrypttext-884c12d2d.png pkg=dk.meznik.jan.encrypttext |
 | Birthday Adapter | 🟢 | 1779 | 🟢. Caveats: complete main screen: tabs, setup checklist, sync status. Evidence: docs/app-screenshots/app-birthdayadapter-b5d00a09a.png pkg=org.birthdayadapter |
 | YAACC | 🟢 | 1780 | 🟢. Caveats: complete chrome: app bar, UPnP server controls; device list correctly empty (no UPnP devices on host network). Evidence: docs/app-screenshots/app-yaacc-69b82ccac.png pkg=de.yaacc |
+| BeatBridge | 🟢 | 1781 | 🟢. Caveats: complete main: bluetooth picker empty-state, real installed-apps scan, launch delay slider; minor search-icon overlap. Evidence: docs/app-screenshots/app-beatbridge-a9dca75d9.png pkg=com.beatbridge |
+| Om - Meditation | 🟢 | 1782 | 🟢. Caveats: complete meditation main: session card, play control, guided/unguided tabs. Evidence: docs/app-screenshots/app-ommeditation-196740428.png pkg=com.enjoyingfoss.om |
