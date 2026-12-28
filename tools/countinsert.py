@@ -32,6 +32,13 @@ for line in sys.stdin:
     if d['pkg'].lower() in existing_pkgs:
         print(f"SKIP dup-pkg {d['pkg']}", file=sys.stderr)
         continue
+    # hash-filename dedup: rows whose evidence screenshot carries the pkg
+    # sha1 suffix were inserted under possibly different display names —
+    # catches cross-name duplicates (the zazen family).
+    import hashlib as _hl
+    if f"-{_hl.sha1(d['pkg'].encode()).hexdigest()[:9]}.png" in txt:
+        print(f"SKIP dup-pkghash {d['pkg']}", file=sys.stderr)
+        continue
     maxnum += 1
     import hashlib
     h = hashlib.sha1(d['pkg'].encode()).hexdigest()[:9]
