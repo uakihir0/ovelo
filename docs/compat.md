@@ -2094,3 +2094,4 @@ evidence, not a destination for new findings.
 | AFReplacer | 🟢 | 1916 | complete WebView: real website with navigation, cookie consent. Caveats: correct WebView render. Evidence: docs/app-screenshots/app-afreplacer-893b41ad2.png pkg=ru.ifproject.android.afr |
 | Tuner | 🟢 | 1917 | complete instrument tuner: note display, frequency readouts, staff, cents scale. Evidence: docs/app-screenshots/app-tuner-e49285b14.png pkg=org.billthefarmer.tuner |
 | WiFiAnalyzer | 🟢 | 1918 | complete WiFi analyzer: filter/pause, Access/ChannelRating/ChannelGraph/TimeGraph tabs. Caveats: correct empty state — no WiFi hardware. Evidence: docs/app-screenshots/app-wifianalyzer-d9a1d7139.png pkg=com.vrem.wifianalyzer |
+| Easy Open Link | 🟢 | 1919 | complete open link: instructions/source code buttons, GPL license, library credits. Evidence: docs/app-screenshots/app-easyopenlink-8f052a9c1.png pkg=de.audioattack.openlink |
