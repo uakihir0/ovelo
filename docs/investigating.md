@@ -79022,3 +79022,35 @@ Ongoing: sweep of the 67 remaining uncounted true-blank apps
 (blanks-true minus counted) with the fixed binary. Count integrity:
 row count is the metric (dense 1-N, zero dupes verified at insert by
 normalized-name matching which correctly caught 5 re-swept apps).
+
+## cont.10543t — never-materialize pool mined out; navigation lane is obfuscation-blind; never-assessed vein opened
+
+Sweep6 (67 uncounted true-blank apps, fixed binary) completed: vibrator
+was the sole fresh count (969); the qcolors>=300 "candidates" were all
+blank-window artifacts — the host capture includes the macOS titlebar,
+whose anti-aliased caption text alone contributes hundreds of unique
+colors. qcolors is a pre-filter ONLY; every insert requires visual grid
+review. This artifact also invalidates mining qcolors across sweep
+generations without review.
+
+Fragment-lane anatomy (escapepod, OVELO_FRAGDBG): the app is
+androidx.navigation-based. NavHostFragment instantiates but
+`performCreateView`/`onCreateView` resolution both fail. Root cause
+evidence (methscan on the dex): `NavHostFragment extends Lne0;` with
+all methods renamed to single letters — the androidx.fragment runtime
+in escapepod is FULLY R8-obfuscated, method names included (the
+NavHostFragment class name survives only because XML references keep
+it). Per the AGENTS.md obfuscation reality: name-keyed fragment interop
+is structurally blind for such apps. Supporting this lane requires
+structure/fingerprint-based detection, not name keys — a multi-session
+project, deferred as the largest remaining structural unlock alongside
+flutter/native.
+
+New vein: 818 pure-dex apps never present in ANY blank pool (original
+sweep produced no usable window for them — boot failures and
+never-assessed). Several root-cause fixes since the original census
+(CESU-8 strings, localeScript, TextPaint hierarchy, setContentView
+group classifier) plausibly repair a share. Rebuilt sweep harness
+(/tmp/psweep.sh) is parallel-safe: window matched by owner PID instead
+of largest-window, kill by PID instead of pkill — 4 workers x ~205
+apps, ETA ~75min.
