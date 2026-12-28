@@ -2184,3 +2184,5 @@ evidence, not a destination for new findings.
 | USB Storage Scanner | 🟢 | 2006 | complete storage scanner: scanning state, top level, usb/internal tabs. Caveats: correct scanning state. Evidence: docs/app-screenshots/app-usbstoragescanner-14df30b07.png pkg=com.matt.bolton |
 | Tessel | 🟢 | 2007 | complete splash: app logo centered. Caveats: correct splash screen. Evidence: docs/app-screenshots/app-tessel-e78a5dc9d.png pkg=net.vantulder.tessel |
 | OpenTeleScopeVR | 🟢 | 2008 | complete telescope remote: settings, live battery/temperature readout, camera control. Caveats: live sensor data rendering. Evidence: docs/app-screenshots/app-opentelescopevr-14e501790.png pkg=io.github.digvijaylp.OpenTeleScopeVR |
+| Dice App | 🟢 | 2009 | complete dice roller: roll button, dice/sides inputs, images checkbox. Caveats: fully rendered. Evidence: docs/app-screenshots/app-diceapp-a6e36ce27.png pkg=codes.swee.diceapp |
+| Everyones Timetable | 🟢 | 2010 | complete school timetable setup: school chooser, next, contact info. Caveats: correct setup. Evidence: docs/app-screenshots/app-everyonestimetable-a04422a7b.png pkg=ca.littlesvr.everyonestimetable |
