@@ -1589,3 +1589,4 @@ evidence, not a destination for new findings.
 | Platypush | 🟢 | 1295 | service scanner renders complete empty scan state. Caveats: no services on network. Evidence: docs/app-screenshots/app-platypush-af429f5b2.png |
 | Auth Token | 🟢 | 1296 | renders empty token list state — complete shell. Caveats: empty state. Evidence: docs/app-screenshots/app-authtoken-649e0bc02.png |
 | SOS Flashlight | 🟢 | 1297 | renders power toggle control — complete single-purpose utility. Evidence: docs/app-screenshots/app-sosflashlight-afd3a34f0.png |
+| FreePaint | 🟢 | 1298 | paint canvas renders complete with undo/redo/color tooling and edit FAB — empty canvas is the correct initial state. Evidence: docs/app-screenshots/app-freepaint-b8111a40b.png |
