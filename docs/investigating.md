@@ -80266,3 +80266,34 @@ CoroutineEngine.fetchXML's continuation ever runs.
 
 scan-state file: /tmp/rs2_all_examined.txt (does not survive VM
 rebuild — regenerable but costly).
+
+cont.10546b — XML bare-ampersand leniency: the "truncation lane" was never truncation
+
+The websiterss forensic chain (netdbg byte totals match Content-Length,
+parser dying at end-of-input inside an entity reference) pointed at byte
+loss between socket and parser. Every layer was exonerated in turn:
+socket reads deliver everything, okio inflate is sound, and XMLDBG
+showed the parser receiving 57751 chars — the FULL decompressed
+document. The actual defect: the L'Equipe feed carries bare `&` bytes
+in link/guid URLs (`&box=103#at_medium=...`), which is technically
+ill-formed XML that real-world feeds use constantly. quick_xml scans
+forward for the reference-terminating `;`, never finds one before the
+next `<`, and aborts the ENTIRE parse at event #171 with "entity or
+character reference not closed" — Android's kxml2 treats the ampersand
+as literal text and parses on. The error text surfaced verbatim in the
+app's error sheet because the app displays exception.message.
+
+Fix: sanitize_bare_ampersands preprocesses the text — a small state
+machine (text/tag/cdata/comment, quote-aware in tags) escaping exactly
+the `&` bytes that do not open a syntactically valid reference
+(&name;, &#123;, &#x1f;), leaving valid entities, CDATA and comments
+untouched. Verified: reference feed parses to EOF with zero malformed
+events; websiterss renders the full live feed — titles, timestamps,
+categories, real photo thumbnails.
+
+Lane significance: any app parsing real-world XML/atom/RSS hit this —
+feed readers, podcast apps, weather/document apps. The lesson generalizes:
+an end-of-input parse error is NOT evidence of transport truncation —
+verify the INPUT text before suspecting the byte pipeline. Also: error
+strings the app displays can originate in host library internals
+(quick_xml here) — grep the crate deps, not just the host source.
