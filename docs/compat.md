@@ -1640,3 +1640,5 @@ evidence, not a destination for new findings.
 | Soundtree | 🟢 | 1346 | complete audio recorder — timer, record action, bottom navigation. Evidence: docs/app-screenshots/app-soundtree-63562ce0a.png pkg=app.soundtree |
 | DSub2000 | 🟢 | 1347 | complete music player shell with now-playing chrome. Evidence: docs/app-screenshots/app-dsub2000-c39f551bf.png pkg=github.paroj.dsub2000 |
 | Finder | 🟢 | 1348 | complete SMS tracker shell — numbers for requests, trusted numbers, settings/history tabs. Evidence: docs/app-screenshots/app-finder-61c361818.png pkg=ru.seva.finder |
+| OpenBanners Overlay | 🟢 | 1349 | complete companion configuration — language, location, ingress, mission card, layout sections. Evidence: docs/app-screenshots/app-openbannersoverlay-299ecfdb0.png pkg=org.openbanners.overlay |
+| Droplets | 🟢 | 1350 | DigitalOcean client login screen renders completely. Caveats: login screen. Evidence: docs/app-screenshots/app-droplets-2e320659e.png pkg=com.yassirh.digitalocean |
