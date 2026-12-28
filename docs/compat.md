@@ -1613,3 +1613,6 @@ evidence, not a destination for new findings.
 | LG Calculator | 🟢 | 1319 | complete calculator keypad rendering. Evidence: docs/app-screenshots/app-lgcalculator-483311589.png pkg=org.basic.lg |
 | Crosswords | 🟢 | 1320 | crossword game shell — new games and archive counts visible. Evidence: docs/app-screenshots/app-crosswords-58650898a.png pkg=org.eehouse.android.xw4 |
 | Tip Calculator | 🟢 | 1321 | complete tip calculator — subtotal, tip, result, calculate. Caveats: single-purpose utility. Evidence: docs/app-screenshots/app-tipcalculator-cb5fa7f8f.png pkg=quest.faraday.tip_calculator |
+| Decisions | 🟢 | 1322 | complete decision tracker shell — app bar, settings, add FAB, no-issues empty state. Caveats: empty state. Evidence: docs/app-screenshots/app-decisions-9fd4dce43.png pkg=de.markusfisch.android.libra |
+| RSS Reader | 🟢 | 1323 | complete reader shell — app bar, add/refresh actions, no-feeds empty state. Caveats: empty state. Evidence: docs/app-screenshots/app-rssreader-c92ac57fa.png pkg=de.lolo.rssreader |
+| Piggsy | 🟢 | 1324 | complete piggy-bank tracker shell — no-banks empty state with add FAB. Caveats: empty state. Evidence: docs/app-screenshots/app-piggsy-2b162dc79.png pkg=com.nvllz.piggsy |
