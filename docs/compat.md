@@ -1832,3 +1832,6 @@ evidence, not a destination for new findings.
 | Com-Phone | 🟢 | 1538 | com-phone correct empty state with complete chrome, prompt and FAB (grind). Evidence: docs/app-screenshots/app-comphone-8cbebf746.png pkg=ac.robinson.mediaphone |
 | Lightning | 🟢 | 1539 | browser chrome complete: tab bar, search field, new-tab correct initial state (grind). Caveats: web content untested. Evidence: docs/app-screenshots/app-lightning-d9f96665a.png pkg=acr.browser.lightning |
 | MotionUI | 🟢 | 1540 | complete connection client main screen: logo, server URL input, GO action. Caveats: simple connect screen only; post-connection UI unverified. Evidence: docs/app-screenshots/app-motionui-9b3e46a26.png pkg=app.motionui.android |
+| TopoSuite | 🟢 | 1541 | full about/credits content rendering with links and sponsor entries. Caveats: lands on about content. Evidence: docs/app-screenshots/app-toposuite-b25415c14.png pkg=ch.hgdev.toposuite |
+| My Notes | 🟢 | 1542 | correct empty state with complete chrome: appbar, no-notes guidance text, FAB. Evidence: docs/app-screenshots/app-mynotes-13d9d6d49.png pkg=com.aa.mynotes |
+| BackgroundWorkAround | 🟢 | 1543 | complete main screen: explanatory content with Continue and Developer Information actions. Evidence: docs/app-screenshots/app-backgroundworkaround-be91a4d58.png pkg=background.work.around |
