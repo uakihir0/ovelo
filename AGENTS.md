@@ -101,6 +101,15 @@
   needs).
   Debug flags must be treated as log-size hazards on any probe that
   runs longer than a minute.
+- SWEEP PROCESS HYGIENE (cont.10544g): killing a sweep script with
+  `pkill -f scriptname` leaves the split-worker subshells alive — they
+  keep launching probes invisibly, and a relaunched sweep then doubles
+  the parallelism (263 concurrent ovelo processes, load 28, observed).
+  Kill with `pkill -f 'bash /tmp/<script>'` covering workers, then
+  `pkill -9 -x ovelo`. Separately: cargo-test binaries
+  (target/*/deps/ovelo_dexrt-<hash>) can survive for HOURS after the
+  test run and burn CPU — psgrep `ovelo_dexrt-` and kill them before
+  trusting load-corrupted sweep evidence.
 - FOREIGN CPU HOGS corrupt all timing-based evidence: leftover iOS
   Simulator runtime processes (from an emulator-baseline experiment)
   once consumed 400%+ CPU, inflating cold-boot-to-window from ~10s to
