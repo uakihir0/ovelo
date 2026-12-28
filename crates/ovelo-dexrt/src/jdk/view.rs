@@ -23295,6 +23295,21 @@ fn em_width(c: char) -> f32 {
 }
 
 fn estimated_text_width(text: &str, ts: f32) -> i32 {
+    estimated_text_width_w(text, ts, 400)
+}
+
+fn view_eff_text_weight(vm: &Vm, this: u32) -> u16 {
+    let w = view_text_weight(vm, this);
+    if w != 0 {
+        w
+    } else if view_text_bold(vm, this) {
+        700
+    } else {
+        400
+    }
+}
+
+fn estimated_text_width_w(text: &str, ts: f32, weight: u16) -> i32 {
     if text.is_empty() {
         return 0;
     }
@@ -23305,7 +23320,20 @@ fn estimated_text_width(text: &str, ts: f32) -> i32 {
     // wrong in both directions (cont.1007: dex-side StaticLayout is nearly
     // never used on real screens; THIS host estimate is the measure-phase
     // text width the kicker items mean).
-    let advances = super::gfx::bitmap_fonts(|fonts| fonts.char_advances(text, ts));
+    //
+    // Weight must match the draw side: bold faces advance wider, and on
+    // wrap_content frames the measure/draw width relationship is decided
+    // by sub-pixel margins — measuring with the regular face while drawing
+    // with the bold face makes draw-time text overflow the frame and wrap
+    // onto a second line the measured height has no room for (zazentimer
+    // "Zazen and Kinhin" overlap family, cont.10545w).
+    let advances = super::gfx::bitmap_fonts(|fonts| {
+        if weight == 400 {
+            fonts.char_advances(text, ts)
+        } else {
+            fonts.for_weight(weight).char_advances(text, ts)
+        }
+    });
     let mut sum = 0.0f32;
     for (ci, ch) in text.chars().enumerate() {
         let adv = advances.get(ci).copied().unwrap_or(0.0);
@@ -23433,12 +23461,13 @@ pub(crate) fn text_multiline_upfloor(vm: &mut Vm, this: u32) {
     // partial word fits waste line tail) and over-counts short single
     // words; word-level simulation is what the draw lane effectively
     // does.
-    let space_w = estimated_text_width(" ", ts).max(1);
+    let ew = view_eff_text_weight(vm, this);
+    let space_w = estimated_text_width_w(" ", ts, ew).max(1);
     let mut lines = 1i32;
     let mut cur = 0i32;
     let mut any_wrap = false;
     for word in text.split_whitespace() {
-        let ww = estimated_text_width(word, ts);
+        let ww = estimated_text_width_w(word, ts, ew);
         let need = if cur == 0 { ww } else { cur + space_w + ww };
         // wrap_content-measured leaves pin avail to exactly the content
         // width — the trailing word then reads as a borderline overflow
@@ -24291,9 +24320,10 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
             // keeps the trailing empty paragraph, so `a\n` correctly
             // reserves two line heights even without a width constraint.
             let paragraphs: Vec<&str> = text_to_measure.split('\n').collect();
+            let ew = view_eff_text_weight(vm, this);
             let widths: Vec<i32> = paragraphs
                 .iter()
-                .map(|p| estimated_text_width(p, ts))
+                .map(|p| estimated_text_width_w(p, ts, ew))
                 .collect();
             let real_w = widths.iter().copied().max().unwrap_or(0);
             // REVERTED (cont.6594): the compound-icon width addition was
@@ -24393,7 +24423,11 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
         if crate::hotflags().mcdbg {
             let cd2 = class_of(vm, V::Ref(this));
             if cd2.contains("TextView") {
-                eprintln!("[mcdbg] resolve h{this} pw={pw:#x} desired_w={desired_w} -> {resolved_w}");
+                let ts = view_text_size(vm, this);
+                let txt = pseudo_get(vm, this, P_TEXT)
+                    .and_then(|v| text_value_string(vm, v))
+                    .unwrap_or_default();
+                eprintln!("[mcdbg] resolve h{this} pw={pw:#x} desired_w={desired_w} -> {resolved_w} ts={ts} text={:?}", &txt[..txt.len().min(24)]);
             }
         }
         pseudo_set(

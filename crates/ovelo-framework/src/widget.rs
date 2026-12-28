@@ -1176,6 +1176,18 @@ impl Drawable for TextView {
             if single_line { None } else { Some(avail) },
             false,
         );
+        if std::env::var_os("OVELO_WRAPDBG").is_some() && t.lines.len() > 1 && !shown.contains('\n') {
+            eprintln!(
+                "[wrapdbg] inst={:x} ts={} sw={} avail={} lines={} tw={} text={:?}",
+                self as *const _ as usize,
+                self.text_size,
+                s.w,
+                avail,
+                t.lines.len(),
+                t.width,
+                &shown[..shown.len().min(28)]
+            );
+        }
         let lh = t.ascent + t.descent;
         // `maxLines` truncates to the first n wrapped lines (AOSP
         // ellipsizes the last one — hiding the overflow reads close
