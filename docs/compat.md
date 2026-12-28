@@ -2174,3 +2174,4 @@ evidence, not a destination for new findings.
 | Mirror | 🟢 | 1996 | complete backup app: header, add button, setup tooltip. Caveats: correct empty state. Evidence: docs/app-screenshots/app-mirror-e3f844513.png pkg=fr.hellpc.mirror |
 | Les Pas | 🟢 | 1997 | complete photo album splash: footprint logo, welcome text. Caveats: correct splash screen. Evidence: docs/app-screenshots/app-lespas-898d9969e.png pkg=site.leos.apps.lespas |
 | MidAndPad | 🟢 | 1998 | correct device-error: MIDI not supported dialog rendered correctly. Caveats: correct device-error state (MIDI unimplemented). Evidence: docs/app-screenshots/app-midandpad-5a2350e03.png pkg=org.gnu.itsmoroto.midandpad |
+| SDCard Storyteller | 🟢 | 1999 | correct device-error state: insert sdcard prompt, retry button. Caveats: correct device-error state. Evidence: docs/app-screenshots/app-sdcardstoryteller-8c58cf7e4.png pkg=com.sdcardstoryteller |
