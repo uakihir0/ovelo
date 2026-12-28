@@ -2161,3 +2161,4 @@ evidence, not a destination for new findings.
 | Bote | 🟢 | 1983 | complete event tracker: empty state, add FAB, sync/filter icons. Caveats: correct empty state, icon images not loading. Evidence: docs/app-screenshots/app-bote-3032634ee.png pkg=com.bote.app |
 | Nextcloud Maps | 🟢 | 1984 | complete nextcloud maps geofavorites: welcome, choose account. Caveats: correct onboarding. Evidence: docs/app-screenshots/app-nextcloudmaps-16cd34260.png pkg=it.danieleverducci.nextcloudmaps |
 | Aeropayout | 🟢 | 1985 | complete splash: airplane logo, title, live clock widget. Caveats: correct splash screen. Evidence: docs/app-screenshots/app-aeropayout-d43bb4bca.png pkg=com.aeropayout.game |
+| XMPP Admin | 🟢 | 1986 | complete XMPP admin sign-in: JID/password form. Caveats: correct login form. Evidence: docs/app-screenshots/app-xmppadmin-061cb3b6b.png pkg=de.jugendhacker.xmppadmin |
