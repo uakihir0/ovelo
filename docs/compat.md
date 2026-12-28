@@ -2141,3 +2141,4 @@ evidence, not a destination for new findings.
 | SkyTube | 🟢 | 1963 | complete SkyTube: update notification, Google certification dialog. Caveats: correct update dialog, content behind not yet loaded. Evidence: docs/app-screenshots/app-skytube-27f6ae127.png pkg=free.rm.skytube.oss |
 | And Bible | 🟢 | 1964 | complete Bible study splash: open book logo with ichthys symbol. Caveats: correct splash state. Evidence: docs/app-screenshots/app-andbible-260dd899c.png pkg=net.bible.android.activity |
 | LiveTempo | 🟢 | 1965 | complete music tempo app login: email/password, sign in, language selector. Caveats: correct login screen. Evidence: docs/app-screenshots/app-livetempo-c462838bd.png pkg=it.livetempo.app |
+| NFC Quick Settings | 🟢 | 1966 | complete NFC tile utility: add to quick settings, version info. Evidence: docs/app-screenshots/app-nfcquicksettings-329715888.png pkg=au.id.colby.nfcquicksettings |
