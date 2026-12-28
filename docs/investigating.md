@@ -79635,3 +79635,8 @@ Implication: hybrid/WebView-heavy apps are no longer input-blocked. The overnigh
 grind script now interleaves a webclick needle vocabulary alongside tryview and
 early swipes. Counting note: hkTransport itself was already counted (dup-name at
 insert), so the lane value is forward-looking.
+
+### cont.10544t — fidelity repro catalog (radio-label overlap)
+- **biz.binarysolutions.weatherusa**: first-run location wizard — RadioButton labels "Use GPS"/"Enter ZIP" wrap-and-overlap vertically (row heights too small for wrapped label, or label measured with collapsed width constraint forcing a spurious wrap). Static read of widget.rs measure_text: wrap-height IS accounted when text_max_w is passed, so the defect is either (a) width cap arriving collapsed for compound rows (box_w 28+8 subtraction interacting with the compound measurecontract icon_w addition — possible double-count), or (b) dex-side layout cascade producing the overlap independent of host measure. Needs an instrumented probe (input-free — static wizard screen) once input is free. Repro shot: /tmp/grind-shots/biz.binarysolutions.weatherusa.png
+- **com.example.timenotification**: permission wizard — "Autostart Permission Needed" title overlaps body text; same overlap family.
+- **de.spahr.ausgaben**: expense-category tile grid renders as empty checkered squares — tile icons/labels not painting (possible icon-in-grid extraction gap, bottom-nav-icon family adjacent).
