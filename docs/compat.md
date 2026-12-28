@@ -2101,3 +2101,4 @@ evidence, not a destination for new findings.
 | iTracing2 | 🟢 | 1923 | complete Bluetooth tracker: welcome instructions, device pairing guide, search FAB. Evidence: docs/app-screenshots/app-itracing2-2f37eba0b.png pkg=net.sylvek.itracing2 |
 | SnapKey Map | 🟢 | 1924 | complete key mapping setup: step wizard, Shizuku/ADB options, detailed descriptions. Caveats: correct setup wizard. Evidence: docs/app-screenshots/app-snapkeymap-ef3a20a44.png pkg=com.heykay.snapkeymap |
 | Quotes Status Creator | 🟢 | 1925 | complete quotes app onboarding: illustration, description, SKIP/NEXT. Caveats: correct onboarding. Evidence: docs/app-screenshots/app-quotesstatuscreator-3de7a0394.png pkg=phone.vishnu.quotes |
+| Fruit Radar | 🟢 | 1926 | complete fruit radar: pixel art fruit icon, privacy consent, loading plants. Caveats: correct initial consent. Evidence: docs/app-screenshots/app-fruitradar-66f4c065e.png pkg=eu.quelltext.mundraub |
