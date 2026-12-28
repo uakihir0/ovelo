@@ -2356,6 +2356,49 @@ fn write_string_writer(vm: &mut Vm, writer: V, text: &str) {
 }
 
 pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    if class == "Lorg/xmlpull/v1/sax2/Driver;" {
+        // xmlpull's SAX2 XMLReader adapter over the pull parser. AndroidX
+        // (appcompat per-app-locales storage among others) instantiates
+        // it directly; with the methods stubbed parse() was a no-op, the
+        // locales XML read yielded nothing, and the downstream null
+        // cascaded into MainActivity.onCreate NPEs (amaze/aisleron/hail
+        // family). Semantics mirror the Lorg/xml/sax/XMLReader; lane:
+        // the content handler is pseudo-slotted and parse drives the
+        // shared sax_parse machinery.
+        let this = match args.first() {
+            Some(V::Ref(h)) => *h,
+            _ => 0,
+        };
+        return Ok(match name {
+            "<init>" => Some(None),
+            "setContentHandler" => {
+                if let Some(handler) = args.get(1).copied() {
+                    pseudo_set(vm, this, P_XML_HANDLER, handler);
+                }
+                Some(None)
+            }
+            "getContentHandler" => {
+                Some(pseudo_get(vm, this, P_XML_HANDLER).or(Some(V::Ref(0))))
+            }
+            "parse" => {
+                if let (Some(V::Ref(source)), Some(V::Ref(handler))) = (
+                    args.get(1).copied(),
+                    pseudo_get(vm, this, P_XML_HANDLER),
+                ) {
+                    sax_parse(vm, source, handler)?;
+                }
+                Some(None)
+            }
+            "setFeature" | "setProperty" | "setErrorHandler" | "setEntityResolver"
+            | "setDTDHandler" | "setLexicalHandler" => Some(None),
+            "getFeature" => Some(Some(V::I32(1))),
+            "getProperty" => Some(Some(args.get(1).copied().unwrap_or(V::Ref(0)))),
+            "getErrorHandler" | "getEntityResolver" | "getDTDHandler" => {
+                Some(Some(V::Ref(0)))
+            }
+            _ => None,
+        });
+    }
     if class == "Ljavax/xml/namespace/QName;" {
         // Value class: ns + 0x01 + local + 0x01 + prefix packed in StrBuf.
         // Equality is (uri, localPart) only — the prefix is explicitly
