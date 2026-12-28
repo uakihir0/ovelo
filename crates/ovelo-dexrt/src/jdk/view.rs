@@ -19037,6 +19037,32 @@ fn advance_activity_lifecycle(vm: &mut Vm, activity: u32) {
             }
         }
     }
+    // Deepest fallback: even the field NAME is renamed in full-mode R8,
+    // but the registry object's runtime class survives whenever the
+    // string `LifecycleRegistry` does (partial keep — verified in
+    // aisleron's dex). Scan the activity's reference fields for an
+    // instance of that exact class.
+    let mut scan: Vec<(u32, u32)> = vec![(activity, 0)];
+    let mut seen = std::collections::HashSet::new();
+    while let Some((hh, depth)) = scan.pop() {
+        if hh == 0 || depth > 2 || !seen.insert(hh) || seen.len() > 128 {
+            continue;
+        }
+        for r in instance_refs(vm, hh) {
+            if r == 0 {
+                continue;
+            }
+            let cd = class_of(vm, V::Ref(r));
+            if cd == "Landroidx/lifecycle/LifecycleRegistry;" {
+                if crate::hotflags().fragdbg {
+                    eprintln!("[fragdbg] class-scan registry hit h{r} on activity h{activity}");
+                }
+                send_lifecycle_events(vm, r, activity);
+                return;
+            }
+            scan.push((r, depth + 1));
+        }
+    }
 }
 
 /// Drive dynamically-added fragments through their lifecycle for the
@@ -19903,6 +19929,9 @@ fn send_lifecycle_events(vm: &mut Vm, registry: u32, frag: u32) {
     // (childCancelled ~1900x), starving the progress/completion chain.
     // Deliver only events whose target state is strictly above the
     // registry's current ordinal (INITIALIZED<CREATED<STARTED<RESUMED).
+    let unreadable_guard = crate::jdk::pseudo_get(vm, registry, u32::MAX - 7064)
+        .map(crate::jdk::i32v)
+        == Some(1);
     let cur_ord = vm
         .call_virtual(registry, "getCurrentState", &[])
         .ok()
@@ -19919,6 +19948,9 @@ fn send_lifecycle_events(vm: &mut Vm, registry: u32, frag: u32) {
     if crate::hotflags().fragdbg {
         eprintln!("[fragdbg] send_lifecycle_events registry h{registry} cur_ord={cur_ord}");
     }
+    if cur_ord == -1 && unreadable_guard {
+        return;
+    }
     for (event, target_ord) in [("ON_CREATE", 2), ("ON_START", 3), ("ON_RESUME", 4)] {
         if cur_ord >= target_ord {
             continue;
@@ -19929,6 +19961,9 @@ fn send_lifecycle_events(vm: &mut Vm, registry: u32, frag: u32) {
         let Some(ev) = vm.sget_pub(field) else {
             continue;
         };
+        if event == "ON_RESUME" {
+            crate::jdk::pseudo_set(vm, registry, u32::MAX - 7064, V::I32(1));
+        }
         let r = vm.call_virtual(registry, "handleLifecycleEvent", &[ev]);
         if crate::hotflags().fragdbg {
             let state = vm.call_virtual(registry, "getCurrentState", &[]);
