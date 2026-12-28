@@ -79189,3 +79189,25 @@ already counted through non-nav paths (dedup confirmed working). Remaining
 blanks split into compose+nav compound cases (simpletimetracker),
 permission/config walls, and slow-boot candidates under longer-settle
 re-probe.
+
+## cont.10544b — slow-boot discovery: settle time matters (2026-12-28)
+
+Re-probed the 15 very-white nav-lane shots with 26s settle (was 13s in the
+parallel sweeps). app.fedilab.mobilizon renders FULLY at 26s — complete
+federated-events UI with search, location picker, Events/Activities/Groups
+and a live Upcoming-events card — proving the 13s capture window
+systematically misclassifies slow-boot apps as blank. Mobilizon was already
+counted (dup detection correct), FreePaint counted (complete paint canvas).
+Remaining nav blanks are NOT slow-boot: noto/watt/simpletimetracker/keysh/
+bluesharpbendingapp/delist/expense/dicegainz/nihilus.music/muntashirakon.Music/
+freegate stay white at 26s — structural lanes (compose+nav compound family).
+
+Wizard tap-through v3 (swipe-capable) probes the swipe-pager family:
+cryptomator still stuck on Welcome despite visible "Next" button — needle
+rotation includes Next but no advance observed; omninotes sits on ViewPager
+middle page — swipes don't page it. Next iteration: tap position grid over
+the bottom-right arrow-button zone (capture_y - 28 titlebar offset puts the
+arrow near logical y≈500-540, not 740).
+
+countinsert.py hardened: pkg-sha1 filename dedup added (catches cross-name
+duplicates when evidence screenshots carry the hash suffix).
