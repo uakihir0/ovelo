@@ -18054,7 +18054,14 @@ fn restore_fragment_savedstate(vm: &mut Vm, frag: u32) -> bool {
     // Locate (controller, registry, consume-name) — controller type T1
     // is a frag field type; T1 owns a field typed T2 where T2 declares
     // consumeRestoredStateForKey's signature.
-    let mut found: Option<(u32, u32, String)> = None;
+    // cont.10545h: collect ALL shape-matching candidates — R8 class
+    // merging collapses SavedStateRegistry, LifecycleRegistry, the
+    // FragmentManager and more into one shared class (aisleron's ii3),
+    // so the first shape hit is usually the WRONG instance (verified:
+    // the lane picked the fragment manager h6997 while the real consume
+    // crashed on h13210). Restore every distinct candidate; the
+    // per-object postcondition probe keeps wrong instances harmless.
+    let mut found_all: Vec<(u32, u32, String)> = Vec::new();
     let mut fdesc = class_of(vm, V::Ref(frag));
     'outer: for _ in 0..32 {
         if fdesc.is_empty() || fdesc == "Ljava/lang/Object;" {
@@ -18083,8 +18090,7 @@ fn restore_fragment_savedstate(vm: &mut Vm, frag: u32) -> bool {
                         if !names.is_empty() {
                             let registry = field_ref(vm, frag, g1);
                             if registry != 0 {
-                                found = Some((registry, registry, names[0].0.clone()));
-                                break 'outer;
+                                found_all.push((registry, registry, names[0].0.clone()));
                             }
                         }
                         let Some(t1ty) = vm.type_index_of(&t1) else {
@@ -18118,8 +18124,7 @@ fn restore_fragment_savedstate(vm: &mut Vm, frag: u32) -> bool {
                             if registry == 0 {
                                 continue;
                             }
-                            found = Some((controller, registry, names[0].0.clone()));
-                            break 'outer;
+                            found_all.push((controller, registry, names[0].0.clone()));
                         }
                     }
                 }
@@ -18127,65 +18132,79 @@ fn restore_fragment_savedstate(vm: &mut Vm, frag: u32) -> bool {
         }
         fdesc = vm.super_desc(&fdesc).unwrap_or_default();
     }
-    let Some((controller, registry, consume)) = found else {
+    if found_all.is_empty() {
         if fdbg {
             eprintln!("[fragdbg] savedstate: controller/registry not located");
         }
         return false;
-    };
-    // Probe: is restore already done? consume with an unknown key must
-    // return null instead of throwing once mRestored is set.
+    }
     let probe = jstr(vm, "__ovelo_probe__");
     let probe_args = [probe];
-    let consumes = |vm: &mut Vm| -> bool {
-        vm.call_virtual_sig(
-            registry,
-            &consume,
-            &["Ljava/lang/String;"],
-            &probe_args,
-        )
-        .is_ok()
-    };
-    if consumes(vm) {
-        return true;
-    }
-    // Drive the controller's real perform- chain: the ()V candidate is
-    // performAttach; (Bundle)V candidates are performRestore/performSave
-    // — postcondition-checked so a wrong order/member can't stick.
-    let cdesc = class_of(vm, V::Ref(controller));
-    for (name, arity) in virtuals_by_sig(vm, &cdesc, &[], "V") {
-        if arity != 0 {
+    let mut any_restored = false;
+    let mut seen: std::collections::HashSet<u32> = std::collections::HashSet::new();
+    for (controller, registry, consume) in found_all {
+        if !seen.insert(registry) {
             continue;
         }
-        let _ = vm.call_virtual_sig(controller, &name, &[], &[]);
+        let consumes = |vm: &mut Vm| -> bool {
+            vm.call_virtual_sig(
+                registry,
+                &consume,
+                &["Ljava/lang/String;"],
+                &probe_args,
+            )
+            .is_ok()
+        };
         if consumes(vm) {
-            if fdbg {
-                eprintln!("[fragdbg] savedstate: restored via {name}()");
-            }
-            return true;
-        }
-    }
-    for (name, arity) in virtuals_by_sig(vm, &cdesc, &["Landroid/os/Bundle;"], "V") {
-        if arity != 1 {
+            any_restored = true;
             continue;
         }
-        let _ = vm.call_virtual_sig(
-            controller,
-            &name,
-            &["Landroid/os/Bundle;"],
-            &[V::Ref(0)],
-        );
-        if consumes(vm) {
-            if fdbg {
-                eprintln!("[fragdbg] savedstate: restored via {name}(Bundle)");
+        // Drive the controller's real perform- chain: the ()V candidate
+        // is performAttach; (Bundle)V candidates are
+        // performRestore/performSave — postcondition-checked so a wrong
+        // order/member can't stick.
+        let cdesc = class_of(vm, V::Ref(controller));
+        let mut done = false;
+        for (name, arity) in virtuals_by_sig(vm, &cdesc, &[], "V") {
+            if arity != 0 {
+                continue;
             }
-            return true;
+            let _ = vm.call_virtual_sig(controller, &name, &[], &[]);
+            if consumes(vm) {
+                if fdbg {
+                    eprintln!("[fragdbg] savedstate: registry h{registry} restored via {name}()");
+                }
+                done = true;
+                break;
+            }
+        }
+        if !done {
+            for (name, arity) in virtuals_by_sig(vm, &cdesc, &["Landroid/os/Bundle;"], "V") {
+                if arity != 1 {
+                    continue;
+                }
+                let _ = vm.call_virtual_sig(
+                    controller,
+                    &name,
+                    &["Landroid/os/Bundle;"],
+                    &[V::Ref(0)],
+                );
+                if consumes(vm) {
+                    if fdbg {
+                        eprintln!("[fragdbg] savedstate: registry h{registry} restored via {name}(Bundle)");
+                    }
+                    done = true;
+                    break;
+                }
+            }
+        }
+        if done {
+            any_restored = true;
+        } else if fdbg {
+            eprintln!("[fragdbg] savedstate: registry h{registry} unrestored after drives");
         }
     }
-    if fdbg {
-        eprintln!("[fragdbg] savedstate: no perform* method unblocked consume");
-    }
-    false
+    any_restored
 }
 
 /// Obfuscation-proof mFragmentId seeding: name-keyed pokes miss on

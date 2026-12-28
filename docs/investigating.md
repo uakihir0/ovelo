@@ -79817,3 +79817,33 @@ identify Lqm; — if it is the dispatch shim, the fix is to drive restore inside
 attach before qm.p dispatches onCreate.
 
 Tests 3747+1 green. Count 1774 (SimpleReminder from grind).
+
+### cont.10545h — BREAKTHROUGH: all-candidates savedstate restore unlocks aisleron boot
+
+Root cause chain fully established by runtime evidence:
+1. performRestore (S0) DOES run and complete inside the super chain — the earlier
+   "never entered" negative was a methdbg coverage artifact (virtual-invoke tracer
+   gap). Activity-level consumes pass.
+2. The crashing consume is on the FRAGMENT-side registry — key
+   "android-support-nav:fragment:navControllerState" on receiver h13210 — not the
+   activity registry.
+3. The host-side restore lane `restore_fragment_savedstate` reported restored=true
+   but was writing to the WRONG object: with R8 full-mode class merging,
+   SavedStateRegistry/LifecycleRegistry/FragmentManager all collapse into one class
+   (aisleron's ii3), so the first shape-matching field was the fragment MANAGER
+   (h6997) — verified by handle logging. Split-brain.
+4. Fix: iterate ALL shape-matching candidates in the fragment, restore each
+   distinct registry object (per-object postcondition probes keep wrong instances
+   harmless since they already pass the probe or fail drives harmlessly).
+   Verified: "registry h13209 restored via S0(Bundle)" — the correct instance.
+
+RESULT: aisleron MainActivity.onCreate completes with ZERO crashes, full lifecycle
+chain runs (onCreate→onPostCreate→onStart→onResume→onPostResume), window opens,
+"Getting Started" navigation header renders. NavHost content area still blank —
+next layer: fragment view materialization within the nav host.
+
+Frame-pollution caveat: exception traces append stale outer-callback frames below
+the true chain (the qm.p/attachBaseContext frames under MainActivity.onCreate were
+pollution — qm.p is a locale helper, not a dispatcher). Trust only the top frames.
+
+Tests 3747+1 green.
