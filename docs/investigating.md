@@ -79274,3 +79274,26 @@ unrelated defect — line/path rendering lane, open.
 
 secuso privacyfriendly family opens via tryview tap-through (Ludo/Memo
 counted; several were already counted from first-screen evidence).
+
+## cont.10544f — fragment attach detection + stt render lane anatomy (2026-12-28)
+
+simpletimetracker "Already attached" root-caused: the dex chain inside
+MainActivityBinding.inflate attaches the manager FIRST with a HostCallbacks
+object that is not the host reference the compensation scope holds, so
+exact-reference detection (cont.1790) never matched and the host-side
+shape-invoke re-invoked attachController — the dex guard tripped uncaught
+and killed onCreate. Fix: detect the attached state the way the dex guard
+itself does — any non-null instance field assignable to the host param
+type. Probe post-fix: zero uncaught exceptions in boot.
+
+NEXT LANE (open, escapepod-type): the view tree now fully materializes —
+FragmentContainerView chain, ConstraintLayout, TabLayout with Timers/
+Records tabs all laid out with REAL frames (0,0,411,867) — yet the guest
+surface renders blank white (2-color png) and the window shows nothing.
+Root resolution in guest.rs: legacy_actionbar_decor or activity_content
+or first popup root. Either resolution misses the real root or the draw
+pass bails below it. Also anomalous: 80+ entries in the flat view_roots
+registry including orphaned language-picker adapter rows (CheckedTextView
+roots) — the registry pollution itself may be a symptom. Surface shot
+command renders the bare guest surface — capture piping confirmed working
+(the blank IS the true surface state, not a capture artifact).
