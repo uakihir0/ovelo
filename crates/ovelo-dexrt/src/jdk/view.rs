@@ -25704,7 +25704,12 @@ fn group_layout_fallback(vm: &mut Vm, this: u32, _l: i32, _t: i32, r: i32, b: i3
         let lin_v = linear_vertical(vm, this);
         let lin_h = linear && !lin_v;
         if lpw_match == -1 && !lin_h {
-            let avail = (r - _l - pad_l - pad_r).max(0);
+            // Margins count against the fill: match_parent means
+            // parent-inner-width MINUS the child's own margins — without
+            // the subtraction a margin-carrying card overflows the window
+            // by exactly its margins (aisleron's 16dp cards extended
+            // 16+411=427 past the 411-wide window edge).
+            let avail = (r - _l - pad_l - pad_r - ml - mr).max(0);
             if avail > 0 && cw < avail {
                 cw = avail;
             }
@@ -25720,7 +25725,7 @@ fn group_layout_fallback(vm: &mut Vm, this: u32, _l: i32, _t: i32, r: i32, b: i3
                 .unwrap_or(-2)
         };
         if lph_match == -1 {
-            let availh = (b - _t - pad_t - pad_b).max(0);
+            let availh = (b - _t - pad_t - pad_b - mt - mb).max(0);
             // Vertical match_parent in a stacking linear fills the REMAINING
             // space, not the whole parent — skip the height enforcement for
             // linear-vertical parents (their weight/cursor logic owns it)

@@ -1958,3 +1958,5 @@ evidence, not a destination for new findings.
 | YAACC | 🟢 | 1780 | 🟢. Caveats: complete chrome: app bar, UPnP server controls; device list correctly empty (no UPnP devices on host network). Evidence: docs/app-screenshots/app-yaacc-69b82ccac.png pkg=de.yaacc |
 | BeatBridge | 🟢 | 1781 | 🟢. Caveats: complete main: bluetooth picker empty-state, real installed-apps scan, launch delay slider; minor search-icon overlap. Evidence: docs/app-screenshots/app-beatbridge-a9dca75d9.png pkg=com.beatbridge |
 | Om - Meditation | 🟢 | 1782 | 🟢. Caveats: complete meditation main: session card, play control, guided/unguided tabs. Evidence: docs/app-screenshots/app-ommeditation-196740428.png pkg=com.enjoyingfoss.om |
+| Unexpected Keyboard | 🟢 | 1783 | 🟢. Caveats: complete setup main screen: instructions, enable/select/install, try-here field. Evidence: docs/app-screenshots/app-unexpectedkeyboard-1bb5ffc75.png pkg=juloo.keyboard2 |
+| Metric Time | 🟢 | 1784 | 🟢. Caveats: complete main: app bar, welcome, settings; minimal by design (widget companion). Evidence: docs/app-screenshots/app-metrictime-e1ade6e67.png pkg=com.mathi_amorim.emmanuel.metrictime |
