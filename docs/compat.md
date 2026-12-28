@@ -2168,3 +2168,6 @@ evidence, not a destination for new findings.
 | Barcode Buddy Scanner | 🟢 | 1990 | complete welcome: scan instructions, scan button, privacy policy. Caveats: correct welcome. Evidence: docs/app-screenshots/app-barcodebuddyscanner-9e6c0f3b7.png pkg=de.bulling.barcodebuddyscanner |
 | F-Droid Classic | 🟢 | 1991 | complete fdroid classic: available/installed/updates tabs. Caveats: correct initial state before repo sync. Evidence: docs/app-screenshots/app-fdroidclassic-c65d77138.png pkg=eu.bubu1.fdroidclassic |
 | Sms2Call | 🟢 | 1992 | complete sms2call: header, add button. Caveats: correct empty state. Evidence: docs/app-screenshots/app-sms2call-89b426f2b.png pkg=dev.n4n5.sms2call |
+| CIFS Documents Provider | 🟢 | 1993 | complete cifs provider: header, add FAB. Caveats: correct empty state. Evidence: docs/app-screenshots/app-cifsdocumentsprovide-37eea52bb.png pkg=com.wa2c.android.cifsdocumentsprovider |
+| PolyCal | 🟢 | 1994 | complete widget info screen: explanation, ok button. Caveats: correct widget info. Evidence: docs/app-screenshots/app-polycal-5ebef3f94.png pkg=com.gyorog.polycal |
+| Show a Picture | 🟢 | 1995 | complete picture lock app: lock instructions, view button. Caveats: correct instructions. Evidence: docs/app-screenshots/app-showapicture-03cd0e292.png pkg=com.gtp.showapicturetoyourfriend |
