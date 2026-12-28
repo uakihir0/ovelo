@@ -79995,3 +79995,17 @@ The actual failure is downstream and precise:
 Open questions for the lane: (a) does the calibration lookup dex method iterate the same list the push landed in — modern FragmentStore.mActive is a HashMap keyed by mWho, mAdded list may not be what getFragments() consults; (b) is the androidx lookup being executed at all during calibration, or silently throwing; (c) why is a platform FragmentManager instance in play in a pure-androidx app — possible misrouting of androidx manager dispatch to the platform skeleton.
 
 Family size: this registration/lookup layer is the critical path for the entire obfuscated-blank family (~hundreds of apps). Fixing it is the largest remaining structural prize after the owner-discovery breakthrough.
+
+## cont.10545r — instance-driven savedstate discovery + verified list registration
+
+Two more walls of the obfuscated family fell in sequence on whatsopen:
+
+1. **savedstate discovery blindness**: the registry lives in an `Object`-typed field (`frag.R` typed `androidx/activity/s`, its `.c` Object field holds the registry — proven by disassembling the consume chain in `LT0/v;.a()`). Declared-type scans can NEVER match; only the runtime class of the live instance witnesses it. Discovery generalized to instance-driven: enumerate refs of each candidate controller, test each ref's runtime class for the consume signature. Result: real registry `Lh0/c` h688 found, `pre=false` (the throw-oracle correctly identifying an unrestored real registry), restored via `b(Bundle)`.
+
+2. **wrong-list registration**: the heuristic push landed in a list the dex lookup never iterates (the real one: store object `LP0/n`'s `.a` Object field upcast ArrayList, iterated backwards by the obfuscated findFragmentById comparing fragment field `.w`). Fix: unified registration+calibration — push the fragment into each ArrayList reachable within two hops of the manager, use the lookup itself as oracle, truncate wrong-list pushes. Deterministic hit (`hit after push into list h262`), seeded id 2131231052, **MainActivity.onCreate crash-free** — bottom navigation renders.
+
+3. False-positive anatomy recorded: the manager class itself carries a `(String)->Bundle` virtual (`U`) so shape-only matching picks manager instances; the consume throw is the positive identification oracle for real unrestored registries.
+
+Also: the earlier "no lazy getter exists" finding — kotlin fragment controller backing fields have NO 0-param method returning the controller type in this dex; materialization is a no-op here and the instance-driven path is what actually fires.
+
+Remaining lane for whatsopen: content area blank — package-scan data loading, the potdroid-type layer.
