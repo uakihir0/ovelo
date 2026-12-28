@@ -1730,3 +1730,17 @@ evidence, not a destination for new findings.
 | Habits | 🟢 | 1436 | Habits: complete tracker chrome with correct empty-state guidance and FAB. Evidence: docs/app-screenshots/app-habits-5f0d045b6.png pkg=com.willbsp.habits |
 | QR & Barcode Scanner | 🟢 | 1437 | Barcode scanner: complete scan interface with frame guides and bottom controls. Caveats: camera feed itself is host-dependent. Evidence: docs/app-screenshots/app-qrbarcodescanner-9b49e8d8e.png pkg=com.example.barcodescanner |
 | Twig | 🟢 | 1438 | Twig: complete document list UI with items and actions in green chrome. Evidence: docs/app-screenshots/app-twig-1ddd12b07.png pkg=com.twig.app |
+| c3nav | 🟢 | 1439 | c3nav: indoor venue map rendering with building detail and floor controls. Evidence: docs/app-screenshots/app-c3nav-f9a46f1bd.png pkg=de.c3nav.droid |
+| Demo Musix | 🟢 | 1440 | Demo Musix: real genres/artists/albums content list in complete chrome. Evidence: docs/app-screenshots/app-demomusix-42c9e43bc.png pkg=com.nima.demomusix |
+| Proxy Exit | 🟢 | 1441 | Proxy control: complete start/stop/clear UI with status display. Evidence: docs/app-screenshots/app-proxyexit-42c92d3f0.png pkg=com.github.vgaj.proxy |
+| CalEF: Calendar Entry Formatter | 🟢 | 1442 | Calef: complete settings list (language, calendar colors, date formats, message templates). Evidence: docs/app-screenshots/app-calefcalendarentryfo-3ad73a13c.png pkg=de.k3b.android.calef |
+| Monkeyboard Keystone Radio | 🟢 | 1443 | Keystone radio: complete player transport UI with controls. Evidence: docs/app-screenshots/app-monkeyboardkeystoner-a6bf4811b.png pkg=com.freshollie.monkeyboard.keystoneradio |
+| my flextime | 🟢 | 1444 | My flextime: complete time-tracking calculator with start/end/break pickers and calculate action. Evidence: docs/app-screenshots/app-myflextime-f7d86afb6.png pkg=de.leverbursche.meinegleitzeitapp |
+| 10-bit Clock Widget | 🟢 | 1445 | Ten-bit clock widget: complete settings list with format/color/background options. Evidence: docs/app-screenshots/app-10bitclockwidget-ba27d9d38.png pkg=com.github.ashutoshgngwr.tenbitclockwidget |
+| Just 24 Hours | 🟢 | 1446 | Just 24 Hours: large-format clock display rendering as the complete app function. Evidence: docs/app-screenshots/app-just24hours-def7603d8.png pkg=com.chancehorizon.just24hoursplus |
+| Metronome | 🟢 | 1447 | Metronome: complete functional UI with pendulum visual, tempo display, tap control. Evidence: docs/app-screenshots/app-metronome-881d8e0ff.png pkg=de.moekadu.metronome |
+| Nian | 🟢 | 1448 | Nian word game: complete menu with game modes and history options. Evidence: docs/app-screenshots/app-nian-44c8593ea.png pkg=com.wordgame.nian |
+| Little File Explorer | 🟢 | 1449 | Simple File Explorer: real file-system folder enumeration in complete browser chrome. Evidence: docs/app-screenshots/app-littlefileexplorer-9d8fb6e59.png pkg=com.martinmimigames.simplefileexplorer |
+| Dynamic Night Light | 🟢 | 1450 | Dynamic night light: large clock display rendering as the complete app function. Evidence: docs/app-screenshots/app-dynamicnightlight-8f485410c.png pkg=de.quaddyservices.dynamicnightlight |
+| good-echo | 🟢 | 1451 | Echo: complete time-delay picker UI as functional first screen. Evidence: docs/app-screenshots/app-goodecho-fabfc5cf1.png pkg=com.goodecho.app |
+| Spool Maker | 🟢 | 1452 | Spool Maker: complete NFC spool read/write UI with tabs and result area. Evidence: docs/app-screenshots/app-spoolmaker-17f5fd888.png pkg=de.spoolmaker.android |
