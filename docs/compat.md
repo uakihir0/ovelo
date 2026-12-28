@@ -2132,3 +2132,4 @@ evidence, not a destination for new findings.
 | Phosphor | 🟢 | 1954 | complete camera app: offline error with retry/dismiss. Caveats: correct device-error state — no camera. Evidence: docs/app-screenshots/app-phosphor-9af2bdfc5.png pkg=site.aroy.phosphor |
 | Haven | 🟢 | 1955 | complete Haven onboarding: work profile isolation explanation, setup wizard. Caveats: correct onboarding. Evidence: docs/app-screenshots/app-haven-3e7c56506.png pkg=io.github.kennethchoinfosec.haven |
 | A2LN | 🟢 | 1956 | complete notification sync: permission dialog, Servers/Apps/Settings tabs, add FAB. Caveats: correct permission-needed state. Evidence: docs/app-screenshots/app-a2ln-e581c8242.png pkg=dev.patri9ck.a2ln |
+| Fall Asleep | 🟢 | 1957 | complete screen lock permission dialog: device admin explanation, continue/exit. Caveats: correct permission dialog. Evidence: docs/app-screenshots/app-fallasleep-124c26177.png pkg=me.gloeckl.fallasleep |
