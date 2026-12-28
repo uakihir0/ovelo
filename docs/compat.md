@@ -2186,3 +2186,5 @@ evidence, not a destination for new findings.
 | OpenTeleScopeVR | 🟢 | 2008 | complete telescope remote: settings, live battery/temperature readout, camera control. Caveats: live sensor data rendering. Evidence: docs/app-screenshots/app-opentelescopevr-14e501790.png pkg=io.github.digvijaylp.OpenTeleScopeVR |
 | Dice App | 🟢 | 2009 | complete dice roller: roll button, dice/sides inputs, images checkbox. Caveats: fully rendered. Evidence: docs/app-screenshots/app-diceapp-a6e36ce27.png pkg=codes.swee.diceapp |
 | Everyones Timetable | 🟢 | 2010 | complete school timetable setup: school chooser, next, contact info. Caveats: correct setup. Evidence: docs/app-screenshots/app-everyonestimetable-a04422a7b.png pkg=ca.littlesvr.everyonestimetable |
+| Virtual Hosts | 🟢 | 2011 | complete virtual hosts: header, select hosts file button. Caveats: correct initial state. Evidence: docs/app-screenshots/app-virtualhosts-a0813f130.png pkg=com.github.xfalcon.vhosts |
+| Bierverkostung | 🟢 | 2012 | complete beer tasting: dark header, add FAB. Caveats: correct empty state. Evidence: docs/app-screenshots/app-bierverkostung-8d0cfa224.png pkg=de.retujo.bierverkostung |
