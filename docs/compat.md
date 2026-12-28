@@ -1598,3 +1598,5 @@ evidence, not a destination for new findings.
 | Cryptomator | 🟢 | 1304 | welcome wizard passed via tryview tap-through — vault list shell with app bar and add-vault FAB renders. Caveats: empty vault list; crypto operations untested. Evidence: docs/app-screenshots/app-cryptomator-1d74c8beb.png |
 | FillMeUp! | 🟢 | 1305 | complete water-tracking UI past onboarding — today's intake bottles, 0ml/1500ml progress, quick add/remove dose buttons. Evidence: docs/app-screenshots/app-fillmeup-6b98277f7.png |
 | NFC Alarm Clock | 🟢 | 1306 | complete alarm shell — next alarm in 6 days 11 hours at 8:00 AM with weekdays/work, Alarms/Timers/Settings bottom nav and add FAB. Evidence: docs/app-screenshots/app-nfcalarmclock-f751226c2.png |
+| Microphone | 🟢 | 1307 | complete utility — mic control with input/output/mode dropdowns. Evidence: docs/app-screenshots/app-microphone-562f011c0.png pkg=net.bitplane.android.microphone |
+| Duress | 🟢 | 1308 | complete single-purpose utility — BROADCAST/WIPE/TEST panic actions. Evidence: docs/app-screenshots/app-duress-6b6d5f537.png pkg=me.lucky.duress |
