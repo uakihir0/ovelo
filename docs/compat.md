@@ -1578,3 +1578,4 @@ evidence, not a destination for new findings.
 | NoFb Event Scraper | 🟢 | 1284 | complete main screen with event scraper UI and paste action. Caveats: requires pasted event data to populate. Evidence: docs/app-screenshots/app-nofbeventscraper-a8411af49.png |
 | TSViewer | 🟢 | 1285 | complete shell with service toggle and bottom navigation (Home/Data/Settings) rendering empty-state guidance. Caveats: no credentials configured; service stopped state. Evidence: docs/app-screenshots/app-tsviewer-431e3da89.png |
 | Streak Alarm | 🟢 | 1286 | renders time-since-last-streak display with reminder configuration text. Evidence: docs/app-screenshots/app-streakalarm-6039b28f2.png |
+| Itinerary Planner | 🟢 | 1287 | renders greeting and empty trip-plans state with navigation FAB. Caveats: empty state. Evidence: docs/app-screenshots/app-itineraryplanner-81990a2a2.png |
