@@ -2073,3 +2073,4 @@ evidence, not a destination for new findings.
 | PeakOrama | 🟢 | 1895 | complete peak viewer: title bar with search/location/compass icons, blue terrain view, Google dev identity dialog. Caveats: correct initial state. Evidence: docs/app-screenshots/app-peakorama-0805ed4e3.png pkg=org.woheller69.PeakOrama |
 | Ad Silence | 🟢 | 1896 | complete ad silencer: notification access dialog with explanation. Caveats: correct permission wall. Evidence: docs/app-screenshots/app-adsilence-acd84f7ab.png pkg=bluepie.ad_silence |
 | Disky | 🟢 | 1897 | complete disk analyzer welcome: teal theme, illustration, setup instructions. Caveats: correct onboarding. Evidence: docs/app-screenshots/app-disky-b00cfa963.png pkg=de.felixnuesse.disky |
+| log28 | 🟢 | 1898 | complete period tracker welcome: blue theme, bookmark icon, period tracking description. Caveats: correct onboarding. Evidence: docs/app-screenshots/app-log28-41d321741.png pkg=com.log28 |
