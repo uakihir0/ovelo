@@ -2189,3 +2189,4 @@ evidence, not a destination for new findings.
 | Virtual Hosts | 🟢 | 2011 | complete virtual hosts: header, select hosts file button. Caveats: correct initial state. Evidence: docs/app-screenshots/app-virtualhosts-a0813f130.png pkg=com.github.xfalcon.vhosts |
 | Bierverkostung | 🟢 | 2012 | complete beer tasting: dark header, add FAB. Caveats: correct empty state. Evidence: docs/app-screenshots/app-bierverkostung-8d0cfa224.png pkg=de.retujo.bierverkostung |
 | TTRSS Reader | 🟢 | 2013 | correct first-run error: no server specified, preferences button. Caveats: correct error state. Evidence: docs/app-screenshots/app-ttrssreader-e24ee4c49.png pkg=org.ttrssreader |
+| Crazyflie Control | 🟢 | 2014 | complete drone controller: dual joysticks, telemetry readouts, controls. Caveats: fully rendered landscape controller. Evidence: docs/app-screenshots/app-crazyfliecontrol-4057aee4d.png pkg=se.bitcraze.crazyfliecontrol2 |
