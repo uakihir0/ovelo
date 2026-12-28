@@ -79980,3 +79980,18 @@ is wizard-stuck or data-loading), so the grind (interaction) is the right tool
 for that sub-lane, not structural work. 30/47 deep candidates never even scan
 fragments — the upstream scan-coverage layer (child FragmentManager discovery /
 dex-driven dispatch) is the remaining structural frontier for those.
+
+## cont.10545q — scan-coverage layer reassessed: whatsopen evidence chain
+
+The earlier "30/47 candidates never scan fragments" census verdict was partially misleading — census runs may have died before heavy boots. whatsopen (zero scan lines in census) actually scans fine: dynscan fires, NavHostFragment h644 statically inflates, `static-ocv-sigdrive h644 -> Ok(Some(Ref(836)))` — its onCreateView even returns a view.
+
+The actual failure is downstream and precise:
+
+1. `register static mgr=259 frag=644 pushed=true` — registration reports success
+2. `id-calibrate: no int field matched (not registered?)` — sentinel calibration through the manager's own `(I)->fragment` dex lookup NEVER hits, so mFragmentId is never seeded
+3. `MainActivity.onCreate` crashes: kotlin checkcast "null cannot be cast to non-null type androidx.navigation.fragment.NavHostFragment" — the dex findFragmentById returns null
+4. Only PLATFORM `Landroid/app/FragmentManager;.findFragmentByTag` calls appear in the log (receiver h542 genuinely typed as the platform class) — androidx findFragmentById calls are either uninstrumented or misrouted
+
+Open questions for the lane: (a) does the calibration lookup dex method iterate the same list the push landed in — modern FragmentStore.mActive is a HashMap keyed by mWho, mAdded list may not be what getFragments() consults; (b) is the androidx lookup being executed at all during calibration, or silently throwing; (c) why is a platform FragmentManager instance in play in a pure-androidx app — possible misrouting of androidx manager dispatch to the platform skeleton.
+
+Family size: this registration/lookup layer is the critical path for the entire obfuscated-blank family (~hundreds of apps). Fixing it is the largest remaining structural prize after the owner-discovery breakthrough.
