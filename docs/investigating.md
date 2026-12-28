@@ -79234,3 +79234,24 @@ runs, yet content never renders. FragmentManager.attachController throws
 fragment inflation path mints a second controller instead of reusing the
 activity's attached one. Whether that throw is fatal or caught is open;
 lane deferred pending deeper diff against opendrummer's working chain.
+
+## cont.10544d — the tapview retry-stall artifact: entire wizard lane re-qualified (2026-12-28)
+
+inputdbg forensics on the click-resistant wizard family (haven/cryptomator/
+sosalerter/audionote) revealed the needles never fired at all: tapview
+re-arms a missed needle every ~700ms for up to ~42s (meta cap), and the
+multi-needle scripts stack needles SERIALLY — one absent head needle
+blocked every later needle for the whole probe. There was never any
+click resistance: the scripts simply never reached the needles that
+existed. All needle-rotation harness verdicts since wiz2 are suspect.
+
+Fix: new `tryview` script command fires once with meta past the retry
+cap — a dense full-vocabulary sweep now covers 23 needles x 3 rounds in
+~20s. wiz6 re-probes the 16-app wizard family with it.
+
+Harvest meanwhile: discuzhub consent passed in wiz5 (counted lane),
+longsweep batch inserted (Stopwatch/Remember the Date/moreDays etc.) —
+most nav-census "uncounted" entries were already counted (the census
+hash-detection undercounts because old rows use non-hash filenames);
+countinsert name+pkg-hash dedup correctly rejected the duplicates, and
+the new pkghash check caught its first cross-name duplicate (momkin).
