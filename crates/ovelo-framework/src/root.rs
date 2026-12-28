@@ -181,6 +181,17 @@ impl ViewRootImpl {
                 overlay.draw(&mut c);
             }
             c.restore();
+            if dbg_flag("OVELO_DDRAWCENSUS") {
+                crate::widget::DRAW_CENSUS.with(|cc| {
+                    let mut cc = cc.borrow_mut();
+                    static DCN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                    let n = DCN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    if n.is_multiple_of(5) {
+                        eprintln!("[ddcensus] frame n{n} groups={} kidssum={} zerosize={}", cc.0, cc.1, cc.2);
+                    }
+                    *cc = (0, 0, 0);
+                });
+            }
         }
         if let Some(p) = dbg_flag_os("OVELO_FRAMEDUMP") {
             let px = surf.pixels();

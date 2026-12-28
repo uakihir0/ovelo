@@ -68,6 +68,11 @@ pub trait Drawable {
     }
 }
 
+thread_local! {
+    /// Per-frame draw-walk census: (groups visited, children count sum, zero-sized groups).
+    pub static DRAW_CENSUS: std::cell::RefCell<(u64, u64, u64)> = const { std::cell::RefCell::new((0, 0, 0)) };
+}
+
 /// Whether `(x,y)` is inside the view's laid-out rect.
 fn inside(view: &View, x: i32, y: i32) -> bool {
     let s = view.measured;
@@ -546,6 +551,16 @@ impl Drawable for ViewGroup {
         self.view.visibility
     }
     fn draw(&mut self, c: &mut Canvas) {
+        if std::env::var_os("OVELO_DDRAWCENSUS").is_some() {
+            DRAW_CENSUS.with(|cc| {
+                let mut cc = cc.borrow_mut();
+                cc.0 += 1;
+                cc.1 += self.children.len() as u64;
+                if self.view.measured.w == 0 || self.view.measured.h == 0 {
+                    cc.2 += 1;
+                }
+            });
+        }
         if self.view.visibility != 0 || self.view.scale_x == 0.0 || self.view.scale_y == 0.0 {
             return;
         }

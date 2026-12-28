@@ -79521,3 +79521,45 @@ writes come from View.setFrame during the dex layout pass. Suspects:
 swallowing); (c) requestLayout never invalidates because the attach
 state is wrong (the host-emulated attach lane again); (d) measure
 crashes on a specific widget aborting the whole traversal.
+
+## cont.10544p — stt: host mirror tree rich; positioning lane is the final suspect (2026-12-28)
+
+Decisive census round:
+
+- **Host mirror tree is RICH**: OVELO_DDRAWCENSUS (new instrumentation —
+  thread-local per-frame walk census in ViewGroup::draw) shows stt draws
+  121 groups / 239 children per frame vs control gmdice's 6/16. The
+  mirror tree is fully populated — the "shallow mirror" theory is dead.
+- multiply_alpha scoping audited correct (per-child save/restore in the
+  group draw loop; subtree compounding is structurally sound).
+- pixdbg reject asymmetry explained directionally: stt rejects=86116 vs
+  control 4247 — twenty times the clip rejects. OVELO_NO_CLIP=1
+  experiment: window still white BUT a tiny grey artifact appears at
+  the right edge — content IS being drawn, positioned mostly OUTSIDE
+  the visible area. The clip system was legitimately rejecting
+  out-of-bounds drawing, not eating valid content.
+- **Final suspect: the positioning lane** — mirror layout places
+  children at wrong (mostly off-screen) coordinates. Candidates:
+  (a) dex-frame parent-relative vs absolute confusion in AbsView
+  placement; (b) scroll offsets stuck nonzero; (c) the double-buffer
+  logical/physical split feeding physical-pixel frames into a
+  logical-space layout; (d) ViewPager2 page translation transforms
+  (translationX) never applied in the mirror — pages stack at their
+  off-screen positions and the current page never gets translated
+  into view. NOTE: stt's content lives inside ViewPager2 — page
+  positioning goes through translation, not layout frames, in real
+  Android. If the mirror ignores translationX, every page sits at
+  its laid-out x (off-screen for non-zero pages) or the pager shows
+  nothing when the translation pipeline is missing.
+- Next instrument when resumed: per-node positioned census — log the
+  laid-out origins + measured sizes + translation values of the first
+  N mirror nodes in one frame for stt vs control. The answer will be
+  immediately visible (stt nodes at x>411 or with missing transforms).
+
+Instrumentation added (all env-gated): OVELO_DDRAWCENSUS frame census,
+OVELO_CAPTUREDBG capture census with op colors. Experiment flags
+exercised and documented: ALPHA1, ALPHAALL1 (both lanes), ANIMSYNC,
+NO_CLIP. wiz13-15 probes: anonvpn wizard is ViewPager edge-swipe
+needle-blind; hkTransport welcome screen does not respond to dex
+coordinate injection (WebView-rendered suspect) — both deprioritized.
+Keychain fix durable: zero keychain windows across all probes.
