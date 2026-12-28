@@ -499,9 +499,27 @@ impl Surface {
                 } else if d < 1.0 {
                     let cov = (0.5 - d).clamp(0.0, 1.0);
                     if cov > 0.0 {
-                        let a = (c.a as f32 * cov).round() as u8;
+                        // Premultiplied coverage modulation must scale
+                        // EVERY channel, not alpha alone — copying the
+                        // rgb channels at full strength under a reduced
+                        // alpha breaks the channel<=alpha invariant, and
+                        // src_over's overflow-free premise with it: the
+                        // wrapping `as u8` add then wrote garbage colors
+                        // (the dark blue/magenta speckles at rounded
+                        // corners, cont.10544e).
+                        let sc = |v: u8| ((v as f32 * cov).round()) as u8;
+                        let a = sc(c.a);
                         if a > 0 {
-                            self.src_over(x, y, Color { a, ..c });
+                            self.src_over(
+                                x,
+                                y,
+                                Color {
+                                    r: sc(c.r),
+                                    g: sc(c.g),
+                                    b: sc(c.b),
+                                    a,
+                                },
+                            );
                         }
                     }
                 }
@@ -905,6 +923,42 @@ pub fn gray_gradient_diagnostic(s: &mut Surface) -> Color {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+#[test]
+    fn rounded_rect_aa_corners_stay_clean() {
+        let mut s = Surface::new(200, 200).unwrap();
+        s.clear(Color::srgb(250, 250, 250));
+        let rect = Rect::new(60, 60, 80, 80);
+        s.fill_elevation_shadow_rounded(rect, 8, 6.0);
+        s.fill_rounded_rect(rect, 8, Color::srgb(200, 220, 40));
+        let mut bad = 0;
+        for y in 40..160 {
+            for x in 40..160 {
+                let c = s.pixel(x, y);
+                if c.b > 120 && c.r < 150 && c.g < 150 {
+                    bad += 1;
+                    if bad < 8 {
+                        eprintln!("garbage at {x},{y} rgba={},{},{},{}", c.r, c.g, c.b, c.a);
+                    }
+                }
+            }
+        }
+        assert_eq!(bad, 0, "premultiplied-invariant violation wrote garbage pixels");
+        // also scan the AA edge of the shape itself for unexpected colors
+        let mut edge_bad = 0;
+        for y in 55..70 {
+            for x in 55..145 {
+                let c = s.pixel(x, y);
+                if c.b > 100 && c.r > 100 && c.g < 100 {
+                    edge_bad += 1;
+                    if edge_bad < 8 {
+                        eprintln!("edge-magenta at {x},{y} rgba={},{},{},{}", c.r, c.g, c.b, c.a);
+                    }
+                }
+            }
+        }
+        assert_eq!(edge_bad, 0);
+    }
 
     #[test]
     fn elevation_shadow_profile_matches_oracle_shape() {
