@@ -2198,3 +2198,4 @@ evidence, not a destination for new findings.
 | Recorder Lite | 🟢 | 2020 | complete voice recorder: record/recordings/settings nav. Caveats: correct empty state. Evidence: docs/app-screenshots/app-recorderlite-0a5eaa09a.png pkg=io.github.leonidius20.recorder.lite |
 | HMDM Launcher | 🟢 | 2021 | correct first-run permission request: unknown sources, continue. Caveats: correct permission flow. Evidence: docs/app-screenshots/app-hmdmlauncher-f78550de0.png pkg=com.hmdm.launcher |
 | Meritous | 🟢 | 2022 | correct first-run asset download dialog. Caveats: correct first-run dialog. Evidence: docs/app-screenshots/app-meritous-82b5502a8.png pkg=net.asceai.meritous |
+| YAM Launcher | 🟢 | 2023 | minimal launcher with live clock/date rendering correctly. Caveats: live clock correct, empty favorites plausible. Evidence: docs/app-screenshots/app-yamlauncher-fb6ef3eaa.png pkg=eu.ottop.yamlauncher |
