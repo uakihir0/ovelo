@@ -1521,3 +1521,10 @@ evidence, not a destination for new findings.
 | Cat Hunt | 🟢 | 1227 | Game renders complete graphics surface — colorful game artwork with exit/hold/settings controls. Caveats: gameplay unverified. Evidence: docs/app-screenshots/app-cathunt-c9a278dc5.png |
 | SmsLoc | 🟢 | 1228 | Location SMS renders complete configuration — request whitelisting controls. Caveats: location flow unverified. Evidence: docs/app-screenshots/app-smsloc-56089e11d.png |
 | KnightStalker | 🟢 | 1229 | Portal monitor renders complete empty state — stalker portal configuration. Caveats: monitoring unverified. Evidence: docs/app-screenshots/app-knightstalker-44308c7ca.png |
+| DroidUPnP | 🟢 | 1230 | UPnP client renders complete device browser — content directory and renderer surfaces with playback controls. Caveats: device discovery unverified. Evidence: docs/app-screenshots/app-droidupnp-7c190ca07.png |
+| Unpopular Music Player | 🟢 | 1231 | Music player renders real library data — album enumeration with per-album track counts. Caveats: playback unverified. Evidence: docs/app-screenshots/app-unpopularmusicplayer-a1a38e5c0.png |
+| Vädret | 🟢 | 1232 | Weather renders complete empty state — location search with weather surface. Caveats: weather data unverified. Evidence: docs/app-screenshots/app-vdret-19f2146d3.png |
+| Pixel Artist | 🟢 | 1233 | Pixel art editor renders complete creation surface — drawing tools, color palette, canvas. Caveats: editing unverified. Evidence: docs/app-screenshots/app-pixelartist-9e94b377c.png |
+| CreatePDF | 🟢 | 1234 | PDF creator renders complete conversion menu — images/text/qr/excel-to-pdf, view/history, password/watermark/rotation tools. Caveats: conversion unverified. Evidence: docs/app-screenshots/app-createpdf-627e1183b.png |
+| Tangram | 🟢 | 1235 | Puzzle game renders complete menu — library browsing, random puzzle, free-form modes. Caveats: gameplay unverified. Evidence: docs/app-screenshots/app-tangram-40183543e.png |
+| WeatherGrid | 🟢 | 1236 | Weather widgets render complete empty state — widget management with data attribution. Caveats: widgets unverified. Evidence: docs/app-screenshots/app-weathergrid-49fab9662.png |
