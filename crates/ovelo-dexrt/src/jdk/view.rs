@@ -18093,6 +18093,28 @@ fn materialize_lazy_ref_field(vm: &mut Vm, frag: u32, g1: crate::GIdx, t1: &str)
 
 fn restore_fragment_savedstate(vm: &mut Vm, frag: u32) -> bool {
     let fdbg = crate::hotflags().fragdbg;
+    // Unobfuscated androidx fragments self-restore: the host attach
+    // dispatch calls performAttach by name, and the dex chain inside
+    // performs the registry restore itself. Host-driving the restore
+    // too makes the dex's own performRestore hit androidx's
+    // non-idempotent "SavedStateRegistry was already restored" guard,
+    // crashing the fragment attach (zazentimer's NavHostFragment —
+    // every downstream lifecycle callback then died inside the lazy
+    // nav-controller registration). The drive exists for the R8
+    // families where performAttach is renamed away, resolution below
+    // fails, and nothing else ever restores the registry.
+    let perform_resolves = vm
+        .heap
+        .class_of(frag)
+        .and_then(|ci| vm.resolve_call_args(ci, "performAttach", &[]).ok())
+        .and_then(|(m, _)| m)
+        .is_some();
+    if perform_resolves {
+        if fdbg {
+            eprintln!("[fragdbg] savedstate: performAttach resolves — dex self-restores, host drive skipped");
+        }
+        return false;
+    }
     // Locate (controller, registry, consume-name) — controller type T1
     // is a frag field type; T1 owns a field typed T2 where T2 declares
     // consumeRestoredStateForKey's signature.
