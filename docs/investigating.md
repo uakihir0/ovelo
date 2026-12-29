@@ -81225,3 +81225,12 @@ careful verification before any change: virtual dispatch during super
 construction is exactly the kind of behavior difference that must not
 be guessed.) The delegate NPE in onAttachedToWindow is a separate
 red-herring lane (delegate lazily constructed in setOnViewAttachListener).
+
+## cont.10549k — measure line-height now uses real font metrics
+
+The classic leaf measure reserved `ts * 1.3` per line while draw/widget
+paint at the face's real ascent+descent (~1.17em for the bundled face) —
+disagreement mismeasured every multiline container against what paints.
+Unified on real metrics; gita verse spacing empirically unchanged and
+clean post-fix (the earlier wrap-count fix remains the load-bearing part
+of that repair). Tests: measure 22/22, layout 35/35, text 165/165.
