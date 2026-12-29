@@ -82880,3 +82880,15 @@ Final sweep of the capacitor/cordova family (counts through 2099):
 - **eu.ryuu.screeps**: login form for screeps.com — credential-gated.
 - **wtf.chihuahua.huallet / com.limecore.nexus**: blank / LOADING... forever — dead boot.
 - **com.iTrack.app CLICKDBG census**: click lands trusted on DIV, listeners exist (click@DOC delegation + DIV pointerdown/touchstart/touchend/click), TIMER-RAN fires, document visible+complete. `cordova.require is not a function` — this is a CAPACITOR app (compat cordova object), not classic cordova, so the deviceready fix does not apply. Clicks land on elements with real listeners yet nothing happens — the dead-input capacitor/ionic family (iTrack, subz, calyx, open_pros_cons, bookstash) needs a dedicated root-cause pass; ghest escaped it only because its gear uses document-level delegation that did fire.
+
+## cont.10549z62 — capacitor "dead-input" family mass-exonerated: it was aim error all along
+
+iTrack/subz/calyx/open_pros_cons/bookstash were all written off as a dead-input capacitor/ionic family (clicks land, listeners exist, no response). Re-probing with coordinates measured on FULL captures at actual interactive elements exonerated every one:
+
+- **iTrack (2100)**: Start Workout navigates to the workout tab; + Create Routine opens a complete Create New Routine modal (name field, sets stepper, exercises) over a correct dimmed scrim.
+- **subz (2101)**: + opens the full Add subscription form with contract/billing steppers.
+- **calyx (2102)**: bottom nav switches tabs correctly.
+- **open_pros_cons (2103)**: + adds rows.
+- **bookstash (2104)**: + opens the Add-to-library bottom sheet.
+
+LESSON (matches the z57 harness-error pattern): a click on a non-interactive region proves NOTHING. The earlier "dead" verdicts came from clicking empty card bodies and thumbnail-estimated positions that missed small buttons. Verification probes must target elements identified on the full-resolution capture, and a negative at one position must be followed by probes at other interactive elements before any dead-input conclusion. The hypothesized capacitor/ionic input family does not exist; the remaining genuinely-dead apps (prayerbook blank, tessel splash-stuck, habsgleich hourglass, pendulums dark, nexus LOADING, huallet blank) are boot/content failures, not input failures.
