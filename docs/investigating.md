@@ -81265,3 +81265,20 @@ early at some silent condition. Kept regardless: the AOSP-correct one-arg
 setText → virtual two-arg forwarding lane (programmatic overrides fire
 as on-device). Deferred: ParsingUtil silent-bail condition — needs a
 dex-level scan trace, single-library cost.
+
+## cont.10549n — throw-signature scan across uncounted apps: savedstate lane + misc
+
+Systematic TRACE_THROW scan results:
+- passwordmaster/doodle: repetitive androidx SavedStateRegistry contract
+  exceptions — "consumeRestoredStateForKey only after super.onCreate"
+  and "already registered" — the library ships in dex, so the divergence
+  is host lifecycle ORDERING: if ON_CREATE dispatch precedes
+  performRestore inside the activity lifecycle, every consume throws.
+  Cross-cutting for modern androidx apps; rendering impact unproven —
+  parked pending a lifecycle-order probe.
+- orgro is a FLUTTER app (getFlutterShellArgs) — permanently out of
+  scope for a dex runtime; removed from candidate pools mentally.
+- memories NPE cluster: MediaStore-empty downstream — even fixed, no
+  media exists on-runtime; low value.
+- vortaro/nani: FitWindowsLinearLayout.makeOptionalFitsSystemWindows
+  reflection — hidden-API lane, inset fidelity only.
