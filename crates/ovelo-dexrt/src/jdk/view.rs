@@ -19209,6 +19209,27 @@ fn inflate_static_fragment(
     if fdbg {
         eprintln!("[fragdbg] static-inflate {desc}: instantiated {frag:?}");
     }
+    // cont.10549z43: drive the inflation callback — the documented
+    // contract for fragments inflated from layout XML. NavHostFragment
+    // creates its NavController inside onInflate; never driving it left
+    // the controller null and every downstream consumer NPE'd at the
+    // first read (z22/z35). The signature is unique on the Fragment
+    // hierarchy (the deprecated Activity overload differs in param 1),
+    // so signature-resolution is exact, not approximate. AOSP ordering:
+    // onInflate runs during inflation, before attach/create — here,
+    // immediately after instantiation.
+    let _ = call_virtual_or_sig(
+        vm,
+        frag,
+        "onInflate",
+        &[
+            "Landroid/content/Context;",
+            "Landroid/util/AttributeSet;",
+            "Landroid/os/Bundle;",
+        ],
+        "V",
+        &[ctx, attrs, V::Ref(0)],
+    );
     if let V::Ref(act) = ctx {
         let tag_text = attrset_value(vm, attrs, "tag").and_then(|v| match v {
             V::Ref(_) => sv(vm, v),

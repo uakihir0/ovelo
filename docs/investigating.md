@@ -82524,3 +82524,35 @@ whether onInflate is already driven anywhere — grep for the signature
 in the inflation lane; the z5 lane passes attrs through so the plumbing
 exists. This is the correct root fix for the nav family — dialog
 fragments are unaffected (they inflate differently).
+
+## cont.10549z44 — the full NavHostFragment method map and the real missing drive
+
+Complete vtable map of noto's NavHostFragment (vtscan + methdump
+correlation): B=onInflate (reads navGraph attr into g0, defaultNavHost
+into h0 — CONFIRMED working shape), u=onAttach (runs a primary-nav
+fragment transaction), **w(Bundle)=onCreate — writes d0, the
+NavController field (iput at insn 9)**, F(Bundle)=onSaveInstanceState
+(iterates the navigator provider building state Bundles — this is the
+NPE site), x=onCreateView, I=onViewCreated-ish, y=()V teardown.
+THE mechanism, finally complete: the NPE is onSaveInstanceState running
+when onCreate never did. WHY: the host's name-keyed onCreate drive is a
+silent no-op on the renamed `w` — the AGENTS.md trap in its purest
+form — so the controller is never created; then some startup-time
+state-save path (host or dex) invokes onSaveInstanceState, which reads
+the null controller and dies at its first instruction. The z43
+onInflate drive was correct-but-insufficient: onInflate only reads the
+XML attributes. THE fix, confirmed as necessarily path-A: the host
+must drive the create-chain through the perform-level method the STATE
+MACHINE invokes — already identified for noto as `Fragment.J(Bundle)`
+(=performCreate, which internally dispatches the virtual onCreate =
+NavHostFragment.w). Since J's name is per-dex arbitrary, the runtime
+must scan the state-machine class's create-driver bytecode at runtime
+and resolve the invoke target — the general correct implementation.
+Immediate validation shortcut for noto specifically: nothing host-side
+yet — the analysis itself was the deliverable this round. NOTE the
+second half of the contract: once w runs, it internally requires
+requireContext/host machinery — the attach family must still land
+first, so the ()V attach resolution remains on the critical path.
+Ordering inside the dex when everything works: B(inflate) → u(attach)
+→ w(create) → x(createView) — the host drive currently produces
+F(save)-before-w(create), the exact inversion.
