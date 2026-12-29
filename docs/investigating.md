@@ -82777,3 +82777,21 @@ harvest window is suspect unless tapview-confirmed; nfcalarmclock taps
 DO reach the app (app-bar state mutates across probes) but no sheet
 opens — now reclassified as a dialog-presentation-lane victim. The FAB
 hit-frame lane's remaining evidence is thin; treat it as unproven.
+
+## cont.10549z56 — tapview resolution ignored ancestor scroll offsets
+
+`view_center_by_text_kind`'s `center_of` walk accumulated parent
+left/top but never subtracted parent scrollX/scrollY — diverging from
+the AOSP-canonical pattern already used by `getLocationOnScreen` and
+the hit-test path. Any target inside a scrolled container resolved to
+its UNSCROLLED content-space position; once scrolled into view the
+resolution fell outside the surface, the visibility guard correctly
+rejected it as a miss, and the re-arm loop never fired the tap.
+smartfind onboarding was the live proof: Get Started resolved to
+(205,1331) in an 891-tall surface though it was visibly on screen
+after two swipes; with the correction it resolves to (205,791), the
+tap fires, and the setup flow advances to the contact-selection screen
+(second activity creation verified in the callback stream). NOTE:
+smartfind's post-transition window still renders the onboarding — both
+activity roots report vis=0 simultaneously, so the stopped activity's
+window is never removed from rendering (activity-transition lane, open).

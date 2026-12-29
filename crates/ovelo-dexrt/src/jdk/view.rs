@@ -31603,8 +31603,15 @@ pub(crate) fn view_center_by_text_kind(vm: &mut Vm, needle: &str) -> Option<(i32
             if pseudo_get(vm, parent, P_LEFT).is_none() {
                 break;
             }
-            x += pint(vm, parent, P_LEFT);
-            y += pint(vm, parent, P_TOP);
+            // Child frames live in the parent's content coordinate space —
+            // a scrolled parent shifts its children on screen by its own
+            // scroll offsets (hit-testing already accounts for this at the
+            // dispatch site). Without the subtraction a scrolled-into-view
+            // target resolves outside the surface and the tap harness
+            // treats it as a miss forever (smartfind onboarding,
+            // cont.10549z56).
+            x += pint(vm, parent, P_LEFT) - pint(vm, parent, P_SCROLL_X);
+            y += pint(vm, parent, P_TOP) - pint(vm, parent, P_SCROLL_Y);
             cur = parent;
         }
         (x, y)
