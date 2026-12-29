@@ -82604,3 +82604,38 @@ reconfirmed: renders are either the content-missing structural family
 (felicity/freegate blanks this window) or already-counted apps. The
 only remaining growth path is structural — the path-A implementation
 designed in z45.
+
+## cont.10549z49 — path-A implemented: state-machine bytecode scan resolves perform-create
+
+The z45 design implemented and validated. scan_frag_perform walks all
+dexes for the state-machine shape (>=5 ()V virtuals plus the
+restoreState (ClassLoader)V and saveState ()Bundle telltales), decodes
+the ()V driver bodies, and collects fragment-hierarchy invoke targets
+— the chain of the triggering fragment's own class hierarchy, so even
+full-package obfuscation cannot hide the family. (Bundle)V targets
+inside ()V drivers are the create family (the save driver returns
+Bundle and is shape-excluded); multiple candidates disambiguate to the
+dispatcher — the candidate whose own body invokes another (Bundle)V
+fragment method, i.e. performCreate dispatching onCreate — falling
+back to the first in scan order. Memoized once per vm on the new
+frag_perform_memo field.
+
+Validation on noto: the scan resolves create=Some("w") — EXACTLY the
+method z44's manual vtable analysis identified as onCreate — and
+attach=Some("L"). The probe log shows ZERO exceptions across the whole
+window (previously a stable 20+ re-drive consume/order exceptions per
+z16) — the inversion is causally fixed: create now runs so the
+controller exists before any state-save reads it. Rendering
+byte-identical to the baseline (the host backstop had already been
+producing those views; the fix removes the exception cascade rather
+than changing what draws). aisleron resolves create=None (no
+obfuscated state machine — its androidx is unobfuscated) so the drive
+falls back to the literal performCreate and behavior is provably
+unchanged; its FAB-icon presence is a PRE-EXISTING timing coin flip
+(both states byte-reproduced across re-probes, one identical to the
+baseline). jtx/dailybeat byte-identical; doodle differs only in the
+nondeterministic GL-noise strip of the known GL-surface lane.
+felicity/freegate remain blank — the create drive is necessary but
+not sufficient for the deeper content-missing family (the attach
+resolution and beyond remain). 3759 tests pass (the one failure is
+the pre-existing missing-feed-fixture environmental test).

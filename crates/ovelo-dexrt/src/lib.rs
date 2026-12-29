@@ -4600,6 +4600,11 @@ pub struct Vm {
     /// skip — keeps the per-invoke check out of the method_sig
     /// string machinery on the hot path.
     bc_init_memo: std::cell::RefCell<hashbrown::HashMap<GIdx, bool>>,
+    /// Once-per-vm memo for the obfuscation-proof fragment perform-*
+    /// resolution (cont.10549z45): the state-machine class's bytecode
+    /// is scanned once to learn which renamed methods are the
+    /// create-family drivers; the answer is frozen with the dex.
+    pub(crate) frag_perform_memo: std::cell::RefCell<Option<(Option<String>, Option<String>)>>,
     /// Collections-family resolution memo: `has_kind_vm` walks the
     /// superclass chain (up to 32 links, string-building each) once
     /// per collection operation per family probe — the hierarchy is
@@ -6258,6 +6263,7 @@ impl Vm {
             hosts_named: HashMap::new(),
             aot: None,
             bc_init_memo: std::cell::RefCell::new(hashbrown::HashMap::new()),
+            frag_perform_memo: std::cell::RefCell::new(None),
             coll_kind_memo: std::cell::RefCell::new(hashbrown::HashMap::new()),
             sys_user_props: std::cell::RefCell::new(std::collections::HashMap::new()),
             chain_sig_memo: std::cell::RefCell::new(hashbrown::HashMap::new()),

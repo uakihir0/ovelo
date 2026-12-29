@@ -20693,6 +20693,232 @@ fn call_virtual_or_sig(
     vm.call_virtual(obj, name, args)
 }
 
+/// cont.10549z45/z49: obfuscation-proof resolution of the fragment
+/// perform-create method through state-machine bytecode analysis. R8
+/// renames performCreate/performAttach, so the host's name-keyed
+/// drives are silent no-ops and the inversion (state-save running
+/// before any create) corrupts every modern androidx navigation app
+/// (noto white whale, z44). The dex's own machinery is immune — the
+/// FragmentStateManager-shaped class invokes the perform family by
+/// method INDEX, which renaming cannot break — so read the answer
+/// out of its bytecode: scan the ()V drivers of the class shaped
+/// like the state machine (dense ()V virtuals plus the restoreState
+/// (ClassLoader)V / saveState ()Bundle telltales, z41) for invoke
+/// instructions whose target is a fragment-hierarchy method.
+/// A (Bundle)V target inside a ()V driver is the create family — the
+/// saveState driver returns Bundle and is excluded by shape. When
+/// several candidates exist (R8 may inline performCreate so the
+/// driver invokes onCreate directly), prefer the dispatcher: the
+/// candidate whose own body invokes another (Bundle)V fragment
+/// method — that is performCreate dispatching onCreate.
+fn resolve_frag_perform(vm: &Vm, frag: u32) -> (Option<String>, Option<String>) {
+    if let Some(cached) = vm.frag_perform_memo.borrow().as_ref() {
+        return cached.clone();
+    }
+    let r = scan_frag_perform(vm, frag);
+    if crate::hotflags().fragdbg {
+        eprintln!("[fragdbg] perform-scan resolved create={:?} attach={:?}", r.0, r.1);
+    }
+    *vm.frag_perform_memo.borrow_mut() = Some(r.clone());
+    r
+}
+
+fn scan_frag_perform(vm: &Vm, frag: u32) -> (Option<String>, Option<String>) {
+    use ovelo_dex::decode_all;
+    // The triggering fragment's class chain: invoke targets on any of
+    // these owners are fragment-family methods even under full R8.
+    let mut chain: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut cur = class_of(vm, V::Ref(frag));
+    for _ in 0..16 {
+        if cur.is_empty() || cur == "Ljava/lang/Object;" {
+            break;
+        }
+        chain.insert(cur.clone());
+        cur = vm.super_desc(&cur).unwrap_or_default();
+    }
+    if chain.len() < 2 {
+        return (None, None);
+    }
+    let is_frag_target = |owner: &str| chain.contains(owner);
+    // Decode one method body and collect (owner, name, params, ret)
+    // of every invoke-virtual/direct target on the fragment chain.
+    fn frag_invokes(
+        dex: &ovelo_dex::DexFile,
+        code_off: u32,
+        is_frag: &dyn Fn(&str) -> bool,
+    ) -> Vec<(String, String, Vec<String>, String)> {
+        let mut out = Vec::new();
+        let Ok(Some(code)) = dex.code_item(code_off) else {
+            return out;
+        };
+        let Ok(insns) = decode_all(&code.insns) else {
+            return out;
+        };
+        for ins in &insns {
+            if ins.is_payload() {
+                continue;
+            }
+            if !ins.name.starts_with("invoke-virtual") && !ins.name.starts_with("invoke-direct") {
+                continue;
+            }
+            let Some(ix) = ins.idx else { continue };
+            let Ok(mid) = dex.method(ix) else { continue };
+            let owner = dex.type_descriptor(mid.class_idx as u32).unwrap_or_default();
+            if !is_frag(&owner) {
+                continue;
+            }
+            let name = dex.string(mid.name_idx).unwrap_or_default();
+            let (params, ret) = dex
+                .proto(mid.proto_idx as u32)
+                .map(|p| {
+                    let ps: Vec<String> = dex
+                        .type_list(p.parameters_off)
+                        .unwrap_or_default()
+                        .iter()
+                        .map(|t| dex.type_descriptor(*t as u32).unwrap_or_default())
+                        .collect();
+                    let r = dex
+                        .type_descriptor(p.return_type_idx as u32)
+                        .unwrap_or_default();
+                    (ps, r)
+                })
+                .unwrap_or_default();
+            out.push((owner, name, params, ret));
+        }
+        out
+    }
+    for dex in vm.all_dexes() {
+        for cdef in dex.class_defs() {
+            let Ok(data) = dex.class_data(cdef) else {
+                continue;
+            };
+            let mut voidv_offs: Vec<u32> = Vec::new();
+            let mut has_cl = false;
+            let mut has_bundle_ret = false;
+            for m in data.virtual_methods.iter() {
+                let Ok(mid) = dex.method(m.method_idx) else {
+                    continue;
+                };
+                let Ok(proto) = dex.proto(mid.proto_idx as u32) else {
+                    continue;
+                };
+                let params: Vec<String> = dex
+                    .type_list(proto.parameters_off)
+                    .unwrap_or_default()
+                    .iter()
+                    .map(|t| dex.type_descriptor(*t as u32).unwrap_or_default())
+                    .collect();
+                let ret = dex
+                    .type_descriptor(proto.return_type_idx as u32)
+                    .unwrap_or_default();
+                if params.is_empty() && ret == "V" && m.code_off != 0 {
+                    voidv_offs.push(m.code_off);
+                }
+                if params.len() == 1 && params[0].ends_with("ClassLoader;") && ret == "V" {
+                    has_cl = true;
+                }
+                if params.is_empty() && ret == "Landroid/os/Bundle;" {
+                    has_bundle_ret = true;
+                }
+            }
+            if voidv_offs.len() < 5 || !has_cl || !has_bundle_ret {
+                continue;
+            }
+            // State-machine candidate confirmed — scan its ()V driver
+            // bodies for fragment-family invokes in declaration order.
+            let mut bundle_targets: Vec<(String, u32)> = Vec::new(); // (name, method idx n/a -> use 0)
+            let mut void_targets: Vec<String> = Vec::new();
+            for off in &voidv_offs {
+                for (_owner, name, params, ret) in frag_invokes(dex, *off, &is_frag_target) {
+                    if ret != "V" {
+                        continue;
+                    }
+                    if params.len() == 1 && params[0] == "Landroid/os/Bundle;" {
+                        if !bundle_targets.iter().any(|(n, _)| n == &name) {
+                            bundle_targets.push((name, 0));
+                        }
+                    } else if params.is_empty() && !void_targets.contains(&name) {
+                        void_targets.push(name);
+                    }
+                }
+            }
+            if bundle_targets.is_empty() {
+                continue;
+            }
+            // Disambiguate: the dispatcher (performCreate) invokes
+            // another (Bundle)V fragment method inside its own body;
+            // a raw onCreate does not. Find each candidate's defining
+            // body on the fragment chain and test it.
+            let mut create: Option<String> = None;
+            if bundle_targets.len() == 1 {
+                create = Some(bundle_targets[0].0.clone());
+            } else {
+                for (cand, _) in &bundle_targets {
+                    let mut dispatches = false;
+                    'outer: for dex2 in vm.all_dexes() {
+                        for cdef2 in dex2.class_defs() {
+                            let owner2 =
+                                dex2.type_descriptor(cdef2.class_idx).unwrap_or_default();
+                            if !chain.contains(&owner2) {
+                                continue;
+                            }
+                            let Ok(data2) = dex2.class_data(cdef2) else {
+                                continue;
+                            };
+                            for m in data2
+                                .virtual_methods
+                                .iter()
+                                .chain(data2.direct_methods.iter())
+                            {
+                                let Ok(mid) = dex2.method(m.method_idx) else {
+                                    continue;
+                                };
+                                if dex2.string(mid.name_idx).unwrap_or_default() != *cand {
+                                    continue;
+                                }
+                                let Ok(proto) = dex2.proto(mid.proto_idx as u32) else {
+                                    continue;
+                                };
+                                let ps: Vec<String> = dex2
+                                    .type_list(proto.parameters_off)
+                                    .unwrap_or_default()
+                                    .iter()
+                                    .map(|t| {
+                                        dex2.type_descriptor(*t as u32).unwrap_or_default()
+                                    })
+                                    .collect();
+                                if ps.len() != 1 || ps[0] != "Landroid/os/Bundle;" {
+                                    continue;
+                                }
+                                for (_o, _n, p2, r2) in
+                                    frag_invokes(dex2, m.code_off, &is_frag_target)
+                                {
+                                    if r2 == "V"
+                                        && p2.len() == 1
+                                        && p2[0] == "Landroid/os/Bundle;"
+                                    {
+                                        dispatches = true;
+                                        break 'outer;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if dispatches {
+                        create = Some(cand.clone());
+                        break;
+                    }
+                }
+                if create.is_none() {
+                    create = Some(bundle_targets[0].0.clone());
+                }
+            }
+            return (create, void_targets.first().cloned());
+        }
+    }
+    (None, None)
+}
+
 fn drive_fragment_lifecycle(vm: &mut Vm, frag: u32, ctx: V, include_create: bool) {
     let fdesc = "Landroidx/fragment/app/Fragment;";
     let mut semantic_container: u32 = 0;
@@ -20823,12 +21049,18 @@ fn drive_fragment_lifecycle(vm: &mut Vm, frag: u32, ctx: V, include_create: bool
         } else {
             Ok(None)
         };
+        // cont.10549z49: resolve the perform-create method through the
+        // state-machine bytecode scan (see scan_frag_perform) — the
+        // literal name is a silent no-op on R8-renamed androidx, which
+        // is exactly the inversion the white whale documented.
+        let scanned = resolve_frag_perform(vm, frag);
+        let create_name = scanned.0.as_deref().unwrap_or("performCreate");
         let rc = if fstate < 1 {
-            vm.call_virtual(frag, "performCreate", &[V::Ref(0)])
+            vm.call_virtual(frag, create_name, &[V::Ref(0)])
         } else {
             Ok(None)
         };
-        if fstate < 1 && !chain_has_virtual_named(vm, &cd, "performCreate") {
+        if fstate < 1 && !chain_has_virtual_named(vm, &cd, create_name) {
             let _ = call_virtual_or_sig(
                 vm,
                 frag,
