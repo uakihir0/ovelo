@@ -989,6 +989,19 @@ fn text_pull_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<O
             Some(Some(value.map(|v| jdynstr(vm, &v)).unwrap_or(V::Ref(0))))
         }
         "getAttributeValue" => {
+            if std::env::var("OVELO_ATTRDBG").is_ok() && args.len() >= 3 {
+                let want = args.get(2).and_then(|a| sv(vm, *a)).unwrap_or_default();
+                if matches!(want.as_str(), "lines" | "maxLines" | "minLines" | "singleLine") {
+                    let info = text_cur(vm, h).map(|e| match e {
+                        TextXmlEvent::Start(el) => {
+                            let names: Vec<String> = el.attrs.iter().map(|a| format!("{}={}", a.name, a.value)).collect();
+                            format!("el={} attrs={:?}", el.name, names)
+                        }
+                        _ => "nonstart".to_string(),
+                    }).unwrap_or_else(|| "nocur".into());
+                    eprintln!("[attrdbg-pull] q={want} {info}");
+                }
+            }
             // defect #226: negative index throws (kxml2 contract) — the
             // check must hoist above the closure for the error channel.
             if args.len() < 3 {
@@ -3760,6 +3773,18 @@ pub(crate) fn pull_call(
             Some(Some(t.map(|t| jstr(vm, &t)).unwrap_or(V::Ref(0))))
         }
         "getAttributeValue" => {
+            if std::env::var("OVELO_ATTRDBG").is_ok() {
+                let want = args.get(2).and_then(|a| sv(vm, *a)).unwrap_or_default();
+                if matches!(want.as_str(), "lines" | "maxLines" | "minLines" | "singleLine") {
+                    let info = cur(vm, h).map(|(els, e)| {
+                        cur_el(&els, e).map(|el| {
+                            let names: Vec<String> = el.attrs.iter().map(|a| a.name.clone()).collect();
+                            format!("el={} attrs={:?}", el.name, names)
+                        }).unwrap_or_else(|| "noel".into())
+                    }).unwrap_or_else(|| "nocur".into());
+                    eprintln!("[attrdbg] q={want} {info}");
+                }
+            }
             // Two shapes: (int) and (ns, name).
             let t = cur(vm, h).and_then(|(els, e)| {
                 cur_el(&els, e).and_then(|el| match args.get(1).copied() {

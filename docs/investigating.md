@@ -81005,3 +81005,29 @@ dying dex-side, would explain why setBackground never fires for the
 sheet container even though the material lib should mint a
 MaterialShapeDrawable), and kotlin-reflect ClassNotFoundException —
 all parked with evidence in /tmp throw probes.
+
+## cont.10548y — material Chip ctor throw: hollow AttributeSet boolean default
+
+apk.editor's bottom-sheet chips died in their constructor with
+"Chip does not support multi-line text". Evidence chain: the material
+validation `!getAttributeBooleanValue(ANDROID_NS, "singleLine", true)`
+threw because ovelo's generic AttributeSet catch-all hardcoded false
+for every boolean read, ignoring the caller-passed default (AOSP
+returns the default when the attribute is absent). TRACE_CALL evidence:
+query (ns, "singleLine", I32(1)) -> Some(I32(0)). Fixed the catch-all
+to honor the default; chip constructors now complete (throws 43->0 in
+the boot window). Tests 82/82 xml, 13/13 dialog.
+EXPOSED STRUCTURAL GAP (next lane): the AttributeSet object handed to
+inflated view constructors is hollow — it is a plain host object of
+class Landroid/util/AttributeSet; with no backing binary-xml attrs, so
+EVERY custom-view attr read (chipIconVisible, closeIconVisible,
+textAppearance, …) falls to the catch-all defaults. Chips now construct
+but render with close icons / wrong style because their real XML attrs
+are invisible. Wiring the inflation-time binary xml attrs into the
+constructor's AttributeSet is the correct structural fix — potentially
+the widest cross-cutting fidelity lane yet, since EVERY custom view in
+EVERY app reads its XML attributes through this object. Also note:
+validateAttributes' getAttributeValue queries for
+background/drawableLeft etc correctly return null today (they'd hit
+only when present), and the methdump example resolves const-string
+operands to garbage names — do not trust its string output.

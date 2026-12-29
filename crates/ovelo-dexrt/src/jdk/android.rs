@@ -30110,6 +30110,17 @@ fn graphics_call(
                 {
                     return xml::pull_call(vm, class, name, "()V", args);
                 }
+                if std::env::var("OVELO_ATTRDBG").is_ok() && name == "getAttributeValue" {
+                    let want = args.get(2).and_then(|a| sv(vm, *a)).unwrap_or_default();
+                    if matches!(want.as_str(), "lines" | "maxLines" | "minLines") {
+                        let st = match vm.heap.get(*h) {
+                            Some(Obj::Host { state, .. }) => format!("host:{:?}", std::mem::discriminant(state)),
+                            Some(_) => "dexobj".to_string(),
+                            None => "none".to_string(),
+                        };
+                        eprintln!("[attrdbg-catchall] q={want} recv={st} h{h}");
+                    }
+                }
             }
             if name.contains("Count")
                 || name.contains("Resource")
@@ -30119,7 +30130,12 @@ fn graphics_call(
             {
                 Some(Some(args.last().copied().unwrap_or(V::I32(0))))
             } else if name == "getAttributeBooleanValue" {
-                Some(Some(V::I32(0)))
+                // AOSP: a missing attribute yields the caller's default,
+                // not false — material Chip validation reads
+                // `singleLine` with default true and throws
+                // "does not support multi-line text" when the answer
+                // comes back false (cont.10548y).
+                Some(Some(args.last().copied().unwrap_or(V::I32(0))))
             } else {
                 Some(Some(V::Ref(0)))
             }
