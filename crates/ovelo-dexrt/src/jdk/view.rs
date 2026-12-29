@@ -1341,14 +1341,91 @@ fn bg_image_debug_present(vm: &Vm, h: u32) -> bool {
 }
 
 pub(crate) fn attr_find(vm: &Vm, h: u32, name: &str) -> Option<V> {
-    for (k, v) in attr_map(vm, h)? {
+    let map = attr_map(vm, h)?;
+    for (k, v) in map {
         if let V::Ref(kh) = k {
             if vm.heap.str_val(*kh) == Some(name) {
                 return Some(*v);
             }
         }
     }
-    None
+    // AOSP attribute layering: after the element's direct attributes,
+    // the XML `style=` reference applies before any defStyle/theme
+    // fallback. Host-side readers (LinearLayout orientation, layout
+    // params, gravity…) used to see only the direct map, so apps that
+    // carry their view configuration in styles — zedler's
+    // `Widget.Doodle.LinearLayout.ListItem.*` sets orientation=vertical
+    // with no direct attributes at all — fell through to framework
+    // defaults and horizontal-stacked every two-line row.
+    let mut style_id = None;
+    for (k, v) in map {
+        if let V::Ref(kh) = k {
+            if vm.heap.str_val(*kh) == Some("style") {
+                if let V::I32(id) = v {
+                    if *id != 0 {
+                        style_id = Some(*id as u32);
+                    }
+                }
+            }
+        }
+    }
+    let style_id = style_id?;
+    let res = vm.apk_res.as_ref()?;
+    let attr_id = res
+        .attr_id_named(name)
+        .or_else(|| crate::res_attrs::framework_attr_id(name))?;
+    let ev = res.style_item(style_id, attr_id)?;
+    // String values need heap allocation, unavailable under &Vm — they
+    // fall through as absent (view configuration attrs are virtually
+    // never strings; text-in-style is the rare exception).
+    if ev.data_type == 0x03 {
+        return None;
+    }
+    // `?attr/x` indirections need the theme chain, which this host-side
+    // reader has no context for — absent is the pre-existing behavior
+    // and beats surfacing the attr id as a garbage color/size.
+    if ev.data_type == 0x02 {
+        return None;
+    }
+    // `@dimen/x` references must not surface as raw res ids: elevation
+    // and sizing readers treat the value as pixels, and a res id is a
+    // number in the hundreds of millions (capacity-overflow crash in
+    // the elevation-shadow rasterizer, cont.10549x). Dimens chain —
+    // m3_comp_*_elevation is a reference to a reference — so walk the
+    // chain to its numeric terminal. Non-numeric terminals (color
+    // selectors, drawables) keep the raw reference id, matching the
+    // direct-attribute contract those callers already handle.
+    if ev.data_type == 0x01 {
+        let mut cur = ev.data;
+        for _ in 0..6 {
+            let Some(target) = res.entry_value(cur) else { break };
+            match target.data_type {
+                0x04 => return Some(V::F32(f32::from_bits(target.data))),
+                0x05 | 0x06 => return Some(V::F32(crate::res::typed_px(target))),
+                0x10..=0x1f => return Some(V::I32(target.data as i32)),
+                0x01 if target.data != 0 && target.data != cur => {
+                    cur = target.data;
+                }
+                _ => break,
+            }
+        }
+    }
+    let out = match ev.data_type {
+        0x04 => V::F32(f32::from_bits(ev.data)),
+        0x05 | 0x06 => V::F32(crate::res::typed_px(ev)),
+        _ => V::I32(ev.data as i32),
+    };
+    if std::env::var("OVELO_STYLEDBG").is_ok() {
+        let big = match out {
+            V::I32(i) => i.unsigned_abs() > 10000,
+            V::F32(f) => f.abs() > 10000.0,
+            _ => false,
+        };
+        if big {
+            eprintln!("[styledbg] h{h} {name} style={style_id:#x} attr={attr_id:#x} dt={:#x} data={:#x} -> {out:?}", ev.data_type, ev.data);
+        }
+    }
+    Some(out)
 }
 
 fn push_theme_once(out: &mut Vec<u32>, theme: u32) {
@@ -14770,6 +14847,9 @@ pub(crate) fn call(
                                 "startToStart", "startToEnd", "endToStart", "endToEnd",
                                 "topToTop", "topToBottom", "bottomToTop", "bottomToBottom",
                                 "leftToLeft", "leftToRight", "rightToLeft", "rightToRight",
+                                "resolvedLeftToLeft", "resolvedLeftToRight",
+                                "resolvedRightToLeft", "resolvedRightToRight",
+                                "mWidth", "mHeight",
                             ] {
                                 if let Some(v) = lp_field(vm, lp, f) {
                                     if let V::I32(i) = v {

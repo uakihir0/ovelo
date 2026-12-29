@@ -81536,3 +81536,41 @@ constraint-laid-out children) on doodle settings rows:
   resolution split). NEXT: trace a single textview's lp object
   identity across construction → edge writes → setLayoutParams →
   layout (object-identity probe, same family as the fragment lane).
+
+## cont.10549x — row concatenation ROOTED: style attribute layer missing from host attr resolution
+
+The "constraint row concatenation" framing was wrong — ground truth
+from the open-source layout XML (doodle is GPL on GitHub): the rows
+are plain LinearLayouts, and the title/subtitle pair sits inside an
+inner LinearLayout whose ONLY vertical-ness comes from
+`Widget.Doodle.LinearLayout.ListItem.TextBox` — a style resource
+carrying `android:orientation=vertical`. The elements themselves
+carry no direct attributes. ovelo's host-side `attr_find` read only
+the element's direct attribute map, so the style layer never applied:
+orientation defaulted to horizontal and every two-line row in every
+zedler-style app rendered concatenated on one line.
+
+Fix: attr_find now implements the AOSP layering step — after direct
+attributes miss, the element's `style=` reference is resolved through
+the arsc style chain (parents walked by the existing style_item
+machinery) for the attribute, mapping names through the app arsc or
+the generated framework attr table. Values convert exactly like
+direct attrs, with three careful rules:
+- reference chains to numeric terminals (dimens chain through multiple
+  hops — m3_comp_*_elevation is a reference to a reference) resolve to
+  real numbers; non-numeric terminals keep the raw reference id,
+  matching the direct-attribute contract;
+- `?attr/` indirections return absent (no theme context in this lane;
+  the pre-change behavior — surfacing the attr id as a garbage color
+  would be worse);
+- string values return absent (heap allocation unavailable under &Vm).
+
+CRASH LESSON: the first version returned raw reference ids for dimen
+references; elevation readers treat values as pixels and a res id is
+hundreds of millions — the elevation-shadow rasterizer died of
+capacity overflow. Empirical styledbg capture pinned the exact attrs
+in minutes. The probe-driven loop again beats static analysis.
+
+Visual result: doodle settings rows now stack title-over-subtitle
+correctly. Text appearances (?attr indirection) still pending, so
+title/description sizes don't differentiate yet — honest remainder.

@@ -10,7 +10,7 @@ fn main() {
         if !e.name.starts_with("classes") || !e.name.ends_with(".dex") { continue; }
         let buf = read_entry(&bytes, e).unwrap();
         let dex = match DexFile::parse(buf) { Ok(d) => d, Err(_) => continue };
-        for i in 0..dex.string_ids_len() as u32 {
+        for i in 0..dex.strings_len() as u32 {
             if let Ok(s) = dex.string(i) {
                 if s.contains(&needle) {
                     println!("{s}");

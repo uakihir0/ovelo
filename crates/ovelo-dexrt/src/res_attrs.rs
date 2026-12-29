@@ -1580,6 +1580,16 @@ static FRAMEWORK_ATTRS: &[(u32, &str)] = &[
 ];
 
 /// Framework attr id -> entry name (None for non-attr or unknown ids).
+/// Reverse lookup: local attr name → framework (`android:`) attr id.
+/// Linear scan over ~1600 entries; callers hit this only on attribute
+/// misses, never in a hot loop.
+pub(crate) fn framework_attr_id(name: &str) -> Option<u32> {
+    FRAMEWORK_ATTRS
+        .iter()
+        .find(|(_, n)| *n == name)
+        .map(|(id, _)| *id)
+}
+
 pub(crate) fn framework_attr_name(id: u32) -> Option<&'static str> {
     if (id >> 24) != 0x01 || ((id >> 16) & 0xff) != 0x01 {
         return None;
