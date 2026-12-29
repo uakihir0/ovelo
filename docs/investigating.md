@@ -82695,3 +82695,23 @@ labels — the measure lane again); track titles render as raw
 URI-encoded segments (ee%2Ffiles%2Frecordings%2...) instead of media
 metadata; album art is placeholder. Interaction is verified but the
 overlap must resolve before counting per the fidelity directive.
+
+## cont.10549z52 — the input-no-op lane is the Capacitor WebView family
+
+The recurring "tapview/coordinate taps land but the app never responds"
+family (leradar, radioscout, chompass, pulsemusic candidates) is NOT a
+compose gesture lane: viewdumps of leradar and radioscout both show the
+entire content as a single `com/getcapacitor/CapacitorWebView` —
+hybrid web apps whose UI lives entirely in the host WKWebView overlay
+(AGENTS.md webview-compositing note). Scripted input dispatches into the
+dex view tree, which is one empty shell view — web content never sees
+the events. Verification path under investigation: host clicks DO reach
+the overlay (search bar focus ring + cursor appeared in radioscout after
+cliclick/click.py clicks), but there is a systematic vertical hit offset
+of roughly 50-60px (a click aimed at capture-y 309 focused the search
+bar at capture-y ~250) — the overlay's hit geometry disagrees with its
+rendered position, or screen-coordinate mapping loses the titlebar/
+backing-scale factor twice. Until resolved, WebView-family apps render
+richly but cannot be interaction-verified through either input path.
+Candidate apps affected: most of the remaining crypto/media3 uncounted
+set that show rich renders with total input silence.
