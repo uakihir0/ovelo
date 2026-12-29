@@ -14641,6 +14641,26 @@ pub(crate) fn call(
             pseudo_set(vm, this, P_MEAS_W, V::I32(fw));
             pseudo_set(vm, this, P_MEAS_H, V::I32(fh));
             pseudo_set(vm, this, P_MEAS_REAL, V::I32(1));
+            // AOSP stores the measured dims in the mMeasuredWidth/
+            // mMeasuredHeight instance fields — that IS the storage, the
+            // getter is a one-line read. R8 full mode inlines that getter
+            // into androidx callers (ConstraintLayout's solver handoff),
+            // turning it into a direct field read that never touches the
+            // host interception (cont.10547s). Mirror the values into the
+            // real dex instance fields so inlined reads are correct —
+            // exact AOSP single-storage semantics, not an approximation.
+            let hier = vm.ancestor_set_of(&class_of(vm, V::Ref(this)));
+            for (fname, val) in [("mMeasuredWidth", fw), ("mMeasuredHeight", fh)] {
+                let keys: Vec<GIdx> = vm
+                    .field_keys_named(fname, "I")
+                    .iter()
+                    .filter(|pair| hier.contains(pair.0.as_str()) || pair.0 == "Landroid/view/View;")
+                    .map(|(_, g)| *g)
+                    .collect();
+                for g in keys.iter() {
+                    vm.write_instance_field(this, *g, V::I32(val));
+                }
+            }
             Some(None)
         }
         "layout" => {
