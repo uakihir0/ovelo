@@ -80921,3 +80921,17 @@ framework should supply, enumerate how the APP obtains it from its own
 constant pool before instrumenting the runtime's write lane — two probe
 rounds were spent proving the write lane sound when the read lane was
 an entirely different API.
+
+## cont.10548u — apk.editor sort-sheet-at-boot: partial evidence chain (open)
+
+The boot-time sort sheet is two real BottomSheetDialogs: Dialog.show()
+fires inside Lth;.<init>(Lj60;Ls6;)V — an obfuscated dialog class whose
+constructor shows itself — invoked twice from the SAME callsite
+Lj60;.T()+0006 with the SAME j60 instance (h1717) and the MainActivity
+as listener. Open questions: whether j60.T() is invoked twice externally
+(double observer/listener registration family?) or loops internally, and
+why it fires at boot at all. TRACE_CALL on j60;.T( produced no hits
+(likely AOT-lane coverage gap — the callee filter only instruments the
+interpreter invoke path). Parked as app-specific cosmetic; the
+double-fire-on-same-instance pattern is filed as a possible systemic
+double-registration signal to revisit with an AOT-aware call tracer.
