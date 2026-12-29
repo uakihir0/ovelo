@@ -5563,6 +5563,13 @@ pub nav_bar_color: Option<u32>,
     pub pending_activity_caller: Option<(u32, i32)>,
     /// Child activity handle → caller activity and request code.
     pub activity_callers: HashMap<u32, (u32, i32)>,
+    /// Furthest lifecycle callback the host driver has dispatched for
+    /// each activity (1=onCreate 2=onStart 3=onResume). Scan-driven
+    /// lifecycle-registry events must never run ahead of this marker:
+    /// firing ON_CREATE before the dex onCreate body runs breaks the
+    /// androidx initialization-stage invariant (Recreator requires
+    /// INITIALIZED) and with it the whole savedstate restore chain.
+    pub activity_stage: HashMap<u32, i32>,
     /// Theme resource selected while each activity is foregrounded.
     pub activity_themes: HashMap<u32, u32>,
     /// Full cumulative style stack selected while each activity is
@@ -6385,6 +6392,7 @@ impl Vm {
             str_hash_memo: std::cell::RefCell::new(HashMap::new()),
             provider_authorities: HashMap::new(),
             activity_menu_created: hashbrown::HashSet::new(),
+            activity_stage: HashMap::new(),
             pending_runnables: std::collections::VecDeque::new(),
             pending_recreate: Vec::new(),
             pending_frag_tx: Vec::new(),

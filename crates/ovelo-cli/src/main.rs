@@ -1977,6 +1977,12 @@ fn run_activity_cbs(vm: &mut ovelo_dexrt::Vm, this: u32, callbacks: &[String]) {
             .call_virtual(this, cb, first_args)
             .inspect_err(|e| println!("callback {cb} crashed: {e}"));
         if cb == "onCreate" {
+            // cont.10549r NEGATIVE RESULT: draining the main queue in
+            // this gap (theory: fragment transactions should execute
+            // before the registry leaves INITIALIZED) RAISED the
+            // doodle Restarter throw count 20→27 — more attaches were
+            // attempted but the invariant failed identically. The
+            // initialization-stage failure is not transaction timing.
             // cont.10545g experiment: real Android dispatches ON_CREATE
             // through ReportFragment after onCreate returns — firing it
             // pre-onCreate hits the enableSavedStateHandles observer's
@@ -2083,6 +2089,18 @@ fn dispatch_alc(vm: &mut ovelo_dexrt::Vm, this: u32, stage: &str) {
         format!("onActivity{stem}"),
         format!("onActivityPost{stem}"),
     ];
+    let ord = match stage {
+        "onCreate" => 1,
+        "onStart" => 2,
+        "onResume" => 3,
+        _ => 0,
+    };
+    if ord > 0 {
+        let e = vm.activity_stage.entry(this).or_insert(0);
+        if ord > *e {
+            *e = ord;
+        }
+    }
     let callbacks = vm.activity_callbacks();
     if std::env::var_os("OVELO_FRAGDBG").is_some() {
         eprintln!(

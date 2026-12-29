@@ -19582,9 +19582,11 @@ fn inflate_static_fragment(
         // handleLifecycleEvent calls — drive the registry directly too.
         // send_lifecycle_events is flap-guarded and ordinal-ascending, so
         // this is a no-op when the perform* path already advanced it.
-        if let Some(V::Ref(registry)) = vm.get_object_field(frag, fdesc, "mLifecycleRegistry") {
-            if registry != 0 {
-                send_lifecycle_events(vm, registry, frag);
+        if !crate::dbg_flag("OVELO_NO_FRAGREG_FIRE") {
+            if let Some(V::Ref(registry)) = vm.get_object_field(frag, fdesc, "mLifecycleRegistry") {
+                if registry != 0 {
+                    send_lifecycle_events(vm, registry, frag, -1);
+                }
             }
         }
         advance_fragment_view_lifecycle(vm, frag);
@@ -19627,7 +19629,7 @@ fn advance_activity_lifecycle(vm: &mut Vm, activity: u32) {
         if let Some(V::Ref(registry)) = vm.get_object_field(activity, owner, "mLifecycleRegistry")
         {
             if registry != 0 {
-                send_lifecycle_events(vm, registry, activity);
+                send_lifecycle_events(vm, registry, activity, vm.activity_stage.get(&activity).copied().unwrap_or(0));
                 return;
             }
         }
@@ -19660,7 +19662,7 @@ fn advance_activity_lifecycle(vm: &mut Vm, activity: u32) {
                     }
                     eprintln!("[fragdbg]   registry refs: {}", inv.join(" "));
                 }
-                send_lifecycle_events(vm, registry, activity);
+                send_lifecycle_events(vm, registry, activity, vm.activity_stage.get(&activity).copied().unwrap_or(0));
                 return;
             }
         }
@@ -19685,7 +19687,7 @@ fn advance_activity_lifecycle(vm: &mut Vm, activity: u32) {
                 if crate::hotflags().fragdbg {
                     eprintln!("[fragdbg] class-scan registry hit h{r} on activity h{activity}");
                 }
-                send_lifecycle_events(vm, r, activity);
+                send_lifecycle_events(vm, r, activity, vm.activity_stage.get(&activity).copied().unwrap_or(0));
                 return;
             }
             scan.push((r, depth + 1));
@@ -20635,7 +20637,7 @@ fn advance_fragment_view_lifecycle(vm: &mut Vm, frag: u32) {
     if let Some(V::Ref(fragment_registry)) = vm.get_object_field(frag, fdesc, "mLifecycleRegistry")
     {
         if fragment_registry != 0 {
-            send_lifecycle_events(vm, fragment_registry, frag);
+            send_lifecycle_events(vm, fragment_registry, frag, -1);
         }
     }
     let owner = ensure_fragment_view_owner(vm, frag);
@@ -20655,7 +20657,7 @@ fn advance_fragment_view_lifecycle(vm: &mut Vm, frag: u32) {
     if registry == 0 {
         return;
     }
-    send_lifecycle_events(vm, registry, frag);
+    send_lifecycle_events(vm, registry, frag, -1);
 }
 
 fn special_effect_object_field(vm: &Vm, h: u32, owner: &str, type_desc: &str, name: &str) -> u32 {
@@ -20930,7 +20932,7 @@ fn complete_special_effect_operations(vm: &mut Vm, controller: u32) {
     }
 }
 
-fn send_lifecycle_events(vm: &mut Vm, registry: u32, frag: u32) {
+fn send_lifecycle_events(vm: &mut Vm, registry: u32, frag: u32, driver_gate: i32) {
     let edesc = "Landroidx/lifecycle/Lifecycle$Event;";
     // Flap guard: re-delivering the full ON_CREATE/ON_START/ON_RESUME
     // sequence to an already-advanced registry drives the state DOWN
@@ -20943,7 +20945,7 @@ fn send_lifecycle_events(vm: &mut Vm, registry: u32, frag: u32) {
     let unreadable_guard = crate::jdk::pseudo_get(vm, registry, u32::MAX - 7064)
         .map(crate::jdk::i32v)
         == Some(1);
-    let cur_ord = vm
+    let mut cur_ord = vm
         .call_virtual(registry, "getCurrentState", &[])
         .ok()
         .flatten()
@@ -20956,14 +20958,74 @@ fn send_lifecycle_events(vm: &mut Vm, registry: u32, frag: u32) {
             _ => None,
         })
         .unwrap_or(-1);
+    if cur_ord == -1 {
+        // Modern lifecycle versions R8-inline getCurrentState away —
+        // the dex then reads the `state` field directly (verified in
+        // doodle: zero getCurrentState references). Do the same:
+        // identity-compare the field value against the canonical State
+        // enum constants. Without this the ordinal is unreadable and
+        // the flap guard collapses — every scan tick re-fires the full
+        // ON_CREATE..ON_RESUME sequence blind, scrambling lifecycle
+        // ordering and destroying the initialization-stage invariant
+        // the whole savedstate/fragment chain depends on (cont.10549r).
+        let sdesc = "Landroidx/lifecycle/LifecycleRegistry;";
+        if let Some(V::Ref(stateh)) = vm.get_object_field(registry, sdesc, "state") {
+            if stateh != 0 {
+                let edesc = "Landroidx/lifecycle/Lifecycle$State;";
+                for (nm, ord) in [
+                    ("DESTROYED", 0),
+                    ("INITIALIZED", 1),
+                    ("CREATED", 2),
+                    ("STARTED", 3),
+                    ("RESUMED", 4),
+                ] {
+                    if let Some(f) = vm.field_index_of(edesc, nm) {
+                        if let Some(V::Ref(cst)) = vm.sget_pub(f) {
+                            if cst == stateh {
+                                cur_ord = ord;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
     if crate::hotflags().fragdbg {
         eprintln!("[fragdbg] send_lifecycle_events registry h{registry} cur_ord={cur_ord}");
     }
     if cur_ord == -1 && unreadable_guard {
         return;
     }
-    for (event, target_ord) in [("ON_CREATE", 2), ("ON_START", 3), ("ON_RESUME", 4)] {
+    // Never run ahead of the host driver's lifecycle-callback
+    // progression for this activity: scan-fired events that precede the
+    // matching dex callback invert the androidx initialization-stage
+    // invariant — performAttach/Recreator requires the registry still
+    // INITIALIZED when onCreate's restore chain runs, and a scan tick
+    // that already pushed the registry to CREATED/STARTED breaks the
+    // whole savedstate pipeline plus fragment attach ordering (doodle
+    // evidence, cont.10549r). An activity with no driver record yet is
+    // pre-onCreate by definition: firing anything is premature.
+    let driver_stage = if driver_gate < 0 {
+        // Fragment-scoped registries: the host drive owns their cadence
+        // outright (performStart/performResume retries), no activity
+        // driver ordering applies.
+        i32::MAX
+    } else {
+        driver_gate
+    };
+    for (event, target_ord, need_stage) in [
+        ("ON_CREATE", 2, 1),
+        ("ON_START", 3, 2),
+        ("ON_RESUME", 4, 3),
+    ] {
         if cur_ord >= target_ord {
+            continue;
+        }
+        if driver_stage < need_stage {
+            if crate::hotflags().fragdbg {
+                eprintln!("[fragdbg] send_lifecycle_events {event} gated: driver_stage={driver_stage} < {need_stage}");
+            }
             continue;
         }
         let Some(field) = vm.field_index_of(edesc, event) else {
