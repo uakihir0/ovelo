@@ -124,6 +124,8 @@ pub(crate) const P_DRAW_CORNER: u32 = u32::MAX - 5497;
 /// Marker: fragment whose lifecycle the host already drove — the
 /// periodic dynamic-fragment scan must not re-fire it.
 const P_FRAG_HOST_DRIVEN: u32 = u32::MAX - 5014;
+const P_FM_PARENT_FRAG: u32 = u32::MAX - 5192;
+const P_FRAG_SCAN_MGR: u32 = u32::MAX - 5193;
 /// Fragment whose onViewCreated completed cleanly at least once —
 /// until then the scan re-fires the view-half callbacks (kp502 ordering).
 const P_FRAG_VIEW_READY: u32 = u32::MAX - 5015;
@@ -20288,6 +20290,7 @@ pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
             // its own added list — enqueue it regardless of this
             // fragment's own driven state, or nested navigation hosts
             // stay invisible.
+            pseudo_set(vm, frag, P_FRAG_SCAN_MGR, V::Ref(manager));
             if scanned_fragments.insert(frag) {
                 if let Some(cm) = vm
                     .get_object_field(frag, fdesc, "mChildFragmentManager")
@@ -20308,6 +20311,12 @@ pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
                         })
                     })
                 {
+                    // Child-manager fragments inflate into the PARENT
+                    // fragment's own view hierarchy — remember the
+                    // parentage so the drive can resolve the container
+                    // even when the fragment's mContainerId field is
+                    // obfuscated away (cont.10549z9).
+                    pseudo_set(vm, cm, P_FM_PARENT_FRAG, V::Ref(frag));
                     if !seen_managers.contains(&cm) {
                         pending_managers.push(cm);
                         if crate::hotflags().fragdbg {
@@ -20584,7 +20593,35 @@ fn call_virtual_or_sig(
 
 fn drive_fragment_lifecycle(vm: &mut Vm, frag: u32, ctx: V, include_create: bool) {
     let fdesc = "Landroidx/fragment/app/Fragment;";
-    let container = match vm.get_object_field(frag, fdesc, "mContainerId") {
+    let mut semantic_container: u32 = 0;
+    if let V::Ref(act) = ctx {
+        if let Some(root) = activity_content(vm, act) {
+            let int_vals: Vec<i32> = match vm.heap.get(frag) {
+                Some(Obj::Instance { fields, .. })
+                | Some(Obj::Host { fields, .. }) => fields
+                    .values()
+                    .filter_map(|v| match v {
+                        V::I32(i) if *i > 0 => Some(*i),
+                        _ => None,
+                    })
+                    .collect(),
+                _ => Vec::new(),
+            };
+            for v in int_vals {
+                if let Some(hit) = find_in_tree(vm, root, v) {
+                    semantic_container = hit;
+                    if crate::hotflags().fragdbg {
+                        eprintln!("[fragdbg] frag h{frag} semantic container-id {v:#x} -> h{hit}");
+                    }
+                    break;
+                }
+            }
+        }
+    }
+    let container = if semantic_container != 0 {
+        semantic_container
+    } else {
+    match vm.get_object_field(frag, fdesc, "mContainerId") {
         Some(v) => {
             let id = i32v(v);
             if id != 0 {
@@ -20600,11 +20637,33 @@ fn drive_fragment_lifecycle(vm: &mut Vm, frag: u32, ctx: V, include_create: bool
             }
         }
         _ => 0,
+    }
     };
     if let V::Ref(act) = ctx {
         wire_fragment_host(vm, frag, act);
     }
     let mut container = container;
+    if container == 0 {
+        if let Some(V::Ref(mgr)) = pseudo_get(vm, frag, P_FRAG_SCAN_MGR) {
+            if let Some(V::Ref(parent)) = pseudo_get(vm, mgr, P_FM_PARENT_FRAG) {
+                let pv = vm
+                    .get_object_field(parent, fdesc, "mView")
+                    .or_else(|| {
+                        vm.find_fields_by_type(fdesc, "Landroid/view/View;", false)
+                            .first()
+                            .and_then(|f| vm.get_object_field_gidx(parent, *f))
+                    });
+                if let Some(V::Ref(pvh)) = pv {
+                    if pvh != 0 {
+                        container = pvh;
+                        if crate::hotflags().fragdbg {
+                            eprintln!("[fragdbg] frag h{frag} parent-frag-view container -> h{pvh}");
+                        }
+                    }
+                }
+            }
+        }
+    }
     if container == 0 {
         if let V::Ref(act) = ctx {
             if let Some(root) = activity_content(vm, act) {

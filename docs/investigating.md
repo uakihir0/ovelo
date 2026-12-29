@@ -81746,3 +81746,20 @@ Post-fix verification on birthdaydroid: "enqueue child manager" fires,
 scan discovers ContactListFragment (state=-1 — dex never advanced it),
 host backstop drives its view. The scan's discovery layer for the entire
 androidx.navigation destination family is now unblocked.
+
+## cont.10549z9 — semantic container-id resolution defeats field obfuscation
+
+birthdaydroid's ContactListFragment drove with `container=0` forever:
+the `mContainerId` field read is name-keyed, and R8 renames the field
+away — same silent-miss family as the method lanes (cont.10549z3/z7),
+one level down at field granularity. No signature-shape fallback exists
+for fields, but the VALUE semantics pin it exactly: the container id is
+the fragment's int field that resolves to a live view in the activity
+tree. Scanning all positive int instance fields and testing each with
+find_in_tree identified `0x7f090137` — the exact `nav_host_fragment`
+ground-truth id — on the first probe (`container=0 -> h919`). Field-
+name independent, so R8-proof. Same pass records the scan manager per
+fragment (P_FRAG_SCAN_MGR) and the parent fragment per child manager
+(P_FM_PARENT_FRAG) so genuinely child-FM fragments resolve their
+container structurally from the parent's mView — AOSP: child fragments
+inflate inside the parent fragment's own view hierarchy.
