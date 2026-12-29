@@ -81790,3 +81790,32 @@ repeat negatives (AGENTS.md). Interaction positive: the What's-new
 bottom sheet DOES dismiss on a raw-coordinate tap at the logical frame
 center, and the underlying nav UI is fully populated (toolbar, Epoxy
 RecyclerView rows with real folder cards, FAB).
+
+## cont.10549z11 — noto wrong-start-destination: dialog destinations in nav graphs
+
+Ground-truth excavation of the noto bottom-anchor mystery resolved the
+framing entirely. The nav graph (`res/14.xml`) declares
+`startDestination=0x7f0a01ae` = **MainFragment** — a `<dialog>`
+destination (DialogFragmentNavigator territory) — while FolderFragment
+is a different destination (`0x7f0a014d`). ovelo navigated to
+FolderFragment at start instead, and FolderFragment's layout
+(`res/NY.xml` shape: root height wrap_content, style
+`BaseDialogFragment` carrying `layout_gravity=bottom`(0x50),
+layout_width=-1, layout_height=-2) bottom-anchors by design — it is a
+bottom-sheet-STYLE folder view. The phantom-gravity investigation thus
+inverts: gravity resolution was contract-CORRECT all along (the style
+genuinely carries it, and obtainStyledAttributes honors the style layer
+for lp constructors); the defect is upstream in destination selection.
+Open questions for the lane: (a) does ovelo's nav inflation implement
+`<dialog>` destinations at all — DialogFragmentNavigator drives a
+DialogFragment show, not a fragment-container transaction; (b) if
+implemented but failing, what throws. Also verified during excavation:
+TRACE_CALL on inflate (host-intercept recording) cleanly identifies
+WHICH layout each fragment inflates by res id — `LayoutInflater.inflate`
+args print the decimal id, convert with hex() and resolve the key via
+the arsc — a reusable diagnostic ( FolderFragment inflated 0x7f0d0038 =
+folder_fragment). lp-field/attr layering sanity: NY.xml direct values
+match the observed lp exactly (lpw=-1 lph=-2), so lp mining is
+consistent — no inversion defect there. Tooling added: examples/layid.rs
+(res id -> key), examples/resv.rs, examples/axml_dump.rs usage pattern,
+examples/arscstyles.rs now prints items.

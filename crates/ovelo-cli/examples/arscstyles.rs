@@ -19,6 +19,9 @@ fn main() {
                     }
                 } else if e.res_id == target {
                     println!("id=0x{:x} cfg={} parent=0x{:x} items={} key={}", e.res_id, e.config, e.parent, e.items.len(), e.key);
+                for (k, v) in &e.items {
+                    println!("  attr 0x{:x} = type 0x{:x} data 0x{:x}", k, v.data_type, v.data);
+                }
                 }
             }
         }

@@ -31434,9 +31434,11 @@ pub(crate) fn view_debug_dump(vm: &mut Vm) {
                 lp_field(vm, lp, "leftMargin").and_then(|f| lp_px(vm, f)).unwrap_or(0),
                 lp_field(vm, lp, "topMargin").and_then(|f| lp_px(vm, f)).unwrap_or(0),
                 format!(
-                    " lp={} grav={}",
+                    " lp={} grav={} lpw={} lph={}",
                     class_of(vm, V::Ref(lp)),
-                    lp_gravity_of(vm, lp)
+                    lp_gravity_of(vm, lp),
+                    lp_field(vm, lp, "width").and_then(|v| lp_px(vm, v)).unwrap_or(-2),
+                    lp_field(vm, lp, "height").and_then(|v| lp_px(vm, v)).unwrap_or(-2),
                 ),
             ),
             _ => (0, 0, String::new()),
