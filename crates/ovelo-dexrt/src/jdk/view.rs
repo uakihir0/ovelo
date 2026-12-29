@@ -14720,10 +14720,34 @@ pub(crate) fn call(
                             } else {
                                 lpinfo = " lp=none".to_string();
                             }
+                            // Name-blind raw field dump (cont.10547f):
+                            // obfuscated LP fields are invisible to
+                            // name-keyed lookup — dump every int field by
+                            // global index so anchor population state is
+                            // visible regardless of R8 renaming.
+                            let mut raw = String::new();
+                            if let Some(V::Ref(lp)) = pseudo_get(vm, ch, P_LP) {
+                                if let Some(Obj::Instance { fields, .. })
+                                | Some(Obj::Host { fields, .. }) = vm.heap.get(lp)
+                                {
+                                    let mut ivals: Vec<(u64, i32)> = fields
+                                        .iter()
+                                        .filter_map(|(k, v)| match v {
+                                            V::I32(i) => Some((*k, *i)),
+                                            _ => None,
+                                        })
+                                        .collect();
+                                    ivals.sort();
+                                    for (k, i) in ivals.iter().take(40) {
+                                        raw.push_str(&format!(" f{k}={i}"));
+                                    }
+                                }
+                            }
                             eprintln!(
-                                "[cldbg] h{ch} {} frame=({cl},{ct},{cr},{cb}) in h{this} iw={inner_w}{}",
+                                "[cldbg] h{ch} {} frame=({cl},{ct},{cr},{cb}) in h{this} iw={inner_w}{}{}",
                                 class_of(vm, V::Ref(ch)),
-                                lpinfo
+                                lpinfo,
+                                raw
                             );
                         }
                     }
