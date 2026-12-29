@@ -82208,3 +82208,17 @@ values. (5) Then fix the ownership gate per z24 consequence (1) and
 re-verify the re-drive churn collapses. Note the heap fields map is
 keyed by canonical/global field index — see how iget/ifield resolves
 them for exact key form.
+
+## cont.10549z28 — doodle regression FLAG (unverified, needs re-probe)
+
+Post-revert canary check: doodle booted to a landscape window with
+black bands and blank white middle (~15k png vs the ~75k rich baseline)
+— POSSIBLE regression from this window's runtime changes, but equally
+consistent with a cold-boot flake or mid-boot capture (single sample,
+landscape aspect is itself unusual). NOT yet attributed: the only
+runtime-behavioral change remaining in the tree this window is the
+small-ints scan probe (read-only) — the event train was already
+reverted before this capture. First action next window: repeat the
+doodle boot 3x and compare; if persistently blank, bisect against
+537ffe46e^; if flake, record and move on. Nothing else in the window
+touches draw paths.
