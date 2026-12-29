@@ -18244,6 +18244,28 @@ fn is_fragment_manager_class(vm: &Vm, desc: &str) -> bool {
 }
 
 /// Does class `desc` declare a virtual method `params -> ret`?
+/// Same as `has_virtual_sig` but walks the superclass chain — dex
+/// class_data lists only declared methods, and concrete impls
+/// routinely inherit the signature-bearing abstract method
+/// (androidx.fragment: impl `n` extends abstract `m` which declares
+/// findFragmentById; birthdaydroid child-mgr miss, cont.10549z).
+fn has_virtual_sig_inh(vm: &Vm, desc: &str, params: &[&str], ret: &str) -> bool {
+    let mut cur = desc.to_string();
+    for _ in 0..16 {
+        if cur.is_empty() || cur == "Ljava/lang/Object;" {
+            return false;
+        }
+        if has_virtual_sig(vm, &cur, params, ret) {
+            return true;
+        }
+        let Some(sup) = vm.super_desc(&cur) else {
+            return false;
+        };
+        cur = sup;
+    }
+    false
+}
+
 fn has_virtual_sig(vm: &Vm, desc: &str, params: &[&str], ret: &str) -> bool {
     let Some(ty) = vm.type_index_of(desc) else {
         return false;
@@ -18430,7 +18452,7 @@ fn attach_child_manager_shape(vm: &mut Vm, frag: u32, manager: u32, host: u32) {
         let family = rd == mdesc
             || vm.assignable_desc(&rd, &mdesc)
             || (!msup.is_empty() && vm.assignable_desc(&rd, &msup));
-        if family && has_virtual_sig(vm, &rd, &["I"], &fdesc) {
+        if family && has_virtual_sig_inh(vm, &rd, &["I"], &fdesc) {
             child = r;
             break;
         }

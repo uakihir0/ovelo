@@ -81627,3 +81627,27 @@ blank. Evidence chain:
   known-unrenamable `execPendingActions`-adjacent shapes. If `n` IS
   the manager but findFragmentById sits on an interface, match
   interface-declared signatures too.
+
+## cont.10549z2 — child-mgr fix landed: inherited-signature discovery
+
+Root cause confirmed via dex class-data dump: concrete FM impl `n`
+extends abstract `m` and inherits findFragmentById without overriding —
+`has_virtual_sig` inspected only declared virtuals. Fix:
+has_virtual_sig_inh walks the super chain. Result on birthdaydroid:
+child-mgr attachController fires Ok(true), the entire "No activity"
+cascade is gone, onInflate reads the navGraph attr, the (Bundle)V
+sigdrive completes, onCreateView returns a real view, onViewCreated
+runs Ok.
+
+REMAINING (honest): screen still blank — the nav controller never
+navigates to the start destination: zero fragment transactions after
+onViewCreated. NavInflater (obfuscated) shows zero methhits — the nav
+graph XML inflation lane is the next suspect. Multi-step lane; this
+app stays uncounted. THE FIX IS STILL VALUABLE: every androidx
+child-manager attach now survives R8 impl/abstract class splits — the
+same shape-bug family that previously required name-keyed luck.
+
+Navigation XML resource inflation is now THE structural suspect for
+the ~20%-of-corpus androidx.navigation family: NavInflater.inflate
+must parse res/navigation compiled XML — an ovelo resource lane that
+likely never ran (zero hits).
