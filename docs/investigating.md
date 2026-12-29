@@ -80540,3 +80540,9 @@ by structurally reading the dex helper's resource-id field at inflation.
 **Why 36 is not an approximation**: the draw side hardcodes 36 (20px ring/box + spacing). Unifying measure to the same constant makes the two host lanes consistent by construction. If the draw reservation ever becomes drawable-intrinsic, the measure must follow — the comment in view.rs says so.
 
 **Verification status**: BWTEST=44 experiment (cont.10546j) proved the mechanism; final capture with principled fix at /tmp/wusa_final.png confirms visually. passwdsafe sibling: improved but has separate chrome-duplication defects (different family). weatherusa remains 🟡 in counts (compressed forecast columns are a different lane).
+
+## cont.10546n — dialog-title overlap is LAYOUT, not measure (termuc probe)
+
+Decisive numbers (leafnum probe extended to all text leaves): termuc dialog title "Initialize Termux" measures lines=1 ts=20 → height 26px correct; body "To complete the configuration..." measures lines=5 ts=14 → 91px correct. Both measures are CORRECT, yet the capture shows them overlapping at the same y. The vertical LinearLayout (h1244) is not offsetting the ScrollView (h1237) below the title (h1245) — a layout-positioning defect in the container lane, not a measure/lane inconsistency. This is the termuc/qralarm/bikesharinghub/xwifi dialog-overlap family. Next lane: how the LinearLayout layout pass computes child y positions — measureChild margins vs layout offsets, or whether the layout pass runs at all for dex-inflated dialog content (children may all be sitting at their inflation-time default positions).
+
+Negative result recorded honestly: the 47-candidate obf-nav ripple re-sweep with the viewLifecycleOwner-fix binary yielded ZERO new counts — retrodrawing qcolors=823 was artifact noise on a blank render, k4android broken, flym blank. Passive harvesting is saturated across all pools; count growth now requires structural fixes only.
