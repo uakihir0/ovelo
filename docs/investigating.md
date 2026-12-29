@@ -81988,3 +81988,24 @@ dex-side wrapper or a context whose PM lookup returns something else;
 and whether a `(J)` proto variant needs the same arm. This is a
 cross-app pattern — every androidx.work app self-checks its services
 this way.
+
+## cont.10549z19 — getServiceInfo throw: narrowed to dispatch non-firing
+
+Verified: (1) the pm dispatch arm accepts `class.ends_with("PackageManager;")`
+so the abstract-class host object matches; (2) `pm_call` is name-keyed so
+proto overloading cannot miss; (3) neither `getServiceInfo`'s arm nor
+`meta_bundle`/`component_class_key` has any throw path; (4) the throw
+offset +0020 is exactly the `invoke-virtual getServiceInfo` insn in
+`d/j.o`; (5) the NNFE trace line lacks the `host throwable`/`guest
+throwable` qualifier other throws carry — different raise path. Since
+the interception provably cannot throw, the invoke-virtual must never
+REACH the interception: prime suspect is the invoke routing for
+host objects of abstract framework classes when the dex method
+resolution lands on the abstract declaration — the method-resolution
+layer may treat `PackageManager.getServiceInfo` as unimplemented BEFORE
+the host-object fallback is consulted, raising NNFE-shaped confusion —
+OR the receiver here is not the host object at all (a dex-side
+PackageManager subclass wrapper — e.g. context.getPackageManager()
+overridden in a dex ContextWrapper). Next probe: methdump `Ld/k;.f` and
+`Ld/f;.attachBaseContext` to see what receiver type feeds the call;
+instrument the invoke-resolution failure path with the receiver class.
