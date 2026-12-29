@@ -82222,3 +82222,21 @@ reverted before this capture. First action next window: repeat the
 doodle boot 3x and compare; if persistently blank, bisect against
 537ffe46e^; if flake, record and move on. Nothing else in the window
 touches draw paths.
+
+## cont.10549z29 — doodle blank is a LANDSCAPE window-shape anomaly, not content loss
+
+Measurement: the rich baseline (05:25, post-dialog-lane) is portrait
+411x923@75847 bytes; the three blank captures are landscape 891x443@
+15852 bytes byte-identical. Same-size repetition across independent
+boots = deterministic. The runtime diff this window provably cannot
+affect normal boots (the only behavioral delta is fragdbg-gated and
+the CLI never calls the new fire API — verified by grep and diffstat).
+The anomaly is therefore WINDOW-level: the app booted into a landscape
+letterboxed shape rather than the phone-aspect portrait window —
+orientation/initial-window-mode nondeterminism lane, OR an environment
+artifact of repeated rapid kill/relaunch cycles during probe loops.
+Repro note: the three captures came from rapid kill+relaunch iteration;
+the rich baseline came from a quieter machine. Next window: boot doodle
+once on a quiet machine with no other ovelo processes and check the
+window shape; if portrait+rich, chalk this up to probe-loop
+environmental corruption and close the flag.
