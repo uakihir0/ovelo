@@ -24658,8 +24658,9 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
             let lines = min_lines.map_or(lines, |m| lines.max(m));
             let lines = max_lines.map_or(lines, |m| lines.min(m));
             if crate::hotflags().measdbg && is_compound {
+                let vci = view_content_image(vm, this, false).map(|(w, h, _)| (w, h));
                 eprintln!(
-                    "[measdbg] leafnum h{this} text={:?} real_w={real_w} frame_w={frame_w} button_w={button_w} avail={avail} lines={lines} cw={} pad_w={pad_w} ts={ts}",
+                    "[measdbg] leafnum h{this} text={:?} real_w={real_w} frame_w={frame_w} button_w={button_w} avail={avail} lines={lines} cw={} pad_w={pad_w} ts={ts} vci={vci:?} intrinsic={intrinsic:?}",
                     &text_to_measure.chars().take(20).collect::<String>(),
                     frame_w + button_w
                 );

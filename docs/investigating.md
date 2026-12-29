@@ -80507,3 +80507,26 @@ to a framework widget type whose default style declares it — but that
 needs the style-resolution lane, not a constant. Measure/draw numeric
 mismatch (cont.10546j) remains the confirmed root mechanism: measure
 reserves flat 28, draw consumes real-icon+8.
+
+### cont.10546l — logical deduction: the wrap is dex-capture-side, not host-widget-side
+
+vci=None and intrinsic=None at measure time: the host mirror holds no
+image for the radios at all. Consequence by elimination: if the draw
+went through the host widget lane, compound_w would be 0 and text avail
+98 >= 70 — no wrap. The observed wrap therefore CANNOT originate in the
+host lane; it must arise in the dex capture lane, where dex TextView
+draw code computes the text area as frame minus the REAL button width
+the dex sees through its own (correctly-dispatched) drawable methods.
+The host leaf measure's flat 28 reserve is wrong-small against the
+dex-real button extent (~40 at this density for material radios), and
+the fix must make the measure reserve match what dex draw consumes.
+The obstacle chain, now fully mapped: (1) the drawable object lives in
+dex-helper fields, not host pseudos; (2) R8-renamed dex drawable classes
+defeat name-keyed getIntrinsicWidth dispatch; (3) the framework-shim
+fallback answers from empty pseudos/stale bounds. The correct resolution
+lane is the resource system: the button drawable originates from a
+style/attr resource reference whose XML-declared intrinsic extent is
+computable without any method dispatch (xml_intrinsic_size). What
+remains is connecting the view to its button drawable resource id —
+either through the widget-style lane (radioButtonStyle theme attr) or
+by structurally reading the dex helper's resource-id field at inflation.
