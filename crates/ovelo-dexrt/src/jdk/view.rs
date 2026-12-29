@@ -14708,7 +14708,11 @@ pub(crate) fn call(
                                 || cb - ct <= 0
                                 || cl >= inner_w
                                 || cr <= 0;
-                            if !degen {
+                            // Dump healthy children too when the env asks:
+                            // the degenerate/healthy anchor-value contrast
+                            // is the correlation oracle (cont.10547k).
+                            let dump_all = std::env::var("OVELO_CLDBG_ALL").is_ok();
+                            if !degen && !dump_all {
                                 continue;
                             }
                             let mut lpinfo = String::new();
