@@ -36486,6 +36486,9 @@ fn layout_dialog_buttons(vm: &mut Vm, root: u32, width: i32, height: i32) {
             // below any title. Keep that top instead of restarting the
             // message/custom view at zero and overlapping the title.
             let content_top = pint(vm, content, P_TOP).clamp(0, height);
+            if crate::hotflags().measdbg {
+                eprintln!("[measdbg] dlgbtn root h{root} content h{content} top_readback={} content_top={content_top} height={height} width={width}", pint(vm, content, P_TOP));
+            }
             let content_h = (height - 52 - content_top).max(0);
             let spec = 0x4000_0000i32 | content_h;
             let spec_w = 0x4000_0000i32 | width;
