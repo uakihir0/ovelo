@@ -81076,3 +81076,15 @@ is the next measurement; the boolean item interpretation lane
 the material drawable path are the suspects. Both are material-
 internals sublanes, distinct from the now-correct resolution chain.
 Also fixed in passing: getAttributeValue stringification guard warning.
+
+## cont.10549b — count integrity: CountAway duplicate collapsed
+
+Harvest entry 2037 ("CountAway", com.santiagorodriguez.countaway)
+duplicated entry 100 — the same app fully verified many windows ago.
+The duplicate slipped through because entry 100 carries no pkg= token
+and name-based dedup failed to fire. Corrected: duplicate removed, BG
+Chess Clock (nl.hansdezwart.bgclock — interactively verified chess
+clock: taps start/stop the countdown, correct 180° top-half rotation)
+takes number 2037. Net count unchanged at 2037 but now honest.
+Dedup hardening note: always cross-check harvest candidates against
+compat entries by NAME as well as pkg= before counting.
