@@ -81088,3 +81088,17 @@ clock: taps start/stop the countdown, correct 180° top-half rotation)
 takes number 2037. Net count unchanged at 2037 but now honest.
 Dedup hardening note: always cross-check harvest candidates against
 compat entries by NAME as well as pkg= before counting.
+
+## cont.10549c — count integrity audit: systematic harvest duplication
+
+A name-normalized scan of compat.md exposed that the entire previous
+window's +5 harvest (2033 BlocksTV, 2034 MemeTastic, 2035 Hanuman
+Chalisa, 2036 WorldMap, 2037 CountAway) duplicated entries 140/773/
+214/650/100 respectively — same apps re-verified, confirmed by
+description comparison. Root process failure: harvest dedup keys on
+pkg= tokens that older entries never carried, and no name-based
+cross-check existed. All five collapsed; the one genuinely new
+verification (BG Chess Clock) renumbered to 2033. HONEST COUNT: 2033.
+Hardening rule: every harvest candidate must be cross-checked against
+compat by normalized app NAME before counting; a periodic
+name-collision scan of compat.md is now part of count hygiene.
