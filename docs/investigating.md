@@ -82395,3 +82395,12 @@ dispatchAttach/dispatchStart ordering is fixed by AOSP contract, so
 the ordinal position of each invoke inside these methods identifies
 which lifecycle step it is. Also note vmethods A-G on z — if z is the
 FragmentManager itself these are its own dispatchEntry points.
+
+## cont.10549z37 — full suite validation for the ownership-gate change
+
+cargo test --release -p ovelo-dexrt after the semantic ownership gating:
+3759 passed / 1 failed — identical to the pre-window baseline; the one
+failure is the pre-existing environmental bare_amp
+real_feed_parses_to_eof (missing fixture), unrelated. Runtime validation
+set: noto byte-identical render, jtx full render, aisleron baseline,
+DailyBeat clean welcome. The change is safe to build on.
