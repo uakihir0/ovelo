@@ -82146,3 +82146,21 @@ declaration-order analysis within the obfuscated Fragment base or a
 write-trace on dex moveToState; (b) make the scan ownership gate use
 the semantic value; (c) re-examine whether the z15/z23 stall framing
 survives at all once state is read correctly.
+
+## cont.10549z25 — event-train NEGATIVE RESULT: reverted
+
+Firing ON_START/ON_RESUME structurally into the activity registry after
+their callbacks REGRESSED aisleron to a blank window (title+hamburger
+only, shopping-list content gone — reproduced twice, ruling out
+cold-boot flake). Mechanism inference: in apps where the dex chain
+already advances the lifecycle properly, the extra host fire either
+double-dispatches observers (lifecycle-scoped coroutines
+cancel/restart, FM state machinery re-enters) or hits the wrong
+structural-registry instance and corrupts it. Reverted in main.rs;
+ON_CREATE-only pre-drive restored to its prior behavior. The z23 cap
+theory is thereby weakened as a practical lane: even if correct, the
+cure is worse than the disease for working apps — any future event
+injection must be conditional on the dex NOT having advanced the state
+itself, detectable only after mState is read correctly (z24 follow-up
+a). fire_activity_lifecycle_event stays exported in dexrt (unused by
+the CLI) for future conditional use.
