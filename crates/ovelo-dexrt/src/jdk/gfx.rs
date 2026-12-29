@@ -6426,11 +6426,12 @@ fn node_tree_dump(vm: &mut Vm, node: u32, depth: usize, px: i64, py: i64) {
 /// view measured 0×0 (that is exactly the failure this debugs).
 pub(crate) fn dump_node_tree(vm: &mut Vm, view: u32) {
     if crate::hotflags().nodedump {
-        if let Some(V::Ref(root)) = vm.get_object_field(
+        let got = vm.get_object_field(
             view,
             "Landroidx/compose/ui/platform/AndroidComposeView;",
             "root",
-        ) {
+        );
+        if let Some(V::Ref(root)) = got {
             // The depth-0 tail of call_virtual_sig drains queued guest
             // callbacks — firing them mid-borrow of the UI bridge
             // panics. Mark the VM as already draining so the walk is
@@ -6439,6 +6440,12 @@ pub(crate) fn dump_node_tree(vm: &mut Vm, view: u32) {
             vm.draining = true;
             node_tree_dump(vm, root, 0, 0, 0);
             vm.draining = was;
+        } else {
+            // The silent-zero-output failure mode (cont.10549e): say
+            // whether the field read missed entirely or the root is
+            // simply not a ref yet, and what class the view actually is.
+            let cls = super::class_of(vm, V::Ref(view));
+            eprintln!("[nodedump] no root: view cls={cls:?} field={got:?}");
         }
     }
 }

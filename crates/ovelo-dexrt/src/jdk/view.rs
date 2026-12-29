@@ -546,6 +546,13 @@ const P_LP_ML: u32 = u32::MAX - 84;
 const P_LP_MT: u32 = u32::MAX - 85;
 const P_LP_MR: u32 = u32::MAX - 86;
 const P_LP_MB: u32 = u32::MAX - 87;
+/// FrameLayout.LayoutParams gravity — framework LP classes can lack
+/// dex field metadata (constructor-only usage), so the canonical
+/// fallback lives on a pseudo exactly like the margins above; without
+/// it programmatic gravity (constructor arg or copy-ctor) vanished and
+/// FrameLayout children piled at the origin (qralarm FAB/empty-view
+/// overlap family, cont.10549e).
+const P_LP_GRAVITY: u32 = u32::MAX - 88;
 const P_WIDTH_EXACT: u32 = u32::MAX - 811;
 const P_HEIGHT_EXACT: u32 = u32::MAX - 812;
 /// `LinearLayout.setOrientation` — 0=HORIZONTAL, 1=VERTICAL.
@@ -22798,6 +22805,7 @@ fn lp_field_t(vm: &Vm, lp: u32, name: &str, ty: &str) -> Option<V> {
                 ("topMargin", "I") => P_LP_MT,
                 ("rightMargin", "I") => P_LP_MR,
                 ("bottomMargin", "I") => P_LP_MB,
+                ("gravity", "I") => P_LP_GRAVITY,
                 _ => return None,
             };
             pseudo_get(vm, lp, key)
@@ -27256,6 +27264,7 @@ fn lp_ctor(vm: &mut Vm, class: &str, sig: &str, args: &[V]) {
             ("topMargin", "I") => pseudo_set(vm, this, P_LP_MT, v),
             ("rightMargin", "I") => pseudo_set(vm, this, P_LP_MR, v),
             ("bottomMargin", "I") => pseudo_set(vm, this, P_LP_MB, v),
+            ("gravity", "I") => pseudo_set(vm, this, P_LP_GRAVITY, v),
             _ => {}
         }
         for g in lp_keys(vm, &name, &ty) {
@@ -30852,12 +30861,17 @@ pub(crate) fn view_debug_dump(vm: &mut Vm) {
             Some(V::I32(id)) => format!(" id={id:#x}"),
             _ => String::new(),
         };
-        let (ml, mt) = match pseudo_get(vm, h, P_LP) {
+        let (ml, mt, lpinfo) = match pseudo_get(vm, h, P_LP) {
             Some(V::Ref(lp)) if lp != 0 => (
                 lp_field(vm, lp, "leftMargin").and_then(|f| lp_px(vm, f)).unwrap_or(0),
                 lp_field(vm, lp, "topMargin").and_then(|f| lp_px(vm, f)).unwrap_or(0),
+                format!(
+                    " lp={} grav={}",
+                    class_of(vm, V::Ref(lp)),
+                    lp_gravity_of(vm, lp)
+                ),
             ),
-            _ => (0, 0),
+            _ => (0, 0, String::new()),
         };
         let txv = match pseudo_get(vm, h, P_TRANSX) { Some(V::F32(f)) => f, Some(V::I32(i)) => i as f32, _ => 0.0 };
         let tyv = match pseudo_get(vm, h, P_TRANSY) { Some(V::F32(f)) => f, Some(V::I32(i)) => i as f32, _ => 0.0 };
@@ -30882,7 +30896,7 @@ pub(crate) fn view_debug_dump(vm: &mut Vm) {
             String::new()
         };
         eprintln!(
-            "[viewdump] {:pad$}h{h} {} frame={},{},{},{} vis={} nc={} int={} ml={ml} mt={mt} tx={txv} ty={tyv}{}{}{tsinfo} text={txt:?} cd={cd:?} hint={hint:?}",
+            "[viewdump] {:pad$}h{h} {} frame={},{},{},{} vis={} nc={} int={} ml={ml} mt={mt}{lpinfo} tx={txv} ty={tyv}{}{}{tsinfo} text={txt:?} cd={cd:?} hint={hint:?}",
             "",
             desc,
             pint(vm, h, P_LEFT),

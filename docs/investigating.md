@@ -81119,3 +81119,33 @@ window opens) — small logs are not boot failures. OVELO_NODEDUMP
 produces no output for qralarm because the AndroidComposeView `root`
 field read never resolves there; the probe lane itself is unverified
 for compose-1.9-era field layouts, not the app.
+
+## cont.10549e — FrameLayout.LayoutParams gravity: pseudo lane (qralarm overlap SOLVED)
+
+The qralarm overlap was NEVER compose — the app is programmatic
+classic views (9 views total: FrameLayout/LinearLayout/TextView; no
+layout XML in the apk at all). The nodedump probe redesign revealed
+zero AndroidComposeView instances in the bridge — misclassification
+corrected. Frame analysis via viewdump: the empty-state TextView sat at
+(35,0) overlapping the header and the "+" FAB at (0,0) — both direct
+FrameLayout children with layout_gravity semantics. lp class correctly
+FrameLayout$LayoutParams and margins synced fine, but grav read 0.
+
+Root cause: the host LayoutParams constructor lane applies width/
+height/weight/margins BOTH to instance fields AND to pseudo fallbacks
+(P_LP_ML..) — because framework LP classes can lack dex field metadata
+when the app never references the fields directly. Gravity had NO
+pseudo lane: constructor-arg gravity ((III) sig) and copy-ctor gravity
+landed nowhere. Margins survived only because of their pseudo lane.
+
+Fix: P_LP_GRAVITY pseudo — written in the ctor application loop, read
+as fallback in lp_field_t. Verified: FAB grav=0x800055 frame
+(329,807,389,867) bottom-right; empty view grav=17 centered at
+(35,425). qralarm renders correctly (Alarms title clean, empty-state
+centered, FAB bottom-right). Honest residue: FAB renders as bare "+"
+text — its circular background drawable missing (separate lane).
+Tests: layout 35/35, gravity 10/10, lp_ 4/4.
+
+LESSON: the viewdump lp= extension (lp class + gravity per view) is
+what made this decisive — printing the mechanism value next to the
+frame beats theorizing. AGENTS-worthy.
