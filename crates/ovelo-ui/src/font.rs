@@ -887,6 +887,18 @@ impl FontSet {
             .unwrap_or((size_px * 0.9, size_px * 0.25))
     }
 
+    /// Primary-face line metrics (ascent positive upward, descent
+    /// positive downward) at `size_px` — what `Paint.getFontMetrics`
+    /// must report so text layout reserves the same vertical space the
+    /// rasterizer actually occupies. Falls back to the proportional
+    /// Roboto-ish shape only when no font is registered at all.
+    pub fn line_metrics(&self, size_px: f32) -> (f32, f32) {
+        match self.fonts.first() {
+            Some(f) => (f.ascent(size_px), f.descent(size_px)),
+            None => (size_px * 0.8, size_px * 0.25),
+        }
+    }
+
     /// Per-char advances for `text`, itemized the same way
     /// [`FontSet::shaped_run`] draws it: each bidi/font sub-run is
     /// NFC-composed and shaped by its own font, cluster advances land

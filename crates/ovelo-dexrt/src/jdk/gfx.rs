@@ -3259,7 +3259,13 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
                 Some(v) => f64v(v) as f32,
                 None => 12.0,
             };
-            let (top, asc, des, bot) = (size * -0.95, size * -0.8, size * 0.25, size * 0.35);
+            // Real font metrics from the rasterizing face — hardcoded
+            // proportions reserve the wrong line height, which collapses
+            // or inflates every text-driven container measure (compose
+            // scaffold content overlapping its large-title appbar is the
+            // visible symptom family, cont.10549d).
+            let (a_up, d_down) = bitmap_fonts(|fonts| fonts.line_metrics(size));
+            let (top, asc, des, bot) = (-a_up, -a_up, d_down, d_down);
             let desc = if name == "getFontMetrics" {
                 "Landroid/graphics/Paint$FontMetrics;"
             } else {

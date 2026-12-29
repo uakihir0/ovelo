@@ -81102,3 +81102,20 @@ verification (BG Chess Clock) renumbered to 2033. HONEST COUNT: 2033.
 Hardening rule: every harvest candidate must be cross-checked against
 compat by normalized app NAME before counting; a periodic
 name-collision scan of compat.md is now part of count hygiene.
+
+## cont.10549d — font metrics: real face metrics replace proportions
+
+Paint.getFontMetrics answered with hardcoded proportions
+(ascent=-0.8*size, descent=0.25*size) — an approximation, and a
+wrong-line-height input into every text-driven measure (compose text
+layout reserves line height from these values). Replaced with the
+rasterizing face's real ascender/descender through a new
+FontSet::line_metrics (the same font stack the width measure and the
+rasterizer use). top/bottom report the same honest extents rather than
+invented padding. Tests: measure 22/22, ovelo-ui 46/46.
+NOTE on probe discipline this window: qralarm's 9-line log IS a
+complete boot ("dispatch done — opening window" is the last line; the
+window opens) — small logs are not boot failures. OVELO_NODEDUMP
+produces no output for qralarm because the AndroidComposeView `root`
+field read never resolves there; the probe lane itself is unverified
+for compose-1.9-era field layouts, not the app.
