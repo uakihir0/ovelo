@@ -82258,3 +82258,21 @@ orientation requests interact with it; use git bisect across the older
 lanes only if a second data point shows rich-portrait is still
 reachable at all. Meanwhile treat doodle's content regression as
 UNCONFIRMED — the content may be fine in portrait.
+
+## cont.10549z31 — orientation decision point located
+
+Window aspect is decided at main.rs:3004-3010: landscape iff
+`manifest.activity_orientations[launcher]` is 0/6/8 (LANDSCAPE,
+reverseLandscape, sensorLandscape) — pure function of the parsed
+manifest and the resolved launcher key. doodle flipped portrait→
+landscape with zero runtime changes in between, so the nondeterminism
+must be in one of the inputs: either the launcher resolution itself is
+unstable (which activity key gets chosen) or the orientation parse of
+the binary manifest is unstable (attribute decoding). Probe next
+window: dump `activity_orientations` for doodle's apk directly
+(axml/manifest tooling) — if the launcher activity carries a landscape
+value, the 05:25 portrait boot was the anomaly and the current behavior
+may actually be CORRECT per the manifest (in which case doodle needs a
+landscape-aware baseline, and the content evaluation must be redone in
+landscape). If the manifest says portrait/unspecified, the launcher
+resolution is the suspect.
