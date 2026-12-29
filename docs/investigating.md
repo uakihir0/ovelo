@@ -82639,3 +82639,40 @@ felicity/freegate remain blank — the create drive is necessary but
 not sufficient for the deeper content-missing family (the attach
 resolution and beyond remain). 3759 tests pass (the one failure is
 the pre-existing missing-feed-fixture environmental test).
+
+## cont.10549z50 — tink/EncryptedSharedPreferences chain fixed end-to-end (felicity unblocked)
+
+felicity (music player) boot-crash root-caused to THREE independent
+crypto-contract defects, all fixed with regression pins:
+
+1. **doFinal(input,inOff,inLen,output[,outOff]) never wrote into the
+   caller's output array** for any mode except the two AEAD fast paths
+   — the generic block-cipher fallback returned an array regardless of
+   the overload shape. Tink's PrfAesCmac block loop uses exactly this
+   overload and threw "Cipher didn't write full block". Fixed for the
+   generic path plus the 5-argument no-outOff form in the AEAD paths.
+2. **getOutputSize for GCM block-rounded** — GCM is a stream AEAD:
+   ciphertext length == plaintext length exactly. The rounding
+   overestimate made tink's `written == getOutputSize` assertion fail
+   on every encryption ("not enough data written"). Now exact
+   input+tag for encrypt.
+3. **update(input,inOff,inLen,output,outOff) was entirely missing** —
+   always returned an empty array. Implemented per JCA for ECB (the
+   only state-independent mode; CBC/CFB/CTR chaining does not persist
+   across host calls and keeps buffering into doFinal, which is
+   output-equivalent for the array overloads' callers).
+
+Plus a host robustness fix the felicity render path exposed: garbage
+elevation values (or any elevation approaching the 600dp light height)
+made the elevation-shadow projection t = L/(L-e) explode and panicked
+the rasterizer with capacity overflow — now guarded (non-finite,
+non-positive, near-light, and surface-dwarfing rects bail out; the
+visible result in those cases is physically nothing or a uniform
+flood, so nothing renderable is lost).
+
+Validation: felicity boots PAST the crypto chain — EncryptedShared-
+Preferences now reads/writes — and renders its complete Setup wizard
+(permissions, real filesystem folder enumeration) at 59k capture vs
+the previous 17k blank. Canaries byte-identical (aisleron/jtx/
+dailybeat; doodle's GL-noise strip is the pre-existing nondeterministic
+lane). 3759+3 tests pass.

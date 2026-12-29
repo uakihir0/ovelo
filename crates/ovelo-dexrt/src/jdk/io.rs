@@ -29613,9 +29613,14 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
                         if streamish {
                             total
                         } else if algorithm.contains("GCM") {
-                            // block-rounded plus tag when encrypting
-                            let rounded = ((total / 16) + 1) * 16;
-                            if *encrypt { rounded + 16 } else { rounded }
+                            // cont.10549z50: GCM is a STREAM AEAD — the
+                            // ciphertext is exactly the plaintext length,
+                            // never block-rounded. Tink sizes its output
+                            // array by this answer and then asserts
+                            // written == getOutputSize, so the rounding
+                            // overestimate failed every encryption
+                            // ("not enough data written", felicity).
+                            if *encrypt { total + 16 } else { total }
                         } else {
                             let bs: usize = if algorithm.starts_with("DES") || algorithm.starts_with("BLOWFISH") { 8 } else { 16 };
                             if *encrypt {
@@ -29914,17 +29919,95 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
             None
         }
         "update" => {
-            // Buffered-block streaming: ciphertext only materializes on
-            // doFinal, so update returns empty — correct for the stream
-            // wrapper which produces its output from doFinal at close.
-            if let (Some(V::Ref(h)), Some(input)) = (args.first(), args.get(1)) {
+            if let (Some(V::Ref(h)), Some(input)) = (args.first().copied(), args.get(1).copied()) {
                 let off = args.get(2).map(|v| i32v(*v).max(0) as usize).unwrap_or(0);
                 let len = args.get(3).map(|v| i32v(*v).max(0) as usize);
-                let bytes = array_bytes(vm, *input, off, len);
+                let bytes = array_bytes(vm, input, off, len);
                 if let Some(Obj::Host { state: HostState::Cipher { buffer, .. }, .. }) =
-                    vm.heap.get_mut(*h)
+                    vm.heap.get_mut(h)
                 {
                     buffer.extend_from_slice(&bytes);
+                }
+                // cont.10549z50: JCA requires update to process every
+                // complete block immediately and — for the
+                // (input,inOff,inLen,output,outOff) overload — write the
+                // ciphertext into the caller's array and return the byte
+                // COUNT, not an array. Tink's AES-CMAC drives exactly
+                // that overload block by block and throws "Cipher didn't
+                // write full block" when zero bytes come back (felicity
+                // startup crash through EncryptedSharedPreferences).
+                // Emission is restricted to ECB: it is the only mode
+                // whose blocks are state-independent — CBC/CFB/CTR
+                // chaining state does not persist across host calls, so
+                // those keep buffering into doFinal (one-shot callers,
+                // unaffected either way since emitted bytes leave the
+                // buffer). Padding modes hold one block in reserve so
+                // doFinal still has input for the pad/unpad step.
+                let (algo, key, encrypt) = match vm.heap.get(h) {
+                    Some(Obj::Host {
+                        state: HostState::Cipher { algorithm, key, encrypt, .. },
+                        ..
+                    }) => (algorithm.clone(), key.clone(), *encrypt),
+                    _ => (String::new(), Vec::new(), true),
+                };
+                let upper = algo.to_ascii_uppercase();
+                let is_ecb = upper.starts_with("AES") && upper.contains("ECB");
+                let no_padding = upper.contains("NOPADDING");
+                if is_ecb {
+                    let emitted: Vec<u8> = {
+                        let Some(Obj::Host {
+                            state: HostState::Cipher { buffer, .. },
+                            ..
+                        }) = vm.heap.get_mut(h)
+                        else {
+                            return Ok(Some(Some(byte_arr(vm, &[]))));
+                        };
+                        let complete = buffer.len() / 16;
+                        let take = if no_padding {
+                            complete
+                        } else if buffer.len() % 16 == 0 && complete > 0 {
+                            complete - 1
+                        } else {
+                            complete
+                        };
+                        let n = take * 16;
+                        if n == 0 {
+                            Vec::new()
+                        } else {
+                            let data: Vec<u8> = buffer.drain(..n).collect();
+                            // Block-aligned ECB input never fails; an
+                            // empty key yields garbage either way, which
+                            // matches the pre-existing one-shot path.
+                            aes_block_crypt(&key, &[], &data, encrypt, true, no_padding)
+                                .unwrap_or_default()
+                        }
+                    };
+                    if !emitted.is_empty() {
+                        // Output-array overload: write in place, int count.
+                        if let (Some(V::Ref(outarr)), Some(outoff)) =
+                            (args.get(4).copied(), args.get(5).copied())
+                        {
+                            let off2 = i32v(outoff).max(0) as usize;
+                            if let Some(Obj::Array { data: dst, .. }) = vm.heap.get_mut(outarr) {
+                                for (i, b) in emitted.iter().enumerate() {
+                                    if let Some(slot) = dst.get_mut(off2 + i) {
+                                        *slot = V::I32(*b as i8 as i32);
+                                    }
+                                }
+                            }
+                            return Ok(Some(Some(V::I32(emitted.len() as i32))));
+                        }
+                        return Ok(Some(Some(byte_arr(vm, &emitted))));
+                    }
+                    if args.len() >= 6 {
+                        return Ok(Some(Some(V::I32(0))));
+                    }
+                    return Ok(Some(Some(byte_arr(vm, &[]))));
+                }
+                if args.len() >= 6 {
+                    // Buffered modes emit nothing until doFinal — the
+                    // count form still answers an honest zero.
+                    return Ok(Some(Some(V::I32(0))));
                 }
             }
             Some(byte_arr(vm, &[]))
@@ -30180,8 +30263,10 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
                     // Conscrypt-style callers (Tink's wire assembly) stream the
                     // ciphertext straight into the caller's array — the result
                     // array form leaves their output buffer zeroed.
-                    if let (Some(V::Ref(outarr)), Some(outoff)) = (args.get(4).copied(), args.get(5).copied()) {
-                        let off = i32v(outoff).max(0) as usize;
+                    if let Some(V::Ref(outarr)) = args.get(4).copied() {
+                        // (input,inOff,inLen,output) carries no outOff —
+                        // only the six-argument overload does.
+                        let off = args.get(5).map(|v| i32v(*v).max(0) as usize).unwrap_or(0);
                         if let Some(Obj::Array { data: dst, .. }) = vm.heap.get_mut(outarr) {
                             for (i, b) in out.iter().enumerate() {
                                 if let Some(slot) = dst.get_mut(off + i) {
@@ -30224,8 +30309,8 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
                         }
                         None => Vec::new(),
                     };
-                    if let (Some(V::Ref(outarr)), Some(outoff)) = (args.get(4).copied(), args.get(5).copied()) {
-                        let off = i32v(outoff).max(0) as usize;
+                    if let Some(V::Ref(outarr)) = args.get(4).copied() {
+                        let off = args.get(5).map(|v| i32v(*v).max(0) as usize).unwrap_or(0);
                         if let Some(Obj::Array { data: dst, .. }) = vm.heap.get_mut(outarr) {
                             for (i, b) in out.iter().enumerate() {
                                 if let Some(slot) = dst.get_mut(off + i) {
@@ -30279,6 +30364,23 @@ pub(crate) fn cipher_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
                         }
                     }
                 };
+                // cont.10549z50: doFinal(input,inOff,inLen,output[,outOff])
+                // — Tink's AES-CMAC block loop uses exactly this form and
+                // throws "Cipher didn't write full block" when the output
+                // array stays zeroed (felicity startup crash).
+                if args.len() >= 5 {
+                    if let Some(V::Ref(outarr)) = args.get(4).copied() {
+                        let off = args.get(5).map(|v| i32v(*v).max(0) as usize).unwrap_or(0);
+                        if let Some(Obj::Array { data: dst, .. }) = vm.heap.get_mut(outarr) {
+                            for (i, b) in out.iter().enumerate() {
+                                if let Some(slot) = dst.get_mut(off + i) {
+                                    *slot = V::I32(*b as i8 as i32);
+                                }
+                            }
+                        }
+                        return Ok(Some(Some(V::I32(out.len() as i32))));
+                    }
+                }
                 return Ok(Some(Some(byte_arr(vm, &out))));
             }
             Some(byte_arr(vm, &[]))
@@ -38331,6 +38433,133 @@ mod crypto_tests {
             pseudo_get(&vm, ch, P_CIPHER_AAD).is_none(),
             "reinitializing a cipher must start a fresh AAD transcript"
         );
+    }
+
+    /// cont.10549z50 regression pins — the felicity/tink chain:
+    /// EncryptedSharedPreferences drives AES-CMAC subkeys through the
+    /// five/six-argument doFinal output-array overloads and asserts
+    /// written == getOutputSize; GCM being a stream AEAD means the
+    /// size answer is input+tag with NO block rounding.
+    #[test]
+    fn gcm_output_size_is_stream_exact_plus_tag() {
+        let mut vm = test_vm();
+        let transformation = jstr(&mut vm, "AES/GCM/NoPadding");
+        let cipher = cipher_call(&mut vm, "getInstance", &[transformation])
+            .ok()
+            .flatten()
+            .flatten()
+            .expect("cipher instance");
+        let key = host(
+            &mut vm,
+            "Ljavax/crypto/spec/SecretKeySpec;",
+            HostState::Key {
+                algorithm: "AES".into(),
+                bytes: vec![7u8; 32],
+            },
+        );
+        let iv = byte_input(&mut vm, &[3u8; 12]);
+        assert!(cipher_call(&mut vm, "init", &[cipher, V::I32(1), key, iv]).is_ok());
+        for len in [0i32, 1, 15, 16, 17, 32, 100] {
+            let size = cipher_call(&mut vm, "getOutputSize", &[cipher, V::I32(len)])
+                .ok()
+                .flatten()
+                .flatten();
+            let expected = len + 16;
+            assert!(
+                matches!(size, Some(V::I32(v)) if v == expected),
+                "encrypt getOutputSize({len}) must be exactly input+tag, got {size:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn dofinal_output_array_overload_writes_and_counts() {
+        let mut vm = test_vm();
+        let transformation = jstr(&mut vm, "AES/GCM/NoPadding");
+        let cipher = cipher_call(&mut vm, "getInstance", &[transformation])
+            .ok()
+            .flatten()
+            .flatten()
+            .expect("cipher instance");
+        let key = host(
+            &mut vm,
+            "Ljavax/crypto/spec/SecretKeySpec;",
+            HostState::Key {
+                algorithm: "AES".into(),
+                bytes: vec![7u8; 32],
+            },
+        );
+        let iv = byte_input(&mut vm, &[3u8; 12]);
+        assert!(cipher_call(&mut vm, "init", &[cipher, V::I32(1), key, iv]).is_ok());
+        let plaintext = b"tink wire format test!";
+        let input = byte_input(&mut vm, plaintext);
+        // tink: output array preloaded with the iv prefix, ciphertext
+        // written at offset ivSize — mirror that shape with a 12-byte
+        // prefix region.
+        let outbuf = byte_input(&mut vm, &vec![0u8; 12 + plaintext.len() + 16]);
+        let written = cipher_call(
+            &mut vm,
+            "doFinal",
+            &[
+                cipher,
+                input,
+                V::I32(0),
+                V::I32(plaintext.len() as i32),
+                outbuf,
+                V::I32(12),
+            ],
+        )
+        .ok()
+        .flatten()
+        .flatten();
+        let expected = plaintext.len() as i32 + 16;
+        assert!(
+            matches!(written, Some(V::I32(v)) if v == expected),
+            "written count must be plaintext+tag, got {written:?}"
+        );
+        let bytes = array_bytes(&vm, outbuf, 0, None);
+        assert!(
+            bytes[12..12 + plaintext.len()].iter().any(|b| *b != 0),
+            "ciphertext must land inside the caller's output array"
+        );
+        // the iv-prefix region is the caller's own — untouched
+        assert!(bytes[..12].iter().all(|b| *b == 0), "prefix region untouched");
+    }
+
+    #[test]
+    fn ecb_update_output_array_writes_full_block() {
+        let mut vm = test_vm();
+        let transformation = jstr(&mut vm, "AES/ECB/NoPadding");
+        let cipher = cipher_call(&mut vm, "getInstance", &[transformation])
+            .ok()
+            .flatten()
+            .flatten()
+            .expect("cipher instance");
+        let key = host(
+            &mut vm,
+            "Ljavax/crypto/spec/SecretKeySpec;",
+            HostState::Key {
+                algorithm: "AES".into(),
+                bytes: vec![7u8; 16],
+            },
+        );
+        assert!(cipher_call(&mut vm, "init", &[cipher, V::I32(1), key]).is_ok());
+        let input = byte_input(&mut vm, &[5u8; 16]);
+        let outbuf = byte_input(&mut vm, &[0u8; 16]);
+        let written = cipher_call(
+            &mut vm,
+            "update",
+            &[cipher, input, V::I32(0), V::I32(16), outbuf, V::I32(0)],
+        )
+        .ok()
+        .flatten()
+        .flatten();
+        assert!(
+            matches!(written, Some(V::I32(16))),
+            "ECB/NoPadding update of one full block writes 16 bytes, got {written:?}"
+        );
+        let bytes = array_bytes(&vm, outbuf, 0, None);
+        assert!(bytes.iter().any(|b| *b != 0), "ciphertext lands in the output array");
     }
 
     #[test]

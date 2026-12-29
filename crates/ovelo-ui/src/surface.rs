@@ -253,6 +253,22 @@ impl Surface {
         let light_r = 800.0f32;
         let spot_alpha = 0.19f32;
         let e = elev;
+        // cont.10549z50: garbage input must never panic the rasterizer.
+        // As elevation approaches the light height the projection scale
+        // t = L/(L-e) explodes and the blur allocations overflow the
+        // host — felicity crashed the whole process through a corrupt
+        // elevation. Physically, any shadow whose blur region dwarfs
+        // the surface is either invisible or a uniform flood, so bail
+        // out past sane bounds instead of allocating for it.
+        if !e.is_finite() || e <= 0.0 || e >= light_z * 0.75 {
+            return;
+        }
+        let rw = (r.x1 - r.x).abs();
+        let rh = (r.y1 - r.y).abs();
+        let surf_cap = (self.w.max(self.h) as i32).saturating_mul(4);
+        if rw > surf_cap || rh > surf_cap {
+            return;
+        }
         let t = light_z / (light_z - e);
         let penumbra = (2.0 * light_r * e / (light_z - e)).max(1.0);
         let half = penumbra / 2.0;
