@@ -82094,3 +82094,30 @@ own declared method order — self-consistent within the shipped dex.
 Also recorded: the consume throws (lines 1286-7) interleave with the
 NavHostFragment NPE inside the same startup window — they are symptoms
 of the same missing attach-time init, not independent defects.
+
+## cont.10549z23 — FM state-cap mechanism: lifecycle observer chain is the cap
+
+Synthesis: (1) drain_runnables(64) pumps the main queue EVERY frame
+tick (main.rs:3872) — transaction execution is NOT starved; fragments
+in manager lists prove executeOps runs. (2) Yet state=-1 — in androidx,
+executeOps→moveToState CAPS each fragment at the FragmentManager's own
+state; the FM state advances ONLY through its observer on the HOST
+ACTIVITY's lifecycle registry (modern androidx wires FM advancement as
+lifecycle observers, not the legacy FragmentController dispatch). (3)
+ovelo's pre_drive fires ON_CREATE exactly ONCE and nothing else — no
+ON_START/ON_RESUME ever — and even that fire lands AFTER the dex
+onCreate returns. The cap never lifts even to CREATED; fragments pin
+at -1 forever. This unifies everything: state=-1 despite executing
+transactions, missing attach-init (the ()V methods DO run inside
+moveToState's progression — they are dex-called inside dex code! no
+host resolution needed!), the NavHostFragment controller NPE, the
+savedstate consume failures. THE FIX SHAPE: fire the full event train
+ON_CREATE→ON_START→ON_RESUME into the activity lifecycle registry,
+ordered the AOSP way (ON_CREATE before/around the dex onCreate super
+chain completes, START/RESUME with their activity callbacks), so the
+dex FM observer chain advances its cap and the DEX ITSELF drives
+performAttach/onAttach/onCreate on every fragment — no ()V host
+resolution ever needed. Verify-first probe: instrument the FM's state
+field (or moveToState entries) to confirm the cap is what pins -1 —
+probe shape: does ANY fragment ever reach state 0 in any nav app, and
+does the FM's own state field ever leave -1?
