@@ -82795,3 +82795,19 @@ tap fires, and the setup flow advances to the contact-selection screen
 smartfind's post-transition window still renders the onboarding — both
 activity roots report vis=0 simultaneously, so the stopped activity's
 window is never removed from rendering (activity-transition lane, open).
+
+## cont.10549z57 — the Capacitor WebView input lane does not exist; real clicks reach hybrid content fine
+
+z52's lane conclusion retracted in full. Decisive experiment: a
+document-start debug userscript (OVELO_WEBVIEW_CLICKDBG) that paints a
+red dot on any click reaching page handlers — the dot appeared exactly
+under the cursor in leradar, proving host clicks hit-test into the
+WKWebView overlay and dispatch to the page. A second click on the
+bottom-nav Explorer tab navigated the app end-to-end (live media
+directory with real data). The earlier no-op verdicts were mis-aimed
+harness clicks (window-activation eat + capture/logical coordinate
+confusion), not a runtime defect. Consequences: (1) the webview-input
+structural fix is unnecessary — no host work needed; (2) the ~75
+capacitor/cordova apps in the store are countable but ONLY via real
+host clicks (click.py) — scripted dex input fundamentally cannot reach
+web content, so verification methodology must switch per app family.

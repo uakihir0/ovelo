@@ -402,6 +402,26 @@ mod macos {
             };
             unsafe {
                 user_controller.addUserScript(&script);
+                if std::env::var_os("OVELO_WEBVIEW_CLICKDBG").is_some() {
+                    // Hit-testing diagnostic: paint a fixed marker the moment
+                    // ANY click/touch reaches page handlers — distinguishes
+                    // "host events never arrive" from "page ignores them".
+                    let dbg = NSString::from_str(
+                        "document.addEventListener('click', function(e){ \
+                           var d = document.createElement('div'); \
+                           d.style.cssText = 'position:fixed;left:' + (e.clientX-15) + 'px;top:' + (e.clientY-15) + 'px;width:30px;height:30px;background:red;z-index:999999;border-radius:15px;opacity:0.8'; \
+                           document.body.appendChild(d); \
+                           document.title = 'CLICKDBG-HIT'; \
+                         }, true);",
+                    );
+                    let dbg_script = WKUserScript::initWithSource_injectionTime_forMainFrameOnly(
+                        mtm.alloc(),
+                        &dbg,
+                        WKUserScriptInjectionTime::AtDocumentStart,
+                        false,
+                    );
+                    user_controller.addUserScript(&dbg_script);
+                }
                 config.setUserContentController(&user_controller);
             }
             self.touch_shim_script = Some(script);
