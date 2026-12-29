@@ -13799,6 +13799,37 @@ pub(crate) fn call(
             Some(None)
         }
         "measure" => {
+            // Solver measure-spec probe (cont.10547r): when a child of a
+            // ConstraintLayout is measured, print the specs it receives —
+            // discriminates solver-spec degeneration (zero/exact specs)
+            // from correct-spec-but-broken-measure.
+            if crate::hotflags().measdbg {
+                let parent_cl = match pseudo_get(vm, this, P_PARENT) {
+                    Some(V::Ref(p)) if p != 0 => {
+                        vm.extends_named(&class_of(vm, V::Ref(p)), "ConstraintLayout")
+                            || class_of(vm, V::Ref(p)).contains("ConstraintLayout")
+                    }
+                    _ => false,
+                };
+                if parent_cl {
+                    let ws = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+                    let hs = i32v(args.get(2).copied().unwrap_or(V::I32(0)));
+                    let mode = |sp: i32| match (sp as u32) >> 30 {
+                        0 => "UNSPEC",
+                        1 => "EXACT",
+                        2 => "ATMOST",
+                        _ => "?",
+                    };
+                    eprintln!(
+                        "[measdbg] clspec h{this} {} w={}({}) h={}({})",
+                        class_of(vm, V::Ref(this)),
+                        mode(ws),
+                        ws & 0x3FFF_FFFF,
+                        mode(hs),
+                        hs & 0x3FFF_FFFF
+                    );
+                }
+            }
             // System-bar insets (cont.10534/10535): the decor consumes
             // them by default — the content root's inner region is inset
             // 24px top/bottom, matching AOSP's content frame below the
