@@ -82470,3 +82470,33 @@ or simply accepted as a known-order sequence since performAttach is
 the FIRST ()V in the dex-side call order per AOSP. Path B first for
 the noto validation, then generalize to A. z35's ordering-defect root
 cause now has a concrete correct fix shape.
+
+## cont.10549z42 — path-B implementation design notes (for the implementer)
+
+Current drive structure (view.rs:20675+): the include_create path
+resolves performAttach/performCreate by NAME — dead on obfuscated
+androidx, silently falling to bare callbacks in the wrong order (the
+z35 ordering defect). Implementation cautions for path B:
+(1) `(Landroid/os/Bundle;)V` is NOT unique on the Fragment hierarchy —
+both performCreate-family AND user-overridable onCreate share it; the
+state machine invokes the perform-level one (noto's J) which internally
+calls the user-level one. Driving the user-level directly skips
+performCreate's bookkeeping (lifecycle observer registration — the
+inline comment at 20768 documents what breaks). Disambiguation that
+stays correct: the perform-level method is the one the STATE MACHINE
+class invokes — resolve it by scanning the f0-shaped class's bytecode
+at runtime (path A) or accept driving the user-level as a lesser-but-
+correct-content approximation — NO, forbidden, so path A it is for
+create. (2) performCreateView `(LayoutInflater,ViewGroup,Bundle)V` IS
+unique — safe to signature-drive directly. (3) The correct minimal
+first implementation: resolve+invoke performCreateView by signature
+AFTER the existing create attempt, in the same drive pass — it
+internally runs onCreateView/onViewCreated through the dex chain,
+which is exactly the materialization the current bare-callback path
+fails to produce in order. Measure on noto: does K() exist on its
+fragments (vtscan the Fragment chain) and does driving it materialize
+the view tree without the NPE cascade — if the NPE persists because
+attach-time fields are missing, that CONFIRMS attach is the load-
+bearing missing piece and prioritizes the ()V attach resolution
+(which needs the f0.a-body analysis — the first fragment-virtual
+invoke inside f0's attach-family method IS performAttach's slot).
