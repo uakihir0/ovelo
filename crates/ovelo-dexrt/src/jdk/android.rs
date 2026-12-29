@@ -30181,7 +30181,7 @@ fn graphics_call(
                     V::I32(i) => {
                         // References and ints stringify the pull-parser
                         // way (`@<dec id>` for resource references).
-                        if i >= 0x0101_0000 && i <= 0x7fff_ffff {
+                        if i >= 0x0101_0000 {
                             jdynstr(vm, &format!("@{i}"))
                         } else {
                             jdynstr(vm, &format!("{i}"))
