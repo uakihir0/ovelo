@@ -81169,3 +81169,16 @@ same UAX#14 greedy layout engine the draw lane uses (ovelo_ui::layout)
 Single-line/short-text paths unchanged. Verified: gita verses render
 with correct separation (chapter list interaction tap → verse view).
 Tests: measure 22/22, text 165/165, layout 35/35.
+
+## cont.10549g — biglybt forensics: RelativeLayout inverted-width frames + GDPR overlap unresolved
+
+Probing the BiglyBT GDPR-text overlap: viewdump shows MaterialTextViews
+inside RelativeLayout with horizontally INVERTED frames (e.g.
+frame=56,16,28,39 — left 56 > right 28, negative width). Suspect lane:
+RelativeLayout positioning rules (right-of/align-end chains) resolving
+against unresolved/zero anchors. Also note the GDPR prose itself lives
+in a separate window/activity not present in this dump — the visible
+overlap family there remains unclassified; viewdump ts= now prints the
+view_text_size fallback-chain value (the pseudo alone read zero for
+appearance-indirect MaterialTextViews and mimicked a measure defect).
+Gravity regression test added (lp_ctor_gravity_survives_without_dex_fields).
