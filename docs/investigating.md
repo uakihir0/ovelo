@@ -80794,3 +80794,24 @@ dim-layer translucency is a real fidelity gap affecting every
 bottom-sheet dialog app. Next probes: same-run correlation of the decor
 handle with the pink bg, and the tap-to-dismiss experiment (first
 attempt produced no capture — rerun needed).
+
+## cont.10548p — sheet dismiss negative; input-to-overlay question opened
+
+Same-moment surface+window captures match exactly (compositing doubly
+exonerated): the Sort-Apps sheet renders at the bottom and the opaque
+pink cover fills the rest. The sheet is PERSISTENT (present at 14s,
+17s, 19s captures — not transient). Tap-to-dismiss experiment: tap at
+(200,300) in the scrim region changed nothing — identical render.
+Either input dispatch does not reach overlay windows at all (itself a
+significant lane — overlays composite as separate layers and the touch
+dispatch may only hit the content layer), or the sheet is not
+cancelable. Separately confirmed: dialog decor pseudo P_BGCOLOR
+0xfffaf8fe per the bgdbg first arm, which per the in-code comment means
+a real setBackgroundColor call or one of the 17 host pseudo_set lanes —
+line 37887 (dialog_show panel seeding, theme colorSurface) is a host
+lane but the covering element is the full-window decor, not the
+wrap-sized panel, so the seeding source is still unproven. Sweep
+saturation formally closed this window: the qcolors-ranked pools
+rediscover only already-counted apps in every band (name-keyed dedup
+catches what pkg-grep misses — older rows lack pkg= tags). Count growth
+is now purely structural.
