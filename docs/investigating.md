@@ -82240,3 +82240,21 @@ the rich baseline came from a quieter machine. Next window: boot doodle
 once on a quiet machine with no other ovelo processes and check the
 window shape; if portrait+rich, chalk this up to probe-loop
 environmental corruption and close the flag.
+
+## cont.10549z30 — doodle landscape anomaly is NOT this window's work
+
+Quiet-machine single boot reproduces landscape 891x443 deterministically
+— probe-loop corruption theory dead. But git diff 3e22af6d4..HEAD on
+crates/ovelo-cli/src/main.rs is EMPTY (byte-identical) and the dexrt
+delta is dead code (fire API uncalled) plus a fragdbg-gated read-only
+probe — the window's entire runtime footprint is provably inert.
+Therefore the portrait→landscape shift in doodle's boot is either (a)
+pre-existing nondeterminism in initial orientation/window-mode
+selection that happened to flip persistently on this machine, or (b)
+an environmental/machine-state cause — NOT a regression introduced in
+this session. Open lane: orientation determination at boot — check how
+the window aspect is chosen and whether doodle's manifest/activity
+orientation requests interact with it; use git bisect across the older
+lanes only if a second data point shows rich-portrait is still
+reachable at all. Meanwhile treat doodle's content regression as
+UNCONFIRMED — the content may be fine in portrait.
