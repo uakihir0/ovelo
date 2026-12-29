@@ -81295,3 +81295,56 @@ dex-chain tracing capability we lack (TRACE_CALL is host-only) — the
 lane is parked until a dex-execution probe exists. NOTE for future:
 a dex-method-hit probe (method-entry counter) would unlock this whole
 class of investigations cheaply.
+
+## cont.10549p — OVELO_METHHITS dex first-hit probe (the unlock cont.10549o asked for)
+
+`OVELO_METHHITS=<substring>` — env substring match on the method owner
+string; prints each matching dex method exactly once, in execution
+order, at frame construction. TRACE_CALL is host-only so dex-to-dex
+reachability questions were invisible before; this probe answers "did
+this dex method ever run" directly. Implementation: frame-construction
+hook in lib.rs, thread-local HashSet dedupe. Caveats learned:
+- single substring only — commas do NOT OR; pick a shared substring
+  ('estore' matches both performRestore and consumeRestoredStateForKey)
+- host-implemented methods never appear (only dex frames print) —
+  a zero-hit result for a host method name is expected, not evidence
+- hits print in execution order, so relative ordering of two matching
+  methods in one run IS meaningful
+
+## cont.10549q — savedstate lane excavated: ordering innocent, implementation guilty
+
+doodle (xyz.zedler.patrick.doodle, apk 411b81...) decisive evidence chain:
+1. The consumeRestoredStateForKey exception IS real here (2 throws)
+   alongside a much bigger cluster: "Restarter must be created only
+   during owner's initialization stage" (20 throws, fragment attach
+   during dispatchStateChange) — lifecycle initialization-stage lane.
+2. performRestore DOES run — but the dex has NO method reference
+   `SavedStateRegistry.performRestore` AT ALL (independently verified
+   by parsing method_ids with python, not ovelo tooling): the only
+   performRestore refs are on FullyDrawnReporter and
+   SavedStateHandlesProvider. R8 full-mode merging artifact — merged
+   classes carry mis-named but correct bodies; real Android executes
+   this fine, so the dex is self-consistent.
+3. METHHITS ordered trace: FullyDrawnReporter.performRestore runs
+   BEFORE consumeRestoredStateForKey — ordering hypothesis INNOCENT.
+   Yet consume still throws "only after super.onCreate": the restore
+   body runs but its effect (isRestored flag on the registry instance)
+   does not hold when consume checks it. Suspects, unresolved:
+   (a) virtual resolution picks the wrong implementation body for the
+   merged-class reference (receiver-class scan vs reference-owner
+   semantics diverging under R8 merging), (b) instance splitting —
+   restore runs on a different object than consume checks.
+4. Corrupted backtrace shapes observed: MainActivity.onCreate frames
+   nested under attachBaseContext frames — either the lifecycle driver
+   invokes onCreate while attachBaseContext is still on stack (real
+   sequencing defect) or backtrace printing mislabels frames. Needs
+   its own probe before trusting any printed stack.
+5. Other live lanes surfaced in the same scan: material harmonization
+   "No color resources provided" (ThemeUtils), reflection miss
+   FitWindowsLinearLayout.makeOptionalFitsSystemWindows inside
+   ensureSubDecor (appcompat subdecor construction degraded —
+   directly visual), EmojiCompat font provider missing.
+Lane status: NOT fixed; next probe is a field-write/field-read pair
+trace on the registry's isRestored (needs a field-access probe we do
+not have yet) or manual resolution audit of invoke-virtual under
+R8-merged hierarchies.
