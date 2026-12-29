@@ -342,13 +342,23 @@ mod macos {
   // intended — no approximation: same entry point, same event.
   try {
     window._nativeReady = true;
-    window.prompt = function(m) {
+    window.prompt = function(m, d) {
       try {
-        if (typeof m === 'string' && m.indexOf('gap_init:') === 0) return '1';
-        if (typeof m === 'string' && m.indexOf('gap:') === 0) return '';
+        var sig = (typeof d === 'string') ? d : (typeof m === 'string' ? m : '');
+        if (sig.indexOf('gap_init:') === 0) return '1';
+        if (sig.indexOf('gap:') === 0) {
+          try {
+            if (window.__gaplog !== undefined) {
+              var parts = JSON.parse(sig.slice(4));
+              window.__gaplog.push(parts[0] + '.' + parts[1]);
+            }
+          } catch (_) {}
+          return '';
+        }
       } catch (_) {}
       return null;
     };
+    window.__gaplog = [];
     var __cordovaReadyCheck = setInterval(function() {
       try {
         var cd = window.cordova;
@@ -494,6 +504,12 @@ mod macos {
                            z.textContent = 'TIMER-RAN'; \
                            document.documentElement.appendChild(z); \
                          }, 1500); \
+                         setTimeout(function(){ \
+                           var g = document.createElement('div'); \
+                           g.style.cssText = 'position:fixed;left:0;top:200px;background:magenta;color:white;font-size:9px;z-index:999999;max-width:400px'; \
+                           g.textContent = 'GAP:' + (window.__gaplog||[]).slice(0,30).join(','); \
+                           document.documentElement.appendChild(g); \
+                         }, 6000); \
                          document.addEventListener('deviceready', function(){ \
                            var r = document.createElement('div'); \
                            r.style.cssText = 'position:fixed;left:0;top:12px;background:lime;color:black;font-size:14px;z-index:999999'; \
