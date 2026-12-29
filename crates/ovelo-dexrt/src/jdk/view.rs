@@ -14236,6 +14236,11 @@ pub(crate) fn call(
                     || c.contains("RelativeLayout") || c.contains("ScrollView") || c.contains("TableLayout")
                     || c.contains("TableRow") || c.contains("LedgerView") || c.contains("LedgerRow")
                     || c.contains("TextView") || c.contains("ImageButton") || c.contains("ImageView")
+                    // Obfuscated subclasses carry no widget-family name —
+                    // the chain walk is the only correct test (weatherusa
+                    // radio measure lane blindness, cont.10546i).
+                    || vm.extends_named(&c, "TextView")
+                    || vm.extends_named(&c, "CompoundButton")
             };
             let msr_cls = msr_cls || {
                 let c = class_of(vm, V::Ref(this));
@@ -14410,6 +14415,36 @@ pub(crate) fn call(
                     text_height_floor(vm, this, i32v(args.get(2).copied().unwrap_or(V::I32(0))));
                     text_width_floor(vm, this, i32v(args.get(1).copied().unwrap_or(V::I32(0))));
                     text_multiline_upfloor(vm, this);
+                    if crate::hotflags().measdbg {
+                        let cd = class_of(vm, V::Ref(this));
+                        let is_text = cd.contains("TextView") || cd.contains("EditText")
+                            || vm.extends_named(&cd, "TextView");
+                        if is_text && children(vm, this).is_empty() {
+                            let txt = pseudo_get(vm, this, P_TEXT)
+                                .and_then(|v| match v {
+                                    V::Ref(th) if th != 0 => s(vm, th),
+                                    _ => None,
+                                })
+                                .unwrap_or_default();
+                            if !txt.is_empty() {
+                                let ts = view_text_size(vm, this);
+                                let ew = view_eff_text_weight(vm, this);
+                                let fk = view_text_fontkey(vm, this);
+                                let est = txt.split('\n')
+                                    .map(|p| estimated_text_width_fk(p, ts, ew, fk))
+                                    .max()
+                                    .unwrap_or(0);
+                                let (pl, _, pr, _) = view_padding(vm, this);
+                                let compound = vm.extends_named(&cd, "CompoundButton");
+                                eprintln!(
+                                    "[measdbg] txtnum h{this} {cd} meas={}x{} est={est} ts={ts} pad={pl}+{pr} compound={compound} text={:?}",
+                                    pint(vm, this, P_MEAS_W) & 0x00FF_FFFF,
+                                    pint(vm, this, P_MEAS_H) & 0x00FF_FFFF,
+                                    &txt.chars().take(24).collect::<String>()
+                                );
+                            }
+                        }
+                    }
                     // Container floor: a dex measure collapsing far below the
                     // content estimate is bind-timing noise (rows oscillate
                     // 8/56/156/204) — adopt the estimate instead so the
@@ -24267,6 +24302,15 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
     let pad_w = pad_l.saturating_add(pad_r);
     let pad_h = pad_t.saturating_add(pad_b);
     let kids = children(vm, this);
+    if crate::hotflags().measdbg {
+        let cd = class_of(vm, V::Ref(this));
+        if vm.extends_named(&cd, "CompoundButton") {
+            eprintln!(
+                "[measdbg] gmf-entry h{this} {cd} kids={} spec={pw:#x},{ph:#x}",
+                kids.len()
+            );
+        }
+    }
     if kids.is_empty() {
         // Leaf view (TextView/Button with no dex onMeasure): report
         // its intrinsic text extent or wrap_content collapses to 0.
@@ -24365,7 +24409,11 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
         });
         if crate::hotflags().mcdbg {
             let cd = class_of(vm, V::Ref(this));
-            if cd.contains("Button") || cd.contains("ActionMenu") || cd.contains("TextView") {
+            if cd.contains("Button")
+                || cd.contains("ActionMenu")
+                || cd.contains("TextView")
+                || vm.extends_named(&cd, "TextView")
+            {
                 let img_desc = match pseudo_get(vm, this, P_IMAGE) {
                     Some(V::Ref(rh)) if rh != 0 => class_of(vm, V::Ref(rh)),
                     Some(v) => format!("{v:?}"),
@@ -24477,7 +24525,74 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
             // pixels in the icon band). It returns when the compound lane
             // is distinguished from plain images; the EFAB benefit was
             // invisible anyway while the zero-text-color leaf stands.
-            let button_w = if is_compound { 28 } else { 0 };
+            let button_w = if is_compound {
+                // Match the draw side exactly: the renderer offsets text
+                // by the compound icon's width plus its spacing — a flat
+                // 28 reserve here undermeasured rows whose real button
+                // extent is larger, and the text wrapped at draw time
+                // into the next row (weatherusa radio overlap family:
+                // measure gave text 70px inside a 98px frame, draw left
+                // only 66 after the real icon+spacing, cont.10546j).
+                let items = match pseudo_get(vm, this, P_COMPOUND_DRAWABLES) {
+                    Some(V::Ref(ah)) if ah != 0 => match vm.heap.get(ah) {
+                        Some(Obj::Array { data, .. }) => data.clone(),
+                        _ => Vec::new(),
+                    },
+                    _ => Vec::new(),
+                };
+                // CompoundButton's button drawable lives in
+                // P_BUTTON_DRAWABLE — setButtonDrawable never populates
+                // the compound array, so the scan above reads empty for
+                // the whole radio/checkbox family.
+                let button_d = pseudo_get(vm, this, P_BUTTON_DRAWABLE);
+                let iw = button_d
+                    .and_then(|v| intrinsic_wh(vm, v))
+                    .map(|(w, _)| w)
+                    .or_else(|| {
+                        items
+                            .iter()
+                            .find_map(|v| intrinsic_wh(vm, *v))
+                            .map(|(w, _)| w)
+                    })
+                    .or_else(|| {
+                        // appcompat writes mButtonDrawable straight into
+                        // the dex instance — the host pseudos stay empty
+                        // exactly like the mIcon lane cont.1349/1350.
+                        // Scan instance fields for drawable refs whose
+                        // intrinsic extent resolves.
+                        let mut found = None;
+                        let host_fields = match vm.heap.get(this) {
+                            Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
+                                Some(fields.values().copied().collect::<Vec<V>>())
+                            }
+                            _ => None,
+                        };
+                        if let Some(vals) = host_fields {
+                            for v in vals {
+                                if let V::Ref(rh) = v {
+                                    if rh != 0 && rh != this {
+                                        if let Some((w, _)) = intrinsic_wh(vm, V::Ref(rh)) {
+                                            found = Some(w);
+                                            break;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        found
+                    })
+                    .unwrap_or(0);
+                let dpad = pseudo_get(vm, this, P_DRAWABLE_PADDING)
+                    .map(i32v)
+                    .or_else(|| attr_find(vm, this, "drawablePadding").and_then(|v| lp_px(vm, v)))
+                    .unwrap_or(8);
+                if crate::hotflags().measdbg {
+                    eprintln!("[measdbg] compoundw h{this} iw={iw} dpad={dpad} items={}", items.len());
+                }
+                if iw > 0 { iw + dpad } else { 28 }
+            } else {
+                0
+            };
             let max_w = pseudo_get(vm, this, P_MAXW)
                 .map(i32v)
                 .or_else(|| attr_find(vm, this, "maxWidth").and_then(|v| lp_px(vm, v)))
@@ -24500,6 +24615,13 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
             };
             let lines = min_lines.map_or(lines, |m| lines.max(m));
             let lines = max_lines.map_or(lines, |m| lines.min(m));
+            if crate::hotflags().measdbg && is_compound {
+                eprintln!(
+                    "[measdbg] leafnum h{this} text={:?} real_w={real_w} frame_w={frame_w} button_w={button_w} avail={avail} lines={lines} cw={} pad_w={pad_w} ts={ts}",
+                    &text_to_measure.chars().take(20).collect::<String>(),
+                    frame_w + button_w
+                );
+            }
             (
                 frame_w + button_w,
                 line_h.saturating_mul(lines).max(button_w),

@@ -80444,3 +80444,41 @@ estimate for "Use GPS" at the resolved text size — if frame == estimate
 exactly, the button width never enters the measured width at all, and
 the residual defect is that the draw-time layout subtracts the button
 width from a frame that never included it.
+
+### cont.10546j — overlap root cause numerically confirmed: measure/draw compound-width mismatch; drawable resolution gap blocks the fix
+
+Complete numeric model of the weatherusa radio overlap, established
+through generalized (extends_named-based, obfuscation-safe) measure
+instrumentation:
+
+- The radios (Lg2/a extends androidx appcompat v/AppCompatRadioButton,
+  NO dex onMeasure anywhere in the chain — clssup proof) measure through
+  the host leaf lane inside group_measure_fallback (gmf-entry proof).
+  The dex lane never runs (msrdbg arm has_virtual=false).
+- leafnum for "Use GPS": real_w=70 (estimate), frame_w=70, button_w=28
+  FLAT, lines=1, cw=98 — the measured frame is exactly text+28+0pad.
+- The framework widget draw side positions text after the compound icon
+  at `iw*fit + 8` (widget.rs), so text avail at draw = 98 - (24+8) = 66
+  < 70 — a 4px shortfall wraps "Use GPS" onto a second line the measured
+  28px row height has no room for, spilling into the next row. Android
+  measures width = text + button intrinsic + drawablePadding, so the row
+  is wide enough that no wrap occurs. The measure/draw inconsistency is
+  the defect; both must use the same compound-width accounting.
+- BLOCKER: the button drawable's intrinsic width is unresolvable at
+  measure time through every known lane — P_COMPOUND_DRAWABLES array is
+  empty (items=0), P_BUTTON_DRAWABLE yields no intrinsic, and scanning
+  the instance AND host fields finds no ref with a resolvable intrinsic
+  (iw=0 always). Yet the circle provably draws. Next probe: instrument
+  the DRAW side to identify which handle/lane produces the radio circle
+  pixels — that location is where the measure must read the intrinsic
+  from. Also open: whether intrinsic_wh itself fails on the drawable
+  kind involved (placeholder state-list vs rasterized bitmap vs dex
+  VectorDrawableCompat).
+- Diagnostic infrastructure committed: measdbg gmf-entry/leafnum/
+  compoundw/txtnum probes, extends_named-generalized msr_cls and mcdbg
+  leaf gates (name-keyed gates are blind on obfuscated classes — the
+  AGENTS.md lesson nearly produced false negative evidence twice in
+  this lane).
+- batch F harvest: Timed Silence counted (2029). Other strong caps were
+  splash/loading-stuck/blank (habsgleich, cherrymusic, freifunk_karte,
+  polymarketviewer) — passive harvest remains near-saturated.
