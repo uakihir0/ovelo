@@ -80370,3 +80370,29 @@ textAppearance reference → appearance's textSize"). termuc shows the
 same overlap in a non-radio context (dialog paragraph vs title).
 Unresolved — needs measure-vs-draw text-size tracing on
 textAppearance-bearing views.
+
+### cont.10546f — radio-overlap lane narrowed: width undermeasurement inside dex measure, not a draw/measure size mismatch
+
+weatherusa radio rows (cont.10546e) refined: the wrap is real — "Use GPS"
+wraps to two lines inside a 98x28 frame. Re-interpretation of the layout:
+radio1 "Use GPS" wraps and spills into radio2's frame; "Enter ZIP code"
+below is a separate EditText, not part of radio2. Measured facts:
+RadioGroup tree correct, frames stack cleanly (y10-38, y38-66, 28px rows).
+The radio width measured 98px inside the dex measure (msrdbg: measure
+h8248 spec AT_MOST 379 both dims — plenty of room offered). paint.
+measureText is NEVER called in the entire run (textmeas silent) — dex
+TextView measure goes through Layout/sync_static_layout, whose width
+estimation uses real font advances (estimated_text_width). Draw side uses
+the same view_text_size since the cont.10540 unification — so a
+measure/draw size mismatch is unlikely to be the mechanism. Open
+hypotheses: (a) the measured width omits the compound-button drawable
+width — view.rs:24356 consults P_COMPOUND_DRAWABLES intrinsic only when
+text is EMPTY, so a text-bearing radio never gets the button width added
+in the host lane; if dex relies on the same resolution the row comes out
+text-only width and the text area after the button is too narrow, wrapping;
+(b) estimate-vs-shape width divergence at the exact size. Next step:
+trace sync_static_layout width inputs for h8248 and compare against the
+AOSP RadioButton measure formula (button intrinsic + spacing + text).
+passwdsafe shows the same overlap family in menu rows; termuc in a dialog
+paragraph — the family is the dominant fidelity blocker across the
+uncounted pool.
