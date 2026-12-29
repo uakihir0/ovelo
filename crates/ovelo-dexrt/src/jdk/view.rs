@@ -25313,6 +25313,29 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
 /// semantics (children at the parent's content origin plus their
 /// margins, at measured size); LinearLayout stacks vertically.
 fn gravity_of(vm: &Vm, view: u32) -> i32 {
+    // AOSP: layout_gravity lives on the child's LayoutParams object
+    // after inflation — the lp is the authoritative carrier. The attr
+    // mine is the pre-lp fallback only; children whose attrs never
+    // mined (programmatic or partially inflated) still carry correct
+    // gravity on the lp the dex ctor chain produced (qralarm FAB/empty
+    // view top-left collapse, cont.10546u).
+    if let Some(V::Ref(lp)) = pseudo_get(vm, view, P_LP) {
+        if lp != 0 {
+            if let Some(f) = lp_field(vm, lp, "gravity") {
+                // Raw int only: gravity is a flag word, not a dimension —
+                // lp_px would mistake start/end-bearing values (>=
+                // 0x0100_0000) for resource ids and resolve garbage.
+                let g = match f {
+                    V::I32(i) => i,
+                    V::I64(l) => l as i32,
+                    _ => -1,
+                };
+                if g >= 0 {
+                    return g;
+                }
+            }
+        }
+    }
     attr_find(vm, view, "layout_gravity")
         .map(i32v)
         .unwrap_or(-1)
@@ -26066,7 +26089,7 @@ fn group_layout_fallback(vm: &mut Vm, this: u32, _l: i32, _t: i32, r: i32, b: i3
         };
         if crate::hotflags().viewdbg {
             eprintln!(
-                "[viewdbg] groupLayout parent h{this} child h{ch} meas={cw}x{chh} at {cl},{ct}"
+                "[viewdbg] groupLayout parent h{this} child h{ch} meas={cw}x{chh} at {cl},{ct} grav={gravity:#x} cg={child_gravity}"
             );
         }
         if crate::hotflags().wdist && (cw != 0 || chh != 0) {

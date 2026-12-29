@@ -573,10 +573,10 @@ impl ViewGroup {
             };
             if std::env::var_os("OVELO_GLAYOUTDBG").is_some() {
                 eprintln!(
-                    "[glayout] parent@{},{} {} child dexf={:?} measured={}x{} margins={},{},{},{} pos={},{} horizontal={}",
+                    "[glayout] parent@{},{} {} child dexf={:?} measured={}x{} margins={},{},{},{} pos={},{} horizontal={} grav={:#x} childgrav={:#x}",
                     left, top,
                     if self.horizontal { "H" } else { "V" },
-                    c.dex_frame(), cs.w, cs.h, ml, mt, mr, mb, cl, ct, horizontal
+                    c.dex_frame(), cs.w, cs.h, ml, mt, mr, mb, cl, ct, horizontal, self.gravity, child_gravity
                 );
             }
             c.layout(cl, ct);
