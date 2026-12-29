@@ -80530,3 +80530,13 @@ computable without any method dispatch (xml_intrinsic_size). What
 remains is connecting the view to its button drawable resource id —
 either through the widget-style lane (radioButtonStyle theme attr) or
 by structurally reading the dex helper's resource-id field at inflation.
+
+## cont.10546m — compound overlap ROOT FIXED + correcting cont.10546l
+
+**Fix landed** (commit 566f9d910): leaf measure now reserves the same 36px the host widget draw lane (widget.rs) consumes for checked compound buttons with text. weatherusa radios render on single clean rows — verified visually: "Use GPS" / "Enter ZIP code" one line each, no spill, rows cleanly separated. Regression check on zazentimer: unchanged correct rendering.
+
+**Correcting cont.10546l**: my deduction there — that the wrap must be dex-capture-side by elimination — was WRONG. The wrap is host-side: the widget.rs draw lane wraps text through `ovelo_ui::layout(shown, ..., Some(avail))` with `avail = frame - 36`, while the dexrt leaf measure reserved 28. Both lanes are host code; the defect was a measure/draw disagreement inside the host, not dex involvement. The dex_drew flag and procedural radio affordance mean the host lane both draws the circle and wraps the text; measure and draw simply disagreed by 8px.
+
+**Why 36 is not an approximation**: the draw side hardcodes 36 (20px ring/box + spacing). Unifying measure to the same constant makes the two host lanes consistent by construction. If the draw reservation ever becomes drawable-intrinsic, the measure must follow — the comment in view.rs says so.
+
+**Verification status**: BWTEST=44 experiment (cont.10546j) proved the mechanism; final capture with principled fix at /tmp/wusa_final.png confirms visually. passwdsafe sibling: improved but has separate chrome-duplication defects (different family). weatherusa remains 🟡 in counts (compressed forecast columns are a different lane).
