@@ -82762,3 +82762,18 @@ structural lanes:
 
 Also observed: the ←← double back-arrow artifact in nfcalarmclock and
 bluegate — the nav icon appears rasterized twice side by side.
+
+## cont.10549z55 — coordinate-tap verdicts need the titlebar correction
+
+Retracting part of the z54 lane taxonomy: knightstalker's "FAB
+hit-frame" negative was a HARNESS ERROR, not a runtime defect. Input
+script taps use logical view-tree coordinates while screencapture
+pixels include the ~28px macOS titlebar — a tap aimed at capture
+position (x,y) must be scripted as (x, y-28). knightstalker re-verified
+with the correction: the + FAB opens the full Add Portal form (counted
+2054). openvideoeditor's settings gear likewise failed at capture-y 88
+and worked at logical 60. Any coordinate-tap no-op verdict from this
+harvest window is suspect unless tapview-confirmed; nfcalarmclock taps
+DO reach the app (app-bar state mutates across probes) but no sheet
+opens — now reclassified as a dialog-presentation-lane victim. The FAB
+hit-frame lane's remaining evidence is thin; treat it as unproven.
