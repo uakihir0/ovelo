@@ -993,6 +993,19 @@ impl GuestUi {
                 .map(|rc| matches!(*rc.borrow(), GuestView::Plain(_)))
                 .unwrap_or(false);
             if upgrade || !self.views.contains_key(&this) {
+                // One handle must own exactly one mirror instance
+                // (cont.10548k-m): a materialize-first handle already has a
+                // mounted dex_views instance — reusing it keeps the mounted
+                // tree and the bridge resolution converged. Creating a
+                // second instance here split the RecyclerView mirror into an
+                // empty content-tree shell and a populated but disconnected
+                // one (apk.editor's rows never painted).
+                if let Some(existing) = self.dex_views.get(&this) {
+                    if !upgrade {
+                        self.views.insert(this, existing.clone());
+                        continue;
+                    }
+                }
                 let mut gv = ctor_view_for(vm, self, &make, this);
                 gv.view_mut().dbgh = this;
                 self.views.insert(this, Rc::new(RefCell::new(gv)));
@@ -3590,6 +3603,16 @@ impl GuestUi {
         // `g` borrows the view object while `self.materialize_dex`
         // recurses into children — different cells, no aliasing.
         update_dex_view(&mut g, &info, h);
+        if std::env::var_os("OVELO_MIRRORDBG").is_some() {
+            let v = g.view();
+            if info.desc.contains("MaterialCardView") || info.desc.contains("RecyclerView") {
+                eprintln!(
+                    "[mirrordbg] h{h} {} hostvis={} alpha={} scale={},{} measured={}x{} lefttop={},{}",
+                    info.desc, v.visibility, v.alpha, v.scale_x, v.scale_y,
+                    v.measured.w, v.measured.h, v.left, v.top
+                );
+            }
+        }
         if let Some((raw_ops, ops, recaptured)) = ops {
             let dl_gen = vm.display_list_gen();
             let display_stale = !recaptured && cached_nested && cached_display_gen != dl_gen;

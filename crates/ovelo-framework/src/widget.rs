@@ -561,6 +561,19 @@ impl Drawable for ViewGroup {
                 }
             });
         }
+        if std::env::var_os("OVELO_WALKDBG").is_some() {
+            static WN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+            let n = WN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if n < 400 {
+                eprintln!(
+                    "[walkdbg] group h{} at={},{} measured={}x{} kids={} vis={} scale={},{} alpha={}",
+                    self.view.dbgh, self.view.left, self.view.top,
+                    self.view.measured.w, self.view.measured.h,
+                    self.children.len(), self.view.visibility,
+                    self.view.scale_x, self.view.scale_y, self.view.alpha
+                );
+            }
+        }
         if self.view.visibility != 0 || self.view.scale_x == 0.0 || self.view.scale_y == 0.0 {
             return;
         }
