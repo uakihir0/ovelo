@@ -81876,3 +81876,21 @@ machinery's own backstack handling never ran, so nothing removed the
 non-start fragment — arguably correct since both are live destinations
 in the broken-dex world, but z-order/ownership needs validation once
 the dex FM stall itself is fixed).
+
+## cont.10549z14 — noto interaction evidence: destination navigation fires, destination renders blank
+
+tapview "General" on the presented sheet produces a real visual
+transition (8448 pixels changed) into what should be the folder's notes
+view — but the destination renders fully blank (no toolbar, no
+empty-state placeholder). Interactivity and navigation-triggering work;
+per-destination rendering does not. Since the folder view would be
+empty anyway (0 notes), correctness here means the folder chrome
+(toolbar/title/back) — absent. Also verified this window: swipe-up on
+the collapsed sheet does NOT expand it (bottom-sheet behavior touch
+machinery inert — the sheet is statically collapsed); regression
+captures clean for jtx (byte-identical), aisleron unchanged, doodle
+rich render intact (75k png) after the dialog-fragment lane. OPEN
+THREADS in priority order: (1) dex FM never executes transactions
+(state=-1 stall) — the white whale, host backstop papers over regular
+fragments only; (2) folder-destination chrome missing after navigation;
+(3) bottom-sheet expansion state; (4) grid-vs-list preference default.
