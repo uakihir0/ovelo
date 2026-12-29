@@ -82164,3 +82164,17 @@ injection must be conditional on the dex NOT having advanced the state
 itself, detectable only after mState is read correctly (z24 follow-up
 a). fire_activity_lifecycle_event stays exported in dexrt (unused by
 the CLI) for future conditional use.
+
+## cont.10549z26 — regression attribution CORRECTED: aisleron baseline is sparse
+
+Re-examination of the canary journal entries: cont.10549z5 records
+aisleron's baseline as "title+FAB+nav strip" — no list content was ever
+part of the baseline (fresh install, empty shopping list — a blank
+middle is CORRECT). The blank-middle captures that motivated the
+event-train revert match that baseline; the regression attribution in
+z25 was hasty. The revert stays (conservative — the train showed no
+visible benefit on noto either), but the honest state is: the event
+train's effect is UNRESOLVED, neither proven harmful nor helpful. A
+clean future test needs a data-populated aisleron or a different
+canary. Lesson recorded: canary descriptions must include what the
+blank regions should look like.
