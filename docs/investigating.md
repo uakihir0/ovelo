@@ -82121,3 +82121,28 @@ resolution ever needed. Verify-first probe: instrument the FM's state
 field (or moveToState entries) to confirm the cap is what pins -1 —
 probe shape: does ANY fragment ever reach state 0 in any nav app, and
 does the FM's own state field ever leave -1?
+
+## cont.10549z24 — state=-1 is substantially a measurement artifact
+
+The scan's mState read is name-keyed — dead on R8-renamed androidx —
+and its failure default IS -1, indistinguishable from real INITIALIZING.
+Small-int field dump probe (values bounded -1..=7 catch mState
+candidates): noto fragments carry fields at 1 and 2 (VIEW_CREATED!) —
+e.g. h4996 shows a leading 2 — and field values CHANGE across scans,
+proving active dex state-machine writes. The "everything pins at -1"
+framing is not supported; one persistent -1 field exists per fragment
+but which field is mState is unresolved (mBackStackNesting/mIndex are
+confounders in the same range). Two consequences: (1) the re-drive
+churn of cont.10549q is partly self-inflicted — the ownership gate
+never sees state>=1 so the host never yields to the dex machinery;
+(2) the real noto defects are the visual ones already catalogued —
+wrong-start-destination (z11), dialog presentation (z13), bottom-sheet
+expansion — not a universal initialization stall. Landed meanwhile:
+the full lifecycle event train (ON_CREATE/ON_START/ON_RESUME fired
+structurally after their activity callbacks, commit pending) — the FM
+state-cap theory of z23 remains plausible for the -1 field but is
+unproven. Follow-ups, in order: (a) identify mState exactly — either
+declaration-order analysis within the obfuscated Fragment base or a
+write-trace on dex moveToState; (b) make the scan ownership gate use
+the semantic value; (c) re-examine whether the z15/z23 stall framing
+survives at all once state is read correctly.

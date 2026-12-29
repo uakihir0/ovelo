@@ -1991,6 +1991,22 @@ fn run_activity_cbs(vm: &mut ovelo_dexrt::Vm, this: u32, callbacks: &[String]) {
                 ovelo_dexrt::pre_drive_activity_state(vm, this);
             }
         }
+        // cont.10549z23: the androidx FragmentManager's state cap
+        // advances only through its observer on the activity lifecycle
+        // registry — without the full event train every fragment pins
+        // at state -1 no matter how often the dex executes transactions.
+        // Fire each event right after its activity callback returns, the
+        // ReportFragment ordering.
+        if std::env::var_os("OVELO_NO_PREDRIVE").is_none() {
+            let ev = match cb.as_str() {
+                "onStart" => Some("ON_START"),
+                "onResume" => Some("ON_RESUME"),
+                _ => None,
+            };
+            if let Some(ev) = ev {
+                ovelo_dexrt::fire_activity_lifecycle_event(vm, this, ev);
+            }
+        }
         let ran = matches!(r, Ok(Some(_)));
         println!(
             "callback {} ({})",

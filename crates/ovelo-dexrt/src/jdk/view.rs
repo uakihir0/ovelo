@@ -20069,6 +20069,30 @@ fn find_lifecycle_registry_structural(
 }
 
 /// Lifecycle-first drive hook — see the inline chain notes (cont.10545g).
+/// Fire one named lifecycle event into the activity's structural
+/// registry — the generalized form of pre_drive_activity_state
+/// (cont.10549z23): the androidx FragmentManager advances its state
+/// cap only through its observer on the host activity's lifecycle, so
+/// the full event train ON_CREATE/ON_START/ON_RESUME must reach the
+/// registry or every fragment pins at state -1 regardless of how often
+/// the dex executes transactions.
+pub fn fire_activity_lifecycle_event(vm: &mut Vm, activity: u32, event: &str) {
+    if let Some((registry, method, constants)) = find_lifecycle_registry_structural(vm, activity) {
+        let ev = constants
+            .iter()
+            .find(|(n, _)| n.as_str() == event)
+            .map(|(_, v)| *v);
+        if let Some(ev) = ev {
+            let r = vm.call_virtual(registry, &method, &[ev]);
+            if crate::hotflags().fragdbg {
+                eprintln!(
+                    "[fragdbg] structural {event} fire registry h{registry} via {method} -> {r:?}"
+                );
+            }
+        }
+    }
+}
+
 pub fn pre_drive_activity_state(vm: &mut Vm, activity: u32) {
     // Lifecycle-first drive (cont.10545g): androidx's performRestore
     // state-checks the registry against CREATED, so the consume chain
@@ -20354,6 +20378,27 @@ pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
                     "[fragdbg] scan frag h{frag} state={state} view_ok={view_ok} cid={cid:?} container={cont:?} mview={mv:?} class={}",
                     vm.dbg_class_of(frag)
                 );
+                // cont.10549z24: the name-keyed mState read is blind on
+                // R8-renamed androidx — state=-1 may be a measurement
+                // artifact rather than a real stall. Dump every small-int
+                // instance field: mState's semantic value is bounded
+                // -1..=7, so any field holding 2..=7 proves the dex
+                // machine advanced regardless of what the name-keyed
+                // read says.
+                if let Some(obj) = vm.heap.get(frag) {
+                    let ints: Vec<i32> = match obj {
+                        crate::value::Obj::Instance { fields, .. }
+                        | crate::value::Obj::Host { fields, .. } => fields
+                            .values()
+                            .filter_map(|v| match v {
+                                V::I32(i) if (-1..=7).contains(i) => Some(*i),
+                                _ => None,
+                            })
+                            .collect(),
+                        _ => Vec::new(),
+                    };
+                    eprintln!("[fragdbg] frag h{frag} small-ints={ints:?}");
+                }
             }
             // VIEW_CREATED(2)+ is the precise ownership signal: the dex
             // FragmentManager can only reach it by delivering
