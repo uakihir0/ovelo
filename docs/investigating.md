@@ -82294,3 +82294,29 @@ correctly — whenever that started working, it is a fidelity
 improvement, not a regression. The 75k portrait baseline in /tmp is
 misleading and should not be used as the canary reference anymore;
 doodle's canary status itself is questionable given the GL lane.
+
+## cont.10549z33 — declaration-order lane DEAD; pivot to pure value-semantics
+
+Verified on unobfuscated jtx: dex class_data instance_fields are sorted
+by field_idx — which the dex format sorts by NAME within the class —
+NOT source declaration order (mAdded, mAnimationInfo, mArguments…
+mState isn't even in the first 17). R8 renaming reshuffles the order
+arbitrarily, so no positional invariant exists. The z27 plan is dead
+as written. PIVOT: abandon mState entirely and rebuild the ownership
+gate on pure value-semantics — consistent with the meta-rule. The
+signals that actually matter, all identifiable by content not name:
+(1) VIEW ATTACHMENT — does any ref instance field hold a view that
+find_in_tree locates in the activity tree (z9 machinery, proven);
+(2) HOST ATTACHMENT — does any ref field hold an object whose class
+has fragment-host-callbacks shape, or simpler: is the fragment in a
+manager's added-store (the scan already establishes this); (3) dex
+ownership — the strongest correct signal is whether the dex
+FragmentManager's own view-add path ran, observable through the
+container-child relationship itself: if the fragment's view is a child
+of the container the FM would use, the dex did it. The state machine
+values were only ever a proxy for these outcomes. Concrete next edit:
+rewrite the scan ownership gate at view.rs:20359-20730 to key on
+view-in-tree semantics and drop the mState read entirely; the small-ints
+probe stays as diagnostic only. Also dead: z23's cap theory as a scan
+input — the cap may still exist inside the dex but the host no longer
+needs to measure it.
