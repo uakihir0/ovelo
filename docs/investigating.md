@@ -82825,3 +82825,17 @@ capture before/after, judge the transition visually. Voyager (2057)
 verified this way — Search tab opened live trending communities across
 the fediverse. StudyDesk's small-text guest link resisted two aimed
 clicks — small-target hit areas may need precise aim; revisit.
+
+## cont.10549z59 — touchstart-only web UIs: mouse press/release now mirrored into the touch stream
+
+A second input-causality class separated from the z57 retraction:
+mobile-first web UIs frequently bind ONLY touchstart/touchend and
+ignore click — host clicks reach the page (red-dot proof) yet visibly
+do nothing. The document-start shim now synthesizes touchstart on
+mousedown and touchend on mouseup at the element under the cursor,
+matching what a real touchscreen dispatches ahead of its mouse
+compatibility events. Regression-checked on leradar (click-listening
+capacitor): single navigation per click, no double activation. ALSO
+documented harness trap: thumbnail-scaled coordinate reading caused a
+string of mis-aimed verification retries (chogan's Next at y=742 not
+633) — measure targets on full-size captures only.
