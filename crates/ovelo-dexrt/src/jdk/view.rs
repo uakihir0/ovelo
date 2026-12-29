@@ -1381,11 +1381,36 @@ pub(crate) fn attr_find(vm: &Vm, h: u32, name: &str) -> Option<V> {
     if ev.data_type == 0x03 {
         return None;
     }
-    // `?attr/x` indirections need the theme chain, which this host-side
-    // reader has no context for — absent is the pre-existing behavior
-    // and beats surfacing the attr id as a garbage color/size.
+    // `?attr/x` indirections resolve through the ambient theme — the
+    // host lane has no per-context chain, but the activity theme is
+    // what the vast majority of styled views resolve against anyway;
+    // textColor/textAppearance in zedler-style list rows are exactly
+    // this shape. The theme entry converts with the same rules.
     if ev.data_type == 0x02 {
-        return None;
+        let tev = crate::theme_style_item(vm, ev.data)?;
+        if tev.data_type == 0x03 || tev.data_type == 0x02 {
+            return None;
+        }
+        if tev.data_type == 0x01 {
+            let mut cur = tev.data;
+            for _ in 0..6 {
+                let Some(target) = res.entry_value(cur) else { break };
+                match target.data_type {
+                    0x04 => return Some(V::F32(f32::from_bits(target.data))),
+                    0x05 | 0x06 => return Some(V::F32(crate::res::typed_px(target))),
+                    0x10..=0x1f => return Some(V::I32(target.data as i32)),
+                    0x01 if target.data != 0 && target.data != cur => {
+                        cur = target.data;
+                    }
+                    _ => break,
+                }
+            }
+        }
+        return Some(match tev.data_type {
+            0x04 => V::F32(f32::from_bits(tev.data)),
+            0x05 | 0x06 => V::F32(crate::res::typed_px(tev)),
+            _ => V::I32(tev.data as i32),
+        });
     }
     // `@dimen/x` references must not surface as raw res ids: elevation
     // and sizing readers treat the value as pixels, and a res id is a
