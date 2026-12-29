@@ -81404,3 +81404,27 @@ Evidence chain (all verified this window, doodle = xyz.zedler.patrick.doodle):
    content never materializes. This lane blocks fragment content in
    modern androidx apps — plausibly the largest single content-missing
    family remaining.
+
+## cont.10549s — re-drive loop confirmed as the throw source; single lane remains
+
+Decisive measurements (doodle, METHHITS_ALL receiver-counting probe):
+- performAttach invocations: 10 total across 8 distinct receivers —
+  exactly one receiver (h781) invoked 3x, all others once.
+- Recreator ctor ran 8 times = once per distinct receiver — meaning
+  EVERY first invocation passes the initialization-stage guard. The
+  entire 20-throw count comes from REPEAT invocations on already-
+  attached registries (second/third calls happen after the owner
+  lifecycle legitimately advanced — the guard correctly throws, the
+  throw aborts the re-drive mid-attach, the scan retry re-enters
+  forever, fragment view never materializes).
+- The repeat source is NOT the dynamic-scan re-drive: gating
+  performAttach/performCreate separately by mState (ATTACHED skips
+  re-attach, CREATED skips re-create — landed) changed nothing, and
+  h781 is still triple-invoked. Nor is it transaction timing,
+  pre_drive, or either host fire lane (all falsified in cont.10549r).
+- NEXT PROBE: caller attribution for the repeat invocations (methhit
+  prints the receiver, not the caller) — candidates: another host
+  fragment lane (static inflation/flush/wire host), the activity
+  lifecycle driver re-entering onCreate, or the dex machinery
+  re-attaching after a host-driven detach. h781 is the registry
+  receiver, not the fragment — owner attribution needs the caller.

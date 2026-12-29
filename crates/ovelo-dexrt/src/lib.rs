@@ -23228,12 +23228,20 @@ impl Vm {
         if let Some(pat) = methhits_pat() {
             let owner = self.describe_method(loc.midx);
             if owner.contains(pat) {
-                METHHITS_SEEN.with(|seen| {
-                    let mut seen = seen.borrow_mut();
-                    if seen.insert(loc.midx) {
-                        eprintln!("[methhit] {owner}");
-                    }
-                });
+                if crate::dbg_flag("OVELO_METHHITS_ALL") {
+                    let recv = match args.first() {
+                        Some(V::Ref(h)) => format!("h{h}"),
+                        _ => "?".into(),
+                    };
+                    eprintln!("[methhit] {owner} recv={recv}");
+                } else {
+                    METHHITS_SEEN.with(|seen| {
+                        let mut seen = seen.borrow_mut();
+                        if seen.insert(loc.midx) {
+                            eprintln!("[methhit] {owner}");
+                        }
+                    });
+                }
             }
         }
         let (code, table, pcmap) = (mc.0.clone(), mc.1.clone(), mc.2.clone());

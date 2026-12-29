@@ -20310,20 +20310,44 @@ fn drive_fragment_lifecycle(vm: &mut Vm, frag: u32, ctx: V, include_create: bool
         // is_err never fires for R8-renamed androidx and the bare
         // callbacks never ran (aisleron WelcomeFragment stuck state=-1
         // forever). Same trap the static-inflation lane documented.
+        // performAttach and performCreate need separate gates: a
+        // fragment at ATTACHED(0) that never reached CREATED(1) earns
+        // the create re-drive, but re-running performAttach on an
+        // already-attached fragment re-enters savedstate's
+        // initialization-stage guard (owner lifecycle is long past
+        // INITIALIZED by then) and the throw aborts the whole re-drive
+        // — which then retries forever, so the fragment's view never
+        // materializes (doodle content-missing, cont.10549s). Real
+        // Android never re-invokes either; the gates below reproduce
+        // that exactly. mState unreadable (-1) keeps the legacy
+        // both-gate behavior for host-materialized fragments.
+        let fstate = match vm.get_object_field(frag, "Landroidx/fragment/app/Fragment;", "mState") {
+            Some(v) => i32v(v),
+            _ => -1,
+        };
         let cd = class_of(vm, V::Ref(frag));
-        let ra = vm.call_virtual(frag, "performAttach", &[]);
-        if !chain_has_virtual_named(vm, &cd, "performAttach") {
-            let _ = call_virtual_or_sig(
-                vm,
-                frag,
-                "onAttach",
-                &["Landroid/content/Context;"],
-                "V",
-                &[ctx],
-            );
-        }
-        let rc = vm.call_virtual(frag, "performCreate", &[V::Ref(0)]);
-        if !chain_has_virtual_named(vm, &cd, "performCreate") {
+        let ra = if fstate < 0 {
+            let r = vm.call_virtual(frag, "performAttach", &[]);
+            if !chain_has_virtual_named(vm, &cd, "performAttach") {
+                let _ = call_virtual_or_sig(
+                    vm,
+                    frag,
+                    "onAttach",
+                    &["Landroid/content/Context;"],
+                    "V",
+                    &[ctx],
+                );
+            }
+            r
+        } else {
+            Ok(None)
+        };
+        let rc = if fstate < 1 {
+            vm.call_virtual(frag, "performCreate", &[V::Ref(0)])
+        } else {
+            Ok(None)
+        };
+        if fstate < 1 && !chain_has_virtual_named(vm, &cd, "performCreate") {
             let _ = call_virtual_or_sig(
                 vm,
                 frag,
