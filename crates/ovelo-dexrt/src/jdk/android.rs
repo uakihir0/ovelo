@@ -5506,7 +5506,20 @@ pub(crate) fn call(
         match name {
             "fromHtml" => {
                 let text = html_text(&sv(vm, args[0]).unwrap_or_default());
-                Some(Some(jstr(vm, &text)))
+                // AOSP contract: the return is a Spanned (a SpannedString
+                // over the parsed text). Returning a plain String breaks
+                // every dex `check-cast … Landroid/text/Spanned;` in the
+                // consumer chain — currencies' LiveData observers die in
+                // exactly that cast (cont.10547k/n). SpannableString is
+                // the fully host-wired Spanned implementation here; its
+                // extra mutability over SpannedString is invisible to
+                // consumers that only read.
+                let h = vm.alloc_host(
+                    "Landroid/text/SpannableString;",
+                    HostState::StrBuf(text.clone()),
+                );
+                let _ = text;
+                Some(Some(V::Ref(h)))
             }
             "toHtml" => Some(Some(jstr(vm, &sv(vm, args[0]).unwrap_or_default()))),
             "escapeHtml" => Some(Some(jstr(
