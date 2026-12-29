@@ -82715,3 +82715,16 @@ backing-scale factor twice. Until resolved, WebView-family apps render
 richly but cannot be interaction-verified through either input path.
 Candidate apps affected: most of the remaining crypto/media3 uncounted
 set that show rich renders with total input silence.
+
+## cont.10549z53 — media3 main-loop starvation suspected in input verification
+
+justquran probes die right after "dispatch done — opening window": the
+log ends mid-media3-init storm (repeated MediaController/ExoPlayerImpl
+init lines) and scripted input never fires — no `[inputdbg]` lines at
+all even with OVELO_INPUTDBG=1 (eprintln is unbuffered, so absence is
+real evidence, not the stdout-flush trap). Hypothesis: media3's init
+churn starves the host event loop so the script clock never starts or
+events never drain. Contrast felicity (also media3) where input DID
+work — the difference may be how many times the app re-inits the player.
+Input-verification negatives on media3 apps are therefore unreliable
+until the starvation question is answered.
