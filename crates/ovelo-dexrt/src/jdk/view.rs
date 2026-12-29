@@ -24526,112 +24526,19 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
             // is distinguished from plain images; the EFAB benefit was
             // invisible anyway while the zero-text-color leaf stands.
             let button_w = if is_compound {
-                // Match the draw side exactly: the renderer offsets text
-                // by the compound icon's width plus its spacing — a flat
-                // 28 reserve here undermeasured rows whose real button
-                // extent is larger, and the text wrapped at draw time
-                // into the next row (weatherusa radio overlap family:
-                // measure gave text 70px inside a 98px frame, draw left
-                // only 66 after the real icon+spacing, cont.10546j).
-                let items = match pseudo_get(vm, this, P_COMPOUND_DRAWABLES) {
-                    Some(V::Ref(ah)) if ah != 0 => match vm.heap.get(ah) {
-                        Some(Obj::Array { data, .. }) => data.clone(),
-                        _ => Vec::new(),
-                    },
-                    _ => Vec::new(),
-                };
-                // CompoundButton's button drawable lives in
-                // P_BUTTON_DRAWABLE — setButtonDrawable never populates
-                // the compound array, so the scan above reads empty for
-                // the whole radio/checkbox family.
-                let button_d = pseudo_get(vm, this, P_BUTTON_DRAWABLE);
-                let iw = button_d
-                    .and_then(|v| intrinsic_wh(vm, v))
-                    .map(|(w, _)| w)
-                    .or_else(|| {
-                        items
-                            .iter()
-                            .find_map(|v| intrinsic_wh(vm, *v))
-                            .map(|(w, _)| w)
-                    })
-                    .or_else(|| {
-                        // appcompat writes mButtonDrawable straight into
-                        // the dex instance — the host pseudos stay empty
-                        // exactly like the mIcon lane cont.1349/1350.
-                        // Scan instance fields for drawable refs whose
-                        // intrinsic extent resolves.
-                        // appcompat keeps the button drawable inside the
-                        // compound-button HELPER object (AppCompatRadio-
-                        // Button's mCompoundButtonHelper, obfuscated
-                        // androidx widget/j family), one level below the
-                        // view — the shallow scan finds only helpers
-                        // (weatherusa compdump, cont.10546k). Scan depth-2:
-                        // view fields plus each direct ref's own fields.
-                        let mut found = None;
-                        let direct: Vec<V> = match vm.heap.get(this) {
-                            Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
-                                fields.values().copied().collect()
-                            }
-                            _ => Vec::new(),
-                        };
-                        let mut candidates: Vec<u32> = Vec::new();
-                        for v in &direct {
-                            if let V::Ref(rh) = v {
-                                if *rh != 0 && *rh != this {
-                                    candidates.push(*rh);
-                                }
-                            }
-                        }
-                        let mut scan_queue = candidates.clone();
-                        for c in candidates {
-                            if let Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) = vm.heap.get(c) {
-                                for v in fields.values() {
-                                    if let V::Ref(rh) = v {
-                                        if *rh != 0 && *rh != this && *rh != c {
-                                            scan_queue.push(*rh);
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        for rh in scan_queue {
-                            if let Some((w, _)) = intrinsic_wh(vm, V::Ref(rh)) {
-                                if w > 0 {
-                                    found = Some(w);
-                                    break;
-                                }
-                            }
-                        }
-                        found
-                    })
-                    .unwrap_or(0);
-                let dpad = pseudo_get(vm, this, P_DRAWABLE_PADDING)
-                    .map(i32v)
-                    .or_else(|| attr_find(vm, this, "drawablePadding").and_then(|v| lp_px(vm, v)))
-                    .unwrap_or(8);
-                if crate::hotflags().measdbg {
-                    eprintln!("[measdbg] compoundw h{this} iw={iw} dpad={dpad} items={}", items.len());
-                    if iw == 0 {
-                        // Dump every ref field with its class — the circle
-                        // provably draws, so the drawable is reachable
-                        // somehow; seeing what IS present names the lane.
-                        let dump: Vec<String> = match vm.heap.get(this) {
-                            Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
-                                fields.values().filter_map(|v| {
-                                    if let V::Ref(rh) = v {
-                                        if *rh != 0 && *rh != this {
-                                            return Some(format!("h{rh}:{}", class_of(vm, V::Ref(*rh))));
-                                        }
-                                    }
-                                    None
-                                }).collect()
-                            }
-                            _ => Vec::new(),
-                        };
-                        eprintln!("[measdbg] compdump h{this} refs=[{}]", dump.join(" "));
-                    }
-                }
-                if iw > 0 { iw + dpad } else { 28 }
+                // Unified with the draw side: the host widget draw lane
+                // (ovelo-framework widget.rs) positions compound-button
+                // text after a fixed 36px affordance reservation — the
+                // procedural radio ring/checkbox box plus spacing. The
+                // measure MUST reserve the same extent or wrap_content
+                // frames come out 8px narrower than the draw-time text
+                // area needs and the label wraps onto a second line the
+                // measured row height has no room for — spilling into
+                // the next row (weatherusa radio overlap family,
+                // cont.10546j-m: measure reserved 28, draw consumed 36).
+                // Any change to the draw-side reservation must be
+                // mirrored here.
+                36
             } else {
                 0
             };
