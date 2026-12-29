@@ -81574,3 +81574,30 @@ in minutes. The probe-driven loop again beats static analysis.
 Visual result: doodle settings rows now stack title-over-subtitle
 correctly. Text appearances (?attr indirection) still pending, so
 title/description sizes don't differentiate yet — honest remainder.
+
+## cont.10549y — style-layer fix validation + remaining lanes
+
+VALIDATED: doodle rows stack vertically (title/subtitle correct), the
+toolbar title size differentiates through textAppearance, SimpleLogin
+buttons render with correct pill shapes and elevation shadows — the
+style layer carries widget configuration broadly. aisleron regression-
+free. Regression test pinned in res.rs (style chain orientation).
+
+REMAINING in doodle (honest): rows are still compressed vertically —
+the TwoLine style's minHeight=72dp/padding should space them out. A
+constructor-time lane (ctor_style_value) already resolves xml_style
+for padding/minHeight, so either the lane doesn't fire for these
+inflated LinearLayouts or measure doesn't honor the pseudo values.
+ALSO: `xml_has_padding` guards use attr_find, which NOW hits the style
+layer — semantics changed under that lane; verified consistent because
+padding consumers fall back to attr_find, but the guard's intent
+("direct xml only") is subtly altered — watch for fallout.
+FAB label missing (ExtendedFloatingActionButton black pill without
+text) — material lane, uninvestigated.
+
+BIRTHDAYDROID specimen: appbar renders, content blank — fragment
+content-missing family persists there despite the stall-escape fix;
+queued for FRAGDBG probing.
+
+RIPPLE SWEEP: 10 zero-mention uncounted candidates harvested with the
+style-fix binary.
