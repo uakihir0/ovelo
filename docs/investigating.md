@@ -80767,3 +80767,30 @@ Decisive evidence chain completed: (1) walkdbg proves TWO instances of RV h4733 
 ## cont.10548n — CORRECTION: the "instance split" was temporal population, not duplication
 
 Honest retraction per the evidence discipline: the kids=0/kids=9 walk lines were never two instances in the same frame — they are EARLY frames (pre-population) vs LATE frames (post-population) of ONE instance. The instance-split theory is retracted as the mechanism for apk.editor (the drain hardening fix stays — it is a real latent defect, but not this lane's culprit). What remains standing and now sharper than ever: ONE unified populated tree, walk fully descending into content-rich rows, draw executing — zero pixels in the window. The surviving suspect class is present/compositing: the probe-visible walk may be an offscreen/capture pass while the window presents a CACHED snapshot from before population — invalidation not busting the present cache. The display-list generation machinery (dl_gen) is the prime suspect lane. NEXT PROBE: force present-invalidation — does the window repaint rows when any later mutation occurs (e.g. scroll input or the sort panel toggle)? If rows appear after ANY user interaction, the stale-present-cache theory is confirmed and the fix is in the invalidation-to-present chain.
+
+## cont.10548o — invisible-rows: the covering mechanism found (dialog windows composite opaque)
+
+The bare-surface capture (`shot` input-script command) exonerated
+compositing entirely: the guest surface itself lacks the rows — same as
+the window. But the surface DOES paint the "Sort Apps" bottom sheet and
+its widgets. The viewdump probe then disclosed the structure: SEVEN
+window roots composite, several of them full-window dialog decors
+(`Landroid/widget/LinearLayout; frame=0,0,411,891`), one containing a
+full-window plain `View` (the scrim, id 0x7f080245) plus the sheet
+panel at y=658-891. BGDBG shows the dialog decor LinearLayout carrying
+`P_BGCOLOR 0xfffaf8fe` — the exact uniform pink that covers the rows —
+while the RecyclerView row cards correctly resolve opaque white
+(`bg_color=Some(-1)`) with correct frames (5,5,406,81 stepping 86px).
+So the rows paint correctly and a full-window dialog decor paints
+opaque surface pink OVER them. Scroll exonerated (scroll=0,0 across
+1342 cliptrace lines). Open questions in priority order: (1) whether
+the dex-side decor bg is genuinely set by the app/theme or seeded
+wrongly by our inflate — on device the bottom-sheet decor is
+transparent and dim is a separate layer we do not implement at all;
+(2) whether the sheet should even be showing at cold boot — the window
+capture at 19s showed no sheet while the surface at 14s did, so the
+sheet may be transient or its dismissal broken. Either way the missing
+dim-layer translucency is a real fidelity gap affecting every
+bottom-sheet dialog app. Next probes: same-run correlation of the decor
+handle with the pink bg, and the tap-to-dismiss experiment (first
+attempt produced no capture — rerun needed).
