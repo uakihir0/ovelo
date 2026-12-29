@@ -14672,6 +14672,30 @@ pub(crate) fn call(
                 if class_of(vm, V::Ref(this)).contains("ConstraintLayout") {
                     let inner_w = (r - l).max(0);
                     if crate::hotflags().cldbg {
+                        // One-time legend: map anchor field names to their
+                        // global indices on a non-obfuscated class so blind
+                        // dumps (cont.10547g) become readable. On obfuscated
+                        // apps the names resolve to nothing — harmless.
+                        static ONCE: std::sync::Once = std::sync::Once::new();
+                        ONCE.call_once(|| {
+                            let mut legend = String::new();
+                            for n in [
+                                "leftToLeft", "leftToRight", "rightToLeft",
+                                "rightToRight", "startToStart", "startToEnd",
+                                "endToStart", "endToEnd", "topToTop",
+                                "topToBottom", "bottomToTop", "bottomToBottom",
+                                "baselineToBaseline", "centerX", "centerY",
+                                "width", "height", "orientation",
+                                "resolvedLeftToLeft", "resolvedLeftToRight",
+                                "resolvedRightToLeft", "resolvedRightToRight",
+                                "horizontalDimensionFixed", "verticalDimensionFixed",
+                            ] {
+                                for (owner, g) in vm.field_keys_named(n, "I").iter() {
+                                    legend.push_str(&format!(" {n}=f{g}@{owner}"));
+                                }
+                            }
+                            eprintln!("[cldbg] legend{legend}");
+                        });
                         for child in children(vm, this) {
                             let V::Ref(ch) = child else { continue };
                             let (cl, ct, cr, cb) = (
