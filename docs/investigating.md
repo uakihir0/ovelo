@@ -81950,3 +81950,24 @@ exists (consequence not cause). Follow-up: check whether (1) and (2)
 are caught in the app; the savedstate ordering one is the prime suspect
 for breaking the fragment initialization cascade since performAttach's
 register restoration IS inside the consume path.
+
+## cont.10549z17 — getServiceInfo hole: manifest services unknown to the PM
+
+Decoded `d/j.o` (methdump control flow — strings are garbage as always):
+the startup self-check builds `ComponentName(context, <service-class>)`
+and calls `PackageManager.getServiceInfo(cn, flags)` — the classic
+workmanager/androidx self-diagnostic — then reads a boolean off the
+service metaData. noto's manifest DECLARES the services (work
+SystemJobService/SystemAlarmService/SystemForegroundService, room
+MultiInstanceInvalidationService, widget services, tile service —
+verified in the binary manifest), but ovelo's PM answers
+NameNotFoundException for all of them: manifest `<service>` entries
+never reach the package-manager component tables. The catch path in the
+app is non-fatal (logs and caches FALSE), so this is a feature-disabling
+rather than chain-breaking defect here — but it is cross-app and cheap:
+parse the manifest service list into the PM answer tables alongside the
+activity/receiver/provider entries. NOTE the metaData half matters too:
+after getServiceInfo stops throwing, the ServiceInfo.metaData bundle
+must carry the manifest meta-data tags or the boolean read is wrong
+anyway. Not the FM-stall cause (the throw is caught) — the savedstate
+consume-ordering exception remains the prime suspect there.
