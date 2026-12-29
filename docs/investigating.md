@@ -82404,3 +82404,14 @@ failure is the pre-existing environmental bare_amp
 real_feed_parses_to_eof (missing fixture), unrelated. Runtime validation
 set: noto byte-identical render, jtx full render, aisleron baseline,
 DailyBeat clean welcome. The change is safe to build on.
+
+## cont.10549z38 — persistent regression baselines infrastructure
+
+The z26/z32 baseline-loss problem (doodle's portrait reference lived
+only in volatile /tmp and misled two regression attributions) is now
+structurally addressed: /tmp/regsweep.sh captures the five counted
+canaries (aisleron, jtx, dailybeat, doodle, noto) into the PERSISTENT
+~/.ovelo/regress/ directory. Future verification must compare against
+these, and the sweep should be re-run after every accepted runtime
+change to keep baselines current — with the caveat from z32 that
+doodle's correct reference is landscape, not the historical portrait.
