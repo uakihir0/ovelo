@@ -80396,3 +80396,33 @@ AOSP RadioButton measure formula (button intrinsic + spacing + text).
 passwdsafe shows the same overlap family in menu rows; termuc in a dialog
 paragraph — the family is the dominant fidelity blocker across the
 uncounted pool.
+compound-button width reserve from the flat 28px to the real intrinsic
+where resolvable. **Zero visual change** — weatherusa radio rows wrap at
+exactly the same place. Conclusion: the host leaf measure lane never
+fires for these radios — msrdbg already showed dex `onMeasure`
+completing cleanly, so measurement happens inside dex code using host
+primitives (Layout text width, drawable getIntrinsicWidth virtuals).
+The width undermeasurement lives in one of those primitives as consumed
+by dex: either the button drawable's getIntrinsicWidth answers small/
+zero to the dex measure, or the Layout width the dex builds for measure
+narrower than the draw-time one. Reverted the experiment; next probe
+must instrument the dex-visible getIntrinsicWidth return for the radio
+button drawable and the Layout width inputs inside the dex measure pass.
+EOF
+git add docs/investigating.md && git commit --quiet -m "journal cont.10546g: compound intrinsic experiment negative" && git push origin main --quiet; echo pushed-$(git log -1 --format=%h)
+
+### cont.10546g — compound intrinsic experiment negative: the radio measure is dex-internal
+
+Tested hypothesis (a) of cont.10546f: widened the host leaf measure's
+compound-button width reserve from the flat 28px to the real intrinsic
+where resolvable. Zero visual change — weatherusa radio rows wrap at
+exactly the same place. Conclusion: the host leaf measure lane never
+fires for these radios — msrdbg already showed dex onMeasure completing
+cleanly, so measurement happens inside dex code using host primitives
+(Layout text width, drawable getIntrinsicWidth virtuals). The width
+undermeasurement lives in one of those primitives as consumed by dex:
+either the button drawable getIntrinsicWidth answers small/zero to the
+dex measure, or the Layout width the dex builds for measure is narrower
+than the draw-time one. Reverted the experiment; next probe must
+instrument the dex-visible getIntrinsicWidth return for the radio button
+drawable and the Layout width inputs inside the dex measure pass.
