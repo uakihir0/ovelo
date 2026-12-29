@@ -82589,3 +82589,8 @@ app.simple.felicity boots to a blank window (17k png) — the
 content-missing structural family, consistent with the nav-lane
 initialization defect this window fully characterized. Not countable;
 expect it to benefit from the path-A implementation.
+
+## cont.10549z47 — harvest probe: freegate blank (same family)
+
+com.asksakis.freegate blank (18k) — same content-missing family as
+felicity. Both nav-lane candidates await the path-A implementation.
