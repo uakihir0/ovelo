@@ -80426,3 +80426,21 @@ dex measure, or the Layout width the dex builds for measure is narrower
 than the draw-time one. Reverted the experiment; next probe must
 instrument the dex-visible getIntrinsicWidth return for the radio button
 drawable and the Layout width inputs inside the dex measure pass.
+
+### cont.10546h — placeholder intrinsic stamping committed; weatherusa overlap persists
+
+xml_intrinsic_size gained a bitmap-file fallback (raw PNG/JPEG items of
+selectors) and placeholder drawables now carry the XML-declared intrinsic
+extent. Tests 25/25 pass. Hypotheses (a)+(b) of cont.10546f/g are now
+both falsified visually: neither the host leaf measure reserve nor the
+drawable intrinsic availability changes the weatherusa radio wrap at
+all. The wrap mechanism must be in how the dex-side Layout width is
+constructed at draw time vs measure time inside the view-tree text lane
+itself — the frames never widen regardless of measure-side inputs,
+suggesting the measured width is dominated by the TEXT width estimation
+alone and the draw-time layout wraps within frame minus button/padding.
+Next probe: compare the exact frame width (98px) against the text
+estimate for "Use GPS" at the resolved text size — if frame == estimate
+exactly, the button width never enters the measured width at all, and
+the residual defect is that the draw-time layout subtracts the button
+width from a frame that never included it.
