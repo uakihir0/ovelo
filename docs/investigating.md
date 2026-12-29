@@ -80948,3 +80948,30 @@ objects read P_COMPONENT/P_PACKAGE). Verified visually: real icons
 render per row (bluetooth/chart/phone/cat/fox…), and OVELO_ICONDBG shows
 decoded=true per package. Lane is cross-cutting: every launcher/share/
 app-list surface reading package icons through the object overload.
+
+## cont.10548w — sort sheet geometry is CORRECT; the defect is the missing sheet background
+
+dumpview evidence (h62174 subtree): the bottom sheet's design container
+FrameLayout h62119 frames at (0,658)-(411,891) — correctly bottom-anchored
+wrap-height inside the full-screen decor (FitWindowsLinearLayout
+0,0,411,891 is correct-by-design for bottom sheets). Chips flow correctly
+inside the ChipGroup (Name/Package ID/Installed Time/Updated Time/Size).
+Scaled into the window capture the sheet region matches exactly where the
+artifacts appear — placement was never wrong. The real fidelity defects:
+(1) the sheet's material shape background (rounded-corner surface card)
+does not paint — rows show through the sheet region; (2) no dim scrim
+over the uncovered activity. Also falsified in this lane: the
+dismiss-before-show log ordering was self-inflicted — dialog_show calls
+dialog_dismiss at entry as a state reset (line 37835) and the touchdbg
+prints made it look like an external race; the flag-clear immediately
+after is intentional. P_DIALOG_DISMISSED machinery is sound. The
+shared-prefs readback lane is sound too: welcome_message/showAppType/
+sort_apps all read back written values correctly — and showAppType
+rewrites at boot are the app's own logic. Whether the sheet appearing at
+boot is legit first-run behavior remains unverified (sort_apps reads 1,
+never written by any completed interaction because the sheet's buttons
+never rendered — they are part of the unscrolled content below the fold
+or the flow simply selects-on-tap).
+Next lane: material shape drawable backgrounds — the sheet card should
+paint an opaque rounded surface; check what drawable type backs the
+LinearLayoutCompat h61447 and why it paints nothing.
