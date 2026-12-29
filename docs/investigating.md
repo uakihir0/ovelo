@@ -81348,3 +81348,59 @@ Lane status: NOT fixed; next probe is a field-write/field-read pair
 trace on the registry's isRestored (needs a field-access probe we do
 not have yet) or manual resolution audit of invoke-virtual under
 R8-merged hierarchies.
+
+## cont.10549r — savedstate/fragment initialization-stage lane: deep excavation map
+
+Evidence chain (all verified this window, doodle = xyz.zedler.patrick.doodle):
+1. The dex genuinely has NO `SavedStateRegistry.performRestore` method
+   reference (python-verified method_ids, not ovelo tooling): R8
+   full-mode merges classes — the restore logic lives inside
+   `FullyDrawnReporter.performRestore` whose body verifiably reads
+   attached/isRestored and writes restoredState/isRestored. The dex is
+   self-consistent; real Android runs it fine. Misleading names are
+   merging artifacts — do not trust owner names in this app at all.
+2. METHHITS ordered trace: restore logic RUNS FIRST, consume second —
+   execution ordering innocent. Yet the invariant fails: the whole
+   chain reduces to ONE failure — `performAttach`'s guard
+   `owner.lifecycle.state != INITIALIZED -> throw` (body read
+   instruction-by-instruction: iget state, sget INITIALIZED, if-ne).
+   Because performAttach throws, `attached` is never set, restore
+   short-circuits, isRestored stays false, consume throws later.
+3. Backtrace shapes are corrupted: frames show onCreate nested under
+   attachBaseContext etc. Treat ALL printed stacks as suspect — the
+   "attach happens during onStart dispatch" reading was an artifact;
+   the fragdbg timeline shows FragmentStateManager.attach actually
+   runs in the onCreate→onStart window (correct-ish timing).
+4. THREE falsified hypotheses (negative results): (a) premature
+   scan-fire into the activity registry — gate added, count unchanged;
+   (b) host fragment-registry fire lanes — no-fragreg-fire/no-dyndrive,
+   count unchanged; (c) missing looper turn in the onCreate→onStart gap
+   — drain experiment RAISED the count 20→27 (more attach attempts,
+   identical invariant failure) — transaction timing is NOT the defect.
+5. Infrastructure banks: (i) state-field ordinal fallback — modern
+   lifecycle R8-inlines getCurrentState away ENTIRELY (zero dex refs),
+   the scan's flap guard was permanently fail-open at -1 and re-blasted
+   the full event sequence every 30 frames — now reads the state field
+   directly like the inlined dex does; (ii) scan events now gated on
+   the driver callback progression per activity.
+6. REMAINING UNKNOWN (the exact next probe): at the moment the
+   performAttach guard executes, WHICH owner's registry is read and
+   WHAT value the state field holds. Candidates: (a) the field reads
+   null — registry object constructed host-side without its dex ctor
+   running (but LifecycleRegistry.<init> methhit proves at least one
+   dex construction); (b) instance splitting — the registry the guard
+   reads is not the one that was advanced/constructed; (c) the owner is
+   the activity and the activity registry legitimately advanced past
+   INITIALIZED before fragment attach — in which case the REAL defect
+   is ON_CREATE dispatch timing relative to fragment attach, and the
+   correct fix is in how/when the host fires the activity lifecycle vs
+   AOSP's ReportFragment-driven dispatch. Probe needed: capture the
+   state field value+identity at the throw site (no such probe yet).
+7. Control: dailybeat zero Restarter — but it is a Compose app that
+   never exercises the fragment-attach path, so the control only
+   proves the lane is fragment-specific, not ordering-specific.
+8. RENDERING RELEVANCE CONFIRMED: doodle shows purple header + empty
+   pink content + Set-wallpaper button — the wallpaper grid fragment
+   content never materializes. This lane blocks fragment content in
+   modern androidx apps — plausibly the largest single content-missing
+   family remaining.
