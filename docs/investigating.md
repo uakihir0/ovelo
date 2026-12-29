@@ -80975,3 +80975,33 @@ or the flow simply selects-on-tap).
 Next lane: material shape drawable backgrounds — the sheet card should
 paint an opaque rounded surface; check what drawable type backs the
 LinearLayoutCompat h61447 and why it paints nothing.
+
+## cont.10548x — FLAG_DIM_BEHIND capture + scrim compositing infrastructure
+
+Window.addFlags/clearFlags/setFlags/setDimAmount were a noop arm — every
+dialog theme write vanished. Implemented faithful capture: flags
+read-modify-write per AOSP semantics (setDimAmount implicitly arms
+FLAG_DIM_BEHIND), mirrored into the attributes object for getAttributes
+readback, and a DimView scrim in the guest compositor that paints black
+at dimAmount over the whole window beneath each dimmed dialog overlay
+(src_over blending, correct for stacked dialogs). Tests 49/49 framework,
+13/13 dialog.
+HONEST GAP: the apk.editor bottom sheet still does not dim because its
+dim state comes from the THEME (windowDimAmount/Theme overlay defaults),
+never from explicit dex writes — the only addFlags the sheet window
+receives is 0x80000000. Theme-derived window attributes
+(PhoneWindow's constructor-time application of the dialog theme's
+window* attrs, resolved against the dialog's own theme overlay rather
+than vm.theme_id) are the unimplemented structural lane; the scrim
+activates today only for dialogs whose dex explicitly writes the flag
+(a real subset — many apps call addFlags(FLAG_DIM_BEHIND) or
+setDimAmount directly). Also in the throw inventory at boot: Chip
+constructors throw "Chip does not support multi-line text" repeatedly
+(attr-resolution feeding lines/maxLines/ellipsize into the chip's
+throwing overrides — material-chip sublane), NPE iget Lbd0;.c in
+Lw80;.q0(View,Lbd0;) around Chip.onAttachedToWindow (obfuscated
+material-internals field null — possibly the sheet background setup
+dying dex-side, would explain why setBackground never fires for the
+sheet container even though the material lib should mint a
+MaterialShapeDrawable), and kotlin-reflect ClassNotFoundException —
+all parked with evidence in /tmp throw probes.

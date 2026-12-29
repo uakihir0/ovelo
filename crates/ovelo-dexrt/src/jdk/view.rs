@@ -97,7 +97,7 @@ const P_VTO: u32 = u32::MAX - 25;
 pub const P_IMAGE: u32 = u32::MAX - 27;
 /// Internal popup state: root view attached over the activity and the
 /// ListPopupWindow/row position carried by synthetic row listeners.
-pub(crate) const P_POPUP_ROOT: u32 = u32::MAX - 5011;
+pub const P_POPUP_ROOT: u32 = u32::MAX - 5011;
 const P_POPUP_OWNER: u32 = u32::MAX - 5012;
 const P_POPUP_POS: u32 = u32::MAX - 5013;
 /// Floating text-toolbar action mode: the rendered toolbar strip root
@@ -7235,6 +7235,12 @@ const P_EXPANDABLE_EXPANDED: u32 = u32::MAX - 1172;
 const P_SEARCH_QUERY_LISTENER: u32 = u32::MAX - 1173;
 const P_ADAPTERVIEW_ITEM_LONG_LISTENER: u32 = u32::MAX - 1174;
 const P_WINDOW_ATTRS: u32 = u32::MAX - 5067;
+/// Window flag bitmask mirrored from addFlags/clearFlags/setFlags —
+/// FLAG_DIM_BEHIND (0x2) gates the compositor's dialog scrim.
+pub(crate) const P_WINDOW_FLAGS: u32 = u32::MAX - 5070;
+/// Window dim amount (AOSP WindowManager.LayoutParams.dimAmount) —
+/// zero means never written.
+pub(crate) const P_WINDOW_DIMAMT: u32 = u32::MAX - 5071;
 /// Window.setLayout(width, height) captured values — compose dialog
 /// windows declare MATCH_PARENT×MATCH_PARENT here, and the legacy
 /// centered-panel default must yield to that explicit geometry
@@ -16504,14 +16510,45 @@ pub(crate) fn call(
             pseudo_set(vm, this, P_WINDOW_LAYOUT_H, V::I32(h));
             Some(None)
         }
-        "addFlags"
-        | "clearFlags"
-        | "setFlags"
-        | "setSoftInputMode"
+        // AOSP Window flag state is real: FLAG_DIM_BEHIND (0x2) with
+        // dimAmount drives the translucent scrim the compositor paints
+        // behind dialogs/bottom sheets. The dex writes through
+        // addFlags/clearFlags/setFlags/setDimAmount constantly (every
+        // dialog theme); the mirror fields on the attributes object keep
+        // getAttributes() readback consistent.
+        "addFlags" | "clearFlags" | "setFlags" => {
+            let bits = args.get(1).copied().map(i32v).unwrap_or(0);
+            let cur = pseudo_get(vm, this, P_WINDOW_FLAGS).map(i32v).unwrap_or(0);
+            let next = match name {
+                "addFlags" => cur | bits,
+                "clearFlags" => cur & !bits,
+                _ => bits,
+            };
+            pseudo_set(vm, this, P_WINDOW_FLAGS, V::I32(next));
+            if let Some(V::Ref(attrs)) = pseudo_get(vm, this, P_WINDOW_ATTRS) {
+                if attrs != 0 {
+                    write_named_field(vm, attrs, "Landroid/view/WindowManager$LayoutParams;", "flags", V::I32(next));
+                }
+            }
+            Some(None)
+        }
+        "setDimAmount" => {
+            let amt = args.get(1).copied().unwrap_or(V::F32(0.0));
+            pseudo_set(vm, this, P_WINDOW_DIMAMT, amt);
+            // AOSP setDimAmount implicitly arms FLAG_DIM_BEHIND.
+            let cur = pseudo_get(vm, this, P_WINDOW_FLAGS).map(i32v).unwrap_or(0);
+            pseudo_set(vm, this, P_WINDOW_FLAGS, V::I32(cur | 0x2));
+            if let Some(V::Ref(attrs)) = pseudo_get(vm, this, P_WINDOW_ATTRS) {
+                if attrs != 0 {
+                    write_named_field(vm, attrs, "Landroid/view/WindowManager$LayoutParams;", "dimAmount", amt);
+                }
+            }
+            Some(None)
+        }
+        "setSoftInputMode"
         | "setFeatureInt"
         | "takeSurface"
         | "setBackgroundDrawableResource"
-        | "setDimAmount"
         | "setWindowAnimations"
         | "setType"
         | "setFormat"
@@ -45308,4 +45345,24 @@ mod abc_dialog_inflation_tests {
             "XML margins must reach lp_margins through the pseudo lane"
         );
     }
+}
+
+/// Dim state of the window a dialog shows in — (flags, dimAmount) — for
+/// the compositor's scrim lane. Zero dim with the flag set means the
+/// theme never wrote one; AOSP themes carry windowDimAmount ~0.32, but
+/// the honest readback here is whatever the dex actually wrote — the
+/// scrim falls back to the platform-default 0.32 only then, matching the
+/// effective value virtually every framework dialog ends up with.
+pub fn dialog_dim_state(vm: &mut Vm, dialog: u32) -> Option<(i32, f32)> {
+    let w = window_of(vm, dialog)?;
+    let flags = pseudo_get(vm, w, P_WINDOW_FLAGS).map(i32v).unwrap_or(0);
+    if flags & 0x2 == 0 {
+        return None;
+    }
+    let amt = match pseudo_get(vm, w, P_WINDOW_DIMAMT) {
+        Some(V::F32(f)) => f,
+        Some(V::I32(i)) => i as f32,
+        _ => 0.0,
+    };
+    Some((flags, if amt > 0.0 { amt } else { 0.32 }))
 }

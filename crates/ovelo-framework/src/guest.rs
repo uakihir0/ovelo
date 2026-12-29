@@ -316,6 +316,62 @@ impl Drawable for AbsView {
     }
 }
 
+
+/// Full-window translucent black scrim composited beneath a dimmed
+/// dialog/bottom-sheet overlay — AOSP FLAG_DIM_BEHIND rendering: the
+/// window manager dims everything behind the dialog by dimAmount.
+struct DimView {
+    alpha: u8,
+}
+
+impl Drawable for DimView {
+    fn measure(&mut self, w: MeasureSpec, h: MeasureSpec) -> Size {
+        let dim = |s: MeasureSpec| match s {
+            MeasureSpec::Exactly(v) | MeasureSpec::AtMost(v) => v,
+            MeasureSpec::Unspecified => 0,
+        };
+        Size {
+            w: dim(w),
+            h: dim(h),
+        }
+    }
+    fn layout(&mut self, _left: i32, _top: i32) {}
+    fn draw(&mut self, c: &mut ovelo_ui::Canvas) {
+        c.draw_color(Color::from_srgb8(0, 0, 0, self.alpha));
+    }
+    fn invalidate(&mut self) {}
+    fn is_dirty(&self) -> bool {
+        true
+    }
+    fn measured(&self) -> Size {
+        Size { w: 0, h: 0 }
+    }
+    fn origin(&self) -> (i32, i32) {
+        (0, 0)
+    }
+    fn lp(&self) -> (Length, Length) {
+        (Length::MatchParent, Length::MatchParent)
+    }
+    fn lp_weight(&self) -> f32 {
+        0.0
+    }
+    fn lp_margins(&self) -> (i32, i32, i32, i32) {
+        (0, 0, 0, 0)
+    }
+    fn lp_gravity(&self) -> i32 {
+        0
+    }
+    fn visibility(&self) -> i32 {
+        0
+    }
+    fn dex_frame(&self) -> Option<(i32, i32, i32, i32)> {
+        None
+    }
+    fn dispatch_touch(&mut self, _down: bool, _x: i32, _y: i32) -> bool {
+        false
+    }
+}
+
 /// A dex overlay root whose frame is window-relative rather than
 /// parent-relative. Unlike [`AbsView`], no parent group consumes the
 /// frame, so this wrapper applies the origin itself.
@@ -2867,6 +2923,19 @@ impl GuestUi {
                     continue;
                 }
             };
+            // FLAG_DIM_BEHIND: the window manager dims everything
+            // behind a dialog/bottom-sheet by dimAmount — composited
+            // as a full-window scrim beneath the dialog overlay.
+            if let Some(V::Ref(dlg)) = ovelo_dexrt::pseudo_get(vm, overlay_root, ovelo_dexrt::P_POPUP_ROOT) {
+                if dlg != 0 {
+                    if let Some((_, amt)) = ovelo_dexrt::dialog_dim_state(vm, dlg) {
+                        let alpha = (amt.clamp(0.0, 1.0) * 255.0) as u8;
+                        if alpha > 0 {
+                            overlays.push(Box::new(DimView { alpha }));
+                        }
+                    }
+                }
+            }
             overlays.push(view);
         }
         self.root.set_overlays(overlays);

@@ -23,7 +23,7 @@ pub use jdk::view::{
     bump_zero_redrives, drive_compute_scroll, drive_dynamic_fragments, pre_drive_activity_state, fire_global_layout, fire_pre_draw, is_popup_root, wm_added_popup,
     dump_rel_rules, mark_content_frame_layout_done, mark_layout_requested, view_lp_dims, view_is_gone_pub, view_measured, zero_scan_progress, zero_redrives, DexViewInfo, RingSpec, P_BACKGROUND_DRAWABLE,
     P_ALPHA, P_BGCOLOR, P_BGRES, P_COMPOUND_DRAWABLES, P_CONTEXT, P_IMAGE, P_TCOLOR, P_TEXT, P_TEARDOWN_DONE, P_TSIZE, P_VIS,
-    view_effective_scale,
+    view_effective_scale, dialog_dim_state, P_POPUP_ROOT,
 };
 pub use jdk::{
     mine_dex_fill_color, pseudo_get, pseudo_remove, pseudo_set, P_ACTION, P_APPINFO, P_COMPONENT, P_DATA, P_DRAW_COLOR,
