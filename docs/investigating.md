@@ -80889,3 +80889,35 @@ rows (versionName resource-id resolution apparently not reaching this
 app's lane), row icons missing (image lane). The covering mechanism
 family this closes potentially affects every RecyclerView app that
 showed blank content behind a boot-time dialog.
+
+## cont.10548t — apk.editor "Version: null" root cause: unimplemented getPackageArchiveInfo
+
+Evidence chain: (1) rows render "Version: null" for every package even
+though the manifest parser demonstrably extracts versionName correctly
+(`ovelo inspect` on a2dp.Vol answers 2.13.0.4) and mint_package_info's
+write/read lane is proven sound by the webview round-trip test;
+(2) OVELO_TRACE_FIELD=version with OVELO_AOT_HOTNESS=16383 (forcing the
+interpreted lane, whose iget sites are fully instrumented) logged ZERO
+reads of any version-named field while rows visibly rendered —
+the app never reads PackageInfo.versionName off installed-package
+objects at all; (3) the dex constant pool references
+getInstalledApplications/getPackageInfo/getPackageArchiveInfo but NOT
+getInstalledPackages, and OVELO_TRACE_CALL=PackageArchiveInfo showed
+the obfuscated helper Lp11;.m(String, Context) invoking
+PackageManager.getPackageArchiveInfo once per scanned package — 18
+invoke sites in one boot. apk.editor (itself an APK tool) reads each
+package's version by parsing its archive directly.
+Root cause: getPackageArchiveInfo sat in the PackageManager catch-all
+answering constant null, so the version never materialized.
+Fix: implement the lane — the fictional publicSourceDir path
+(/data/app/<pkg>/base.apk) maps back to the installed package and mints
+from the cached store-blob parse; real filesystem paths are parsed
+directly, answering packageName/versionCode/longVersionCode/versionName
+for foreign archives and null only when the file is missing or
+unparseable, matching AOSP. Verified visually: rows now render the real
+versions (2.13.0.4/0.9.3/1.8.2/5.1.0/v2.7.1…). 11/11 package tests.
+Lesson folded forward: when a dex-visible symptom involves a value the
+framework should supply, enumerate how the APP obtains it from its own
+constant pool before instrumenting the runtime's write lane — two probe
+rounds were spent proving the write lane sound when the read lane was
+an entirely different API.

@@ -24633,6 +24633,76 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                     }
                     return Ok(Some(Some(V::Ref(0))));
                 }
+                if name == "getPackageArchiveInfo" {
+                    // AOSP parses the archive at the given path and answers
+                    // a PackageInfo describing it — null only when the file
+                    // is missing or unparseable. apk.editor populates every
+                    // row's version/label through this lane (Lp11;.m ->
+                    // getPackageArchiveInfo once per scanned package,
+                    // cont.10548t), and the constant-null answer rendered
+                    // every row "Version: null".
+                    let path = args
+                        .iter()
+                        .skip(1)
+                        .find_map(|a| sv(vm, *a))
+                        .unwrap_or_default();
+                    // ApplicationInfo.publicSourceDir reports the fictional
+                    // install location /data/app/<pkg>/base.apk — map it
+                    // back to the installed package and mint from the
+                    // (cached) store-blob parse, never re-reading the APK.
+                    if let Some(pkg) = path
+                        .strip_prefix("/data/app/")
+                        .and_then(|rest| rest.strip_suffix("/base.apk"))
+                    {
+                        if vm.installed_apk_paths.contains_key(pkg) {
+                            let out = mint_package_info(vm, pkg);
+                            return Ok(Some(Some(out)));
+                        }
+                    }
+                    let parsed = std::fs::read(&path)
+                        .ok()
+                        .and_then(|b| ovelo_apk::inspect_apk_nohash(&b).ok());
+                    match parsed {
+                        Some(info) => {
+                            let pkg = info.manifest.package.clone();
+                            if vm.installed_apk_paths.contains_key(&pkg) {
+                                let out = mint_package_info(vm, &pkg);
+                                return Ok(Some(Some(out)));
+                            }
+                            let out = host(
+                                vm,
+                                "Landroid/content/pm/PackageInfo;",
+                                HostState::Empty,
+                            );
+                            if let V::Ref(h) = out {
+                                let pv = jstr(vm, &pkg);
+                                let vc = info.manifest.version_code;
+                                let vn = info
+                                    .manifest
+                                    .version_name
+                                    .clone()
+                                    .unwrap_or_default();
+                                let vv = jstr(vm, &vn);
+                                for (field, value) in [
+                                    ("packageName", pv),
+                                    ("versionCode", V::I32(vc as i32)),
+                                    ("longVersionCode", V::I64(vc)),
+                                    ("versionName", vv),
+                                ] {
+                                    named_field_write(
+                                        vm,
+                                        h,
+                                        "Landroid/content/pm/PackageInfo;",
+                                        field,
+                                        value,
+                                    );
+                                }
+                            }
+                            return Ok(Some(Some(out)));
+                        }
+                        None => return Ok(Some(Some(V::Ref(0)))),
+                    }
+                }
                 if name == "getInstallSourceInfo" {
                     // AOSP never returns null here (API 30+): sideloaded
                     // apps report a null INSTALLER name but the info
