@@ -11651,6 +11651,43 @@ pub(crate) fn call(
             Some(None)
         }
         "setText" | "setTitle" | "setTextScaleX" => {
+            // AOSP TextView.setText(CharSequence) is implemented as
+            // setText(text, BufferType.NORMAL) — a VIRTUAL call: dex
+            // overrides of the two-arg form fire from the one-arg entry
+            // (iconify's IconTextView overrides only the two-arg version,
+            // so programmatic one-arg setText bypassed its compute lane
+            // entirely and raw {fa-...} placeholders reached the screen,
+            // cont.10549m). Forward one-arg calls through virtual dispatch
+            // when the receiver is a dex subclass; the override's
+            // super.setText lands back here in two-arg form and terminates.
+            if std::env::var_os("OVELO_SETTEXTDBG").is_some() && name == "setText" {
+                let cls0 = class_of(vm, V::Ref(this));
+                eprintln!("[settextdbg] h{this} cls={cls0} len={} assign={}", args.len(), vm.assignable_desc(&cls0, "Landroid/widget/TextView;"));
+            }
+            if name == "setText" && args.len() == 2 {
+                let cls = class_of(vm, V::Ref(this));
+                let is_framework = cls == "Landroid/widget/TextView;"
+                    || cls == "Landroid/widget/EditText;"
+                    || cls == "Landroid/widget/Button;"
+                    || cls == "Landroidx/appcompat/widget/AppCompatTextView;"
+                    || cls == "Lcom/google/android/material/textview/MaterialTextView;";
+                if !is_framework && vm.assignable_desc(&cls, "Landroid/widget/TextView;") {
+                    let tv = args.get(1).copied().unwrap_or(V::Ref(0));
+                    let bt = super::lang::enum_const(vm, "Landroid/widget/TextView$BufferType;", "NORMAL");
+                    // The override chains super.setText(two-arg), which
+                    // re-enters this lane in three-arg form and performs
+                    // the write + invalidation — a forwarded call is
+                    // fully handled, so the one-arg lane must skip its
+                    // own write entirely.
+                    let r = vm.call_virtual(this, "setText", &[tv, bt]);
+                    if std::env::var_os("OVELO_SETTEXTDBG").is_some() {
+                        eprintln!("[settextfwd] h{this} cls={cls} r={}", matches!(r, Ok(Some(_))));
+                    }
+                    if let Ok(Some(_)) = r {
+                        return Ok(Some(None));
+                    }
+                }
+            }
             if name != "setTextScaleX" {
                 set_text_value(vm, this, args.get(1).copied().unwrap_or(V::Ref(0)));
                 if crate::hotflags().viewdbg {

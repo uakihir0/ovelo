@@ -81250,3 +81250,18 @@ behavior regardless (tests: view 199, inflate 14, text 165 green; termuc
 visual regression none). Iconify.compute excavation parked: typeface
 loading via createFromAsset inside IconFontDescriptorWrapper is the next
 suspect.
+
+## cont.10549m — iconify excavation negative results + setText 1-arg forwarding
+
+Honest negative record after deep excavation: (1) dailydozen has zero
+layout XML — all programmatic; (2) host setText interception NEVER fires
+in dailydozen (settextdbg probe silent) — every setText resolves through
+dex into the IconTextView override, so Iconify.compute DOES run; (3)
+compute completes without throws yet placeholders survive unchanged —
+the silent failure is inside ParsingUtil/scan/span internals, mechanism
+unresolved. The NPE in onAttachedToWindow (delegate null) corroborates
+that parse never reaches its setOnViewAttachListener call — parse bails
+early at some silent condition. Kept regardless: the AOSP-correct one-arg
+setText → virtual two-arg forwarding lane (programmatic overrides fire
+as on-device). Deferred: ParsingUtil silent-bail condition — needs a
+dex-level scan trace, single-library cost.
