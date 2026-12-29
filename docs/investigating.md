@@ -82676,3 +82676,22 @@ Preferences now reads/writes — and renders its complete Setup wizard
 the previous 17k blank. Canaries byte-identical (aisleron/jtx/
 dailybeat; doodle's GL-noise strip is the pre-existing nondeterministic
 lane). 3759+3 tests pass.
+
+## cont.10549z51 — felicity main UI reached: full setup-to-library interaction chain
+
+tapview semantic taps drive the setup end-to-end: Storage Folder
+Access row flips Not Granted -> Granted (state transition renders
+correctly), the Start text button (DynamicRippleTextView
+id=0x7f0a0375 — the image-arrow buttons are decoys with zero frames)
+completes the wizard, and the main UI renders: 56 Tracks real library
+enumeration, Browse grid, Mixes (20 Songs Discover/Random smart
+playlists), Recently Added tiles, mini-player. The crypto chain is
+fully functional — EncryptedSharedPreferences persists the setup
+completion across launches.
+
+Honest visual caveats blocking the count: the Browse grid rows overlap
+vertically (row-height measurement too small for the two-line item
+labels — the measure lane again); track titles render as raw
+URI-encoded segments (ee%2Ffiles%2Frecordings%2...) instead of media
+metadata; album art is placeholder. Interaction is verified but the
+overlap must resolve before counting per the fidelity directive.
