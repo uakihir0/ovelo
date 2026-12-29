@@ -82839,3 +82839,33 @@ capacitor): single navigation per click, no double activation. ALSO
 documented harness trap: thumbnail-scaled coordinate reading caused a
 string of mis-aimed verification retries (chogan's Next at y=742 not
 633) — measure targets on full-size captures only.
+
+## cont.10549z60 — cordova deviceready never fired: the silent-killer gap
+
+Diagnosed why kreuungching (and a family of cordova apps) rendered
+fully but ignored every click. The userscript listener census
+(CLICKDBG) showed clicks arriving at the page (trusted events, correct
+targets) while the app had registered only document-level click
+delegates — none of its element handlers existed.
+
+Root cause: every cordova app's UI wiring runs inside a
+`document.addEventListener('deviceready', ...)` callback, and
+deviceready never fired. Channel introspection
+(`cordova.require('cordova/channel')`) showed the entire prerequisite
+chain fired — NativeReady:2, PluginsReady:2, CordovaReady:2,
+DOMContentLoaded:2 — yet onDeviceReady stayed at state 1 (unfired).
+The final `fireDocumentEvent('deviceready')` is normally triggered by
+the native side's handshake; with no native side the transition never
+ran. Calling `cordova.fireDocumentEvent('deviceready')` manually
+unwedged it instantly: the channel fired, the app's deviceready
+callback ran, and all element listeners (click@BUTTON.bpm-mod etc.)
+materialized.
+
+Fix (webview.rs touch shim, document-start): a poller waits for
+cordova's own readiness contract — all four prerequisite channels at
+state 2 — then issues the same `fireDocumentEvent('deviceready')` call
+the missing join intended. Same entry point, same event; no
+approximation. Also answer the `gap_init:` prompt handshake with a
+non-empty secret so exec.init completes cleanly, and set
+window._nativeReady. Verified live: kreuungching BPM buttons apply
+exact multipliers; leradar navigation still works (regression clean).

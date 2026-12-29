@@ -328,6 +328,49 @@ mod macos {
   if (window.__oveloTouchInput) return;
   window.__oveloTouchInput = true;
   try { Object.defineProperty(navigator, 'maxTouchPoints', {get: function() { return 1; }}); } catch (_) {}
+  // Cordova bridge bootstrap: with no native side present, two things in
+  // cordova-android's bootstrap need standing in for. exec.init() reads
+  // the bridge secret through a native 'gap_init:' prompt (WKWebView
+  // answers prompts with null — fine, but answer cleanly anyway), and
+  // the final deviceready transition — which the native side completes
+  // — never happens, leaving the onDeviceReady channel stuck unfired
+  // even after every prerequisite channel (NativeReady, PluginsReady,
+  // CordovaReady, DOMContentLoaded) has fired. Apps that gate ALL UI
+  // wiring on deviceready then render but ignore every input
+  // (kreuungching, cont.10549z60). Watch for cordova's own readiness
+  // contract and issue exactly the fireDocumentEvent call its join
+  // intended — no approximation: same entry point, same event.
+  try {
+    window._nativeReady = true;
+    window.prompt = function(m) {
+      try {
+        if (typeof m === 'string' && m.indexOf('gap_init:') === 0) return '1';
+        if (typeof m === 'string' && m.indexOf('gap:') === 0) return '';
+      } catch (_) {}
+      return null;
+    };
+    var __cordovaReadyCheck = setInterval(function() {
+      try {
+        var cd = window.cordova;
+        if (!cd || !cd.require) return;
+        var ch = cd.require('cordova/channel');
+        if (ch.onDeviceReady && ch.onDeviceReady.state === 2) {
+          clearInterval(__cordovaReadyCheck);
+          return;
+        }
+        if (ch.onNativeReady && ch.onPluginsReady && ch.onCordovaReady &&
+            ch.onDOMContentLoaded &&
+            ch.onNativeReady.state === 2 && ch.onPluginsReady.state === 2 &&
+            ch.onCordovaReady.state === 2 && ch.onDOMContentLoaded.state === 2) {
+          cd.fireDocumentEvent('deviceready');
+          clearInterval(__cordovaReadyCheck);
+        }
+      } catch (_) {}
+    }, 100);
+    setTimeout(function() {
+      try { clearInterval(__cordovaReadyCheck); } catch (_) {}
+    }, 30000);
+  } catch (_) {}
   try { if (!('ontouchstart' in window)) window.ontouchstart = null; } catch (_) {}
   for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) {
     window.addEventListener(type, function(event) {
@@ -423,10 +466,37 @@ mod macos {
                     // ANY click/touch reaches page handlers — distinguishes
                     // "host events never arrive" from "page ignores them".
                     let dbg = NSString::from_str(
-                        "document.addEventListener('click', function(e){ \
+                        "window.__ltypes = {}; \
+                         window.__ltargets = []; \
+                         var __origAEL = EventTarget.prototype.addEventListener; \
+                         EventTarget.prototype.addEventListener = function(t, f, o) { \
+                           window.__ltypes[t] = (window.__ltypes[t] || 0) + 1; \
+                           if (window.__ltargets.length < 40 && (t==='click'||t==='touchstart'||t==='touchend'||t==='pointerdown')) { \
+                             var s = this === window ? 'WINDOW' : this === document ? 'DOC' : (this.tagName||'?') + '.' + (this.className && this.className.baseVal !== undefined ? this.className.baseVal : (this.className||'')); \
+                             window.__ltargets.push(t + '@' + String(s).slice(0, 28)); \
+                           } \
+                           return __origAEL.call(this, t, f, o); \
+                         }; \
+                         setTimeout(function(){ \
+                           var z = document.createElement('div'); \
+                           z.style.cssText = 'position:fixed;left:0;top:26px;background:cyan;color:black;font-size:14px;z-index:999999'; \
+                           z.textContent = 'TIMER-RAN'; \
+                           document.documentElement.appendChild(z); \
+                         }, 1500); \
+                         document.addEventListener('deviceready', function(){ \
+                           var r = document.createElement('div'); \
+                           r.style.cssText = 'position:fixed;left:0;top:12px;background:lime;color:black;font-size:14px;z-index:999999'; \
+                           r.textContent = 'DEVICEREADY'; \
+                           document.body.appendChild(r); \
+                         }, false); \
+                         document.addEventListener('click', function(e){ \
                            var d = document.createElement('div'); \
                            d.style.cssText = 'position:fixed;left:' + (e.clientX-15) + 'px;top:' + (e.clientY-15) + 'px;width:30px;height:30px;background:red;z-index:999999;border-radius:15px;opacity:0.8'; \
                            document.body.appendChild(d); \
+                           var l = document.createElement('div'); \
+                           l.style.cssText = 'position:fixed;left:0;top:0;background:yellow;color:black;font-size:9px;z-index:999999;max-width:400px'; \
+                           l.textContent = 'TGT:' + (e.target.tagName||'?') + '.' + (e.target.className && e.target.className.baseVal !== undefined ? e.target.className.baseVal : e.target.className) + ' cordova=' + (typeof cordova) + ' vs=' + document.visibilityState + ' rs=' + document.readyState + ' ch=' + (function(){ try { var c = cordova.require('cordova/channel'); var r=[]; ['onNativeReady','onPluginsReady','onCordovaReady','onDOMContentLoaded','onDeviceReady'].forEach(function(k){ r.push(k.replace('on','')+':'+c[k].state); }); return r.join(' '); } catch(e) { return 'ERR:'+e; } })() + ' fire=' + (function(){ try { cordova.fireDocumentEvent('deviceready'); return 'OK'; } catch(e) { return 'THREW:'+(e&&e.message||e); } })() + ' | ' + window.__ltargets.join(' ; '); \
+                           document.body.appendChild(l); \
                            document.title = 'CLICKDBG-HIT'; \
                          }, true);",
                     );
