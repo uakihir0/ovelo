@@ -81971,3 +81971,20 @@ after getServiceInfo stops throwing, the ServiceInfo.metaData bundle
 must carry the manifest meta-data tags or the boolean read is wrong
 anyway. Not the FM-stall cause (the throw is caught) — the savedstate
 consume-ordering exception remains the prime suspect there.
+
+## cont.10549z18 — contradiction: getServiceInfo never throws, yet NNFE propagates
+
+The host interception of `getServiceInfo` (android.rs ~24397) ALWAYS
+returns a synthetic ServiceInfo — it has no throw path at all. Yet
+noto's `d/j.o` propagates a real NameNotFoundException at +0020.
+Therefore the interception never fires for this call. Candidates: (a)
+overload/proto gating — androidx work libs call the long-flags overload
+`getServiceInfo(ComponentName;J)` on modern SDKs and if the funnel or
+arm keys the int proto only, the long variant falls through to an
+unimplemented-throwing builtin; (b) the receiver is not the host PM — a
+dex-side wrapper or a context whose PM lookup returns something else;
+(c) the throw is constructed elsewhere and merely propagates through
++0020. Follow-up: check how proto-sensitive the PM method dispatch is,
+and whether a `(J)` proto variant needs the same arm. This is a
+cross-app pattern — every androidx.work app self-checks its services
+this way.
