@@ -82009,3 +82009,28 @@ PackageManager subclass wrapper — e.g. context.getPackageManager()
 overridden in a dex ContextWrapper). Next probe: methdump `Ld/k;.f` and
 `Ld/f;.attachBaseContext` to see what receiver type feeds the call;
 instrument the invoke-resolution failure path with the receiver class.
+
+## cont.10549z20 — NNFE dead end: by-design CLI override, guests catch it
+
+The NameNotFoundException is NOT a defect: ovelo-cli registers a
+getServiceInfo/getReceiverInfo/getActivityInfo override (main.rs ~1482)
+that answers declared components and throws NNFE for absent ones —
+exactly the AOSP contract, deliberately implemented because appcompat's
+isAutoStorageOptedIn probes this way and catches the exception. noto's
+`d/j.o` IS that probe pattern (the catch-all sets a cached FALSE and
+logs). z17/z18's "interception never fires" mystery resolves trivially:
+the dexrt builtin never fires because the CLI registration SHADOWS it —
+the AGENTS.md CLI-override trap, fourth instance. No fix needed; the
+throw is correct behavior. DEAD END — do not re-chase. The FM-stall
+prime suspect is now solely the savedstate consume-ordering exception
+(`consumeRestoredStateForKey only after super.onCreate`, repeated).
+That exception class is raised by androidx's SavedStateRegistryController
+when performRestore runs before the lifecycle reaches CREATED — in
+ovelo the host lifecycle-drive ordering for the ACTIVITY is the
+suspect: if activity ON_CREATE fires late/never in the dex lifecycle
+registry while fragments get their restoration pass early, every
+consume throws and fragment initialization state corrupts. Probe:
+check when the activity's lifecycle registry actually reaches CREATED
+vs when the first consumeRestoredStateForKey fires — OVELO_TRACE_CALL
+filter on SavedStateRegistry methods plus the structural ON_CREATE
+registry line.
