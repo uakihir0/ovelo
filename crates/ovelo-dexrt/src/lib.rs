@@ -23212,6 +23212,22 @@ impl Vm {
                 mc
             }
         };
+        // OVELO_METHHITS=<substring> — first-hit trace: print each dex
+        // method whose owner contains the substring exactly once, in
+        // execution order. Answers "did this dex method ever run?"
+        // directly (savedstate performRestore ordering, iconify
+        // compute reachability — TRACE_CALL is host-only, cont.10549p).
+        if let Some(pat) = methhits_pat() {
+            let owner = self.describe_method(loc.midx);
+            if owner.contains(pat) {
+                METHHITS_SEEN.with(|seen| {
+                    let mut seen = seen.borrow_mut();
+                    if seen.insert(loc.midx) {
+                        eprintln!("[methhit] {owner}");
+                    }
+                });
+            }
+        }
         let (code, table, pcmap) = (mc.0.clone(), mc.1.clone(), mc.2.clone());
         let nregs = code.registers_size as usize;
         let mut regs = self.reg_pool.pop().unwrap_or_default();
@@ -23634,6 +23650,17 @@ impl Drop for RegRangeGuard {
             v.swap_remove(pos);
         }
     }
+}
+
+thread_local! {
+    static METHHITS_SEEN: std::cell::RefCell<std::collections::HashSet<GIdx>> =
+        std::cell::RefCell::new(std::collections::HashSet::new());
+}
+
+fn methhits_pat() -> Option<&'static str> {
+    static PAT: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    PAT.get_or_init(|| std::env::var("OVELO_METHHITS").ok().filter(|v| !v.is_empty()))
+        .as_deref()
 }
 
 struct Frame {
