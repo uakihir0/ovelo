@@ -81282,3 +81282,16 @@ Systematic TRACE_THROW scan results:
   media exists on-runtime; low value.
 - vortaro/nani: FitWindowsLinearLayout.makeOptionalFitsSystemWindows
   reflection — hidden-API lane, inset fidelity only.
+
+## cont.10549o — savedstate exceptions confirmed real (control experiment)
+
+dailybeat (fully-working modern compose app) shows ZERO savedstate
+exceptions while passwordmaster/doodle throw them repetitively — the
+lane is a live defect, not androidx noise. Mechanism hypothesis:
+performRestore (dex, inside the activity onCreate chain) never runs or
+runs after host-driven lifecycle ON_CREATE dispatch — ordering inversion
+vs AOSP where performRestore precedes consumption. Excavation requires
+dex-chain tracing capability we lack (TRACE_CALL is host-only) — the
+lane is parked until a dex-execution probe exists. NOTE for future:
+a dex-method-hit probe (method-entry counter) would unlock this whole
+class of investigations cheaply.
