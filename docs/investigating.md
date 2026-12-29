@@ -82034,3 +82034,34 @@ check when the activity's lifecycle registry actually reaches CREATED
 vs when the first consumeRestoredStateForKey fires — OVELO_TRACE_CALL
 filter on SavedStateRegistry methods plus the structural ON_CREATE
 registry line.
+
+## cont.10549z21 — consume-ordering root structure: performRestore never ran
+
+Refined analysis of the savedstate lane (androidx.savedstate 1.2.x
+source contract): `consumeRestoredStateForKey` checks `isRestored` —
+the flag `performRestore` sets inside the dex ComponentActivity super
+chain — NOT the lifecycle state directly. noto's repeated consume
+throws therefore mean the consume fires on a registry whose
+performRestore never ran. Candidates, in order of likelihood:
+(a) TIMING/RACE — the consume lives inside viewmodel SavedStateHandle
+creation behind coroutine flow collection (launchSharing chains in the
+evidence); ovelo's worker-thread coroutine scheduling can run the
+collection BEFORE the dex onCreate super-chain completes performRestore,
+a race real Android cannot lose because all of it is main-thread
+synchronous sequencing. The throws land at log lines 8-9 — essentially
+process-start — supporting an eager-worker race.
+(b) INSTANCE SPLIT — R8 class merging plus multiple registry candidates:
+the consume may hit a different registry object than the one restored
+(the fragment-side lane already documents this failure shape —
+cont.10545h).
+(c) performRestore itself threw inside the dex chain (non-idempotency
+guard or an internal dependency) — no evidence yet.
+The lifecycle ON_CREATE inversion is real but SECONDARY: ovelo fires
+ON_CREATE after the dex onCreate returns, while androidx dispatches it
+through ReportFragment/activity-callbacks after onCreate too — so that
+part is roughly contract-shaped. The performRestore ordering is the
+load-bearing invariant. Probe next: correlate the FIRST consume throw
+timestamp against the dex activity onCreate entry in TRACE_CALL — if
+the throw precedes onCreate completion, the race (a) is confirmed and
+the fix is coroutine-sequencing or main-queue draining at the right
+point, not lifecycle fire order.
