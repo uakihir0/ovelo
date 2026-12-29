@@ -80839,3 +80839,29 @@ because whatever it waits on never completes; (3) double-show means two
 teardowns are needed. Next probe: post-dismiss viewdump correlation of
 surviving roots against the torn-down one (first attempt flaked on cold
 boot — retry).
+
+## cont.10548r — the cover is the host-seeded dialog panel itself, full-window sized
+
+The chain closed further: two dialog_show registrations fire at boot
+(h59429/h62140 in the probe run) — the sort sheet is genuinely shown
+(and a second dialog alongside). The pink-bearing decor LinearLayouts
+(h60873/h63424, P_BGCOLOR 0xfffaf8fe) never receive any dex
+setBackground/setBackgroundColor call (BGWRITE shows only widget
+backgrounds) — the color is the HOST seed at view.rs:37887, which gives
+every dialog_show panel the theme windowBackground/colorSurface as an
+opaque fill. That seeding is correct for a wrap-sized alert panel; the
+defect is that the panel measures out at full-window (0,0,411,891 per
+the viewdump), so its opaque surface fill covers the entire activity
+behind it — the rows included. On device the same dialog window sizes
+to its content (bottomsheet height wrap, alert width wrap), so the
+surface fill only ever backs the visible sheet. The overlay measure in
+perform_traversals already uses AT_MOST height with WrapContent, so the
+full-height expansion comes from inside the decor chain (appcompat
+ContentFrameLayout/FitWindows carry match_parent through the panel
+hierarchy). The correct fix direction is window-level sizing: dialog
+windows must measure their decor against the window's own layout params
+(wrap unless the dex set MATCH_PARENT on the window), not against the
+physical screen — the same contract termuc/xwifi's layout_dialog_root
+lane approximated per-dialog. This is the generalized version of that
+family and covers every bottom-sheet/dialog app whose panel is not
+coincidentally content-sized.
