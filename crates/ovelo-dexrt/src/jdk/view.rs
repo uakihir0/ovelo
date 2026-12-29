@@ -37207,10 +37207,18 @@ pub(crate) fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
         let ch = pint(vm, content, P_MEAS_H).clamp(0, content_limit);
         let cw = if cw == 0 { width } else { cw };
         let ch = if ch == 0 { content_limit } else { ch };
+        // Preserve the content's laid-out origin: the root layout pass
+        // above already positions content below any title siblings, and
+        // rewriting the frame at the panel origin restarts the message
+        // container at zero — overlapping the title exactly (termuc
+        // Initialize-Termux dialog, cont.10546q-s). The re-measure only
+        // corrects EXTENT; position belongs to the panel layout.
+        let cl = pint(vm, content, P_LEFT).max(0);
+        let ct = pint(vm, content, P_TOP).max(0);
         let _ = vm.call_virtual(
             content,
             "layout",
-            &[V::I32(0), V::I32(0), V::I32(cw), V::I32(ch)],
+            &[V::I32(cl), V::I32(ct), V::I32(cl + cw), V::I32(ct + ch)],
         );
     }
     // Positioning: explicit-layout windows honor their gravity
