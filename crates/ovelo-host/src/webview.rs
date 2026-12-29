@@ -468,6 +468,17 @@ mod macos {
                     let dbg = NSString::from_str(
                         "window.__ltypes = {}; \
                          window.__ltargets = []; \
+                         window.__errs = []; \
+                         window.addEventListener('error', function(ev){ \
+                           window.__errs.push('ERR:' + (ev.message||'?') + '@' + (ev.filename||'?').split('/').pop() + ':' + ev.lineno); \
+                           var q = document.createElement('div'); \
+                           q.style.cssText = 'position:fixed;left:0;bottom:0;background:red;color:white;font-size:9px;z-index:999999;max-width:400px'; \
+                           q.textContent = window.__errs.join(' || '); \
+                           document.documentElement.appendChild(q); \
+                         }, true); \
+                         window.addEventListener('unhandledrejection', function(ev){ \
+                           window.__errs.push('REJ:' + (ev.reason && (ev.reason.message||ev.reason) || '?')); \
+                         }); \
                          var __origAEL = EventTarget.prototype.addEventListener; \
                          EventTarget.prototype.addEventListener = function(t, f, o) { \
                            window.__ltypes[t] = (window.__ltypes[t] || 0) + 1; \
