@@ -82556,3 +82556,29 @@ first, so the ()V attach resolution remains on the critical path.
 Ordering inside the dex when everything works: B(inflate) → u(attach)
 → w(create) → x(createView) — the host drive currently produces
 F(save)-before-w(create), the exact inversion.
+
+## cont.10549z45 — path-A refined: the correct minimal scan shape
+
+Infrastructure confirmed present: the runtime has a full bytecode
+decoder (aot.rs decode_all usage) and ovelo-dex exposes code_item —
+no new parsing infrastructure needed. The scan design that stays
+correct (no heuristics): ambiguity between performCreate and
+performSaveInstanceState resolves through the CALLER shape, not the
+callee — scan ONLY the ()V vmethods of the state-machine class (the
+create-family drivers are ()V-shaped) for invoke instructions whose
+target is a (Bundle)V virtual on the Fragment hierarchy; the save
+driver `o()Bundle` is excluded by its return type, so any (Bundle)V
+fragment target inside a ()V driver is the create-family perform
+method — invoke it by resolved name as the create drive. The same
+scan over the same ()V driver set yields the ()V fragment targets
+(performAttach/performStart/performResume family); those need the
+DRIVER's own identity to order correctly — the state machine driver
+that runs FIRST in moveToExpectedState's progression order is attach.
+moveToExpectedState itself is identifiable as the ()V method that
+invokes the other drivers — one more decode level. Implementation
+shape: a one-time per-dex analysis cached on the vm (class-shape
+detection per z41: dense ()V vmethods + ClassLoader/Bundle telltales),
+producing a small semantic map struct; the fragment drive then uses
+the map instead of name-keyed perform*. Fallback when no state machine
+is found: current behavior unchanged. Size estimate ~150-200 lines in
+view.rs plus a decode helper — needs a fresh segment.
