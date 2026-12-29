@@ -82500,3 +82500,27 @@ attach-time fields are missing, that CONFIRMS attach is the load-
 bearing missing piece and prioritizes the ()V attach resolution
 (which needs the f0.a-body analysis — the first fragment-virtual
 invoke inside f0's attach-family method IS performAttach's slot).
+
+## cont.10549z43 — THE missing init: onInflate is never driven for static fragments
+
+Synthesis of the z22/z35 evidence with the androidx.navigation source
+contract: NavHostFragment creates its NavController in **onInflate** —
+the callback fragments receive when inflated from layout XML, with
+signature `(Context,AttributeSet,Bundle)V`. ovelo's static-inflation
+lane (the z5 deferred path) drives attach/create-shape methods but
+never the inflation callback — so for XML-inflated NavHostFragments
+the controller is never created, and the first consumer (F reading
+the controller field, kotlin null-check compiled as a getClass() trap)
+NPEs at its first instruction. This explains everything: the NPE at
++0002, the controller constructor running later/never, the missing
+transactions, the never-attached fragments. The fix is the documented
+fragment inflation contract, no approximation: the static-inflate
+lane must drive the `(Landroid/content/Context;Landroid/util/AttributeSet;Landroid/os/Bundle;)V`
+method (signature-unique on the Fragment hierarchy — the only
+inflation callback) before/along the create drive, passing the real
+inflation AttributeSet (the lane already HAS the attrs — they are in
+the PENDING_STATIC_FRAGS tuple!) and a null/saved bundle. Check first:
+whether onInflate is already driven anywhere — grep for the signature
+in the inflation lane; the z5 lane passes attrs through so the plumbing
+exists. This is the correct root fix for the nav family — dialog
+fragments are unaffected (they inflate differently).
