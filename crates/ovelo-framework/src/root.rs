@@ -93,6 +93,21 @@ impl ViewRootImpl {
     /// matching Android's pressed-state model (`performClick` on
     /// ACTION_UP), so dragging onto a button never clicks it.
     pub fn dispatch_touch(&mut self, down: bool, x: i32, y: i32) -> bool {
+        // Overlays are independent windows composited ABOVE the content:
+        // input goes to the topmost window containing the point first —
+        // AOSP's per-window dispatch, without which every dialog, bottom
+        // sheet and popup menu is untouchable (apk.editor's sort sheet
+        // could neither be dismissed nor interacted with, cont.10548p/q).
+        // A window containing the point keeps the event even when nothing
+        // inside consumes it, matching how modal windows behave; only a
+        // point outside every overlay falls through to the content.
+        for overlay in self.overlays.iter_mut().rev() {
+            if let Some((l, t, r, b)) = overlay.dex_frame() {
+                if x >= l && x < r && y >= t && y < b {
+                    return overlay.dispatch_touch(down, x, y);
+                }
+            }
+        }
         self.content
             .as_mut()
             .map(|v| v.dispatch_touch(down, x, y))

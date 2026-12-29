@@ -80815,3 +80815,27 @@ saturation formally closed this window: the qcolors-ranked pools
 rediscover only already-counted apps in every band (name-keyed dedup
 catches what pkg-grep misses — older rows lack pkg= tags). Count growth
 is now purely structural.
+
+## cont.10548q — input reaches overlays fine; dismiss fires; the visual never follows
+
+Major correction of the lane's premise: TOUCHDBG shows the tap at the
+scrim hits the full-window dialog View, performClick invokes the dex
+listener, and `dialog_dismiss` enters and tears down the root —
+input-to-overlay dispatch was never broken at the dex layer (the
+z-order scan already prioritizes popup roots). The host-side overlay
+touch gap in ViewRootImpl::dispatch_touch was still a real contract
+violation (the fallback lane for dex-unclaimed touches never saw
+overlays at all) and is fixed in this commit with the AOSP per-window
+dispatch. But the sheet persists visually even after the dismiss fires
+and `view_roots` loses the root — the overlay compositing never
+reflects the teardown. Three dismiss-enter events from a single tap
+pair raise the alternative that the sheet is re-shown by the app or
+duplicated (the viewdump showed TWO parallel full-window dialog
+hierarchies — h60669 and h63220 families — which may be a double-show
+defect of its own). Open suspects in order: (1) the gen-driven sync
+reruns but a second registration lane re-adds the overlay root
+(wm_added popups, pending-attach retry); (2) the app re-shows the sheet
+because whatever it waits on never completes; (3) double-show means two
+teardowns are needed. Next probe: post-dismiss viewdump correlation of
+surviving roots against the torn-down one (first attempt flaked on cold
+boot — retry).
