@@ -81651,3 +81651,50 @@ Navigation XML resource inflation is now THE structural suspect for
 the ~20%-of-corpus androidx.navigation family: NavInflater.inflate
 must parse res/navigation compiled XML — an ovelo resource lane that
 likely never ran (zero hits).
+
+## cont.10549z3 — nav lane: onInflate name-keyed resolution miss (root cause of graph-id zero)
+
+birthdaydroid NavHostFragment: the nav controller (field X) WAS created by
+the sigdrive (n0 = onCreate, verified via methdump proto match and field
+write disassembly), but the graph id field a0 stayed 0 forever, so
+NavController.setGraph never ran and Resources.getXml was never hit.
+Cause: the static-inflation lane drove `onInflate` by ENGLISH NAME via
+call_virtual_sig — on R8-renamed androidx the method is `z0`, the
+resolution missed, and the miss returns Ok(None), indistinguishable
+from a successful void call. The lane's own debug even printed
+navGraph-attr=Some(2131689472) — but that probe reads the AttributeSet
+directly, proving nothing about the dex method. Fixed by routing the
+drive through call_virtual_or_sig exactly like the (Bundle)V sigdrive.
+Post-fix verification: getXml 0x7f0f0000 type=navigation name=nav_graph
+fires, a0=2131689472, X=Ref non-null. Lesson folded into the existing
+family: ANY name-keyed lifecycle drive is dead on obfuscated androidx;
+signature-shape resolution is the only survival lane.
+
+## cont.10549z4 — pseudo-key collision repair
+
+P_WINDOW_FLAGS/P_WINDOW_DIMAMT (dim-scrim lane) collided with
+P_DIALOG_CANCELABLE/P_TEXT at offsets 5070/5071 — the uniqueness test
+caught it; moved the window keys to 5190/5191. bare_amp
+real_feed_parses_to_eof fails environmentally (missing fixture file),
+pre-existing, unrelated.
+
+## cont.10549z5 — deferred static-fragment inflation (FragmentContainerView contract)
+
+After the graph-id fix the navigation cascade ran but died synchronously
+inside setContentView: IllegalArgumentException "No view found for id
+0x7f090137 (nav_host_fragment) for fragment ContactListFragment" — the
+destination fragment was created by FragmentNavigator yet the container
+lookup failed because the NavHostFragment's container view was still
+parentless mid-inflation. Real Android never runs fragment onCreate
+inside layout inflation: FragmentContainerView (and the <fragment> tag
+through modern androidx) commits the transaction during inflation but
+the lifecycle dispatch waits for the activity state machine — by the
+time navigation executes, the host view is attached and findable.
+Implemented the same contract: PENDING_STATIC_FRAGS queue +
+drain_pending_static_frags at the head of drive_dynamic_fragments; both
+<fragment> and FragmentContainerView tags now defer (escape hatch
+OVELO_SYNC_STATIC_FRAG for A/B). Post-fix: zero "No view found" throws,
+appbar menu (search) and FAB materialize in birthdaydroid for the first
+time. Honest remaining: list content still blank (ContactListFragment
+view lane — next link), FAB icon is a black box (image/tint lane).
+Regression canary aisleron renders title+FAB+nav strip unchanged.

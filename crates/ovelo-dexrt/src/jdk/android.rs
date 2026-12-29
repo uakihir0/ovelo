@@ -25778,6 +25778,11 @@ fn resources_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             "getXml" => {
                 let id = i64v(args.get(1).copied().unwrap_or(V::I32(0))) as u32;
                 let doc = resources_for_args(vm, args).and_then(|r| r.document(id));
+                if std::env::var("OVELO_XMLDBG").is_ok() {
+                    let tn = vm.apk_res.as_ref().and_then(|r| r.type_name(id).map(|t| t.to_string()));
+                    let nm = vm.apk_res.as_ref().and_then(|r| r.entry_name(id).map(|n| n.to_string()));
+                    eprintln!("[xmldbg] getXml {id:#x} type={tn:?} name={nm:?} doc={}", doc.is_some());
+                }
                 Some(Some(xml::parser_or_throw(vm, id, doc)?))
             }
             "getValue" | "getValueForDensity" => {

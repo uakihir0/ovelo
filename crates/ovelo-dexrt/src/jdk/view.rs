@@ -7346,10 +7346,10 @@ const P_ADAPTERVIEW_ITEM_LONG_LISTENER: u32 = u32::MAX - 1174;
 const P_WINDOW_ATTRS: u32 = u32::MAX - 5067;
 /// Window flag bitmask mirrored from addFlags/clearFlags/setFlags —
 /// FLAG_DIM_BEHIND (0x2) gates the compositor's dialog scrim.
-pub(crate) const P_WINDOW_FLAGS: u32 = u32::MAX - 5070;
+pub(crate) const P_WINDOW_FLAGS: u32 = u32::MAX - 5190;
 /// Window dim amount (AOSP WindowManager.LayoutParams.dimAmount) —
 /// zero means never written.
-pub(crate) const P_WINDOW_DIMAMT: u32 = u32::MAX - 5071;
+pub(crate) const P_WINDOW_DIMAMT: u32 = u32::MAX - 5191;
 /// Window.setLayout(width, height) captured values — compose dialog
 /// windows declare MATCH_PARENT×MATCH_PARENT here, and the legacy
 /// centered-panel default must yield to that explicit geometry
@@ -17922,7 +17922,17 @@ fn make_view_named(vm: &mut Vm, tag: &str, attrs: V, ctx: V) -> V {
                 if id != 0 {
                     pseudo_set(vm, h, P_VIEW_ID, V::I32(id));
                 }
-                inflate_static_fragment(vm, &class_name, id, ctx, h, attrs);
+                // Both tags defer (cont.10549z5): real Android never runs
+                // fragment onCreate inside layout inflation — the fragment
+                // transaction commits during inflation but the lifecycle
+                // dispatch waits for the activity state machine. NavHost
+                // fragments navigate inside onCreate and resolve their
+                // container against the FINISHED hierarchy.
+                if crate::dbg_flag("OVELO_SYNC_STATIC_FRAG") {
+                    inflate_static_fragment(vm, &class_name, id, ctx, h, attrs);
+                } else if let Ok(mut q) = PENDING_STATIC_FRAGS.lock() {
+                    q.push((class_name, id, ctx, h, attrs));
+                }
             }
         }
     }
@@ -19543,7 +19553,16 @@ fn inflate_static_fragment(
             }
         }
     }
-    let oi = vm.call_virtual_sig(
+    // cont.10549z4: the name-keyed lookup silently no-ops on R8-renamed
+    // androidx (NavHostFragment.onInflate is `z0`) — the miss returns
+    // Ok(None), indistinguishable from a successful void call, and the
+    // fragment's navGraph attr never lands in its graph-id field: the
+    // nav controller is then created with graph 0 and never navigates to
+    // the start destination (birthdaydroid blank-content root cause).
+    // Resolve by signature like the (Bundle)V drive below; the shape is
+    // unique enough that the first match IS onInflate.
+    let oi = call_virtual_or_sig(
+        vm,
         frag,
         "onInflate",
         &[
@@ -19551,6 +19570,7 @@ fn inflate_static_fragment(
             "Landroid/util/AttributeSet;",
             "Landroid/os/Bundle;",
         ],
+        "V",
         &[ctx, attrs, V::Ref(0)],
     );
     if crate::hotflags().fragdbg {
@@ -19686,6 +19706,17 @@ fn inflate_static_fragment(
     }
     if crate::hotflags().fragdbg {
         eprintln!("[fragdbg] {class_name} frag h{frag} attach={ra:?} create={rc:?} host{host} mgr{manager}");
+        // nav-lane probe: after the create drive, read the obfuscated
+        // NavHostFragment controller/graph fields when present.
+        for (fdesc, fname) in [
+            ("Landroidx/navigation/fragment/NavHostFragment;", "X"),
+            ("Landroidx/navigation/fragment/NavHostFragment;", "a0"),
+        ] {
+            let v = vm.get_object_field(frag, fdesc, fname);
+            if v.is_some() {
+                eprintln!("[fragdbg]   post-create h{frag} field {fname} = {v:?}");
+            }
+        }
     }
     let inf = inflater(vm, Some(ctx));
     let create_args = [inf, V::Ref(container), V::Ref(0)];
@@ -20015,7 +20046,36 @@ pub fn pre_drive_activity_state(vm: &mut Vm, activity: u32) {
 
 /// Drive dynamically-added fragments through their lifecycle for the
 /// given activity — scans fragment managers and attached stores.
+/// Deferred static-fragment inflation queue (cont.10549z5):
+/// `(class_name, id, ctx, container_view, attrs)`. Real Android's
+/// FragmentContainerView never inflates its fragment during layout
+/// inflation — it waits until the view is attached to the window, so a
+/// NavHostFragment's onCreate (which navigates synchronously into the
+/// child FragmentManager) resolves the container lookup against a view
+/// hierarchy that already contains the host. ovelo drove the lifecycle
+/// synchronously inside element creation — the container view was still
+/// parentless, every navigation-time `No view found for id` threw, and
+/// nav-graph destinations never materialized (birthdaydroid root cause).
+pub static PENDING_STATIC_FRAGS: std::sync::Mutex<Vec<(String, i32, V, u32, V)>> =
+    std::sync::Mutex::new(Vec::new());
+
+pub fn drain_pending_static_frags(vm: &mut Vm) {
+    let items: Vec<(String, i32, V, u32, V)> = {
+        match PENDING_STATIC_FRAGS.lock() {
+            Ok(mut q) => std::mem::take(&mut *q),
+            _ => Vec::new(),
+        }
+    };
+    for (class_name, id, ctx, container, attrs) in items {
+        if crate::hotflags().fragdbg {
+            eprintln!("[fragdbg] deferred static-inflate {class_name} id={id:#x} container h{container}");
+        }
+        inflate_static_fragment(vm, &class_name, id, ctx, container, attrs);
+    }
+}
+
 pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
+    drain_pending_static_frags(vm);
     // EXPERIMENT GATE: the dex androidx FragmentManager machinery is
     // observably alive (moveToState x151/boot in foxydroid) and double-
     // delivers lifecycle this host drive also performs — foxydroid's
