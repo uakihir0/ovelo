@@ -81234,3 +81234,19 @@ disagreement mismeasured every multiline container against what paints.
 Unified on real metrics; gita verse spacing empirically unchanged and
 clean post-fix (the earlier wrap-count fix remains the load-bearing part
 of that repair). Tests: measure 22/22, layout 35/35, text 165/165.
+
+## cont.10549l — ctor virtual setText dispatch (AOSP constructor semantics)
+
+AOSP TextView's constructor applies android:text by calling setText
+virtually — dex overrides fire during super-construction (the documented
+Android footgun). The host lane only stamped attrs, so XML-inflated text
+bypassed every processing override. Now routed through call_virtual with
+BufferType.NORMAL. NOTE: dailydozen's placeholders turned out NOT to be
+this lane — the apk carries zero layout XML (fully programmatic UI), so
+its iconify processing runs (or fails) inside programmatic setText —
+the surviving {fa-...} literals point at Iconify.compute internals
+(typeface registration), not dispatch. The ctor fix stays as AOSP-correct
+behavior regardless (tests: view 199, inflate 14, text 165 green; termuc
+visual regression none). Iconify.compute excavation parked: typeface
+loading via createFromAsset inside IconFontDescriptorWrapper is the next
+suspect.

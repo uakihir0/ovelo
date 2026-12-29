@@ -9732,13 +9732,48 @@ pub(crate) fn call(
                         pseudo_set(vm, this, P_CONTEXT, V::Ref(c));
                     }
                 }
-                if let Some(V::Ref(attrs)) = args.get(2).copied() {
-                    if attrs != 0 && pseudo_get(vm, this, P_ATTRS).is_none() {
-                        pseudo_set(vm, this, P_ATTRS, V::Ref(attrs));
+                let ctor_attrs = match args.get(2).copied() {
+                    Some(V::Ref(a)) if a != 0 => {
+                        if pseudo_get(vm, this, P_ATTRS).is_none() {
+                            pseudo_set(vm, this, P_ATTRS, V::Ref(a));
+                        }
+                        a
                     }
-                }
+                    _ => 0,
+                };
                 apply_ctor_style(vm, this, args);
                 ensure_embedded_picker(vm, this);
+                // AOSP TextView's constructor applies `android:text` by
+                // calling setText — virtually, so dex overrides fire during
+                // super-construction (the documented Android footgun, and
+                // the load-bearing path for processing overrides like
+                // iconify's IconTextView.setText → Iconify.compute,
+                // cont.10549l). The host lane only stamped attrs before, so
+                // XML-inflated text bypassed every override and raw
+                // placeholder markup reached the screen. Route through the
+                // virtual call: non-overridden receivers land in the host
+                // setText interception writing the same pseudo.
+                if ctor_attrs != 0
+                    && pseudo_get(vm, this, P_TEXT).is_none()
+                    && vm.assignable_desc(&class_of(vm, V::Ref(this)), "Landroid/widget/TextView;")
+                {
+                    if let Some(tv) = attr_find(vm, this, "text") {
+                        if !matches!(tv, V::I32(0) | V::Ref(0)) {
+                            // BufferType.NORMAL — AOSP passes the real
+                            // enum, and overrides forward it to super.
+                            let bt = super::lang::enum_const(vm, "Landroid/widget/TextView$BufferType;", "NORMAL");
+                            let r = vm.call_virtual(this, "setText", &[tv, bt]);
+                            if std::env::var_os("OVELO_CTORTEXTDBG").is_some() {
+                                eprintln!(
+                                    "[ctortext] h{this} cls={} call={} ptext={}",
+                                    class_of(vm, V::Ref(this)),
+                                    match &r { Ok(_) => "ok", Err(_) => "err" },
+                                    pseudo_get(vm, this, P_TEXT).is_some()
+                                );
+                            }
+                        }
+                    }
+                }
             }
             Some(None)
         }
