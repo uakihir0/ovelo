@@ -81212,3 +81212,16 @@ Result: zero NumberFormatExceptions, full checklist content renders.
 Remaining: FontAwesome icon placeholders leak as literal text
 ({fa-info-circle 12dp @color/gray}) — separate icon-font lane. Also the
 gson EOFException on empty preference files (separate).
+
+## cont.10549j — iconify placeholder-leak mechanism mapped (not fixed)
+
+dailydozen `{fa-info-circle 12dp @color/gray}` literals: joanzapata
+iconify IconTextView overrides setText to run Iconify.compute (the
+placeholder→icon-span replacement) before super.setText. The host
+TextView constructor lane applies android:text through a host-internal
+write, so the dex override never fires for XML-inflated text — the raw
+placeholder survives. (AOSP's constructor-dispatch semantics here need
+careful verification before any change: virtual dispatch during super
+construction is exactly the kind of behavior difference that must not
+be guessed.) The delegate NPE in onAttachedToWindow is a separate
+red-herring lane (delegate lazily constructed in setOnViewAttachListener).

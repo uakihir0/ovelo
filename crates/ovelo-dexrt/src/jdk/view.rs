@@ -24653,7 +24653,15 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
         let is_text_leaf = leaf_desc.contains("TextView")
             || leaf_desc.contains("EditText")
             || vm.extends_named(&leaf_desc, "TextView");
-        let line_h = (ts * 1.3) as i32;
+        // Real font line height (ascent+descent of the rasterizing face)
+        // — the hardcoded 1.3x multiplier disagreed with the draw lane's
+        // real-metrics pitch, mis-measuring every multiline container
+        // against what actually paints (cont.10549k). Fallback matches
+        // the rasterizer's own no-font fallback shape.
+        let line_h = {
+            let (a, d) = super::gfx::bitmap_fonts(|fonts| fonts.line_metrics(ts));
+            (a + d) as i32
+        };
         let single_line = match pseudo_get(vm, this, P_SINGLE_LINE) {
             Some(v) => i32v(v) != 0,
             None => attr_single_line(vm, this),
