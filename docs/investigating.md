@@ -82437,3 +82437,36 @@ resume), identifying each ()V slot semantically without any name.
 Also note: class n is just a lambda (apply), z is the FragmentManager
 itself (backstack recursion), a0 too small — the state machine class
 is still unidentified in noto's dex; candidates e0/h0/i0/o0/o remain.
+
+## cont.10549z41 — BREAKTHROUGH: FragmentStateManager found, vtable semantics reconstructible
+
+vtscan (new tool) found noto's FragmentStateManager: `Landroidx/fragment/app/f0;`
+— 18 vmethods, 15 ()V, plus telltales `m(ClassLoader)V` (restoreState
+shape), `o()Bundle` (saveState), `d()I` (computeExpectedState). R8
+renamed its methods alphabetically a-r. methdump of the ()V bodies
+yields the exact semantic map through their invoke targets:
+- f0.a()V invokes `Fragment.J(Bundle)` + lifecycle-event dispatch +
+  SuperNotCalledException guard — a create-family driver, so
+  `Fragment.J(Landroid/os/Bundle;)V` is a perform*-create-family method
+- f0.e()V invokes `Fragment.w(Bundle)` — another perform* driver
+- f0.f()V invokes `Fragment.K(LayoutInflater,ViewGroup,Bundle)` — this
+  signature IS performCreateView unambiguously, plus f0.b internally
+THE KEY REALIZATION for the runtime fix: the fragment perform* methods
+have DISTINCT signatures for the initialization-critical steps —
+performCreate is (Bundle)V, performCreateView is
+(LayoutInflater,ViewGroup,Bundle)V — resolvable by signature alone, no
+names needed. Only start/resume/pause/stop share ()V, and those matter
+less for content materialization. Two implementation paths:
+(A) RUNTIME-DYNAMIC analysis — the runtime parses the loaded dex for
+the state-machine-shaped class (dense ()V vmethods + ClassLoader/Bundle
+telltales) and builds this exact map at runtime — fully correct,
+general across apps, bigger implementation;
+(B) SIGNATURE-DIRECT driving — resolve the (Bundle)V and
+(LayoutInflater,ViewGroup,Bundle)V methods on each fragment and drive
+the ordered chain host-side — smaller, covers the materialization
+chain. The ()V ambiguity for attach remains but attach can be driven
+as "the ()V method that the state machine's a-family invokes first" —
+or simply accepted as a known-order sequence since performAttach is
+the FIRST ()V in the dex-side call order per AOSP. Path B first for
+the noto validation, then generalize to A. z35's ordering-defect root
+cause now has a concrete correct fix shape.
