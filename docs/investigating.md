@@ -82379,3 +82379,19 @@ offsets or a targeted trace hook — the dex-to-dex invisibility problem
 from AGENTS.md applies; use the effect probe instead: do any fragments
 EVER appear in added-store-shaped lists with manager refs — already
 answered NO by z34).
+
+## cont.10549z36 — lane(1) target class located: androidx.fragment.app.z in noto
+
+fielddump of noto's `Landroidx/fragment/app/z;`: direct methods
+K(I), L/M/N/c0(Fragment) — the FragmentManager/FragmentStateManager
+dispatch shape (moveToState(int) + per-fragment dispatch methods).
+This is the bytecode-caller analysis target: methdump z.K and the
+z.L/M/N/c0 family, enumerate the invokevirtual entries in order —
+the vtable indices invoked on the Fragment receiver ARE the attach/
+create/start/resume slots in call order, resolving the ()V
+indiscriminability without any name dependency. Cross-check with the
+unobfuscated androidx FragmentManager source: dispatchCreate/
+dispatchAttach/dispatchStart ordering is fixed by AOSP contract, so
+the ordinal position of each invoke inside these methods identifies
+which lifecycle step it is. Also note vmethods A-G on z — if z is the
+FragmentManager itself these are its own dispatchEntry points.
