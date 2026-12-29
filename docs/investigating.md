@@ -82065,3 +82065,32 @@ timestamp against the dex activity onCreate entry in TRACE_CALL — if
 the throw precedes onCreate completion, the race (a) is confirmed and
 the fix is coroutine-sequencing or main-queue draining at the right
 point, not lifecycle fire order.
+
+## cont.10549z22 — the white whale's connective tissue: attach-time init never runs
+
+Direct bytecode-level evidence chain in noto startup (TRACE_THROW +
+methdump correlation): `NavHostFragment.F(Bundle)` NPEs at its FIRST
+insn pair — `iget d0` (the fragment's NavController field) then
+`getClass()` on it — because the controller field is null. The
+`NavController.<init>` constructor only runs AFTER the NPE. In androidx
+navigation 2.4+, the controller is created in the fragment's
+attach-time path (onAttach/onInflate), and F (onCreate-shape) consumes
+it. ovelo's host-driven fragment lifecycle cannot fire the ()V
+lifecycle methods — performAttach/onAttach/onCreate are all ()V-shaped,
+R8-renamed, mutually indiscriminable (z15) — so attach-time
+initialization silently never runs and every downstream consumer NPEs
+or state-check-fails. THIS is the connecting tissue: the state=-1
+stall, the savedstate consume throws, the dialog presentation gap —
+all one family: attach-time dex initialization is missing.
+Correct root-cause directions (no approximations): (1) parse the dex
+callers — FragmentStateManager/FragmentManager bytecode invokes these
+methods in a fixed order at fixed vtable indices; the host can resolve
+the exact slots by analyzing the caller bytecode rather than guessing
+names; (2) fix the reason the dex FragmentManager never executes
+transactions itself (the original whale) so the dex drives its own
+lifecycle and none of the host-side method resolution is needed;
+(3) vtable-index dispatch keyed off the androidx Fragment base class's
+own declared method order — self-consistent within the shipped dex.
+Also recorded: the consume throws (lines 1286-7) interleave with the
+NavHostFragment NPE inside the same startup window — they are symptoms
+of the same missing attach-time init, not independent defects.
