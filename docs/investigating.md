@@ -81053,3 +81053,26 @@ resolution of the style=@0x7f1005b1 reference, an unrootcaused
 material-internals sublane. The AttributeSet wiring itself is verified
 correct and is the cross-cutting infrastructure every custom view in
 every app reads through.
+
+## cont.10549a — XML `style` attribute applies as a TypedArray layer
+
+AOSP inflation applies an element's `style="@…"` as a style layer with
+precedence below direct XML attributes but above
+defStyleAttr/defStyleRes/theme; ovelo's ta_lookup chain had no such
+lane, so every XML style attribute was invisible to TypedArray
+resolution. Evidence: apk.editor's choice chips carry
+style=@Widget.MaterialComponents.Chip.Choice which explicitly declares
+closeIconVisible/chipIconVisible/checkedIconVisible=false, yet chips
+rendered with close icons and no chip background. Implemented the lane
+(hoisting the AttributeSet read before the resources borrow), unit
+test green, attr suite 62/62. Visual delta: chip background shapes and
+colors now apply — the layer resolution reaches the widget.
+HONEST REMAINDER: chips still render a close/check icon at their left
+edge and dark-on-dark text. Whether the icon is closeIcon (should be
+suppressed by the now-visible style item) or checkedIcon (base style
+default true — meaning the Choice-style override false is NOT winning)
+is the next measurement; the boolean item interpretation lane
+(data=0xffffffff vs data type 0x12) or icon-visibility application in
+the material drawable path are the suspects. Both are material-
+internals sublanes, distinct from the now-correct resolution chain.
+Also fixed in passing: getAttributeValue stringification guard warning.

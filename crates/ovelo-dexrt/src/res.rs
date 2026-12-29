@@ -19,11 +19,11 @@ type StyleMemo = HashMap<(u32, u32), Option<(u32, usize)>>;
 
 /// A style resource: parent style id plus its attribute items.
 #[derive(Default)]
-struct StyleDef {
-    parent: u32,
+pub(crate) struct StyleDef {
+    pub(crate) parent: u32,
     /// Attr id → value, in arsc document order: array items reuse the
     /// same key (or key 0) so a map would drop repeats and ordering.
-    items: Vec<(u32, EntryValue)>,
+    pub(crate) items: Vec<(u32, EntryValue)>,
 }
 
 /// Resource index of the installed APK. Built once per `Vm` from the APK
@@ -37,17 +37,17 @@ pub struct ApkResources {
     /// `drawable`, …), for `Resources.getXml` and `AssetManager`.
     file_paths: HashMap<u32, String>,
     /// res_id → entry key name (any type) for `getResourceEntryName`.
-    entry_names: HashMap<u32, String>,
+    pub(crate) entry_names: HashMap<u32, String>,
     /// `id`-type entry name → res_id, for `@+id/name` / `@id/name`.
     id_by_name: HashMap<String, u32>,
     /// res_id → type name (`id`, `layout`, …) for `getResourceTypeName`.
-    type_names: HashMap<u32, String>,
+    pub(crate) type_names: HashMap<u32, String>,
     /// Package name of the app resource package (for `getResourceName`).
     package_name: String,
     /// res_id → simple value (default config preferred).
-    entry_values: HashMap<u32, EntryValue>,
+    pub(crate) entry_values: HashMap<u32, EntryValue>,
     /// style res_id → parent + items, for theme attribute resolution.
-    styles: HashMap<u32, StyleDef>,
+    pub(crate) styles: HashMap<u32, StyleDef>,
     /// style name (`Theme.Foo.Bar`) → res_id, for dot-notation parent
     /// inference — aapt2 does not materialize `<style name="A.B">`'s
     /// implicit parent `A` into the arsc parent field; Android's

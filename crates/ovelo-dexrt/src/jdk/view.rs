@@ -21277,6 +21277,30 @@ pub(crate) fn ta_lookup_state(vm: &mut Vm, h: u32, index: usize) -> TaLookup {
             }
         }
     }
+    // The `style` attribute of the backing AttributeSet, extracted
+    // before the resources borrow (cur_attr_value needs &mut vm).
+    let xml_style_ref: Option<u32> = match pseudo_get(vm, h, P_TA_SET) {
+        Some(V::Ref(set_h)) => {
+            if let Some(Obj::Host {
+                state: HostState::Map(m),
+                ..
+            }) = vm.heap.get(set_h)
+            {
+                m.iter()
+                    .find(|(k, _)| sv(vm, *k).as_deref() == Some("style"))
+                    .and_then(|(_, v)| match v {
+                        V::I32(i) if *i != 0 => Some(*i as u32),
+                        _ => None,
+                    })
+            } else {
+                xml::cur_attr_value(vm, set_h, "style").and_then(|v| match v {
+                    V::I32(i) if i != 0 => Some(i as u32),
+                    _ => None,
+                })
+            }
+        }
+        _ => None,
+    };
     let Some(res) = vm.apk_res.as_ref() else {
         return TaLookup::Absent;
     };
@@ -21354,6 +21378,17 @@ pub(crate) fn ta_lookup_state(vm: &mut Vm, h: u32, index: usize) -> TaLookup {
             // so dropping the value incorrectly aborts construction.
             return TaLookup::Value(V::I32(ev.data as i32));
         }};
+    }
+    // 1.5) The `style` attribute of the backing AttributeSet. AOSP's
+    // inflation applies it as a style layer with precedence BELOW the
+    // direct XML attributes but ABOVE defStyleAttr/defStyleRes — without
+    // it every `style="@…"` in XML is invisible to TypedArray resolution
+    // (apk.editor's choice chips declared closeIconVisible=false in
+    // their style yet rendered close icons, cont.10549a).
+    if let Some(sr) = xml_style_ref {
+        if let Some(ev) = res.style_item(sr, attr_id) {
+            style_hit!(ev);
+        }
     }
     // 2) Explicit style (obtainStyledAttributes(resId, attrs)).
     if let Some(V::I32(s)) = pseudo_get(vm, h, P_TA_STYLE) {
@@ -44334,6 +44369,61 @@ mod tests {
         assert!(matches!(set, Ok(Some(None))));
         let got = crate::jdk::call(&mut vm, cls, "getCompoundDrawablePadding", "()I", &[V::Ref(tv)]);
         assert!(matches!(got, Ok(Some(Some(V::I32(17))))));
+    }
+
+    #[test]
+    fn xml_style_attribute_layer_applies_below_direct_attrs() {
+        // AOSP inflation applies an element's `style="@…"` as a style
+        // layer with precedence below the direct XML attributes but
+        // above defStyleAttr/defStyleRes (cont.10549a).
+        let mut vm = test_vm();
+        let (mut res, _base, _overlay, _attr, _color) =
+            crate::res::ApkResources::test_theme_overlay_fixture();
+        let style = 0x7f10_0009u32;
+        let item_attr = 0x7f04_0009u32;
+        let item_color = 0x7f06_0009u32;
+        res.type_names.insert(item_attr, "attr".into());
+        res.type_names.insert(item_color, "color".into());
+        res.entry_names.insert(item_attr, "fixtureChipFlag".into());
+        res.entry_names.insert(item_color, "fixture_chip_flag".into());
+        res.entry_values.insert(
+            item_color,
+            ovelo_apk::arsc::EntryValue {
+                data_type: 0x1c,
+                data: 0xff00_00ff,
+                string: None,
+            },
+        );
+        res.styles.insert(
+            style,
+            crate::res::StyleDef {
+                parent: 0,
+                items: vec![(
+                    item_attr,
+                    ovelo_apk::arsc::EntryValue {
+                        data_type: 0x01,
+                        data: item_color,
+                        string: None,
+                    },
+                )],
+            },
+        );
+        vm.apk_res = Some(Box::new(res));
+        // The backing AttributeSet is a Map carrying only `style`.
+        let key = jstr(&mut vm, "style");
+        let set = vm.alloc_host(
+            "Landroid/util/AttributeSet;",
+            HostState::Map(vec![(key, V::I32(style as i32))]),
+        );
+        let ta = vm.alloc_host("Landroid/content/res/TypedArray;", HostState::Empty);
+        let attrs = arr(&mut vm, "I", vec![V::I32(item_attr as i32)]);
+        pseudo_set(&mut vm, ta, P_TA_ATTRS, attrs);
+        pseudo_set(&mut vm, ta, P_TA_SET, V::Ref(set));
+        let got = ta_lookup(&mut vm, ta, 0);
+        assert!(
+            matches!(got, Some(V::I32(c)) if c == item_color as i32),
+            "the style layer must surface the style item reference, got {got:?}"
+        );
     }
 
     #[test]
