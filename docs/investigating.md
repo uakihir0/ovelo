@@ -82178,3 +82178,33 @@ train's effect is UNRESOLVED, neither proven harmful nor helpful. A
 clean future test needs a data-populated aisleron or a different
 canary. Lesson recorded: canary descriptions must include what the
 blank regions should look like.
+
+## cont.10549z27 — mState exact-identification implementation plan
+
+Chosen correct (non-heuristic) approach: DECLARATION ORDER. androidx
+Fragment.java declares mState as its first int instance field, and
+dexers/R8 renames but does not reorder instance fields in the class
+data (verify this assumption first — see step 0). Steps: (0) VERIFY on
+an unobfuscated androidx apk (aisleron/jtx from the store): dump the
+Fragment class's instance_fields in declaration order and confirm
+mState is the first int-typed one; if the assumption fails abandon
+this lane. (1) In the scan, walk the fragment's superclass chain to
+the base declaring the fragment API surface (the class whose
+declaration order positions mWho-like string refs early — or simpler:
+the deepest class before Ljava/lang/Object; that still declares int
+fields — Fragment is the base-most dex class in the chain). (2) Read
+the first int-typed instance field by declaration order at the same
+positional index in the instance field VALUES array — careful:
+instance field layout concatenates superclass-first, so the positional
+index must account for the full flattened layout exactly as
+class_data/heap allocation does it (check how fields vec is keyed —
+by global field idx, so resolve the global idx of the first-int
+declaration and read fields[that idx]). (3) Replace the name-keyed
+read at view.rs:20359 with the semantic read, falling back to the
+name-keyed one when declaration order is ambiguous (zero int fields
+found). (4) Re-run the noto small-ints correlation: whichever field
+the semantic read picks should match the observed lifecycle-advancing
+values. (5) Then fix the ownership gate per z24 consequence (1) and
+re-verify the re-drive churn collapses. Note the heap fields map is
+keyed by canonical/global field index — see how iget/ifield resolves
+them for exact key form.
