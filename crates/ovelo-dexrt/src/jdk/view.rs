@@ -20099,7 +20099,12 @@ pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
             // CREATED-stall family) and earn the host backstop.
             let defer = pseudo_get(vm, frag, P_FRAG_SCAN_DEFER).map(i32v).unwrap_or(0) + 1;
             pseudo_set(vm, frag, P_FRAG_SCAN_DEFER, V::I32(defer));
-            if defer < 3 {
+            let defer_need = if crate::dbg_flag("OVELO_DEFER_MAX") {
+                100000
+            } else {
+                3
+            };
+            if defer < defer_need {
                 if crate::hotflags().fragdbg {
                     eprintln!(
                         "[fragdbg] dynamic frag h{frag} state={state} view_ok={view_ok} — defer {defer}/3 (dex priority window)"
