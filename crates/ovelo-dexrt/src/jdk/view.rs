@@ -18256,28 +18256,44 @@ fn fragment_base_desc(vm: &Vm, frag: u32) -> Option<String> {
 /// which only FragmentManager implementations declare. The framework
 /// interface descriptor is the one anchor R8 cannot rename.
 fn is_fragment_manager_class(vm: &Vm, desc: &str) -> bool {
-    let Some(ty) = vm.type_index_of(desc) else {
-        return false;
-    };
-    let Some((cg, _)) = vm.def_loc_of(ty) else {
-        return false;
-    };
-    let Ok(Some(cd)) = vm.class_data_of(cg) else {
-        return false;
-    };
-    cd.virtual_methods.iter().any(|m| {
-        let g = crate::gx(crate::gd(cg), m.method_idx);
-        let ps = vm.method_param_descs(g);
-        if ps.len() != 1 || ps[0] != "I" {
+    // cont.10549z8: walk the super chain — dex class_data lists only
+    // DECLARED virtuals, and the concrete FragmentManager impl (`n`)
+    // inherits every signature from the abstract base (`m`). Without
+    // the walk the scan never recognized obfuscated child managers,
+    // so navigation destination fragments inside NavHostFragment's
+    // child FragmentManager stayed invisible to the host backstop.
+    let mut cur = desc.to_string();
+    for _ in 0..16 {
+        if cur.is_empty() || cur == "Ljava/lang/Object;" {
             return false;
         }
-        let Some(ret) = vm.method_return_desc(g) else {
+        let hit = (|| {
+            let ty = vm.type_index_of(&cur)?;
+            let (cg, _) = vm.def_loc_of(ty)?;
+            let cd = vm.class_data_of(cg).ok()??;
+            Some(cd.virtual_methods.iter().any(|m| {
+                let g = crate::gx(crate::gd(cg), m.method_idx);
+                let ps = vm.method_param_descs(g);
+                if ps.len() != 1 || ps[0] != "I" {
+                    return false;
+                }
+                let Some(ret) = vm.method_return_desc(g) else {
+                    return false;
+                };
+                ret.starts_with('L')
+                    && ret != "Ljava/lang/Object;"
+                    && declares_interface(vm, &ret, "Landroid/content/ComponentCallbacks;")
+            }))
+        })();
+        if hit == Some(true) {
+            return true;
+        }
+        let Some(sup) = vm.super_desc(&cur) else {
             return false;
         };
-        ret.starts_with('L')
-            && ret != "Ljava/lang/Object;"
-            && declares_interface(vm, &ret, "Landroid/content/ComponentCallbacks;")
-    })
+        cur = sup;
+    }
+    false
 }
 
 /// Does class `desc` declare a virtual method `params -> ret`?

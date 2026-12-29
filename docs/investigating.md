@@ -81733,3 +81733,16 @@ adapter/row-materialization lane is next. Meta-lesson reinforced a
 third time: EVERY name-keyed lifecycle drive must be treated as a
 silent no-op on obfuscated androidx until proven otherwise; the
 fragdbg "ok" print means nothing without resolution evidence.
+
+## cont.10549z8 — scan descent blocked by the same declared-only virtuals bug
+
+The dynamic fragment scan never descended into child FragmentManagers on
+obfuscated androidx: is_fragment_manager_class tested only DECLARED
+virtuals, but the concrete impl (`n`) inherits every signature from the
+abstract base (`m`) — the exact bug family fixed for attachController in
+cont.10549z2. NavHostFragment destinations (ContactListFragment et al)
+were invisible to the host backstop. Fixed by walking the super chain.
+Post-fix verification on birthdaydroid: "enqueue child manager" fires,
+scan discovers ContactListFragment (state=-1 — dex never advanced it),
+host backstop drives its view. The scan's discovery layer for the entire
+androidx.navigation destination family is now unblocked.
