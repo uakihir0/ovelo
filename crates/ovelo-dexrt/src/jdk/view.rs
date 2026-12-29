@@ -20365,9 +20365,29 @@ pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
             // CREATED with mView null or parentless forever when the
             // dex fragment manager's view-add path no-ops. Repair those
             // by host-driving only the view half of the lifecycle.
-            let view_ok = match vm.get_object_field(frag, fdesc, "mView") {
-                Some(V::Ref(v)) if v != 0 => pseudo_get(vm, v, P_PARENT).is_some(),
-                _ => false,
+            // cont.10549z33: name-keyed mView is blind on R8-renamed
+            // androidx. Semantic form: the fragment's view is the ref
+            // instance field that is a View and already has a parent —
+            // the attachment outcome is what ownership gating actually
+            // needs, and it is identifiable purely by content.
+            let view_ok = {
+                let mut semantic = false;
+                for r in instance_refs(vm, frag) {
+                    if r == 0 {
+                        continue;
+                    }
+                    let rd = class_of(vm, V::Ref(r));
+                    if vm.assignable_desc(&rd, "Landroid/view/View;")
+                        && pseudo_get(vm, r, P_PARENT).is_some()
+                    {
+                        semantic = true;
+                        break;
+                    }
+                }
+                semantic || match vm.get_object_field(frag, fdesc, "mView") {
+                    Some(V::Ref(v)) if v != 0 => pseudo_get(vm, v, P_PARENT).is_some(),
+                    _ => false,
+                }
             };
             let needs_create = state < 1;
             if crate::hotflags().fragdbg {
@@ -20425,7 +20445,19 @@ pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
                         .and_then(|f| vm.get_object_field_gidx(frag, *f))
                 });
             let mgr_now = vm.get_object_field(frag, fdesc, "mFragmentManager");
-            let dex_attached = matches!(host_now, Some(V::Ref(h)) if h != 0)
+            // cont.10549z33: both name-keyed reads are blind on
+            // R8-renamed androidx (and the type fallback's literal
+            // descriptor is renamed away too) — dex_attached read false
+            // forever, the host never yielded, and the re-drive churn
+            // of cont.10549q was self-inflicted. Semantic form: the
+            // fragment only ever holds a manager-shaped ref when the
+            // dex performAttach chain wrote it — the reference itself
+            // is the ownership proof, content-identified.
+            let sem_mgr = instance_refs(vm, frag).into_iter().any(|r| {
+                r != 0 && is_fragment_manager_class(vm, &class_of(vm, V::Ref(r)))
+            });
+            let dex_attached = sem_mgr
+                || matches!(host_now, Some(V::Ref(h)) if h != 0)
                 || matches!(mgr_now, Some(V::Ref(h)) if h != 0);
             // Stall-escape (cont.10549v): dex_attached only proves the
             // manager ATTACHED the fragment — not that it will ever
@@ -20438,7 +20470,11 @@ pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
             // drives the view half exactly as it does for dex-dormant
             // fragments. Healthy dex-driven fragments progress within
             // a scan or two, so the window never fires for them.
-            let stalled_created = dex_attached && state == 1 && !view_ok;
+            // cont.10549z33: the state==1 key is blind on renamed
+            // androidx — the escape never fired there. The outcome is
+            // what matters: the dex owns the fragment yet no view
+            // materializes scan after scan — state-independent.
+            let stalled_created = dex_attached && !view_ok;
             let stall_key = u32::MAX - 5179;
             let stalls = pseudo_get(vm, frag, stall_key).map(i32v).unwrap_or(0);
             let stalls = if stalled_created { stalls + 1 } else { 0 };
