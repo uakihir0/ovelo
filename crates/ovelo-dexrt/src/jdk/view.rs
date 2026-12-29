@@ -20043,8 +20043,11 @@ pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
             };
             let needs_create = state < 1;
             if crate::hotflags().fragdbg {
+                let cid = vm.get_object_field(frag, fdesc, "mContainerId");
+                let cont = vm.get_object_field(frag, fdesc, "mContainer");
+                let mv = vm.get_object_field(frag, fdesc, "mView");
                 eprintln!(
-                    "[fragdbg] scan frag h{frag} state={state} view_ok={view_ok} class={}",
+                    "[fragdbg] scan frag h{frag} state={state} view_ok={view_ok} cid={cid:?} container={cont:?} mview={mv:?} class={}",
                     vm.dbg_class_of(frag)
                 );
             }
@@ -20075,7 +20078,24 @@ pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
             let mgr_now = vm.get_object_field(frag, fdesc, "mFragmentManager");
             let dex_attached = matches!(host_now, Some(V::Ref(h)) if h != 0)
                 || matches!(mgr_now, Some(V::Ref(h)) if h != 0);
-            let dex_owns = (state >= 2 && view_ok) || dex_attached;
+            // Stall-escape (cont.10549v): dex_attached only proves the
+            // manager ATTACHED the fragment — not that it will ever
+            // finish the view half. doodle's OverviewFragment sits at
+            // CREATED with mView null forever while moveToExpectedState
+            // re-runs without effect: the dex machinery is observably
+            // stalled, and skipping the host view-drive because
+            // mHost is non-null deadlocks the whole fragment. Track
+            // consecutive stalled scans; past the window the host
+            // drives the view half exactly as it does for dex-dormant
+            // fragments. Healthy dex-driven fragments progress within
+            // a scan or two, so the window never fires for them.
+            let stalled_created = dex_attached && state == 1 && !view_ok;
+            let stall_key = u32::MAX - 5179;
+            let stalls = pseudo_get(vm, frag, stall_key).map(i32v).unwrap_or(0);
+            let stalls = if stalled_created { stalls + 1 } else { 0 };
+            pseudo_set(vm, frag, stall_key, V::I32(stalls));
+            let dex_stalled = stalled_created && stalls >= 8;
+            let dex_owns = (state >= 2 && view_ok) || (dex_attached && !dex_stalled);
             if dex_owns || (!needs_create && view_ok && pseudo_get(vm, frag, P_FRAG_VIEW_READY).map(i32v) == Some(1)) {
                 // Healthy-looking fragments still need their view-lifecycle
                 // advancement re-attempted: the dex FragmentManager drives
