@@ -82415,3 +82415,10 @@ canaries (aisleron, jtx, dailybeat, doodle, noto) into the PERSISTENT
 these, and the sweep should be re-run after every accepted runtime
 change to keep baselines current — with the caveat from z32 that
 doodle's correct reference is landscape, not the historical portrait.
+
+## cont.10549z39 — harvest probe: retromusic is the vmlock-depth family
+
+code.name.monkey.retromusic boot: no window — the log fills with
+`[vmlock] depth milestone depth=4096/8192` — unbounded recursion at
+boot (classloading or inflation recursion lane), a distinct failure
+family from the nav lane. Not countable; filed as a lane candidate.
