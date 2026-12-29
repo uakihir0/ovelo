@@ -81182,3 +81182,11 @@ overlap family there remains unclassified; viewdump ts= now prints the
 view_text_size fallback-chain value (the pseudo alone read zero for
 appearance-indirect MaterialTextViews and mimicked a measure defect).
 Gravity regression test added (lp_ctor_gravity_survives_without_dex_fields).
+
+## cont.10549h — librelynx input reaches URL bar; navigation outcome ambiguous
+
+INPUT_SCRIPT tap+type+enter: URL bar accepted typed text and the field
+updated to a mojeek.com URL — host input delivery into the browser UI
+works. Whether the WebView content itself re-navigated is unproven at
+capture time (homepage content still shown); interaction credit deferred
+pending a clean navigation capture.
