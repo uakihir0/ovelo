@@ -793,7 +793,21 @@ pub(crate) fn xml_intrinsic_size(rv: RCtx<'_>, res_id: u32) -> Option<(u32, u32)
     if rv.depth >= 16 {
         return None;
     }
-    let els = rv.res.document(res_id)?;
+    let els = match rv.res.document(res_id) {
+        Some(els) => els,
+        None => {
+            // Raster image resources (PNG/JPEG/WebP files) carry no XML
+            // document; their intrinsic extent is the pixel grid itself.
+            // A `<selector>` whose items reference raw bitmaps otherwise
+            // resolves to nothing and the compound-button measure omits
+            // the button width entirely (weatherusa radio overlap family,
+            // cont.10546h).
+            let path = rv.res.file_path(res_id)?;
+            let bytes = rv.res.read(path)?;
+            let (w, h, _) = decode_image_rgba8(&bytes)?;
+            return Some((w, h));
+        }
+    };
     // A bare <vector> declares its intrinsic physical size in
     // android:width/height (viewport units when absent) — never the
     // raster extent: render_vector supersizes the pixel grid for
@@ -1267,6 +1281,26 @@ fn drawable_for_res_pkg_inner(vm: &mut Vm, res_id: u32, pkg: Option<&str>) -> V 
             if let Some(desc) = root_desc {
                 if desc != "Landroid/graphics/drawable/Drawable;" {
                     let d = host(vm, desc, HostState::Empty);
+                    // Stamp the XML-declared intrinsic extent on the
+                    // placeholder: dex measure code (CompoundButton.
+                    // onMeasure & co) asks getIntrinsicWidth before any
+                    // rasterization happens, and without it the answer
+                    // was the stale/zero bounds — the button width vanish
+                    // measured radio/checkbox rows too narrow and their
+                    // labels wrapped into the next row at draw time
+                    // (weatherusa overlap family, cont.10546h).
+                    if let V::Ref(dh) = d {
+                        if let Some(rv) = rctx_pkg(vm, pkg) {
+                            if let Some((iw, ih)) = xml_intrinsic_size(rv, res_id) {
+                                if iw > 0 {
+                                    pseudo_set(vm, dh, P_INTRINSIC_W, V::I32(iw as i32));
+                                }
+                                if ih > 0 {
+                                    pseudo_set(vm, dh, P_INTRINSIC_H, V::I32(ih as i32));
+                                }
+                            }
+                        }
+                    }
                     // Ripple/layer-list placeholders still carry their item
                     // ids — keyboard preview backgrounds reach through
                     // findDrawableByLayerId on the unrasterized ripple.
