@@ -81929,3 +81929,24 @@ for the executeOps method shape and check whether its entry runs via
 TRACE_CALL host-boundary analysis, or instrument list provenance in the
 scan (which list shape the fragments came from — added-store vs
 pending).
+
+## cont.10549z16 — concrete throw evidence in noto startup
+
+Three non-benign throw families captured (TRACE_THROW, 96 total, 71
+benign AbortFlowException): (1) `NameNotFoundException: d.u` inside
+`d/j.o(Context)` called from the ACTIVITY's attachBaseContext — the app
+queries a package at startup and PackageManager does not know it;
+uncaught here would corrupt the whole attach chain. (2)
+`IllegalStateException: You can consumeRestoredStateForKey only after
+super.onCreate of corresponding component` — REPEATED — the savedstate
+consume-order invariant violated inside coroutine flow startup
+(launchSharing chains): the activity's SavedStateRegistry is being
+consumed before its lifecycle passed CREATED — direct evidence of the
+initialization-ordering defect this runtime family documents; whether
+caught upstream determines if the fragment chain aborts. (3) `Can't
+access the Fragment View's LifecycleOwner when getView() is null` —
+repeatOnLifecycle/flow collection starting before the fragment view
+exists (consequence not cause). Follow-up: check whether (1) and (2)
+are caught in the app; the savedstate ordering one is the prime suspect
+for breaking the fragment initialization cascade since performAttach's
+register restoration IS inside the consume path.
