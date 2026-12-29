@@ -81849,3 +81849,30 @@ ovelo shows bottom-anchored grid (FolderFragment) — confirming wrong
 destination presentation. NOTE also the grid-vs-list is a real noto
 view-mode preference (toolbar "Folders view" toggle exists in the
 tree). Count unchanged 2039 — structural lane.
+
+## cont.10549z13 — DialogFragment host presentation lands
+
+The obfuscation-blindness pattern again: MainFragment chains
+`o6/b -> bottomsheet/c (renamed BottomSheetDialogFragment) -> d/s ->
+androidx.fragment.app.m` — no surviving "DialogFragment" simple name
+anywhere, so name-keyed detection is hopeless. Semantic detection
+instead: walk the chain for a virtual matching the onCreateDialog
+signature `(Landroid/os/Bundle;)Landroid/app/Dialog;` (signatures
+survive renaming) plus a live check for Dialog-assignable instance
+refs. Verified on noto: detection fired, the dex HAD created the dialog
+object (evidence the dex machinery got partway), and host-driving
+`setContentView(fv)` + `show()` — the load-bearing halves of androidx's
+setupDialog — presents the fragment's real hierarchy: title, toolbar
+icons, folder cards, FAB all visible. First iteration presented an
+EMPTY opaque window (show without content) — the setContentView half is
+mandatory. Honest remaining gaps vs ground truth: (a) the sheet rests
+bottom-anchored at content height — correct bottom-sheet behavior per
+se, but the real app presents expanded full-height; BottomSheetBehavior
+expansion state is dex-side material machinery; (b) content renders the
+grid arrangement while the real default is list rows — the view-mode
+preference lane; (c) the FolderFragment content also inflates and
+occupies the FCV underneath (both destinations drove — the dex nav
+machinery's own backstack handling never ran, so nothing removed the
+non-start fragment — arguably correct since both are live destinations
+in the broken-dex world, but z-order/ownership needs validation once
+the dex FM stall itself is fixed).

@@ -20831,8 +20831,58 @@ fn drive_fragment_lifecycle(vm: &mut Vm, frag: u32, ctx: V, include_create: bool
     if crate::hotflags().fragdbg {
         eprintln!("[fragdbg] dynamic frag h{frag} drive-outcome fv={fv} container={container} performed={performed}");
     }
+    // DialogFragment presentation lane (cont.10549z12): navigation
+    // `<dialog>` destinations build their view for the fragment's own
+    // Dialog window, not a container — with the dex FM stalled the
+    // dex-side show never runs and the fully-built hierarchy stays
+    // detached forever. When the dex machinery did create the Dialog
+    // (it is a direct instance ref of the fragment), firing its
+    // host-intercepted show() completes exactly the presentation the
+    // dex would have.
+    // Name detection is blind under R8 — noto's MainFragment chains
+    // through o6/b -> bottomsheet/c -> d/s -> androidx.fragment.app.m
+    // with no surviving "DialogFragment" simple name anywhere. Semantic
+    // detection instead: the class chain declares a virtual with the
+    // onCreateDialog signature (Bundle) -> Dialog, or the instance
+    // already carries a Dialog-assignable ref.
+    let frag_cls = class_of(vm, V::Ref(frag));
+    let mut cur_cls = frag_cls.clone();
+    let mut sig_found = false;
+    for _ in 0..8 {
+        if cur_cls.is_empty() || cur_cls == "Ljava/lang/Object;" {
+            break;
+        }
+        if !virtuals_by_sig(vm, &cur_cls, &["Landroid/os/Bundle;"], "Landroid/app/Dialog;").is_empty() {
+            sig_found = true;
+            break;
+        }
+        cur_cls = vm.super_desc(&cur_cls).unwrap_or_default();
+    }
+    let is_dialog_frag = sig_found
+        || instance_refs(vm, frag).into_iter().any(|r| {
+            r != 0 && vm.assignable_desc(&class_of(vm, V::Ref(r)), "Landroid/app/Dialog;")
+        });
+    if is_dialog_frag {
+        let dlg = instance_refs(vm, frag).into_iter().find(|r| {
+            *r != 0 && vm.assignable_desc(&class_of(vm, V::Ref(*r)), "Landroid/app/Dialog;")
+        });
+        if let Some(d) = dlg {
+            if crate::hotflags().fragdbg {
+                eprintln!("[fragdbg] dialog-frag h{frag} presenting dialog h{d} fv={fv}");
+            }
+            // The dex would have run setupDialog(dialog) inside its own
+            // performCreateView — setContentView(view) is the load-bearing
+            // half of it; without it show() presents an empty window.
+            if fv != 0 {
+                let _ = vm.call_virtual(d, "setContentView", &[V::Ref(fv)]);
+            }
+            let _ = vm.call_virtual(d, "show", &[]);
+        } else if crate::hotflags().fragdbg {
+            eprintln!("[fragdbg] dialog-frag h{frag} — no dialog ref yet");
+        }
+    }
     if fv != 0 {
-        if container != 0 && pseudo_get(vm, fv, P_PARENT).is_none() {
+        if container != 0 && !is_dialog_frag && pseudo_get(vm, fv, P_PARENT).is_none() {
             attach_at(vm, container, V::Ref(fv), None, false, None);
         }
         // Retry-until-success (kp502): the first drive can run before the
