@@ -80352,3 +80352,21 @@ before the transport. The empty-parse symptom was identical to a stream
 failure; only layered instrumentation (probe chain + streamdbg + the
 parse outcome) separated them. Rendering of currencies remains broken —
 the Compose overlapping-cards/missing-text family, a separate lane.
+
+### cont.10546e — classic-view overlap family measured: radio rows frame at 28px while text spills
+
+weatherusa (biz.binarysolutions.weatherusa): "Use GPS" / "Enter ZIP"
+radio labels overlap vertically. VIEWDBG evidence: the RadioGroup tree
+is CORRECT (both Lg2/a radios attach, frames stack without overlap —
+h8248 y10–38, h8366 y38–66). The rows measure to **28px height** while
+the drawn text is visibly larger than the row — the text spills out of
+the frame top/bottom and collides with the neighbor row's text. The
+radios carry `textAppearance=Reference(0x7f12xxxx)` — suspect: the
+measure path resolves a smaller text size than the draw path (same
+family shape as the bold-width measure/draw mismatch fixed in
+e13062ca9, now in the size dimension through the textAppearance lane,
+view.rs 23938: "Material textSize is 14sp there — the hop goes style →
+textAppearance reference → appearance's textSize"). termuc shows the
+same overlap in a non-radio context (dialog paragraph vs title).
+Unresolved — needs measure-vs-draw text-size tracing on
+textAppearance-bearing views.
