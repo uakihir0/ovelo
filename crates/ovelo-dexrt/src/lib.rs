@@ -23233,7 +23233,14 @@ impl Vm {
                         Some(V::Ref(h)) => format!("h{h}"),
                         _ => "?".into(),
                     };
-                    eprintln!("[methhit] {owner} recv={recv}");
+                    let caller = self
+                        .stack
+                        .iter()
+                        .rev()
+                        .find(|m| **m != loc.midx)
+                        .map(|m| self.describe_method(*m))
+                        .unwrap_or_else(|| "<root>".into());
+                    eprintln!("[methhit] {owner} recv={recv} <- {caller}");
                 } else {
                     METHHITS_SEEN.with(|seen| {
                         let mut seen = seen.borrow_mut();

@@ -81428,3 +81428,31 @@ Decisive measurements (doodle, METHHITS_ALL receiver-counting probe):
   lifecycle driver re-entering onCreate, or the dex machinery
   re-attaching after a host-driven detach. h781 is the registry
   receiver, not the fragment — owner attribution needs the caller.
+
+## cont.10549t — caller attribution decoded: competing attach ownership
+
+METHHITS caller probe (stack-aware) decode for doodle:
+- h161 <- ComponentActivity.<init> — activity registry, constructor,
+  once, correct.
+- h1367/h1457 <- NavBackStackEntry.updateState — Navigation-component
+  per-entry registries, once each, correct.
+- h2653 <- FragmentViewLifecycleOwner.initialize — view-lifecycle
+  owner registry, once, correct.
+- h781 <- MainActivity.onCreate FIRST (passes), then h781 <-
+  FragmentStateManager.attach TWICE (throws both). The same registry
+  object is attached through two DIFFERENT paths: once outside the
+  fragment manager (inside onCreate execution), then repeatedly via
+  the dex manager. Because the manager never performed the first
+  attach itself, its own state machine still shows the owner
+  unattached, so it legitimately re-attaches — but the registry is
+  already attached and past initialization stage, so the guard
+  throws, the throw aborts the manager's attach mid-way, the state
+  machine stalls, and the next dispatchStateChange retries forever.
+  In real Android exactly ONE path ever attaches a registry, so the
+  re-entry never happens.
+- Consolidation needed: fragment/registry attachment must have a
+  single owner. Either the host stops driving perform* for anything
+  the dex manager will reach (bigger defer window / ownership proof),
+  or the dex manager's view of state must be updated when the host
+  path attaches first. This is the deepest fragment-ownership lane —
+  it IS the content-missing family for modern androidx apps.
