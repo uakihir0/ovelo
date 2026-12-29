@@ -14671,6 +14671,61 @@ pub(crate) fn call(
                 // completely unreadable (Fossify Clock alarm rows).
                 if class_of(vm, V::Ref(this)).contains("ConstraintLayout") {
                     let inner_w = (r - l).max(0);
+                    if crate::hotflags().cldbg {
+                        for child in children(vm, this) {
+                            let V::Ref(ch) = child else { continue };
+                            let (cl, ct, cr, cb) = (
+                                pint(vm, ch, P_LEFT),
+                                pint(vm, ch, P_TOP),
+                                pint(vm, ch, P_RIGHT),
+                                pint(vm, ch, P_BOTTOM),
+                            );
+                            let degen = cr - cl <= 0
+                                || cb - ct <= 0
+                                || cl >= inner_w
+                                || cr <= 0;
+                            if !degen {
+                                continue;
+                            }
+                            let mut lpinfo = String::new();
+                            if let Some(V::Ref(lp)) = pseudo_get(vm, ch, P_LP) {
+                                if lp != 0 {
+                                    for f in [
+                                        "width", "height",
+                                        "leftToLeft", "leftToRight",
+                                        "rightToLeft", "rightToRight",
+                                        "startToStart", "startToEnd",
+                                        "endToStart", "endToEnd",
+                                        "topToTop", "topToBottom",
+                                        "bottomToTop", "bottomToBottom",
+                                        "leftMargin", "topMargin",
+                                        "rightMargin", "bottomMargin",
+                                        "horizontalBias", "verticalBias",
+                                    ] {
+                                        if let Some(v) = lp_field(vm, lp, f) {
+                                            let dv = match v {
+                                                V::I32(i) => format!("{i}"),
+                                                V::F32(fv) => format!("{fv}"),
+                                                V::I64(l) => format!("{l}"),
+                                                V::Ref(rr) => format!("ref{rr}"),
+                                                _ => "?".to_string(),
+                                            };
+                                            lpinfo.push_str(&format!(" {f}={dv}"));
+                                        }
+                                    }
+                                } else {
+                                    lpinfo = " lp=0".to_string();
+                                }
+                            } else {
+                                lpinfo = " lp=none".to_string();
+                            }
+                            eprintln!(
+                                "[cldbg] h{ch} {} frame=({cl},{ct},{cr},{cb}) in h{this} iw={inner_w}{}",
+                                class_of(vm, V::Ref(ch)),
+                                lpinfo
+                            );
+                        }
+                    }
                     for child in children(vm, this) {
                         let V::Ref(ch) = child else { continue };
                         let cd = class_of(vm, V::Ref(ch));
