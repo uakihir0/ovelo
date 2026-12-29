@@ -195,6 +195,19 @@ artifact. Use small deltas (8000 then 900/900/...) for spaced taps.
   metadata file; the apk blob is `~/.ovelo/store/apks/<sha256>`.
 
 ## Debugging technique lessons (hard-won)
+- TRACE_CALL only records invokes that resolve to HOST interceptions —
+  dex-to-dex invokes (e.g. an overridden `Chip.setLines` calling the
+  dex implementation) never appear, with or without AOT_HOTNESS
+  forcing. When a filter produces zero hits, do not conclude the call
+  never happens: check throw records (`thrown in X <- Y` caller
+  chains) and methdump control flow instead. Conversely a host-throw
+  record's `+NNNN` caller offset IS in the caller's method — methdump
+  offsets are decimal, trace offsets hex (cont.10548y).
+- `methdump`'s const-string operand resolution is garbage (it prints
+  unrelated method signatures as string contents) — never trust its
+  string output; use the invoke targets and control-flow structure
+  only, and resolve strings via TRACE_CALL argument dumps instead
+  (cont.10548y).
 - Never build a root-cause claim on a grep of probe output without checking the exact emit string in code first — a wrong-string grep (`ta_map_hit` vs real `ta_hit-map`) cost a full analysis cycle and produced a retracted journal entry (cont.10547i/j).
 
 - An end-of-input XML parse error is NOT evidence of transport
