@@ -82342,3 +82342,40 @@ vs the NavHostFragment the layout inflated). Next probe: check whether
 two NavHostFragment instances exist in noto runs (scan log class
 counts) and whether the controller-construction receiver matches the
 field-read receiver — instance identity is decisive and cheap.
+
+## cont.10549z35 — root mechanism synthesized: host-driven onCreate precedes attach
+
+Instance-identity probe results: exactly ONE NavHostFragment (h3468,
+host-static-inflated through the z5 lane) and one NavController
+(h3591) — NO instance split. The NPE therefore is an ORDERING defect,
+and the driver is the host itself: the host's lifecycle drive invokes
+the fragment's onCreate-shape method F() while the dex attach-time
+initialization (which creates and assigns the NavController, living in
+the obfuscated onAttach/performAttach chain) never ran — because the
+host cannot fire any ()V lifecycle method (z15: all ()V-shaped,
+indiscriminable). F NPEs at its first field read, the exception escapes
+the drive, initialization aborts, and every downstream consumer (the
+scan's never-attached measurements, the missing transactions, the
+savedstate throws) is a consequence. The chain is fully consistent
+across z15-z34. Correct fix directions, in order of preference:
+(1) BYTECODE-CALLER ANALYSIS — parse the dex FragmentStateManager/
+FragmentManager moveToState family to recover the exact vtable slots
+invoked for performAttach/performCreate/etc (the callers are dex code
+with fixed invoke orders — a correct, non-heuristic resolution);
+(2) alternatively make the host drive attach-order correctly by
+invoking the full ()V series the way AOSP does — impossible without
+(1)'s resolution; (3) the alternative whale — fix dex transaction
+execution itself — is now SECONDARY because even perfect transactions
+would still hit the same ()V resolution wall inside the dex moveToState
+— wait, no: inside the DEX, moveToState calls these methods by vtable
+index internally, which ALWAYS works — dex-to-dex dispatch needs no
+names. So (3) remains a valid independent fix: if the dex FM executed
+its transactions, the entire chain would initialize correctly with zero
+host involvement. Both lanes stay open; (3) is the more general win.
+Immediate measurement for (3): whether executeOps ever runs — probe
+the FragmentManagerImpl executeOps method for invocation evidence in
+TRACE_CALL (it is dex-internal so invisible — need methdump-derived
+offsets or a targeted trace hook — the dex-to-dex invisibility problem
+from AGENTS.md applies; use the effect probe instead: do any fragments
+EVER appear in added-store-shaped lists with manager refs — already
+answered NO by z34).
