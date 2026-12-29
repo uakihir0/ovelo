@@ -81490,3 +81490,26 @@ Decisive evidence chain (doodle OverviewFragment):
    are dead. doodle (unobfuscated) has live dex machinery that STALLS
    at view creation — the failure mode is inside the dex manager
    machinery itself, not the host/dex ownership collision.
+
+## cont.10549v — stall-escape breakthrough + constraint row-concatenation family mapped
+
+STALL-ESCAPER LANDED: fragments that reach CREATED through live dex
+machinery but never progress to view creation (dex-stalled) now get
+the host view-drive after 8 consecutive stalled scan windows. doodle
+renders its overview fragment for the first time (settings list,
+description card). aisleron regression clean, fragment tests 8/8.
+The 20x Restarter exceptions REMAIN but are proven cosmetic noise
+(retry re-invocation, orthogonal to content).
+
+NEW FAMILY MAPPED — constraint row concatenation (doodle settings
+rows): layoutdbg shows title/subtitle TextView pairs positioned
+HORIZONTALLY concatenated — subtitle at x=title.width, y=0 —
+instead of vertically stacked. Every row pair: (0,0,72,16)+(72,0,209,16),
+(0,0,45,16)+(45,0,150,16). The apk has ZERO layout XMLs — fully
+programmatic constraints. Either the solver mis-resolves vertical
+anchors as horizontal, or the programmatic constraint construction
+(ConstraintSet/LayoutParams dex calls) loses the vertical edges.
+This is the user's headline complaint family — settings rows across
+material apps. NEXT: constraint-edge capture probe — record the
+edges each lp carries when constraints are set programmatically,
+then compare against what the solver consumes.
