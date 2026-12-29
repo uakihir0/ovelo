@@ -2067,7 +2067,9 @@ pub(crate) fn iso_family_local_text(vm: &Vm, fmt: V, text: &str) -> Option<Strin
 
 pub(crate) fn formatter_is_iso(vm: &Vm, v: V) -> bool {
     crate::jdk::gfx::enum_name(vm, v)
-        .map(|n| n.starts_with("ISO_") || n == "RFC_1123_DATE_TIME")
+        // BASIC_ISO_DATE is the one JDK built-in whose constant name
+        // lacks the ISO_ prefix (dailydozen date corruption, cont.10549i).
+        .map(|n| n.starts_with("ISO_") || n == "BASIC_ISO_DATE" || n == "RFC_1123_DATE_TIME")
         .unwrap_or(false)
 }
 
@@ -2148,6 +2150,25 @@ fn format_time_pattern_off(pattern: &str, ms: i64, off_ms: Option<i64>) -> Strin
                 } else {
                     out.push_str(&d.to_string());
                 }
+            }
+            'D' => {
+                // day-of-year (ISO ordinal dates)
+                let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+                let mut doy = d as i64;
+                for m in 1..mo {
+                    doy += match m {
+                        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+                        4 | 6 | 9 | 11 => 30,
+                        _ => {
+                            if leap {
+                                29
+                            } else {
+                                28
+                            }
+                        }
+                    };
+                }
+                out.push_str(&format!("{doy:0width$}", width = n.max(1)));
             }
             'H' => out.push_str(&format!("{h:0width$}", width = n.max(1))),
             'm' => out.push_str(&format!("{mi:0width$}", width = n.max(1))),
@@ -2357,8 +2378,96 @@ fn parse_with_pattern(pattern: &str, text: &str) -> Option<i64> {
     Some(civil_ms(y, mo, d) + hh * 3_600_000 + mi * 60_000 + ss * 1000 + ms)
 }
 
+/// Exact JDK-built-in ISO formatter output. The constants materialize
+/// as enum objects whose StrBuf carries the constant NAME, not a usable
+/// pattern — so pattern-driven formatting renders garbage like
+/// "BA0IC_I0O_DATMon" where BASIC_ISO_DATE must print "20251125"
+/// (dailydozen Date corruption, cont.10549i). Each family maps to the
+/// JDK-specified pattern; time fields follow the JDK optional-section
+/// rule exactly (seconds omitted only when seconds AND fraction are
+/// zero; fraction printed only when nonzero).
+fn iso_format_pattern(name: &str, has_off: bool, sec: i64, frac_ms: i64) -> Option<String> {
+    let time = if sec != 0 || frac_ms != 0 {
+        let mut t = String::from("HH:mm:ss");
+        if frac_ms != 0 {
+            t.push_str(".SSS");
+        }
+        t
+    } else {
+        "HH:mm".to_string()
+    };
+    let date_time = |off: bool| {
+        let mut p = format!("uuuu-MM-dd'T'{time}");
+        if off {
+            p.push_str("XXX");
+        }
+        p
+    };
+    Some(match name {
+        "BASIC_ISO_DATE" => "uuuuMMdd".to_string(),
+        "ISO_LOCAL_DATE" => "uuuu-MM-dd".to_string(),
+        "ISO_LOCAL_TIME" => time.clone(),
+        "ISO_LOCAL_DATE_TIME" => date_time(false),
+        "ISO_OFFSET_DATE" => "uuuu-MM-ddXXX".to_string(),
+        "ISO_OFFSET_TIME" => format!("{time}XXX"),
+        "ISO_OFFSET_DATE_TIME" | "ISO_ZONED_DATE_TIME" => date_time(true),
+        // Composite families print the offset only when the temporal
+        // carries one — the JDK's optional-section contract.
+        "ISO_DATE" => {
+            if has_off {
+                "uuuu-MM-ddXXX".to_string()
+            } else {
+                "uuuu-MM-dd".to_string()
+            }
+        }
+        "ISO_TIME" => {
+            if has_off {
+                format!("{time}XXX")
+            } else {
+                time.clone()
+            }
+        }
+        "ISO_DATE_TIME" => date_time(has_off),
+        "ISO_ORDINAL_DATE" => {
+            if has_off {
+                "uuuu-DDDXXX".to_string()
+            } else {
+                "uuuu-DDD".to_string()
+            }
+        }
+        "ISO_INSTANT" => {
+            // appendInstant prints seconds unconditionally, fraction
+            // only when nonzero.
+            let mut p = String::from("uuuu-MM-dd'T'HH:mm:ss");
+            if frac_ms != 0 {
+                p.push_str(".SSS");
+            }
+            p.push_str("'Z'");
+            p
+        }
+        "RFC_1123_DATE_TIME" => "EEE, dd MMM uuuu HH:mm:ss 'GMT'".to_string(),
+        // ISO_WEEK_DATE needs week-based-year arithmetic — unimplemented
+        // rather than approximated; falls through to the legacy path.
+        _ => return None,
+    })
+}
+
 fn format_temporal(vm: &Vm, fmt: V, temporal: V) -> String {
     let ms = millis_of(vm, temporal);
+    if std::env::var_os("OVELO_FMTDBG").is_some() {
+        let en = crate::jdk::gfx::enum_name(vm, fmt);
+        let cls = crate::jdk::class_of(vm, fmt);
+        let iso = formatter_is_iso(vm, fmt);
+        let state = match fmt {
+            V::Ref(h) => match vm.heap.get(h) {
+                Some(crate::Obj::Host { state, .. }) => format!("{state:?}"),
+                Some(_) => "dex-instance".to_string(),
+                None => "missing".to_string(),
+            },
+            _ => "nonref".to_string(),
+        };
+        eprintln!("[fmtdbg] fmt cls={cls} enum={en:?} iso={iso} state={}", &state[..state.len().min(90)]);
+    }
     // A formatter carrying withZone renders INSTANT-shaped temporals in
     // that zone (the instant is absolute; the zone picks the wall).
     // Zoned/wall-carrying inputs already render their own wall.
@@ -2390,6 +2499,21 @@ fn format_temporal(vm: &Vm, fmt: V, temporal: V) -> String {
         },
         _ => None,
     };
+    if formatter_is_iso(vm, fmt) {
+        let name = crate::jdk::gfx::enum_name(vm, fmt).unwrap_or_default();
+        let (_, _, _, _, _, sec, _) = ms_fields(ms);
+        let frac = ms.rem_euclid(1000);
+        if let Some(pat) = iso_format_pattern(&name, off.is_some(), sec, frac) {
+            // ISO_INSTANT / RFC_1123 render the UTC instant: subtract the
+            // temporal's own offset so the wall is the absolute reading.
+            let wall = if name == "ISO_INSTANT" || name == "RFC_1123_DATE_TIME" {
+                ms - off.unwrap_or(0)
+            } else {
+                ms
+            };
+            return format_time_pattern_off(&pat, wall, off);
+        }
+    }
     format_time_pattern_off(&formatter_pattern(vm, fmt), ms, off)
 }
 
@@ -6974,6 +7098,22 @@ mod tests {
         match crate::jdk::call(vm, &cls, "toString", "", &[v]) {
             Ok(Some(Some(V::Ref(h)))) => s(vm, h).unwrap_or_default(),
             _ => String::new()
+        }
+    }
+
+    #[test]
+    fn basic_iso_date_formats_digits() {
+        // dailydozen date corruption (cont.10549i): BASIC_ISO_DATE must
+        // render uuuuMMdd digits — the constant-name-as-pattern fallback
+        // printed "BA0IC_I0O_DATMon".
+        let mut vm = tvm();
+        let fmt = crate::jdk::lang::enum_const(&mut vm, "Ljava/time/format/DateTimeFormatter;", "BASIC_ISO_DATE");
+        let ld = ld_of(&mut vm, 2025, 11, 25);
+        let out = crate::jdk::call(&mut vm, "Ljava/time/LocalDate;", "format", "", &[ld, fmt]);
+        if let Ok(Some(Some(V::Ref(h)))) = out {
+            assert_eq!(s(&vm, h).unwrap_or_default(), "20251125");
+        } else {
+            panic!("format dispatch failed");
         }
     }
 

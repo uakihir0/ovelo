@@ -81190,3 +81190,25 @@ updated to a mojeek.com URL — host input delivery into the browser UI
 works. Whether the WebView content itself re-navigated is unproven at
 capture time (homepage content still shown); interaction credit deferred
 pending a clean navigation capture.
+
+## cont.10549i — dailydozen date corruption root-caused and fixed: ISO formatter format lane
+
+`Day.setDate` threw NumberFormatException "BA0IC_I0O_DATMon" for every
+row, killing the entire data layer (blank content). Chain: the app calls
+`LocalDate.format(DateTimeFormatter.BASIC_ISO_DATE)` and Long.parseLongs
+the result. Built-in formatter constants materialize as enum objects
+whose StrBuf state carries the constant NAME; the pattern-driven format
+lane then interpreted "BASIC_ISO_DATE" as a pattern string (S→frac,
+E→day-of-week…). Two compounding defects: (1) format_temporal had no
+ISO-constant path at all — the strict ISO implementation only served
+parse; (2) formatter_is_iso matched `starts_with("ISO_")`, missing
+BASIC_ISO_DATE — the one JDK constant without the prefix. Fix: exact
+JDK-spec pattern mapping per constant (uuuuMMdd for BASIC_ISO_DATE,
+optional-section time rules, offset-composite families, day-of-year 'D'
+support in the pattern engine). Verification trap recorded: `cargo test`
+does NOT rebuild the target/release/ovelo binary — a stale-binary cp
+falsely showed the fix as ineffective; re-verify with a real cargo build.
+Result: zero NumberFormatExceptions, full checklist content renders.
+Remaining: FontAwesome icon placeholders leak as literal text
+({fa-info-circle 12dp @color/gray}) — separate icon-font lane. Also the
+gson EOFException on empty preference files (separate).
