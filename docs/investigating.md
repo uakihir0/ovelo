@@ -80482,3 +80482,28 @@ instrumentation:
 - batch F harvest: Timed Silence counted (2029). Other strong caps were
   splash/loading-stuck/blank (habsgleich, cherrymusic, freifunk_karte,
   polymarketviewer) — passive harvest remains near-saturated.
+
+### cont.10546k — button drawable is dex-sealed: appcompat overrides setButtonDrawable in dex, host pseudos never populate
+
+Depth-2 instance-graph scan of the weatherusa radios finds NO drawable
+objects at all — refs are appcompat helper objects (widget/j, e0, e, n),
+Typeface, ColorStateList, LayoutParams, the activity, and listeners
+(Ln0/a = onCheckedChanged listener — clssup proof). Structural reason
+established: the obfuscated androidx appcompat class (v =
+AppCompatRadioButton) IMPLEMENTS setButtonDrawable in dex bytecode, so
+the call never reaches the host interception at view.rs:11307 — the
+P_BUTTON_DRAWABLE pseudo stays empty by construction, same family-wide
+mechanism as the mIcon lane (cont.1349). The drawable lives in a dex
+field of the compound-button helper object — and even when found,
+intrinsic_wh's name-keyed getIntrinsicWidth dispatch fails on R8-renamed
+dex drawable classes. Correct fix direction (next window): resolve the
+button drawable field in the appcompat helper structurally (the helper's
+only drawable-typed field) and read its intrinsic through the resource
+lane rather than method dispatch — the drawable was originally inflated
+from a framework/appcompat resource id whose XML-declared extent is
+known (the xml_intrinsic_size lane). Alternatively the measure lane can
+use the framework-standard button extent when the view's class resolves
+to a framework widget type whose default style declares it — but that
+needs the style-resolution lane, not a constant. Measure/draw numeric
+mismatch (cont.10546j) remains the confirmed root mechanism: measure
+reserves flat 28, draw consumes real-icon+8.

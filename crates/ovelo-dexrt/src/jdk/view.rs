@@ -24560,22 +24560,45 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
                         // exactly like the mIcon lane cont.1349/1350.
                         // Scan instance fields for drawable refs whose
                         // intrinsic extent resolves.
+                        // appcompat keeps the button drawable inside the
+                        // compound-button HELPER object (AppCompatRadio-
+                        // Button's mCompoundButtonHelper, obfuscated
+                        // androidx widget/j family), one level below the
+                        // view — the shallow scan finds only helpers
+                        // (weatherusa compdump, cont.10546k). Scan depth-2:
+                        // view fields plus each direct ref's own fields.
                         let mut found = None;
-                        let host_fields = match vm.heap.get(this) {
+                        let direct: Vec<V> = match vm.heap.get(this) {
                             Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
-                                Some(fields.values().copied().collect::<Vec<V>>())
+                                fields.values().copied().collect()
                             }
-                            _ => None,
+                            _ => Vec::new(),
                         };
-                        if let Some(vals) = host_fields {
-                            for v in vals {
-                                if let V::Ref(rh) = v {
-                                    if rh != 0 && rh != this {
-                                        if let Some((w, _)) = intrinsic_wh(vm, V::Ref(rh)) {
-                                            found = Some(w);
-                                            break;
+                        let mut candidates: Vec<u32> = Vec::new();
+                        for v in &direct {
+                            if let V::Ref(rh) = v {
+                                if *rh != 0 && *rh != this {
+                                    candidates.push(*rh);
+                                }
+                            }
+                        }
+                        let mut scan_queue = candidates.clone();
+                        for c in candidates {
+                            if let Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) = vm.heap.get(c) {
+                                for v in fields.values() {
+                                    if let V::Ref(rh) = v {
+                                        if *rh != 0 && *rh != this && *rh != c {
+                                            scan_queue.push(*rh);
                                         }
                                     }
+                                }
+                            }
+                        }
+                        for rh in scan_queue {
+                            if let Some((w, _)) = intrinsic_wh(vm, V::Ref(rh)) {
+                                if w > 0 {
+                                    found = Some(w);
+                                    break;
                                 }
                             }
                         }
@@ -24588,6 +24611,25 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
                     .unwrap_or(8);
                 if crate::hotflags().measdbg {
                     eprintln!("[measdbg] compoundw h{this} iw={iw} dpad={dpad} items={}", items.len());
+                    if iw == 0 {
+                        // Dump every ref field with its class — the circle
+                        // provably draws, so the drawable is reachable
+                        // somehow; seeing what IS present names the lane.
+                        let dump: Vec<String> = match vm.heap.get(this) {
+                            Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
+                                fields.values().filter_map(|v| {
+                                    if let V::Ref(rh) = v {
+                                        if *rh != 0 && *rh != this {
+                                            return Some(format!("h{rh}:{}", class_of(vm, V::Ref(*rh))));
+                                        }
+                                    }
+                                    None
+                                }).collect()
+                            }
+                            _ => Vec::new(),
+                        };
+                        eprintln!("[measdbg] compdump h{this} refs=[{}]", dump.join(" "));
+                    }
                 }
                 if iw > 0 { iw + dpad } else { 28 }
             } else {
