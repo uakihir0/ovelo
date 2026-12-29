@@ -195,6 +195,7 @@ artifact. Use small deltas (8000 then 900/900/...) for spaced taps.
   metadata file; the apk blob is `~/.ovelo/store/apks/<sha256>`.
 
 ## Debugging technique lessons (hard-won)
+- Never build a root-cause claim on a grep of probe output without checking the exact emit string in code first — a wrong-string grep (`ta_map_hit` vs real `ta_hit-map`) cost a full analysis cycle and produced a retracted journal entry (cont.10547i/j).
 
 - An end-of-input XML parse error is NOT evidence of transport
   truncation. Before suspecting the byte pipeline, measure the text
