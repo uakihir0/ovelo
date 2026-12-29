@@ -82320,3 +82320,25 @@ view-in-tree semantics and drop the mState read entirely; the small-ints
 probe stays as diagnostic only. Also dead: z23's cap theory as a scan
 input — the cap may still exist inside the dex but the host no longer
 needs to measure it.
+
+## cont.10549z34 — semantic probe CONFIRMS the stall is real for noto
+
+The z33 ownership gate doubles as the first correct measurement: noto
+fragments still fall through to the defer/host-drive path, meaning
+dex_owns is false — they hold NO manager-shaped ref. Since
+is_fragment_manager_class provably matches noto's obfuscated managers
+(enqueue child manager fires 75x in the same log), the absence of the
+ref is a true negative: performAttach never ran — the dex machine
+genuinely never attaches these fragments. The z24 measurement-artifact
+finding and the z15 stall framing are BOTH true simultaneously: the
+name-keyed read was blind AND the underlying state really is
+unattached; the changing small-int values came from host-drive writes
+and unrelated machinery. The causal chain focus narrows to the z22
+evidence: NavController.<init> RUNS but the fragment's controller
+field stays null when F() needs it — either the assignment never
+happens (the method doing it crashed earlier or never ran) or it lands
+on a DIFFERENT fragment instance (instance split — the scan lists
+vs the NavHostFragment the layout inflated). Next probe: check whether
+two NavHostFragment instances exist in noto runs (scan log class
+counts) and whether the controller-construction receiver matches the
+field-read receiver — instance identity is decisive and cheap.
