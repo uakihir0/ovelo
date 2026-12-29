@@ -259,6 +259,9 @@ artifact. Use small deltas (8000 then 900/900/...) for spaced taps.
   `VAR=$(grep -c pat x 2>/dev/null | head -1); VAR=${VAR:-0}`.
 
 
+- LayoutParams pseudo-lane parity rule: framework LP classes can lack dex field metadata (constructor-only use). Width/height/weight/margins already have P_LP_* pseudo fallbacks on BOTH the ctor-write side and the lp_field_t read side — any LP field added to one side must be added to the other, and any NEW lp field lane must include the pseudo pair. gravity was missing both until cont.10549e; programmatic FrameLayout/LinearLayout children then pile at the parent origin.
+- classify before theorizing: material-looking apps may be programmatic classic views with zero compose (qralarm: 9 android.widget views, no layout XML). Run one nodedump probe (`no root` lines list every walked view's class) before investing in compose-lane theories. Extend dump probes to print the mechanism value next to the symptom value (viewdump's lp=/grav= beside frame=) — one probe then decides.
+
 ## Obfuscation reality for library-keyed interceptions (hard-won)
 
 - Modern R8 full-mode obfuscation renames EVERYTHING including kotlin
