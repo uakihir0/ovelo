@@ -81149,3 +81149,23 @@ Tests: layout 35/35, gravity 10/10, lp_ 4/4.
 LESSON: the viewdump lp= extension (lp class + gravity per view) is
 what made this decisive — printing the mechanism value next to the
 frame beats theorizing. AGENTS-worthy.
+
+## cont.10549f — classic multiline text overlap: measure/draw wrap disagreement SOLVED
+
+gita (eu.quelltext.gita — classic views: 144 TextViews/57 LinearLayouts/
+4 ListViews, no webview/compose) showed verse lines struck through at
+verse boundaries. Mechanism: the leaf measure estimated wrap line count
+as ceil(paragraph_width/frame_width) — perfect packing. Real greedy
+wrapping breaks at word boundaries and loses 5-20% of each line, so
+long prose paragraphs wrap to MORE lines than measured; the view
+measured too short and the overflow drew into the next sibling (the
+"struck" lines were the next verse's first line overlapping the
+previous verse's overflow). Widths were already exact (real font
+advances) — only the line COUNT was approximate.
+
+Fix: when any paragraph overflows the frame width, count lines with the
+same UAX#14 greedy layout engine the draw lane uses (ovelo_ui::layout)
+— exact measure/draw agreement by construction, no scaling factor.
+Single-line/short-text paths unchanged. Verified: gita verses render
+with correct separation (chapter list interaction tap → verse view).
+Tests: measure 22/22, text 165/165, layout 35/35.

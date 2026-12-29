@@ -24773,13 +24773,36 @@ fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
             }
             let frame_w = if avail > 0 { real_w.min(avail) } else { real_w };
             let lines = if frame_w > 0 {
-                widths
-                    .iter()
-                    // i64 math: a pathological width near i32::MAX (bogus
-                    // dimension decode upstream) must not panic the whole
-                    // measure pass in debug builds.
-                    .map(|w| (((*w as i64) + (frame_w as i64) - 1) / (frame_w as i64)).max(1) as i32)
-                    .sum()
+                // ceil(total/frame) assumes perfect packing — real greedy
+                // wrapping breaks at word boundaries and loses 5-20% of
+                // each line, so long prose paragraphs wrap to MORE lines
+                // than the estimate and the view measures too short: the
+                // overflow draws into the next sibling (gita verse overlap,
+                // cont.10549f). When any paragraph overflows, count lines
+                // with the same UAX#14 greedy layout the draw lane uses —
+                // exact agreement by construction, no scaling fudge.
+                let overflows = widths.iter().any(|w| *w > frame_w);
+                if overflows {
+                    let style = ovelo_ui::TextStyle {
+                        size_px: ts,
+                        bold: ew >= 700,
+                        weight: ew,
+                        font_key: fk,
+                    };
+                    super::gfx::bitmap_fonts(|fonts| {
+                        ovelo_ui::layout(text_to_measure, style, fonts, Some(frame_w), false)
+                            .lines
+                            .len() as i32
+                    })
+                } else {
+                    widths
+                        .iter()
+                        // i64 math: a pathological width near i32::MAX (bogus
+                        // dimension decode upstream) must not panic the whole
+                        // measure pass in debug builds.
+                        .map(|w| (((*w as i64) + (frame_w as i64) - 1) / (frame_w as i64)).max(1) as i32)
+                        .sum()
+                }
             } else {
                 paragraphs.len() as i32
             };
