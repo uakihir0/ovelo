@@ -81819,3 +81819,33 @@ match the observed lp exactly (lpw=-1 lph=-2), so lp mining is
 consistent — no inversion defect there. Tooling added: examples/layid.rs
 (res id -> key), examples/resv.rs, examples/axml_dump.rs usage pattern,
 examples/arscstyles.rs now prints items.
+
+## cont.10549z12 — DialogFragment views build detached, never present (THE lane)
+
+Decisive dumpview evidence on noto: TWO full copies of MainFragment's
+real view hierarchy exist as DETACHED roots — CoordinatorLayout nc=7
+carrying EpoxyRecyclerView + AppBarLayout/MaterialToolbar (title,
+TickerView count, search TextInputLayout, TWO BottomAppBars, TWO FABs)
+— but frame 0,0,0,0 and no parent: they never attach anywhere. Meanwhile
+the lesser FolderFragment content occupies the nav FCV. The `<dialog>`
+nav destination machinery (DialogFragmentNavigator) drives fragments
+whose views are hosted in the fragment's OWN Dialog window, not a
+container — and that presentation pipeline never completes in ovelo.
+Both fragment classes DID inflate (TRACE_CALL evidence: MainFragment.x
+inflated 0x7f0d0050 into h3674 producing h19712; FolderFragment.x
+inflated 0x7f0d0038 into h3461). The double detached copies suggest the
+host scan-drive treated the DialogFragment as a regular container
+fragment and ran its view-creation wrongly (a DialogFragment's view is
+not container-attached; the correct pipeline is onCreateDialog ->
+Dialog.setContentView(view) -> dialog.show in onStart). FIX DIRECTION:
+detect DialogFragment subclasses in the scan drive (walk the super
+chain for Landroidx/fragment/app/DialogFragment;) and instead of
+container attachment drive the dialog pipeline — likely the dex does
+most of it internally once performStart/performResume fire correctly;
+verify whether Dialog.show for a fragment-hosted dialog presents
+through the host overlay machinery. Ground truth comparison (official
+screenshots): real noto main = TOP-anchored list rows (MainFragment),
+ovelo shows bottom-anchored grid (FolderFragment) — confirming wrong
+destination presentation. NOTE also the grid-vs-list is a real noto
+view-mode preference (toolbar "Folders view" toggle exists in the
+tree). Count unchanged 2039 — structural lane.
