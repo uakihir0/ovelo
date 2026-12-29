@@ -361,6 +361,14 @@ mod macos {
             // properties; cosmetic/no-op plugins answer success like the
             // real implementations do on a conforming device.
             var payload = null;
+            if (service === 'CoreAndroid' && action === 'messageChannel') {
+              // Persistent plugin-event channel: real contract is
+              // NO_RESULT with keepCallback=1 — the callback stays
+              // registered and events are pushed as they occur (ovelo
+              // has no pause/resume events to push).
+              var mc = 'S1' + 0 + ' ' + cid + ' null';
+              return String(mc.length) + ' ' + mc;
+            }
             if (service === 'Device' && action === 'getDeviceInfo') {
               payload = JSON.stringify({platform: 'Android', model: 'ovelo', version: '13', manufacturer: 'ovelo', uuid: '00000000-0000-0000-0000-000000000000', serial: 'unknown', isVirtual: false});
             } else if (service === 'CoreAndroid' || service === 'StatusBar' || service === 'Badge' || service === 'SplashScreen' || service === 'BackgroundMode') {
