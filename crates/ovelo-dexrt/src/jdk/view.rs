@@ -14762,6 +14762,27 @@ pub(crate) fn call(
                     .map(|m| vm.describe_method(*m).to_string())
                     .unwrap_or_else(|| "host".into());
                 eprintln!("[layoutdbg] layout h{this} {} {l},{t},{r},{b} <- {caller}", vm.dbg_class_of(this));
+                if caller.contains("onstraint") {
+                    if let Some(V::Ref(lp)) = pseudo_get(vm, this, P_LP) {
+                        if lp != 0 {
+                            let mut edges = String::new();
+                            for f in [
+                                "startToStart", "startToEnd", "endToStart", "endToEnd",
+                                "topToTop", "topToBottom", "bottomToTop", "bottomToBottom",
+                                "leftToLeft", "leftToRight", "rightToLeft", "rightToRight",
+                            ] {
+                                if let Some(v) = lp_field(vm, lp, f) {
+                                    if let V::I32(i) = v {
+                                        if i != -1 {
+                                            edges.push_str(&format!(" {f}={i}"));
+                                        }
+                                    }
+                                }
+                            }
+                            eprintln!("[layoutdbg]   h{this} lp h{lp} edges:{edges}");
+                        }
+                    }
+                }
             }
             // Keep the request flag through guest onLayout: an exception
             // here leaves the tree unlaid-out, and clearing first makes the

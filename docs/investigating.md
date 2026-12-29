@@ -81513,3 +81513,26 @@ This is the user's headline complaint family — settings rows across
 material apps. NEXT: constraint-edge capture probe — record the
 edges each lp carries when constraints are set programmatically,
 then compare against what the solver consumes.
+
+## cont.10549w — row concatenation: lp edges are genuinely EMPTY
+
+layoutdbg edge probe (new: prints constraint lp edges inline for
+constraint-laid-out children) on doodle settings rows:
+- The full-width row containers carry correct parent anchors
+  (startToStart=0 endToEnd=0 topToTop=0).
+- The title/subtitle TextViews carry NO EDGES AT ALL — every anchor
+  field reads -1 — so the solver has nothing to resolve and they
+  concatenate at x=cascade, y=0.
+- The lp read machinery is proven working by the rows' own populated
+  values, so the emptiness is real: the programmatic constraint
+  construction never lands edges on these lps.
+- ConstraintSet is NOT used (zero methhits) — so the edges should
+  arrive by direct LayoutParams field writes (iput — cannot silently
+  fail). Therefore the divergence is structural: either (a) the
+  writes land on a different lp object than the one the view ends up
+  with (lp replacement in addView/setLayoutParams — the layout params
+  object identity lane), or (b) the field write/read resolution
+  disagrees (iput writes one slot, the probe reads another — field
+  resolution split). NEXT: trace a single textview's lp object
+  identity across construction → edge writes → setLayoutParams →
+  layout (object-identity probe, same family as the fragment lane).
