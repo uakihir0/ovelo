@@ -392,3 +392,15 @@ if dead. If the hardcoded IPs ever rot, find fresh ones via
   NavHostController lazy — read the FIRST crash in the chain (attach),
   not the later registration noise. Host drive must be gated on
   performAttach name-resolution failure (cont.10545u).
+- Covering-mechanism debugging order (cont.10548o-s): when content is
+  invisible despite correct measure/layout/draw-walk evidence, check for
+  a full-window dialog/overlay painting over it BEFORE digging into
+  paint lanes. The `shot` input-script command captures the bare guest
+  surface; surface==window exonerates compositing. OVELO_TOUCHDBG
+  verifies whether input and dismiss actually fire (they usually do —
+  do not assume input is broken). The invisible-rows root cause was the
+  host dialog_show fallback seeding opaque surface fill behind dialogs
+  whose dex-side decor already spans the full window legitimately —
+  bottom sheets are full-screen BY DESIGN with transparent uncovered
+  regions. Compensating fills behind self-decorating content are a
+  recurring sabotage pattern (same class as the respread heuristic).
