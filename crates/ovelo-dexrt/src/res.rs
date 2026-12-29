@@ -3540,6 +3540,36 @@ mod chain_probe {
     }
 
     #[test]
+    fn style_chain_resolves_orientation_for_host_attr_lane() {
+        // Regression pin for cont.10549x: zedler two-line list rows carry
+        // NO direct attributes — orientation=vertical lives only in the
+        // TextBox style. The host attr_find style layer depends on
+        // style_item resolving through the parent chain to a plain int.
+        let home = std::env::var("HOME").unwrap();
+        let path = format!("{home}/.ovelo/store/apks/411b810bec14dec9efc2f92ad90775e1450ae303b343efa775b543a777f46fef");
+        let Ok(bytes) = std::fs::read(&path) else {
+            eprintln!("doodle apk not present — skipping");
+            return;
+        };
+        let res = crate::res::ApkResources::open(bytes).expect("open");
+        let mut found = false;
+        for (id, nm) in res.entry_names_iter() {
+            if nm == "Widget.Doodle.LinearLayout.ListItem.TextBox.Stretch"
+                && res.type_name(id) == Some("style")
+            {
+                found = true;
+                let hit = res.style_item(id, 0x0101_00c4);
+                assert_eq!(
+                    hit.map(|v| (v.data_type, v.data)),
+                    Some((0x10, 1)),
+                    "orientation must resolve to vertical(1) through the style chain"
+                );
+            }
+        }
+        assert!(found, "TextBox.Stretch style must exist in doodle arsc");
+    }
+
+    #[test]
     fn framework_borderless_button_seed_is_transparent() {
         // Regression pin for the osmand blank-button defect: the framework
         // borderless button styles must seed a fully transparent
