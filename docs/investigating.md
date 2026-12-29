@@ -81698,3 +81698,38 @@ appbar menu (search) and FAB materialize in birthdaydroid for the first
 time. Honest remaining: list content still blank (ContactListFragment
 view lane — next link), FAB icon is a black box (image/tint lane).
 Regression canary aisleron renders title+FAB+nav strip unchanged.
+
+## cont.10549z6 — drain timing: outermost-inflate completion, not the frame loop
+
+The first deferral drained PENDING_STATIC_FRAGS from the frame-driven
+scan loop — but birthdaydroid's MainActivity calls
+Navigation.findNavController inside its OWN onCreate right after
+setContentView (the canonical pattern), which is long before the first
+frame tick: the controller tag did not exist yet and onCreate crashed
+with "does not have a NavController set". Real Android completes the
+whole static-fragment lifecycle synchronously inside setContentView —
+the only thing it defers is past the element's own attachment. Moved
+the drain to the completion of the OUTERMOST LayoutInflater.inflate
+call (thread-local depth counter): hierarchy fully built and attached,
+still inside the app's onCreate dispatch. Frame-loop drain stays as a
+backstop. Drain loops to quiescence (nested <fragment> tags queue
+during the drain itself), capped at 8 rounds.
+
+## cont.10549z7 — onViewCreated was ALSO a silent name-keyed miss
+
+Even with correct drain timing, findNavController failed: the lane
+drove `onViewCreated` by english name — obfuscated away, resolution
+miss, Ok(None) indistinguishable from success, so the drive printed
+"onViewCreated ok" while never executing a single instruction. The
+callback is what tags the host view with the NavController
+(Navigation.setViewNavController) in every androidx.navigation app.
+Routed through call_virtual_or_sig ((View,Bundle)V shape). Result on
+birthdaydroid: zero "does not have a NavController", zero "No view
+found", MainActivity.onCreate completes; drawer layout, toolbar,
+search, FAB all materialize; the NavHost container holds
+ContactListFragment's CoordinatorLayout correctly laid out at 411x787.
+Remaining chain link: the contact RecyclerView has zero children —
+adapter/row-materialization lane is next. Meta-lesson reinforced a
+third time: EVERY name-keyed lifecycle drive must be treated as a
+silent no-op on obfuscated androidx until proven otherwise; the
+fragdbg "ok" print means nothing without resolution evidence.

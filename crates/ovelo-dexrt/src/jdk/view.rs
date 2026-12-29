@@ -17376,7 +17376,34 @@ fn choreographer(vm: &mut Vm) -> V {
     V::Ref(vm.choreographer_h)
 }
 
+thread_local! {
+    static INFLATE_DEPTH: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
 fn inflate_call(vm: &mut Vm, args: &[V]) -> V {
+    INFLATE_DEPTH.with(|d| d.set(d.get() + 1));
+    let r = inflate_call_impl(vm, args);
+    let depth = INFLATE_DEPTH.with(|d| {
+        let v = d.get().saturating_sub(1);
+        d.set(v);
+        v
+    });
+    // cont.10549z6: drain deferred static fragments when the OUTERMOST
+    // inflate completes — the hierarchy is fully built and attached at
+    // this point, which is the earliest moment a NavHostFragment's
+    // onCreate navigation can resolve its container AND the app can
+    // still findNavController inside its own onCreate (the canonical
+    // pattern right after setContentView). Draining mid-inflation (the
+    // pre-deferral synchronous lane) resolved against a parentless
+    // container; draining from the frame loop (cont.10549z5) ran after
+    // the app's onCreate had already crashed on the missing controller.
+    if depth == 0 {
+        drain_pending_static_frags(vm);
+    }
+    r
+}
+
+fn inflate_call_impl(vm: &mut Vm, args: &[V]) -> V {
     if crate::hotflags().viewdbg {
         eprintln!("[viewdbg] inflate_call args={args:?}");
     }
@@ -19768,7 +19795,18 @@ fn inflate_static_fragment(
         // The view lifecycle owner must exist before onViewCreated: collectors
         // launched inside it bind to getViewLifecycleOwner() immediately.
         ensure_fragment_view_owner(vm, frag);
-        let ovc = vm.call_virtual(frag, "onViewCreated", &[V::Ref(fv), V::Ref(0)]);
+        // cont.10549z7: name-keyed misses are silent no-ops on obfuscated
+        // androidx — NavHostFragment.onViewCreated is what tags the host
+        // view with the NavController (Navigation.setViewNavController),
+        // so the miss killed every findNavController in the corpus.
+        let ovc = call_virtual_or_sig(
+            vm,
+            frag,
+            "onViewCreated",
+            &["Landroid/view/View;", "Landroid/os/Bundle;"],
+            "V",
+            &[V::Ref(fv), V::Ref(0)],
+        );
         if ovc.is_ok() {
             pseudo_set(vm, frag, P_FRAG_VIEW_READY, V::I32(1));
         }
@@ -20060,17 +20098,24 @@ pub static PENDING_STATIC_FRAGS: std::sync::Mutex<Vec<(String, i32, V, u32, V)>>
     std::sync::Mutex::new(Vec::new());
 
 pub fn drain_pending_static_frags(vm: &mut Vm) {
-    let items: Vec<(String, i32, V, u32, V)> = {
-        match PENDING_STATIC_FRAGS.lock() {
-            Ok(mut q) => std::mem::take(&mut *q),
-            _ => Vec::new(),
+    // Loop: a drained fragment's own drive can queue nested static
+    // fragments (fragment layout carrying another <fragment> tag).
+    for _ in 0..8 {
+        let items: Vec<(String, i32, V, u32, V)> = {
+            match PENDING_STATIC_FRAGS.lock() {
+                Ok(mut q) => std::mem::take(&mut *q),
+                _ => Vec::new(),
+            }
+        };
+        if items.is_empty() {
+            break;
         }
-    };
-    for (class_name, id, ctx, container, attrs) in items {
-        if crate::hotflags().fragdbg {
-            eprintln!("[fragdbg] deferred static-inflate {class_name} id={id:#x} container h{container}");
+        for (class_name, id, ctx, container, attrs) in items {
+            if crate::hotflags().fragdbg {
+                eprintln!("[fragdbg] deferred static-inflate {class_name} id={id:#x} container h{container}");
+            }
+            inflate_static_fragment(vm, &class_name, id, ctx, container, attrs);
         }
-        inflate_static_fragment(vm, &class_name, id, ctx, container, attrs);
     }
 }
 
