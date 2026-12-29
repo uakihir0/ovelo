@@ -80865,3 +80865,27 @@ physical screen — the same contract termuc/xwifi's layout_dialog_root
 lane approximated per-dialog. This is the generalized version of that
 family and covers every bottom-sheet/dialog app whose panel is not
 coincidentally content-sized.
+
+## cont.10548s — invisible-rows SOLVED: dex-decorated dialogs must not get the opaque host panel
+
+The multi-week lane closed. The host dialog_show fallback seeded EVERY
+dialog panel with the theme's opaque surface fill — correct for
+host-materialized alert contents that carry no decor of their own, but
+apk.editor's sort sheet inflates the real appcompat decor dex-side
+(FitWindowsLinearLayout/ContentFrameLayout in the subtree), and that
+decor legitimately spans the full window for a bottom sheet. The opaque
+seeded fill behind it covered the whole activity — hiding the correctly
+measured, correctly painted RecyclerView rows the entire time. Fix:
+scan the dialog content for decor markers at show time
+(content_carries_decor) and skip the seed when the decor is
+self-painting. Verification: rows render for the first time — real
+adapter data (A2DP Volume/a2dp.Vol/Size: 2.62 MB …) in correct card
+positions, regression-free on termuc's alert dialog (identical render)
+and 13/13 dialog tests green. Remaining defects now visible in the same
+capture, all separate lanes: the sheet still shows itself mid-window
+overlapping rows (bottomsheet placement/visibility lane — the sheet
+arguably should not be up at boot at all), "Version: null" persists in
+rows (versionName resource-id resolution apparently not reaching this
+app's lane), row icons missing (image lane). The covering mechanism
+family this closes potentially affects every RecyclerView app that
+showed blank content behind a boot-time dialog.

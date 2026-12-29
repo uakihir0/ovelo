@@ -36374,6 +36374,29 @@ fn ov_popup_dismiss(vm: &mut Vm, a: &[V]) -> ovelo_error::Result<Option<V>> {
 /// Compound implementations never carry the concrete "Button" in their
 /// descriptor (CheckBox/SwitchCompat/RadioButton subclasses aside), and
 /// the text requirement keeps decorative icon buttons out of the test.
+/// Whether the dialog content subtree carries its own appcompat window
+/// decor (FitWindowsLinearLayout/ContentFrameLayout) — the marker that
+/// the dex-side dialog construction ran, meaning the content paints its
+/// own surface and the host fallback panel must stay transparent
+/// (cont.10548r).
+fn content_carries_decor(
+    vm: &Vm,
+    h: u32,
+    depth: usize,
+    seen: &mut std::collections::HashSet<u32>,
+) -> bool {
+    if h == 0 || depth > 5 || !seen.insert(h) {
+        return false;
+    }
+    let desc = class_of(vm, V::Ref(h));
+    if desc.contains("FitWindowsLinearLayout") || desc.contains("ContentFrameLayout") {
+        return true;
+    }
+    children(vm, h)
+        .into_iter()
+        .any(|c| matches!(c, V::Ref(ch) if ch != 0 && content_carries_decor(vm, ch, depth + 1, seen)))
+}
+
 fn content_has_text_button(
     vm: &Vm,
     h: u32,
@@ -37879,12 +37902,24 @@ pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
             pseudo_set(vm, p, P_PAD_T, V::I32(12));
             pseudo_set(vm, p, P_PAD_R, V::I32(20));
             pseudo_set(vm, p, P_PAD_B, V::I32(8));
-            let bg = crate::theme_color_apk(vm, 0x0101_0054)
-                .or_else(|| crate::theme_color_named(vm, "colorSurface"))
-                .or_else(|| crate::theme_color_named(vm, "colorBackground"))
-                .or_else(|| crate::theme_color(vm, 0x0101_0054))
-                .unwrap_or(0xffff_ffffu32) as i32;
-            pseudo_set(vm, p, P_BGCOLOR, V::I32(bg));
+            // A dex-constructed decor (bottom sheets and appcompat
+            // dialogs inflate FitWindowsLinearLayout/ContentFrameLayout
+            // themselves) already paints its own surface — seeding an
+            // opaque fill behind it covers the entire window when the
+            // decor legitimately spans it full-screen, hiding the
+            // activity the uncovered region must show through
+            // (apk.editor's sort sheet over the invisible RecyclerView
+            // rows, cont.10548r). Host-materialized contents carry no
+            // decor, so the opaque panel stays for them.
+            let self_decorated = content_carries_decor(vm, content, 0, &mut std::collections::HashSet::new());
+            if !self_decorated {
+                let bg = crate::theme_color_apk(vm, 0x0101_0054)
+                    .or_else(|| crate::theme_color_named(vm, "colorSurface"))
+                    .or_else(|| crate::theme_color_named(vm, "colorBackground"))
+                    .or_else(|| crate::theme_color(vm, 0x0101_0054))
+                    .unwrap_or(0xffff_ffffu32) as i32;
+                pseudo_set(vm, p, P_BGCOLOR, V::I32(bg));
+            }
             pseudo_set(vm, dialog, P_DIALOG_PANEL, V::Ref(p));
             p
         }
