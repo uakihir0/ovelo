@@ -82869,3 +82869,14 @@ approximation. Also answer the `gap_init:` prompt handshake with a
 non-empty secret so exec.init completes cleanly, and set
 window._nativeReady. Verified live: kreuungching BPM buttons apply
 exact multipliers; leradar navigation still works (regression clean).
+
+## cont.10549z61 — capacitor harvest sweep terminal states + iTrack dead-input diagnosis
+
+Final sweep of the capacitor/cordova family (counts through 2099):
+
+- **luke.kfz COUNTED (2099)**: typing "M AB 123" into the plate field triggered a live search rendering "Keine Ergebnisse!" — keyboard input + live query both work. First attempt missed the field because capture-pixel y was guessed from a thumbnail again — measure on the full capture.
+- **com.flasskamp.subz**: renders a help/overview page, clicks inert (dead-input family).
+- **de.moroway.oc**: renders its own "Something went wrong" error screen — app-level failure, environmental.
+- **eu.ryuu.screeps**: login form for screeps.com — credential-gated.
+- **wtf.chihuahua.huallet / com.limecore.nexus**: blank / LOADING... forever — dead boot.
+- **com.iTrack.app CLICKDBG census**: click lands trusted on DIV, listeners exist (click@DOC delegation + DIV pointerdown/touchstart/touchend/click), TIMER-RAN fires, document visible+complete. `cordova.require is not a function` — this is a CAPACITOR app (compat cordova object), not classic cordova, so the deviceready fix does not apply. Clicks land on elements with real listeners yet nothing happens — the dead-input capacitor/ionic family (iTrack, subz, calyx, open_pros_cons, bookstash) needs a dedicated root-cause pass; ghest escaped it only because its gear uses document-level delegation that did fire.
