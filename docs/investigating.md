@@ -82811,3 +82811,17 @@ structural fix is unnecessary — no host work needed; (2) the ~75
 capacitor/cordova apps in the store are countable but ONLY via real
 host clicks (click.py) — scripted dex input fundamentally cannot reach
 web content, so verification methodology must switch per app family.
+
+## cont.10549z58 — capacitor-family census: 75 hybrid apps, verification via host clicks
+
+Store-wide dex scan (byte markers com/getcapacitor, org/apache/cordova
+inside classes*.dex) counts 75 capacitor/cordova hybrid apps — the
+single largest countable family opened by the z57 retraction. Capture
+sizes confirm rich rendering across the family (43-435KB vs ~16KB for
+blank dex windows) because the WKWebView overlay composites into
+screencapture. Verification methodology: real host clicks via click.py
+at capture-derived screen coordinates (window origin + capture pixel),
+capture before/after, judge the transition visually. Voyager (2057)
+verified this way — Search tab opened live trending communities across
+the fediverse. StudyDesk's small-text guest link resisted two aimed
+clicks — small-target hit areas may need precise aim; revisit.
