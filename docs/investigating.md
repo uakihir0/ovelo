@@ -82582,3 +82582,10 @@ producing a small semantic map struct; the fragment drive then uses
 the map instead of name-keyed perform*. Fallback when no state machine
 is found: current behavior unchanged. Size estimate ~150-200 lines in
 view.rs plus a decode helper — needs a fresh segment.
+
+## cont.10549z46 — harvest probe: felicity blank (content-missing family)
+
+app.simple.felicity boots to a blank window (17k png) — the
+content-missing structural family, consistent with the nav-lane
+initialization defect this window fully characterized. Not countable;
+expect it to benefit from the path-A implementation.
