@@ -14689,6 +14689,7 @@ pub(crate) fn call(
                             }
                             let mut lpinfo = String::new();
                             if let Some(V::Ref(lp)) = pseudo_get(vm, ch, P_LP) {
+                                lpinfo.push_str(&format!(" lpclass={}", class_of(vm, V::Ref(lp))));
                                 if lp != 0 {
                                     for f in [
                                         "width", "height",
