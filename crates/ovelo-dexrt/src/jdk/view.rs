@@ -14846,44 +14846,10 @@ pub(crate) fn call(
                             frame_set(vm, ch, cl, ct, cl + inner_w, cb);
                             continue;
                         }
-                        // Match-parent/match-constraint children whose
-                        // frames collapsed far below the inner width: the
-                        // dex solver degenerates when LP constraint fields
-                        // fail to materialize (kp880-882: correct EXACTLY
-                        // 360 offered to the root CL, yet children emitted
-                        // at 100/12 widths). Vertical-form layouts — the
-                        // common family — constrain these children to the
-                        // parent's inner width; re-spreading them here is
-                        // what the solver would have done.
-                        let lpw = match pseudo_get(vm, ch, P_LP) {
-                            Some(V::Ref(lp)) if lp != 0 => lp_field(vm, lp, "width")
-                                .and_then(|f| lp_px(vm, f))
-                                .unwrap_or(-2),
-                            _ => attr_find(vm, ch, "layout_width").map(|f| len_v(vm, f)).unwrap_or(-2),
-                        };
-                        // A match-constraint child carrying an explicit
-                        // width percent resolves below the inner width BY
-                        // DESIGN — the solver's percent resolution is
-                        // intentional, not a collapse (aegis intro:
-                        // percent 0.9 in a padded 360-wide parent emits
-                        // 266 < 270 = inner*3/4, and the respread overwrote
-                        // the correct frame with a window-width one).
-                        let width_percented = match pseudo_get(vm, ch, P_LP) {
-                            Some(V::Ref(lp)) if lp != 0 => {
-                                lp_field_t(vm, lp, "matchConstraintPercentWidth", "F")
-                                    .map(|v| lp_weight(vm, v) < 1.0)
-                                    .unwrap_or(false)
-                            }
-                            _ => false,
-                        };
-                        if (lpw == -1 || lpw == 0)
-                            && !width_percented
-                            && inner_w > 0
-                            && cr - cl > 0
-                            && cr - cl < inner_w * 3 / 4
-                        {
-                            frame_set(vm, ch, cl, ct, cl + inner_w, cb);
-                        }
+                        // (respread deleted, cont.10548a: the heuristic
+                        // destroyed correct solver chain output — keypad
+                        // cascade on currencies. Solver frames are
+                        // authoritative by contract.)
                     }
                 }
                 // AOSP clears PFLAG_LAYOUT_REQUESTED once the view is laid out.
