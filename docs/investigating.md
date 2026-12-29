@@ -81763,3 +81763,30 @@ fragment (P_FRAG_SCAN_MGR) and the parent fragment per child manager
 (P_FM_PARENT_FRAG) so genuinely child-FM fragments resolve their
 container structurally from the parent's mView — AOSP: child fragments
 inflate inside the parent fragment's own view hierarchy.
+
+## cont.10549z10 — fragment-root bottom-anchor lane (open)
+
+Noto (com.noto) post-semantic-container: the nav destination fragment's
+root LinearLayout lands at frame `0,410,411,843` inside the NavHost's
+FragmentContainerView — bottom-anchored within the full-height host
+instead of top-anchored match_parent. Eliminated with evidence:
+group_layout_fallback's non-linear branch positions gravity-0 children
+TOP (`gravity_y` default arm), so the host fallback is innocent; weight
+distribution fires correctly for INNER vertical LinearLayouts (mcdbg
+weightdist lines for the folder-card grids). The root's own measure
+never passes through the host LinearLayout measure path at all (no
+mcdbg line for its handle) — the 433px wrap-height and the bottom
+placement both point at whoever lays out the FCV children after the
+deferred drive attaches the fragment view. Two live suspects: (a) the
+dex FrameLayout.onLayout running with a stale/zero measured height
+before the subtree's first real measure, freezing a bottom-ish frame
+that no later pass corrects (frames don't recompute because the
+structural-gen settle logic considers the subtree stable); (b) the lp
+height of the fragment root reading WRAP instead of the XML's
+match_parent, with the FCV measure never force-expanding it. Probe
+flakiness note: cold-boot of noto intermittently yields a run where the
+fragment never materializes at all (tree stops at the inner FCV) —
+repeat negatives (AGENTS.md). Interaction positive: the What's-new
+bottom sheet DOES dismiss on a raw-coordinate tap at the logical frame
+center, and the underlying nav UI is fully populated (toolbar, Epoxy
+RecyclerView rows with real folder cards, FAB).
