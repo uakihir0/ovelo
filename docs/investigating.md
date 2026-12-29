@@ -82728,3 +82728,37 @@ events never drain. Contrast felicity (also media3) where input DID
 work — the difference may be how many times the app re-inits the player.
 Input-verification negatives on media3 apps are therefore unreliable
 until the starvation question is answered.
+
+## cont.10549z54 — verified lanes from the crypto-family harvest (2050)
+
+Count pipeline results from the EncryptedSharedPreferences/media3 scan
+set (139 apps): +10 verified counts (2041 DAVx5, 2042 KeepNotes, 2043
+OpenKeep, 2044 Nekome, 2045 AntennaPod, 2046 Mergejo, 2047 CassetteCat,
+2048 Cryptomator, 2049 ConnectBot, 2050 PaperTerm) — interaction
+evidence in docs/app-screenshots/. Held candidates cluster into clear
+structural lanes:
+
+1. DIALOG-PRESENTATION LANE: dialogs render inline or off-center-left
+   instead of as centered modal overlays with dimming — verified in
+   privacyfriendlypasswordgenerator ("Add new account" form overlapping
+   the list content in-place) and ricordamelo ("I'm Fine" confirmation
+   bleeding off the left edge, no scrim). Interaction itself works in
+   both. layout_dialog_root is supposed to cap-and-center; one of the
+   two cases looks like the dialog never became a window root at all
+   (inline), the other like centering/dimming lost. Held both apps.
+2. FAB HIT-FRAME LANE: knightstalker + nfcalarmclock FABs are visually
+   correct bottom-right but neither scripted nor REAL host clicks
+   activate them — consistent with the AGENTS.md broken-logical-frame
+   note (hit-testing follows the logical frame, which disagrees with
+   the visual position). Confirmed real clicks DO work on normal views
+   (connectbot Add-host text link verified with click.py), isolating
+   the defect to frame computation for these FABs, not input plumbing.
+3. INVISIBLE BUTTON TEXT LANE: socks5's connect button renders as a
+   black pill with no visible label (text missing or black-on-black).
+4. OVERLAP LANE: squeezeclient's Connect button overlaps the username
+   label; streamplayer duplicates its title text overlapping.
+5. Capacitor-WebView input lane (z52) — the biggest single blocker:
+   radioscout/leradar render richly, no input path exists.
+
+Also observed: the ←← double back-arrow artifact in nfcalarmclock and
+bluegate — the nav icon appears rasterized twice side by side.
