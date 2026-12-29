@@ -368,6 +368,22 @@ mod macos {
     }
     target.dispatchEvent(ev);
   }
+  // Mobile-first UIs (games, custom toolkits) frequently bind ONLY
+  // touchstart/touchend and ignore the click event entirely — host
+  // clicks then visibly do nothing (chogan, vibecheck, plungetracker
+  // all resisted aimed clicks while click-listening apps worked).
+  // Mirror every real mouse press/release into the touch stream the
+  // way a real touchscreen would, ahead of the mouse events.
+  window.addEventListener('mousedown', function(e) {
+    if (e.button !== 0) return;
+    var t = document.elementFromPoint(e.clientX, e.clientY) || e.target || document.body;
+    touchEvent('touchstart', e.clientX, e.clientY, t);
+  }, true);
+  window.addEventListener('mouseup', function(e) {
+    if (e.button !== 0) return;
+    var t = document.elementFromPoint(e.clientX, e.clientY) || e.target || document.body;
+    touchEvent('touchend', e.clientX, e.clientY, t);
+  }, true);
   window.addEventListener('wheel', function(e) {
     if (!e.deltaY) return;
     var x = e.clientX, y = e.clientY;
