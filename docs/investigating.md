@@ -81894,3 +81894,38 @@ THREADS in priority order: (1) dex FM never executes transactions
 (state=-1 stall) — the white whale, host backstop papers over regular
 fragments only; (2) folder-destination chrome missing after navigation;
 (3) bottom-sheet expansion state; (4) grid-vs-list preference default.
+
+## cont.10549z15 — the state=-1 stall IS the ()V perform* obfuscation lane (analysis)
+
+Narrowed the white whale: noto's activity lifecycle registry DOES
+advance structurally (`structural ON_CREATE fire registry h2106` in the
+probe log), so the observer/dispatch chain upstream is NOT obviously
+dead. The fragments still read `state=-1` on every scan — including
+AFTER the host drive ran `performAttach`/`performCreate` on them. That
+is the tell: the host drive's `call_virtual(frag, "performAttach", &[])`
+is NAME-KEYED, performAttach is a ()V method that R8 renames, the miss
+is silent, and the bare-onAttach fallback does not advance the fragment
+state machine — so even host-driven fragments never leave
+INITIALIZING(-1) on the obfuscation lane, matching the scan evidence
+exactly. This is the documented ()V-signature lane (performAttach/
+performStart/performResume/onStart/onResume share the undiscriminable
+()V shape) now proven load-bearing for the entire fragment state
+machine — it explains both the scan readings and why the dex machinery
+appears stalled: the dex's own moveToExpectedState calls the SAME
+renamed methods through the dex vtable (which works — dispatch is by
+index not name), but any host-side re-drive is blind. KEY FOLLOW-UP:
+since dex vtable dispatch works, the real question shifts back to why
+the dex FM's own moveToExpectedState never runs/completes for these
+fragments — with the ()V lane now excluded as a red herring for the DEX
+side (it is host-side only). Best remaining theories: (a) the
+transaction execution itself never happens — fragments in the scan list
+does NOT prove execution: the scan also walks lists nested ONE LEVEL
+under the manager, and pre-execution bookkeeping (mPendingAdded or the
+backstack record arrays) looks identical — execution proof requires
+mState >= 0 which nothing shows; (b) the execution runnable posts to a
+handler whose looper never pumps that queue. Discriminating probe: read
+the FM's execOps evidence — methdump the obfuscated FragmentManagerImpl
+for the executeOps method shape and check whether its entry runs via
+TRACE_CALL host-boundary analysis, or instrument list provenance in the
+scan (which list shape the fragments came from — added-store vs
+pending).
