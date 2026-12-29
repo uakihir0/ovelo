@@ -30122,20 +30122,106 @@ fn graphics_call(
                     }
                 }
             }
-            if name.contains("Count")
-                || name.contains("Resource")
-                || name.contains("Int")
-                || name == "getStyleAttribute"
-                || name == "getIdAttributeResourceValue"
-            {
-                Some(Some(args.last().copied().unwrap_or(V::I32(0))))
+            // Real attrs backing: inflation mints the constructor's
+            // AttributeSet as a HostState::Map of local-name -> decoded
+            // value (view.rs `attrset_of`). Read it faithfully; only
+            // absent entries fall back to the caller's defaults
+            // (cont.10548z: hollow-set reads made every custom view —
+            // material Chips and friends — build against defaults).
+            let map_entries: Vec<(V, V)> = match args.first() {
+                Some(V::Ref(h)) => match vm.heap.get(*h) {
+                    Some(Obj::Host {
+                        state: HostState::Map(m),
+                        ..
+                    }) => m.clone(),
+                    _ => Vec::new(),
+                },
+                _ => Vec::new(),
+            };
+            let find_by_name = |vm: &Vm, want: &str| -> Option<V> {
+                map_entries.iter().find_map(|(k, v)| {
+                    let key = sv(vm, *k)?;
+                    if key == want {
+                        Some(*v)
+                    } else {
+                        None
+                    }
+                })
+            };
+            let positional = |idx: usize| -> Option<V> { map_entries.get(idx).map(|(_, v)| *v) };
+            let lookup = |vm: &Vm| -> Option<V> {
+                // (ns, name) or (index) shapes; the styleless 1-arg forms
+                // do not exist on this interface.
+                match args.get(1).copied() {
+                    Some(V::I32(i)) if args.len() <= 3 && !matches!(args.get(2), Some(V::Ref(_))) => {
+                        positional(i.max(0) as usize)
+                    }
+                    _ => {
+                        let want = args.get(2).and_then(|a| sv(vm, *a))?;
+                        find_by_name(vm, &want)
+                    }
+                }
+            };
+            let default = args.last().copied().unwrap_or(V::I32(0));
+            if std::env::var("OVELO_ATTRDBG").is_ok() {
+                let q = args.get(2).and_then(|a| sv(vm, *a)).unwrap_or_else(|| format!("{:?}", args.get(1)));
+                eprintln!("[attrdbg-map] {name} q={q} maplen={}", map_entries.len());
+            }
+            if name == "getAttributeCount" {
+                Some(Some(V::I32(map_entries.len() as i32)))
+            } else if name == "getAttributeName" {
+                let out = match args.get(1).copied() {
+                    Some(V::I32(i)) => map_entries.get(i.max(0) as usize).map(|(k, _)| *k),
+                    _ => None,
+                };
+                Some(Some(out.unwrap_or(V::Ref(0))))
+            } else if name == "getAttributeValue" {
+                let out = lookup(vm).map(|v| match v {
+                    V::Ref(_) => v,
+                    V::I32(i) => {
+                        // References and ints stringify the pull-parser
+                        // way (`@<dec id>` for resource references).
+                        if i >= 0x0101_0000 && i <= 0x7fff_ffff {
+                            jdynstr(vm, &format!("@{i}"))
+                        } else {
+                            jdynstr(vm, &format!("{i}"))
+                        }
+                    }
+                    V::F32(f) => jdynstr(vm, &format!("{f}")),
+                    other => other,
+                });
+                Some(Some(out.unwrap_or(V::Ref(0))))
             } else if name == "getAttributeBooleanValue" {
-                // AOSP: a missing attribute yields the caller's default,
-                // not false — material Chip validation reads
-                // `singleLine` with default true and throws
-                // "does not support multi-line text" when the answer
-                // comes back false (cont.10548y).
-                Some(Some(args.last().copied().unwrap_or(V::I32(0))))
+                let out = lookup(vm).map(|v| match v {
+                    V::I32(i) => V::I32((i != 0) as i32),
+                    other => other,
+                });
+                Some(Some(out.unwrap_or(default)))
+            } else if name == "getAttributeIntValue" || name == "getAttributeUnsignedIntValue" {
+                let out = lookup(vm).and_then(|v| match v {
+                    V::I32(i) => Some(V::I32(i)),
+                    V::F32(f) => Some(V::I32(f as i32)),
+                    _ => None,
+                });
+                Some(Some(out.unwrap_or(default)))
+            } else if name == "getAttributeResourceValue" || name == "getAttributeNameResource" {
+                let out = lookup(vm).and_then(|v| match v {
+                    V::I32(i) => Some(V::I32(i)),
+                    _ => None,
+                });
+                Some(Some(out.unwrap_or(default)))
+            } else if name == "getAttributeFloatValue" {
+                let out = lookup(vm).and_then(|v| match v {
+                    V::F32(f) => Some(V::F32(f)),
+                    V::I32(i) => Some(V::F32(i as f32)),
+                    _ => None,
+                });
+                Some(Some(out.unwrap_or(match default {
+                    V::F32(_) => default,
+                    _ => V::F32(0.0),
+                })))
+            } else if name == "getStyleAttribute" || name == "getIdAttributeResourceValue" {
+                Some(Some(default))
             } else {
                 Some(Some(V::Ref(0)))
             }

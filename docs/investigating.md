@@ -81031,3 +81031,25 @@ validateAttributes' getAttributeValue queries for
 background/drawableLeft etc correctly return null today (they'd hit
 only when present), and the methdump example resolves const-string
 operands to garbage names — do not trust its string output.
+
+## cont.10548z — constructor AttributeSets now read their real XML attrs
+
+The AttributeSet catch-all answered every method with defaults/null
+even when the receiver was a Map-backed inflation attrset (view.rs
+attrset_of mints local-name -> decoded value maps for every inflated
+element). Implemented faithful reads: positional and (ns, name)
+getAttributeValue with pull-parser stringification, boolean/int/float/
+resource lanes honoring caller defaults for absent entries,
+getAttributeCount/getAttributeName positional access. Probe evidence:
+chip constructors now query with maplen=6 real attrs visible (was:
+invisible). Tests green (82 xml, 61 attr, 7 inflate, 2 styled).
+HONEST REMAINDER: visual output unchanged for apk.editor's chips —
+close icons still render and chip text overlaps its outline. The
+validateAttributes presence checks now answer correctly, but the chip
+DRAWABLE styling flows through obtainStyledAttributes/TypedArray (a
+different lane, Map-backed since the cont.10543x era) — the close-icon
+visibility likely comes from chip-internal defaults or TypedArray
+resolution of the style=@0x7f1005b1 reference, an unrootcaused
+material-internals sublane. The AttributeSet wiring itself is verified
+correct and is the cross-cutting infrastructure every custom view in
+every app reads through.
