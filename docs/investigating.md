@@ -82422,3 +82422,18 @@ code.name.monkey.retromusic boot: no window — the log fills with
 `[vmlock] depth milestone depth=4096/8192` — unbounded recursion at
 boot (classloading or inflation recursion lane), a distinct failure
 family from the nav lane. Not countable; filed as a lane candidate.
+
+## cont.10549z40 — lane(1) tooling requirement: vtable-order scanner
+
+fielddump output is insufficient for the FragmentStateManager hunt
+(bare-name vmethods have no proto rendering; awk filtering is noise).
+Needed next segment: a small example tool `vtscan` that for every
+class in fragment/app (and the merged-R8 families) prints each virtual
+method in DECLARATION order with its proto, then for candidate state
+machines methdumps the ()V bodies to enumerate invokevirtual-Fragment
+targets in order. The invoke ORDER inside the state machine maps to
+the AOSP lifecycle contract (attach before create before start before
+resume), identifying each ()V slot semantically without any name.
+Also note: class n is just a lambda (apply), z is the FragmentManager
+itself (backstack recursion), a0 too small — the state machine class
+is still unidentified in noto's dex; candidates e0/h0/i0/o0/o remain.
