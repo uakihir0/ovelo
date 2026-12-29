@@ -14849,7 +14849,23 @@ pub(crate) fn call(
                         // (respread deleted, cont.10548a: the heuristic
                         // destroyed correct solver chain output — keypad
                         // cascade on currencies. Solver frames are
-                        // authoritative by contract.)
+                        // authoritative by contract. OVELO_RESPREAD=1
+                        // re-enables it purely as a bisect diagnostic.)
+                        if std::env::var_os("OVELO_RESPREAD").is_some() {
+                            let lpw = match pseudo_get(vm, ch, P_LP) {
+                                Some(V::Ref(lp)) if lp != 0 => lp_field(vm, lp, "width").and_then(|v| lp_px(vm, v)).unwrap_or(-2),
+                                _ => -2,
+                            };
+                            let width_percented = false;
+                            if (lpw == -1 || lpw == 0)
+                                && !width_percented
+                                && inner_w > 0
+                                && cr - cl > 0
+                                && cr - cl < inner_w * 3 / 4
+                            {
+                                frame_set(vm, ch, cl, ct, cl + inner_w, cb);
+                            }
+                        }
                     }
                 }
                 // AOSP clears PFLAG_LAYOUT_REQUESTED once the view is laid out.
