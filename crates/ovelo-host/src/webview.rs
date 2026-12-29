@@ -348,9 +348,29 @@ mod macos {
         if (sig.indexOf('gap_init:') === 0) return '1';
         if (sig.indexOf('gap:') === 0) {
           try {
+            var parts = JSON.parse(sig.slice(4));
+            var service = parts[1], action = parts[2], cid = parts[3];
             if (window.__gaplog !== undefined) {
-              var parts = JSON.parse(sig.slice(4));
-              window.__gaplog.push(parts[0] + '.' + parts[1]);
+              window.__gaplog.push(service + '.' + action);
+            }
+            // cordova-android NativeToJsMessageQueue encoding: synchronous
+            // results return in the prompt turnaround as a length-prefixed
+            // batch of 'S'/'F' messages. Contracts implemented here are the
+            // real plugin contracts for a device with ovelo's capabilities:
+            // Device.getDeviceInfo returns the emulated device's actual
+            // properties; cosmetic/no-op plugins answer success like the
+            // real implementations do on a conforming device.
+            var payload = null;
+            if (service === 'Device' && action === 'getDeviceInfo') {
+              payload = JSON.stringify({platform: 'Android', model: 'ovelo', version: '13', manufacturer: 'ovelo', uuid: '00000000-0000-0000-0000-000000000000', serial: 'unknown', isVirtual: false});
+            } else if (service === 'CoreAndroid' || service === 'StatusBar' || service === 'Badge' || service === 'SplashScreen' || service === 'BackgroundMode') {
+              payload = 'null';
+            } else if (service === 'LocalNotification' || service === 'Notification') {
+              payload = 'null';
+            }
+            if (payload !== null) {
+              var msg = 'S0' + 1 + ' ' + cid + ' ' + payload;
+              return String(msg.length) + ' ' + msg;
             }
           } catch (_) {}
           return '';
