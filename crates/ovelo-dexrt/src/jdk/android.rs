@@ -24458,7 +24458,21 @@ fn pm_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                 }
             }
             "getApplicationIcon" => {
-                let pkg = args.iter().skip(1).find_map(|a| sv(vm, *a));
+                // Both AOSP overloads funnel here: the string form carries
+                // the package name directly, the ApplicationInfo form must
+                // read P_COMPONENT — bare `sv` coercion on the object falls
+                // through to the P_DATA dataDir ("/data/data/<pkg>") and the
+                // icon lookup misses every package (apk.editor rows,
+                // cont.10548u) exactly like the getApplicationLabel lane.
+                let pkg = args.iter().skip(1).find_map(|a| match a {
+                    V::Ref(h) if *h != 0 => match vm.heap.get(*h) {
+                        Some(crate::value::Obj::Str(_)) => sv(vm, *a),
+                        _ => pseudo_get(vm, *h, P_COMPONENT)
+                            .or_else(|| pseudo_get(vm, *h, P_PACKAGE))
+                            .and_then(|v| sv(vm, v)),
+                    },
+                    _ => None,
+                });
                 match pkg.and_then(|p| super::vector::package_icon_drawable(vm, &p)) {
                     Some(d) => Some(Some(d)),
                     None => Some(Some(V::Ref(0))),

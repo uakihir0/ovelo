@@ -80935,3 +80935,16 @@ why it fires at boot at all. TRACE_CALL on j60;.T( produced no hits
 interpreter invoke path). Parked as app-specific cosmetic; the
 double-fire-on-same-instance pattern is filed as a possible systemic
 double-registration signal to revisit with an AOT-aware call tracer.
+
+## cont.10548v — apk.editor missing row icons: getApplicationIcon arg extraction
+
+package_icon_drawable probes showed every lookup entering with
+pkg="/data/data/<pkg>" — the dataDir, never the package name — because
+getApplicationIcon extracted its argument with bare `sv` coercion, which
+on the ApplicationInfo-object overload falls through to P_DATA. Both
+AOSP overloads (string package / ApplicationInfo) funnel into the arm;
+mirrored the getApplicationLabel extraction (string objects coerce,
+objects read P_COMPONENT/P_PACKAGE). Verified visually: real icons
+render per row (bluetooth/chart/phone/cat/fox…), and OVELO_ICONDBG shows
+decoded=true per package. Lane is cross-cutting: every launcher/share/
+app-list surface reading package icons through the object overload.
