@@ -81456,3 +81456,37 @@ METHHITS caller probe (stack-aware) decode for doodle:
   or the dex manager's view of state must be updated when the host
   path attaches first. This is the deepest fragment-ownership lane —
   it IS the content-missing family for modern androidx apps.
+
+## cont.10549u — THE STALL IS VIEW CREATION, not attach — savedstate exceptions confirmed red herring
+
+Decisive evidence chain (doodle OverviewFragment):
+1. The fragment reaches state=1 (CREATED) and stays there — attach
+   and create BOTH SUCCEED. The savedstate re-attach throws are noise
+   from the retry loop, not the content blocker.
+2. moveToExpectedState runs 11x (the dex manager IS driving, the host
+   backstop correctly stays out) yet createView NEVER runs (0 hits)
+   and view_ok stays false forever. performCreateView ran exactly once
+   (probably the host/materialization path) — onCreateView probe on the
+   subclass is a dead end because modern fragments use constructor
+   inflation (layout id in ctor, base class inflates).
+3. The stall is inside the dex manager's CREATED→VIEW_CREATED
+   progression. The original throw scan already contained the smoking
+   gun: `AppCompatActivity.findViewById <- HostCallbacks.onFindViewById
+   <- FragmentManagerImpl.getFragmentContainer` — the fragment
+   CONTAINER RESOLUTION path executes through the appcompat decor
+   lookup. If the container view lookup fails or returns nothing
+   usable, createView cannot run and the fragment never gets a view.
+4. NEXT PROBE: what does the dex container resolution actually return
+   — instrument onFindViewById/findViewById for the nav container id,
+   or read mContainer/mContainerId off the stalled fragment. If the
+   container resolves but the add no-ops, the lane is the view-add;
+   if it never resolves, the lane is decor/inflation of the NavHost
+   container. NOTE the parallel evidence: 'no view lifecycle owner'
+   repeats — ensure_fragment_view_owner also fails — possibly the same
+   root (view creation never completes so no owner is ever needed) or
+   an independent owner-construction defect.
+5. Working contrast: aisleron (R8-renamed) fragments render perfectly
+   — there the HOST structural lanes own everything and the dex paths
+   are dead. doodle (unobfuscated) has live dex machinery that STALLS
+   at view creation — the failure mode is inside the dex manager
+   machinery itself, not the host/dex ownership collision.
