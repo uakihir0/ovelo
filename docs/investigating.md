@@ -82594,3 +82594,13 @@ expect it to benefit from the path-A implementation.
 
 com.asksakis.freegate blank (18k) — same content-missing family as
 felicity. Both nav-lane candidates await the path-A implementation.
+
+## cont.10549z48 — harvest probe: snapdrop already counted (dedup confirmed)
+
+com.fmsys.snapdrop renders the PairDrop splash correctly — but is
+ALREADY COUNTED (compat.md line 1305, count 1127). The cross-check
+machinery caught it before a duplicate was added. Harvest saturation
+reconfirmed: renders are either the content-missing structural family
+(felicity/freegate blanks this window) or already-counted apps. The
+only remaining growth path is structural — the path-A implementation
+designed in z45.
