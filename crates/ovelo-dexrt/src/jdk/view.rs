@@ -30904,11 +30904,11 @@ pub(crate) fn view_debug_dump(vm: &mut Vm) {
         // frame width and the capture's pixel extent splits the
         // measure-correct/draw-wide fork with one dump.
         let tsinfo = if !txt.is_empty() {
-            let ts = match pseudo_get(vm, h, P_TSIZE) {
-                Some(V::F32(f)) => f,
-                Some(V::I32(i)) => i as f32,
-                _ => 0.0,
-            };
+            // view_text_size (the full fallback chain the measure/draw
+            // lanes actually consume) — the bare pseudo reads zero for
+            // MaterialTextView whose size arrives through appearance
+            // indirection, which misreads as a measure defect.
+            let ts = view_text_size(vm, h);
             if ts > 0.0 {
                 let tw = super::gfx::measure_text(&txt, ts);
                 format!(" ts={ts} tw={tw:.1}")
@@ -45470,6 +45470,28 @@ mod abc_dialog_inflation_tests {
             lp_margins_of(&vm, lh),
             (110, 55, 0, 0),
             "XML margins must reach lp_margins through the pseudo lane"
+        );
+    }
+
+    #[test]
+    fn lp_ctor_gravity_survives_without_dex_fields() {
+        // cont.10549e: FrameLayout$LayoutParams(width, height, gravity)
+        // — programmatic gravity vanished for framework LP classes
+        // because only margins/width/height had pseudo fallbacks, and
+        // FrameLayout children piled at the origin (qralarm overlap).
+        let mut vm = bare_vm();
+        let lp = crate::jdk::host(&mut vm, "Landroid/widget/FrameLayout$LayoutParams;", HostState::Empty);
+        let V::Ref(lh) = lp else { panic!("host ref") };
+        let _ = lp_ctor(
+            &mut vm,
+            "Landroid/widget/FrameLayout$LayoutParams;",
+            "(III)V",
+            &[V::Ref(lh), V::I32(-2), V::I32(-2), V::I32(0x55)],
+        );
+        assert_eq!(
+            lp_gravity_of(&vm, lh),
+            0x55,
+            "constructor gravity must reach lp_gravity_of through the pseudo lane"
         );
     }
 }
