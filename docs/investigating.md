@@ -82276,3 +82276,21 @@ may actually be CORRECT per the manifest (in which case doodle needs a
 landscape-aware baseline, and the content evaluation must be redone in
 landscape). If the manifest says portrait/unspecified, the launcher
 resolution is the suspect.
+
+## cont.10549z32 — doodle CLOSED: landscape is the manifest-correct behavior
+
+axml_dump of doodle's manifest: the launcher activity
+`ardash.doodledudette.AndroidLauncher` carries `screenOrientation=6`
+(sensorLandscape) — squarely inside the runtime's landscape set {0,6,8}.
+The landscape boot is therefore CORRECT per the AOSP contract, and the
+05:25 rich PORTRAIT capture was the anomaly (libGDX-style game —
+AndroidLauncher is the libGDX bootstrap name). No regression anywhere
+in this window; the z28-z30 flags close. What remains genuinely open
+for doodle: the landscape content is blank — a GL/surface-rendered game
+surface lane (the content evaluation must be redone in landscape
+aspect), and possibly a boot-ordering issue where the GL content never
+attaches. Also note the orientation parse now reads screenOrientation=6
+correctly — whenever that started working, it is a fidelity
+improvement, not a regression. The 75k portrait baseline in /tmp is
+misleading and should not be used as the canary reference anymore;
+doodle's canary status itself is questionable given the GL lane.
