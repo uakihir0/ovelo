@@ -81601,3 +81601,29 @@ queued for FRAGDBG probing.
 
 RIPPLE SWEEP: 10 zero-mention uncounted candidates harvested with the
 style-fix binary.
+
+## cont.10549z — nav lane: child manager shape misses on birthdaydroid
+
+birthdaydroid (androidx.navigation app): appbar renders, content
+blank. Evidence chain:
+
+- The activity's fragment ops throw "No activity" (ensureExecReady
+  with mHost null) inside NavHostFragment.n0 during setContentView —
+  the whole nav-host lane is dead.
+- Earliest异常: NavHostFragment.J0 calls NavController.A() on a NULL
+  receiver — the controller field is unset at that point (the savedstate
+  consumeRestoredStateForKey noise precedes even this — retry-order
+  noise, likely still orthogonal).
+- The name-blind child-manager attach lane reports "no fm-family
+  field on frag" — extended dump shows the frag DOES hold two
+  Landroidx/fragment/app/n; instances (h84, h924) but neither declares
+  a virtual (I)->Fragment — so `n` is not the concrete FragmentManager
+  impl in this androidx build (the exec-throwing manager was class `m`
+  — l/m/n obfuscation split needs a class-data disambiguation probe:
+  super chain + virtual table of `n` vs `m`).
+- NEXT: dump `n`'s super desc and virtual list; if `n` is the abstract
+  FM and the impl is package-private under another letter, widen the
+  family check to declared+inherited signatures or match on the
+  known-unrenamable `execPendingActions`-adjacent shapes. If `n` IS
+  the manager but findFragmentById sits on an interface, match
+  interface-declared signatures too.

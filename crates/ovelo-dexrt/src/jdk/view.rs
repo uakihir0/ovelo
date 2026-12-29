@@ -18437,7 +18437,33 @@ fn attach_child_manager_shape(vm: &mut Vm, frag: u32, manager: u32, host: u32) {
     }
     if child == 0 {
         if fdbg {
-            eprintln!("[fragdbg] child-mgr: no fm-family field on frag");
+            let mut dump = String::new();
+            for r in instance_refs(vm, frag) {
+                if r == 0 {
+                    continue;
+                }
+                let rd = class_of(vm, V::Ref(r));
+                let hit = has_virtual_sig(vm, &rd, &["I"], &fdesc);
+                let mut ishapes = String::new();
+                if rd.contains("fragment") {
+                    if let Some(ty) = vm.type_index_of(&rd) {
+                        if let Some((cg, _)) = vm.def_loc_of(ty) {
+                            if let Ok(Some(cd)) = vm.class_data_of(cg) {
+                                for m in cd.virtual_methods.iter() {
+                                    let g = crate::gx(crate::gd(cg), m.method_idx);
+                                    let ps = vm.method_param_descs(g);
+                                    if ps.len() == 1 && ps[0] == "I" {
+                                        let rt = vm.method_return_desc(g).unwrap_or_default();
+                                        ishapes.push_str(&format!(" I->{rt}"));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                dump.push_str(&format!(" h{r}:{rd}(sig={hit}{ishapes})"));
+            }
+            eprintln!("[fragdbg] child-mgr: no fm-family field on frag; refs:{dump}");
         }
         return;
     }
