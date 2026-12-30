@@ -83048,3 +83048,28 @@ when this lane is picked up: trace `iterator()` dispatch on the
 DelegatingMutableSet instance and check whether dex or host serves it.
 The <init> direct invocations observed (`CaseInsensitiveString("latitude")`
 etc.) are the CORRECT wrapper creation inside put — not the defect.
+
+
+### z75-addendum2 — ktor lane ROOT CAUSE identified: guest_list_backing penetration
+
+The conversion bypass mechanism is now fully identified: collect.rs's
+`iterator` fast path calls `list_snapshot`, which for dex Instances
+walks `guest_list_backing(vm, h, depth=8)` — a structural penetration
+of guest objects hunting for host backing stores through their field
+graph. The kotlin-stdlib `DelegatingMutableSet` holds its delegate set
+in a field, and the delegate chain reaches the host-backed LinkedHashMap
+entry view — so iteration over the delegating set is served the RAW
+backing entries directly, and the dex conversion lambdas
+(entries$1: `getKey().getContent()`) never execute. The penetration
+heuristic assumes backed collections are transparent views — true for
+ArrayDeque/subList, false for CONVERTING wrappers.
+
+Fix design constraint (deferred — needs careful validation): the fast
+path exists for kotlin ArrayDeque, which itself declares iterator(), so
+"skip penetration when the class declares its own iterator" would kill
+the fast path entirely. Candidate correct discriminator: penetrate only
+when the resolved iterator implementation is a no-op/stub rather than
+real dex bytecode, or blacklist converting-wrapper shapes (classes
+carrying Function1 fields). Either way the fix must be validated
+against the whole corpus since iteration fast paths are load-bearing
+for most list-heavy apps.
