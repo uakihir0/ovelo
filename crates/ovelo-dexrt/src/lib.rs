@@ -24384,7 +24384,16 @@ impl Vm {
                     let cls = self.dbg_class_of(h);
                     let md = self.describe_method(fr.loc.midx);
                     let msg = self.describe_throw(h);
-                    eprintln!("[throwdbg] athrow {cls} from {md} :: {msg}");
+                    let insz = fr.code.ins_size as usize;
+                    let recv = if insz > 0 && fr.regs.len() >= insz {
+                        match fr.regs[fr.regs.len() - insz] {
+                            V::Ref(rh) if rh != 0 => format!("recv=h{rh}"),
+                            _ => String::new(),
+                        }
+                    } else {
+                        String::new()
+                    };
+                    eprintln!("[throwdbg] athrow {cls} from {md} {recv} :: {msg}");
                 }
                 // First-throw wins: a catch-all `throw` at the top of a
                 // helper (FragmentManager force-complete & co) would
