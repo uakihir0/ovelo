@@ -1297,6 +1297,7 @@ impl GuestUi {
                         if let Some(V::Ref(this)) = a.first().copied() {
                             if this != 0 {
                                 ovelo_dexrt::seed_ctor_style_ids(vm, this, a);
+                                ovelo_dexrt::seed_ctor_view_id(vm, this, a);
                             }
                         }
                         if std::env::var("OVELO_CTOR_STYLE").is_ok() {
@@ -3903,6 +3904,7 @@ impl GuestUi {
                             }
                         }
                         ovelo_dexrt::seed_ctor_style_ids(_vm, this, a);
+                        ovelo_dexrt::seed_ctor_view_id(_vm, this, a);
                         if std::env::var("OVELO_CTOR_STYLE").is_ok() {
                             ovelo_dexrt::apply_ctor_style(_vm, this, a);
                         }

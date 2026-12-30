@@ -83968,3 +83968,55 @@ blind to the entire host compensation layer):
    mEventLoader, mNumDays:int). Range-invoke register mapping or a
    move-result-object width confusion upstream. Recorded with exact
    receiver/value evidence for the interpreter lane.
+
+### z99 — genuine FragmentContainerView dex-constructor lane (nav family)
+
+The static-fragment inflation path constructed FragmentContainerView through
+its public constructors with NULL attrs (the public ctors throw UOE by design
+when attrs carry `android:name` — real Android never uses them: inflation goes
+through the fragment-aware factory which invokes the internal
+`(Context, AttributeSet, FragmentManager)` constructor). With null attrs the
+dex constructor never reads the name, so NO transaction ever existed — the
+"intact chain" the z97 suppression logic trusted was crippled upstream, the
+sync-exec executed nothing, and the host compensation drove performCreateView
+while skipping performCreate entirely: NavHostFragment's NavController stayed
+null, `setTag(nav_controller_view_tag)` wrote Ref(0), and every
+`findNavController` in the activity's own onCreate crashed
+("Activity ... does not have a NavController set on ...", liquidrechner).
+
+Fix chain:
+1. `construct_fcv_with_manager` — resolve the inflation context's real
+   FragmentManager (virtual call then object-graph scan) and invoke the
+   genuine 3-arg dex constructor with real attrs. On success the constructor
+   itself parses the attrs, instantiates the fragment, and commits the add
+   transaction with `commitNowAllowingStateLoss` (verified in dex) — the
+   whole downstream lifecycle is genuine androidx chain work. The host
+   static-fragment machinery skips P_FCV_DEX_OWNED containers.
+2. `seed_ctor_view_id` — AOSP `View.<init>` parses `android:id` from attrs
+   inside the constructor; ovelo only seeded ids in the inflater's
+   post-construction pass, so the ctor-time `getId() != NO_ID` guard threw
+   `FragmentContainerView must have an android:id`. Seeded in both the
+   bridge ctor interception (guest.rs) and the dexrt ctor arm.
+3. Inflation-time sync-exec on the manager after construction (platform
+   ordering: the transaction executes synchronously inside setContentView).
+4. State-based create backstop in inflate_static_fragment: after giving the
+   chain its chance, fragments still below CREATED (mState readback) get
+   attach+create driven — covers families where the dex-ctor path can't
+   resolve a manager.
+
+Verified on liquidrechner: the genuine chain now runs end-to-end —
+NavHostFragment reaches state 4 with its view, the destination fragment
+instantiates inside the inner container, both containers get tagged with the
+real NavController. Regression gates tremotesf/k9/LibreSudoku 0 crashes.
+
+REMAINING OPEN LANE (z99b): the chain completes ASYNCHRONOUSLY — the view
+attachment + tagging land ~30 log lines after MainActivity.onCreate already
+crashed at its own findNavController call. The manager IS at CREATED
+(mCurState=1 verified via field trace) and dispatchCreate/moveToState all
+fire; the progression appears to stall mid-chain during the synchronous
+commitNow window and resume at the post-onCreate drain. Prime suspect: a
+host interception inside the progression defers nested dex execution (the
+documented reentrancy-avoidance model), so the tail of the synchronous
+chain slides past the app's own query. Content materialization of the
+destination fragment also still renders blank even after the async
+completion — the deeper content lane is unfixed.

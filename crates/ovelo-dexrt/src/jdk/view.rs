@@ -137,6 +137,11 @@ const P_FRAG_VIEW_READY: u32 = u32::MAX - 5015;
 /// dex state machine priority without any static aliveness test).
 const P_FRAG_SCAN_DEFER: u32 = u32::MAX - 5165;
 const P_FRAG_CHAIN_INTACT: u32 = u32::MAX - 5181;
+/// Set on a FragmentContainerView constructed through the genuine androidx
+/// internal (Context, AttributeSet, FragmentManager) ctor — the constructor
+/// itself inflated the named fragment and committed the transaction, so the
+/// host static-fragment machinery must not duplicate the inflation.
+const P_FCV_DEX_OWNED: u32 = u32::MAX - 5182;
 /// Overflow popup whose rows were compressed to fit the available height.
 const P_POPUP_COMPACT: u32 = u32::MAX - 5028;
 const P_POPUP_BACKGROUND: u32 = u32::MAX - 5141;
@@ -9852,6 +9857,7 @@ pub(crate) fn call(
                     _ => 0,
                 };
                 apply_ctor_style(vm, this, args);
+                seed_ctor_view_id(vm, this, args);
                 ensure_embedded_picker(vm, this);
                 // AOSP TextView's constructor applies `android:text` by
                 // calling setText — virtually, so dex overrides fire during
@@ -17820,6 +17826,84 @@ fn factory_create_view(vm: &mut Vm, tag: &str, attrs: V, ctx: V, parent: u32) ->
     None
 }
 
+/// cont.10549z99b: construct FragmentContainerView through the genuine
+/// androidx internal constructor `(Context, AttributeSet, FragmentManager)`.
+/// The public ctors throw UOE by design whenever attrs carry android:name —
+/// the platform never uses them: inflation goes through the fragment-aware
+/// factory which invokes this internal ctor. With the real FM the
+/// constructor itself parses the attrs, instantiates the named fragment
+/// and commits the add transaction — the whole downstream lifecycle
+/// (attach/create/createView, NavHostFragment's controller) is then genuine
+/// dex-chain work, the exact ordering the platform produces, and none of
+/// the host compensation scaffolding applies.
+fn construct_fcv_with_manager(vm: &mut Vm, ctx: V, attrs: V) -> Option<u32> {
+    let desc = "Landroidx/fragment/app/FragmentContainerView;";
+    if vm.type_index_of(desc).is_none() {
+        return None;
+    }
+    let V::Ref(act) = ctx else { return None };
+    if act == 0 {
+        return None;
+    }
+    let mut manager = 0u32;
+    if let Ok(Some(V::Ref(m))) = vm.call_virtual(act, "getSupportFragmentManager", &[]) {
+        if m != 0 {
+            manager = m;
+        }
+    }
+    if manager == 0 {
+        manager = find_named_object(vm, act, "FragmentManagerImpl").unwrap_or(0);
+    }
+    if manager == 0 {
+        if crate::hotflags().fragdbg {
+            eprintln!("[fragdbg] FCV dex-ctor: no manager resolvable from ctx h{act}");
+        }
+        return None;
+    }
+    let ctors = vm.ctor_list(desc);
+    let pick = ctors
+        .iter()
+        .find(|(_, ps)| {
+            ps.len() == 3
+                && ps[0] == "Landroid/content/Context;"
+                && ps[1] == "Landroid/util/AttributeSet;"
+                && ps[2].starts_with("Landroidx/fragment/app/")
+        })
+        .cloned();
+    let (midx, _) = pick?;
+    let args = [ctx, attrs, V::Ref(manager)];
+    match vm.instantiate_ctor(desc, midx, &args) {
+        Ok(h) if h != 0 => {
+            if crate::hotflags().fragdbg {
+                eprintln!("[fragdbg] FCV dex-ctor ok h{h} mgr=h{manager}");
+            }
+            // Platform ordering: the constructor-committed transaction
+            // executes SYNCHRONOUSLY inside setContentView — the activity's
+            // own post-inflation onCreate code (findNavController queries)
+            // only works because the chain already completed. ovelo's
+            // scan-window lane is asynchronous, so the query hit an
+            // uncreated NavController and crashed (liquidrechner). Drive
+            // the pending ops once here, mirroring the platform exactly.
+            let r = vm.call_virtual(manager, "execPendingActions", &[V::I32(1)]);
+            if r.is_err() || matches!(r, Ok(None)) {
+                let r2 = vm.call_virtual(manager, "execPendingActions", &[]);
+                if crate::hotflags().fragdbg {
+                    eprintln!("[fragdbg] FCV sync-exec mgr=h{manager} () -> {:?}", r2.is_ok());
+                }
+            } else if crate::hotflags().fragdbg {
+                eprintln!("[fragdbg] FCV sync-exec mgr=h{manager} (Z) -> {:?}", r.is_ok());
+            }
+            Some(h)
+        }
+        r => {
+            if crate::hotflags().fragdbg {
+                eprintln!("[fragdbg] FCV dex-ctor failed mgr=h{manager} -> {:?}", r.is_ok());
+            }
+            None
+        }
+    }
+}
+
 /// Turn a tag name into a view object (no children attached). `attrs`
 /// is the `AttributeSet` view constructors read styleable values from.
 fn make_view_named(vm: &mut Vm, tag: &str, attrs: V, ctx: V) -> V {
@@ -17874,12 +17958,29 @@ fn make_view_named(vm: &mut Vm, tag: &str, attrs: V, ctx: V) -> V {
     } else {
         attrs
     };
-    let h = try_construct_view(vm, &desc, ctx, ctor_attrs).unwrap_or_else(|| {
-        if crate::hotflags().viewdbg {
-            eprintln!("[viewdbg] make_view_named {desc} -> host stub");
+    // cont.10549z99b: for FragmentContainerView try the genuine androidx
+    // internal ctor with the real fragment manager first — when it succeeds
+    // the constructor itself inflates the named fragment and commits the
+    // transaction, reproducing the platform's exact chain end-to-end. The
+    // attr-free fallback below stays for contexts where no manager resolves
+    // (dialog inflation, broken-chain families).
+    let fcv_dex = if desc == "Landroidx/fragment/app/FragmentContainerView;" {
+        construct_fcv_with_manager(vm, ctx, attrs)
+    } else {
+        None
+    };
+    let h = match fcv_dex {
+        Some(fh) => {
+            pseudo_set(vm, fh, P_FCV_DEX_OWNED, V::I32(1));
+            fh
         }
-        vm.alloc_host(&desc, HostState::Empty)
-    });
+        None => try_construct_view(vm, &desc, ctx, ctor_attrs).unwrap_or_else(|| {
+            if crate::hotflags().viewdbg {
+                eprintln!("[viewdbg] make_view_named {desc} -> host stub");
+            }
+            vm.alloc_host(&desc, HostState::Empty)
+        }),
+    };
     if crate::hotflags().viewdbg && desc.contains("Toolbar") {
         eprintln!("[viewdbg] toolbar -> {h:?}");
     }
@@ -17974,7 +18075,9 @@ fn make_view_named(vm: &mut Vm, tag: &str, attrs: V, ctx: V) -> V {
     // fragment class in `android:name`. Limiting this to the literal
     // `<fragment>` tag left every modern statically-declared fragment
     // (AnkiDroid's intro SetupCollectionFragment etc.) an empty container.
-    if name == "fragment" || name == "androidx.fragment.app.FragmentContainerView" {
+    if (name == "fragment" || name == "androidx.fragment.app.FragmentContainerView")
+        && pseudo_get(vm, h, P_FCV_DEX_OWNED).is_none()
+    {
         if let V::Ref(_) = attrs {
             if let Some(class_name) = attrset_value(vm, attrs, "name").and_then(|v| match v {
                 V::Ref(_) => sv(vm, v),
@@ -20104,6 +20207,55 @@ fn inflate_static_fragment(
         let pcv = ci.and_then(|c| vm.resolve_call_args(c, "performCreateView", &create_args).ok()).and_then(|(m, _)| m).is_some();
         let ocv = ci.and_then(|c| vm.resolve_call_args(c, "onCreateView", &create_args).ok()).and_then(|(m, _)| m).is_some();
         eprintln!("[fragdbg] frag h{frag} class={} resolves performCreateView={pcv} onCreateView={ocv} container h{container} inf={inf:?}", vm.dbg_class_of(frag));
+    }
+    // cont.10549z99: state-based create backstop. The inflation-time
+    // attach/create suppression assumes the intact dex chain drives the
+    // lifecycle via the sync-exec above — but the chain can only do that
+    // when a REAL transaction exists, and the null-attrs
+    // FragmentContainerView constructor workaround means the dex never
+    // created one for statically-inflated fragments. The chain then
+    // advances nothing: mState stays INITIALIZING/ATTACHED, performCreate
+    // never runs, NavHostFragment's NavController stays null, and every
+    // findNavController in the activity's own onCreate crashes
+    // (liquidrechner, nav family). Give the chain its chance first
+    // (sync-exec above), then backstop only the fragments it failed —
+    // detected by mState, which the chain itself advances when it works
+    // (tremotesf keeps mState >= CREATED here and the backstay stays
+    // silent).
+    {
+        let mstate = match vm.get_object_field(frag, fdesc, "mState") {
+            Some(V::I32(s)) => s,
+            _ => -1,
+        };
+        if mstate < 1 {
+            if mstate < 0 {
+                let ra2 = call_virtual_or_sig(
+                    vm,
+                    frag,
+                    "onAttach",
+                    &["Landroid/content/Context;"],
+                    "V",
+                    &[ctx],
+                );
+                if crate::hotflags().fragdbg {
+                    eprintln!("[fragdbg] backstop-attach h{frag} mState={mstate} -> {:?}", ra2.is_ok());
+                }
+            }
+            let pc = vm.call_virtual(frag, "performCreate", &[V::Ref(0)]);
+            if crate::hotflags().fragdbg {
+                eprintln!("[fragdbg] backstop-create h{frag} mState={mstate} -> {:?}", pc.is_ok());
+            }
+            if pc.is_err() || matches!(pc, Ok(None)) {
+                let _ = call_virtual_or_sig(
+                    vm,
+                    frag,
+                    "onCreate",
+                    &["Landroid/os/Bundle;"],
+                    "V",
+                    &[V::Ref(0)],
+                );
+            }
+        }
     }
     let performed = vm
         .call_virtual(frag, "performCreateView", &create_args)
@@ -23713,6 +23865,29 @@ fn ctor_textcolor_chain(
 /// pure data and the consuming lanes were dead without it — every
 /// material widget's constructor chain (bottomNavigationStyle,
 /// floatingActionButtonStyle, materialButtonStyle) resolved nothing.
+/// AOSP View.<init> parses android:id from the attrs inside the
+/// constructor — constructor-time readers (FragmentContainerView's
+/// `getId() must not be NO_ID` guard, cont.10549z99b) observe it before
+/// the inflater's post-construction seeding ever runs.
+pub fn seed_ctor_view_id(vm: &mut Vm, this: u32, args: &[V]) {
+    if pseudo_get(vm, this, P_VIEW_ID).is_some() {
+        return;
+    }
+    if let Some(V::Ref(at)) = args.get(2).copied() {
+        if at != 0 {
+            if let Some(idv) = attrset_value(vm, V::Ref(at), "id") {
+                let id = i32v(idv);
+                if id > 0 {
+                    pseudo_set(vm, this, P_VIEW_ID, V::I32(id));
+                }
+            }
+        }
+    }
+}
+
+/// Seeds the constructor-time defStyleAttr/defStyleRes ids the AOSP
+/// 4-arg view constructor carries, so later ctor-style resolution can
+/// read them (see the doc block above `seed_ctor_view_id`).
 pub fn seed_ctor_style_ids(vm: &mut Vm, this: u32, args: &[V]) {
     if args.len() < 4 {
         return;
