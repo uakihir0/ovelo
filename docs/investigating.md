@@ -83756,3 +83756,27 @@ performAttach and the mState write) — the SharingConfig corruption is
 a strong suspect for THAT abort, meaning the correct fix may be
 repairing candidate selection rather than gating. Reverted the gate;
 kept the controller-walk resolution fallback.
+
+### z97 addendum 10 — the attachController cascade fully mapped (methdbg sequencing)
+
+PTY-unbuffered methdbg (script -q /dev/null trick — now in AGENTS.md)
+finally shows the real sequence on tremotesf. performAttach fires once
+per registry EXCEPT h2761 which fires 4× — the self-sustaining loop is
+one fragment's attach re-entering after an abort. Pass 1 reaches
+FragmentManagerImpl.attachController (proves the abort is INSIDE
+attachController or the mState-write gap after it); passes 2+ die at
+performAttach's already-attached guard before ever reaching
+attachController. Inside attachController the dex chain executes BOTH
+halves: the ViewModelProvider/MetadataRepo factory chain (Factory.create
+fires — kotlin reflection getOrCreateKotlinClass works) AND then the
+top-branch's registerSavedStateProvider + consumeRestoredStateForKey on
+the ACTIVITY's saved-state registry (HostCallbacks.getSavedStateRegistry
+→ SharingConfig-merged impl). The consume throws ISE "only after the
+corresponding registry has been restored" — i.e. the ACTIVITY registry
+is unrestored even though ComponentActivity.onCreate calls
+performRestore at unit 2 via the super chain, and NavigationActivity's
+dex onCreate demonstrably runs. Open question being chased: does
+performRestore actually fire on the same registry instance the consume
+throws on (identity split vs chain-never-runs vs flag-write invisible).
+The consume throw propagates out of attachController → attach() aborts
+before iput mState → moveToExpectedState re-enters → already-attached.
