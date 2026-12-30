@@ -83115,3 +83115,24 @@ dialog is still transparent — its content does not route through
 `decor_of` with the dialog as owner (the dialog views appear to
 attach directly into the activity tree — windowless dialog
 presentation lane). SambaLite shares the symptom family. Follow-up: the dex-decor supersede path (view.rs `decor_roots.insert(owner, top)`) dropped the applied background — re-application added there. STILL transparent in nomad afterward: the remaining suspect is that the dialog decor frame never gets sized/positioned (children render at absolute positions but the decor's own background rect collapses), or the dex decor render path ignores P_BGCOLOR. Canaries (K-9, LibreSudoku) verified regression-free after both changes.
+
+## cont.10549z79 — NavigationView drawer transparency: mechanism identified
+
+pebbledialer's drawer OPENS correctly (swipe verified, items measure at
+proper heights post-z77) but the panel is transparent — the underlying
+content shows through. Evidence from the merged resource table
+(`navbg` example): the design library's `Widget.Design.NavigationView`
+(0x7f1001ac) carries `android:background` (0x010100d4) as a
+TYPE_ATTRIBUTE indirection to `?android:attr/windowBackground`
+(0x01010054). So on device the panel is opaque because the VIEW-INFLATION
+defStyle chain applies the library default style and resolves the
+indirection against the theme — where windowBackground resolves fine in
+ovelo (z78 verified at theme level). The broken segment is therefore
+the defStyle delivery: NavigationView's dex constructor chain passes
+`navigationViewStyle`/defStyleRes into the attribute resolution, and
+either the constructor emulation drops it or the TYPE_ATTRIBUTE
+chase for background specifically dead-ends (same family as the z77
+listPreferredItemHeight lane). NEXT: trace the NavigationView ctor
+emulation and the background attribute delivery path. Affected family:
+every design-library drawer app without explicit android:background
+on the NavigationView.
