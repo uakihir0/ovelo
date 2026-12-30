@@ -33410,6 +33410,7 @@ const P_FRAG_ARGUMENTS: u32 = u32::MAX - 1169;
 pub(crate) const P_FRAG_OP: u32 = u32::MAX - 936;
 pub(crate) const P_FRAG_PARENTV: u32 = u32::MAX - 937;
 pub(crate) const P_FRAG_DIALOG: u32 = u32::MAX - 938;
+pub(crate) const P_FRAG_OAC_FIRED: u32 = u32::MAX - 939;
 /// Preference XML resource id captured by addPreferencesFromResource.
 pub(crate) const P_FRAG_PREF_XML: u32 = u32::MAX - 1034;
 const P_LOADER_MAP: u32 = u32::MAX - 5222;
@@ -33932,6 +33933,37 @@ fn fragment_attach(vm: &mut Vm, fm: u32, frag: u32, container_id: i32, tag: V) {
         }
     }
     frag_list_push(vm, fm, frag);
+    // onActivityCreated fires SYNCHRONOUSLY at commit time, matching the
+    // platform: the framework fragment controller advances a fragment
+    // committed during the activity's onCreate up to ACTIVITY_CREATED
+    // inside executePendingTransactions, because the host activity is
+    // already in the created state. This timing is load-bearing for
+    // androidx.lifecycle.ReportFragment — it dispatches the owner
+    // activity's ON_CREATE from its own onActivityCreated, and
+    // injectIfNeededIn deliberately executePendingTransactions() inline
+    // at the END of ComponentActivity.onCreate so the registry reaches
+    // CREATED before the activity's own post-super code runs.
+    // androidx.savedstate 1.3's consumeRestoredStateForKey hard-requires
+    // exactly that ordering ("only after the corresponding component has
+    // moved to the CREATED state"); with the whole tail deferred the
+    // consume inside the activity's onCreate threw, the dex onCreate
+    // died mid-body, and the entire fragment layer never initialized
+    // (tremotesf/etar/weechat lane, cont.10549z97). ON_START/ON_RESUME
+    // still must NOT fire here — they stay deferred below (the
+    // simplemobiletools ordering hazard), which is safe because
+    // performRestore has already run by the time injectIfNeededIn
+    // commits the fragment.
+    if pseudo_get(vm, frag, P_FRAG_OAC_FIRED).is_none() {
+        let r = vm.call_virtual_rt(frag, "onActivityCreated", &[V::Ref(0)]);
+        if crate::hotflags().fragdbg {
+            eprintln!("[fragdbg] sync-oac h{frag} -> {}", match &r {
+                Ok(_) => "ok".to_string(),
+                Err(crate::E::Throw(h)) => format!("THROW h{h}"),
+                Err(_) => "vmerr".to_string(),
+            });
+        }
+        pseudo_set(vm, frag, P_FRAG_OAC_FIRED, V::I32(1));
+    }
     // Real Android caps fragment lifecycle progression at the host
     // activity's state: a fragment committed during the activity's
     // onCreate must NOT see onStart/onResume inside that onCreate —
@@ -33961,11 +33993,15 @@ pub fn flush_fragment_lifecycle(vm: &mut Vm) {
             continue;
         }
         let dbg = crate::hotflags().fragdbg;
+        let oac_done = pseudo_get(vm, frag, P_FRAG_OAC_FIRED).is_some();
         for (mname, args) in [
             ("onActivityCreated", vec![V::Ref(0)]),
             ("onStart", vec![]),
             ("onResume", vec![]),
         ] {
+            if mname == "onActivityCreated" && oac_done {
+                continue;
+            }
             let r = vm.call_virtual_rt(frag, mname, &args);
             if dbg {
                 match &r {

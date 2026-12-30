@@ -19169,6 +19169,9 @@ pub(crate) fn backfill_manager_nonconfig(vm: &mut Vm, manager: u32) {
         vm.get_object_field_gidx(manager, fg),
         None | Some(V::Ref(0)) | Some(V::I32(0))
     );
+    if crate::hotflags().fragdbg {
+        eprintln!("[fragdbg] backfill mgr h{manager} missing_nc={missing_nc}");
+    }
     if !missing_nc {
         return;
     }
@@ -19186,6 +19189,9 @@ pub(crate) fn backfill_manager_nonconfig(vm: &mut Vm, manager: u32) {
             let cf = vm.canon_field(fg);
             if let Some(m) = crate::jdk::fields_mut(vm, manager) {
                 m.insert(cf, V::Ref(nc));
+                if crate::hotflags().fragdbg {
+                    eprintln!("[fragdbg] backfill mgr h{manager} wrote nonconfig h{nc}");
+                }
             }
         }
     }

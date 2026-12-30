@@ -83522,3 +83522,39 @@ consumeRestoredStateForKey chain — performRestore timing for fragment
 registries is the next suspect (activity-level restore verified
 working: correct key consumption order observed in methdbg).
 
+
+## cont.10549z97 — ReportFragment sync-onActivityCreated + the R8 constructor-merge wall
+
+Modern androidx.activity injects `ReportFragment` at the END of
+ComponentActivity.onCreate and immediately executePendingTransactions —
+on the platform the framework fragment controller advances it to
+ACTIVITY_CREATED synchronously, and ReportFragment.onActivityCreated
+dispatches the activity registry's ON_CREATE mid-onCreate, which is how
+androidx.savedstate 1.3's consumeRestoredStateForKey ("only after …
+CREATED") can possibly pass inside the activity's own onCreate body.
+ovelo deferred the entire fragment lifecycle tail to the frame loop
+(z-era fix for the simplemobiletools ON_START-before-performRestore
+hazard), so ON_CREATE never landed mid-onCreate and the consume always
+threw — the z91 lane's linchpin. Fix: fire onActivityCreated
+synchronously at commit time (deduped via P_FRAG_OAC_FIRED) while
+keeping onStart/onResume deferred — exactly the platform's ordering
+split.
+
+Verification on tremotesf: the dex ReportFragment.onActivityCreated now
+runs (sync-oac -> ok) BEFORE the consume sites — and the consume STILL
+throws, because the deeper layer surfaced: dex LifecycleRegistry event
+dispatch itself is broken. handleLifecycleEvent → moveToState → … →
+postDispatchRunnable dies with `check-cast Ljava/util/HashMap; ->
+…$DispatchRunnable`. methdump of the throwing method's owner class shows
+the signature shape of R8 constructor merging: one `<init>` switching on
+`$r8$classId` over several mutually incompatible field-initialization
+bodies (WeakHashMap triple / MutableScatterMap / Lock), with the same
+three object-field names reused across branches for different types.
+The dispatcher object reaching postDispatchRunnable carries a HashMap in
+the field that should hold its pending runnable — either the merged
+constructor mis-dispatched its branch (constructor-argument passing or
+sparse-switch), or the receiver object itself is the wrong logical
+instance. Either way this is now a dex-execution-core investigation:
+R8 class merging is pervasive in 2024+ androidx apps, so this defect
+class likely gates the entire modern-androidx family (the majority of
+the uncounted pool). Open.

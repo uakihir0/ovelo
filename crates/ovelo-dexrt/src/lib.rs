@@ -12052,6 +12052,32 @@ impl Vm {
         if m != 0 {
             jdk::view::backfill_manager_nonconfig(self, m);
         }
+        // Child managers matter as much as the top one: androidx.navigation
+        // hosts the entire destination graph inside the NavHostFragment's
+        // CHILD manager, and fragments read mNonConfig off THEIR OWN
+        // manager — the top-only repair left every nav-hosted fragment
+        // crashing in getViewModelStore even when the activity manager was
+        // healthy (tremotesf evidence, cont.10549z97). The child attach
+        // chain reads the parent's nonconfig through getChildNonConfig and
+        // dies with it when the ordering broke, so repair every manager
+        // found in the heap — the per-manager missing_nc guard keeps this
+        // a no-op where dex attach completed.
+        for h in self.heap.live_handles() {
+            let cd = jdk::class_of(self, V::Ref(h));
+            if cd.starts_with("Ljava/")
+                || cd.starts_with("Landroid/")
+                || cd.starts_with("Lkotlin")
+                || cd.starts_with('[')
+            {
+                continue;
+            }
+            if h != m
+                && (self.assignable_desc(&cd, "Landroidx/fragment/app/FragmentManagerImpl;")
+                    || cd.contains("FragmentManagerImpl"))
+            {
+                jdk::view::backfill_manager_nonconfig(self, h);
+            }
+        }
     }
 
     /// Fan an options-menu callback out to legacy framework fragments
