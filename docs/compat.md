@@ -2276,3 +2276,6 @@ evidence, not a destination for new findings.
 | IR Remote | 🟡 | 2103 | pkg=us.spotco.ir_remote — My remotes empty state navigates to Add remote page; core function needs IR hardware (environmental) |
 | OneTwo | 🟢 | 2104 | pkg=com.nicue.onetwo — life counter; New Game dialog opens fully rendered with player/life toggles and start buttons |
 | YacGuide | 🟡 | 2105 | pkg=com.yacgroup.yacguide — climbing guide; drawer opens with full menu, sync toast fires; content area sparse |
+| BasicCashFlow | 🟢 | 2106 | pkg=org.eagsoftware.basiccashflow — settings panel navigation verified: currency options, backup save/load, delete transactions all rendered |
+| Docspell Share | 🟡 | 2107 | pkg=org.docspell.docspellshare — Create New Url form navigation verified; server-dependent core |
+| Buddha Quotes | 🟢 | 2108 | pkg=org.bandev.buddhaquotes — menu opens with Quote/Lists/Meditate/Settings/About navigation verified |
