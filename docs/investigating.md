@@ -83623,3 +83623,17 @@ experiment) ossifies the damage. The lane needs the dex
 child-attachController ordering itself fixed; documented here as the
 exact residual. Drain-interleaved backfill (OVELO_DRAIN_BF) showed no
 benefit, consistent with the intra-runnable creation+use window.
+
+### z97 addendum 4 — exhaustive negative results on cheap interventions
+
+Every cheap interleave of the mNonConfig backfill fails identically
+(onStart crash + 34 already-attached + 2 mVMS): pre-callback backfill,
+pre-onCreate backfill, drain-batch-interleaved scan. Conclusion: the
+first-crash window is intra-runnable inside the onCreate-time
+transaction batch (or the crashing receiver object is not the manager
+the scans cover at all) — no external interleave point exists. The lane
+is fully mapped; the residual is the dex child-attachController
+ordering itself and it needs a dedicated core-runtime investigation,
+not compensation hacks. z91 lane parked at this exact point. All
+experimental hooks remain env-gated (OVELO_RESET_ATTACHED,
+OVELO_DRAIN_BF, OVELO_NO_SCANFIRE).

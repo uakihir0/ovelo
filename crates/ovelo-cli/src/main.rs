@@ -1979,7 +1979,13 @@ fn run_activity_cbs(vm: &mut ovelo_dexrt::Vm, this: u32, callbacks: &[String]) {
         // the attach chain inside onStart/onPostResume reads it
         // (cont.10549z97: the already-attached loop is a downstream
         // symptom of the first attach dying on the mNonConfig NPE).
-        if cb == "onStart" || cb == "onResume" || cb == "onPostResume" {
+        if cb == "onCreate" || cb == "onStart" || cb == "onResume" || cb == "onPostResume" {
+            // z97: pre-onCreate too — the first fragment transactions
+            // execute INSIDE onCreate's dex body, and the top manager
+            // exists from the activity constructor. If the first
+            // mNonConfig NPE is what starts the self-sustaining
+            // attach-abort loop, seeding before the body breaks it at
+            // the origin.
             vm.backfill_activity_fragment_manager(this);
             // EXPERIMENT (z97): fragment attach retries die at
             // performAttach's already-attached guard because the FIRST
