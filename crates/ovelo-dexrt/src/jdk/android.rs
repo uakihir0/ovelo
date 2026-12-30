@@ -26734,6 +26734,41 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             // `TintTypedArray` delegates to the wrapped TypedArray and
             // lands here too.
             let found = ta_index(vm, args).and_then(|(h, i)| view::ta_lookup(vm, h, i));
+            // AOSP TypedArray keeps the value TYPE beside the data word;
+            // ovelo flattens both into one i32, so a color-typed terminal
+            // (0xfffafafa family — high bit set, negative as i32) arrives
+            // here indistinguishable from "not a resource id". Resolving
+            // `?android:attr/windowBackground` for the design-library
+            // NavigationView default style ends in exactly such a color —
+            // the `res > 0` gate dropped it to null and the drawer panel
+            // went transparent (pebbledialer drawer lane, cont.10549z83).
+            // AOSP's loadDrawable wraps color terminals in a ColorDrawable,
+            // so reproduce that for any value that is not a resource id.
+            let mut color_terminal = |raw: i32| -> Option<V> {
+                if raw == 0 {
+                    return None;
+                }
+                let u = raw as u32;
+                // Resource ids live in 0x01xx/0x7fxx space; anything outside
+                // cannot be a reference, so it is a flattened color payload.
+                if (0x0101_0000..0x0200_0000).contains(&u) || (0x7f00_0000..0x8000_0000).contains(&u) {
+                    return None;
+                }
+                let cd = host(
+                    vm,
+                    "Landroid/graphics/drawable/ColorDrawable;",
+                    HostState::Empty,
+                );
+                if let V::Ref(cdh) = cd {
+                    pseudo_set(vm, cdh, P_DRAW_COLOR, V::I32(raw));
+                }
+                Some(cd)
+            };
+            if let Some(V::I32(raw)) = found {
+                if let Some(cd) = color_terminal(raw) {
+                    return Ok(Some(Some(cd)));
+                }
+            }
             let d = match found {
                 Some(V::I32(res)) if res > 0 => {
                     let pkg =

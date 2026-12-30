@@ -83178,3 +83178,23 @@ Servers with live scanning-state text updates). REMAINING: tapping
 Add Server does not present the entry dialog — unresolved whether the
 row click reaches dex or the dialog hits the windowless-presentation
 lane (z78/z79 family).
+
+## cont.10549z83 — FIXED: TypedArray.getDrawable color-terminal flattening
+
+The transparent-drawer root cause, end of the z79/z80 chain. The dex
+delivery was never broken: NavigationView's ctor resolves
+`android:background` → `?android:attr/windowBackground` through the
+defStyleRes layer correctly, and the theme chase yields the terminal
+color (0xfffafafa family). The loss was in the LAST inch: ovelo's
+TypedArray flattens (type, data) into one bare i32 — a color terminal
+with alpha FF is negative as i32, so `getDrawable`'s `res > 0`
+resource-id gate rejected it and handed null to setBackground. AOSP's
+Resources.loadDrawable wraps color terminals in a ColorDrawable; the
+fix reproduces that for any flattened value outside the resource-id
+ranges. Verified: pebbledialer's drawer renders opaque with proper
+elevation shadow, item rows at correct heights — device-faithful.
+Regression: K-9/LibreSudoku/NewPipe byte-similar, suite 3762 green
+(+1 pre-existing environment-dependent failure). This is a
+cross-cutting fix for every app whose theme-colored surfaces resolve
+through TypedArray.getDrawable — the design-support drawer family,
+dialog panels, and appcompat tinted containers.
