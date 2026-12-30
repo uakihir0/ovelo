@@ -6817,6 +6817,18 @@ impl Vm {
         // Centralized writers must tolerate either a raw reference or an
         // already-canonical index; canon_field is idempotent and cached.
         let canon_f = self.canon_field(canon_f);
+        if self
+            .trace_field
+            .as_deref()
+            .is_some_and(|t| self.describe_field(canon_f).contains(t))
+        {
+            eprintln!(
+                "[ftrace] hostwrite {} obj={} <- {:?}",
+                self.describe_field(canon_f),
+                h,
+                v,
+            );
+        }
         // Filter streams expose their delegate twice in this host-model:
         // once as the inherited java field guests read/write, and once as
         // P_DATA for the builtin forwarding lanes. Framework field refs

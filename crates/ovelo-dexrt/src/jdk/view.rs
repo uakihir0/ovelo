@@ -136,6 +136,7 @@ const P_FRAG_VIEW_READY: u32 = u32::MAX - 5015;
 /// dex-dormant — only then may the host drive it (deferral gives the
 /// dex state machine priority without any static aliveness test).
 const P_FRAG_SCAN_DEFER: u32 = u32::MAX - 5165;
+const P_FRAG_CHAIN_INTACT: u32 = u32::MAX - 5181;
 /// Overflow popup whose rows were compressed to fit the available height.
 const P_POPUP_COMPACT: u32 = u32::MAX - 5028;
 const P_POPUP_BACKGROUND: u32 = u32::MAX - 5141;
@@ -18512,6 +18513,18 @@ fn field_ref(vm: &Vm, h: u32, g: GIdx) -> u32 {
 /// then drive attachController by the same proto-shape rule the
 /// activity-level lane uses: (host, container, parent-fragment).
 fn attach_child_manager_shape(vm: &mut Vm, frag: u32, manager: u32, host: u32) {
+    // cont.10549z97 addendum 14c: on intact-chain families this drive IS
+    // the double-attach — it calls the real attachController (or writes
+    // mHost shape-miss) at registration time, and the dex chain's own
+    // later attachController then hits androidx's "Already attached"
+    // guard (tremotesf: 9x attachController ISE after the inflation-fire
+    // gate). The drive exists for broken-chain families only.
+    if pseudo_get(vm, frag, P_FRAG_CHAIN_INTACT).map(i32v) == Some(1) {
+        if crate::hotflags().fragdbg {
+            eprintln!("[fragdbg] child-mgr attach suppressed — intact chain owns it frag=h{frag}");
+        }
+        return;
+    }
     let fdbg = crate::hotflags().fragdbg;
     let mdesc = class_of(vm, V::Ref(manager));
     let msup = vm.super_desc(&mdesc).unwrap_or_default();
@@ -18732,7 +18745,19 @@ fn restore_fragment_savedstate(vm: &mut Vm, frag: u32) -> bool {
             fdesc = vm.super_desc(&fdesc).unwrap_or_default();
         }
     }
-    let _ = perform_resolves;
+    // cont.10549z97 addendum 14: with the inflation-time create drive
+    // gated off for resolving chains, the intact chain performs its own
+    // restore in order — the flag write would only make its
+    // performRestore throw already-restored. Write only for the
+    // broken-chain families, where the premature host-fired consume
+    // still needs it.
+    pseudo_set(vm, frag, P_FRAG_CHAIN_INTACT, V::I32(if perform_resolves { 1 } else { 0 }));
+    if perform_resolves {
+        if fdbg {
+            eprintln!("[fragdbg] savedstate: performAttach resolves — intact chain, flag write skipped");
+        }
+        return false;
+    }
     // Locate (controller, registry, consume-name) — controller type T1
     // is a frag field type; T1 owns a field typed T2 where T2 declares
     // consumeRestoredStateForKey's signature.
@@ -19756,20 +19781,39 @@ fn inflate_static_fragment(
     }
 
     if let Some(V::Ref(child_mgr)) = vm.get_object_field(frag, fdesc, "mChildFragmentManager") {
-        if host != 0 {
+        // cont.10549z97 addendum 15b: these writes ARE the already-attached
+        // root cause on intact-chain families — pre-seeding the child
+        // manager's mHost/mParent makes the dex chain's own attachController
+        // hit androidx's "Already attached" guard on its FIRST execution
+        // (tremotesf: hostwrite mHost obj=child_mgr before any dex iput,
+        // chain dies at attach() +00bc every pass, mState never advances).
+        // The platform never seeds these — attachController writes both
+        // itself — so gate the compensation to broken-chain families.
+        let chain_intact = pseudo_get(vm, frag, P_FRAG_CHAIN_INTACT).map(i32v) == Some(1)
+            || vm
+                .heap
+                .class_of(frag)
+                .and_then(|ci| vm.resolve_call_args(ci, "performAttach", &[]).ok())
+                .and_then(|(m, _)| m)
+                .is_some();
+        if !chain_intact {
+            if host != 0 {
+                vm.set_object_field(
+                    child_mgr,
+                    "Landroidx/fragment/app/FragmentManagerImpl;",
+                    "mHost",
+                    V::Ref(host),
+                );
+            }
             vm.set_object_field(
                 child_mgr,
                 "Landroidx/fragment/app/FragmentManagerImpl;",
-                "mHost",
-                V::Ref(host),
+                "mParent",
+                V::Ref(frag),
             );
+        } else if crate::hotflags().fragdbg {
+            eprintln!("[fragdbg] child-mgr mHost/mParent seed suppressed — intact chain frag=h{frag}");
         }
-        vm.set_object_field(
-            child_mgr,
-            "Landroidx/fragment/app/FragmentManagerImpl;",
-            "mParent",
-            V::Ref(frag),
-        );
         let missing_nc = matches!(
             vm.get_object_field(
                 child_mgr,
@@ -19853,7 +19897,22 @@ fn inflate_static_fragment(
         .and_then(|(m, _)| m)
         .is_some();
     let ra = if perform_resolves {
-        vm.call_virtual(frag, "performAttach", &[])
+        // cont.10549z97 addendum 15: NEVER drive performAttach at
+        // inflation time on androidx families — the platform never does,
+        // and performAttach internally runs the child manager's
+        // attachController. When the intact dex chain later executes the
+        // transaction's attach() it calls performAttach unconditionally,
+        // and the second attachController hits androidx's "Already
+        // attached" guard, killing the whole fragment chain before
+        // mState advances (tremotesf: three attachController invokes on
+        // the same child manager, pass 1 from THIS drive). The chain
+        // performs attach in order once the sync-exec below runs the
+        // pending ops; genuinely dormant fragments are backstopped by
+        // the scan-window deferral machinery.
+        if crate::hotflags().fragdbg {
+            eprintln!("[fragdbg] {class_name} frag h{frag} inflation-attach suppressed (chain owns)");
+        }
+        Ok(None)
     } else {
         vm.call_virtual(frag, "onAttach", &[ctx])
     };
@@ -19912,8 +19971,35 @@ fn inflate_static_fragment(
         .and_then(|ci| vm.resolve_call_args(ci, "performCreate", &[V::Ref(0)]).ok())
         .and_then(|(m, _)| m)
         .is_some();
-    let rc = if perform_resolves {
-        vm.call_virtual(frag, "performCreate", &[V::Ref(0)])
+    // cont.10549z97 addendum 14: when performCreate resolves the
+    // fragment belongs to an intact-chain androidx family — the dex
+    // FragmentManager itself drives attach → restore → performCreate in
+    // order once the transaction executes, exactly like the platform
+    // (which NEVER creates fragments during layout inflation). Firing
+    // performCreate here anyway ran the fragment's onCreate BEFORE the
+    // registry attach/restore, so every savedstate consume inside it
+    // crashed (tremotesf's NavHostFragment: the NavController lazy
+    // consume threw before the chain even started). Only families where
+    // the method is renamed away — the genuinely broken-chain R8 apps
+    // this drive exists for — keep the host backstop.
+    let rc = if true {
+        // cont.10549z97 addendum 14b: NEVER fire create at inflation
+        // time — the platform never does, the intact dex chain drives it
+        // in order, and genuinely dormant fragments are already covered
+        // by the scan-window deferral machinery (drive_fragment_lifecycle
+        // after three scans). The premature fire ran onCreate before the
+        // registry attach/restore regardless of family: even the
+        // resolution fallback's sigdrive sprayed every (Bundle)V method
+        // when performCreate failed to resolve on androidx 1.8+.
+        if crate::hotflags().fragdbg {
+            eprintln!("[fragdbg] {class_name} frag h{frag} inflation-create suppressed (scan backstop owns)");
+        }
+        Ok(None)
+    } else if perform_resolves {
+        if crate::hotflags().fragdbg {
+            eprintln!("[fragdbg] {class_name} frag h{frag} performCreate resolves — dex chain owns create");
+        }
+        Ok(None)
     } else {
         // cont.10545j: the bare-name fallback is itself a silent no-op on
         // R8-renamed androidx — onCreate is renamed like everything else.
@@ -19947,6 +20033,26 @@ fn inflate_static_fragment(
     };
     if rc.is_err() {
         let _ = vm.call_virtual(frag, "onCreate", &[V::Ref(0)]);
+    }
+    // cont.10549z97 addendum 14d: real android attaches layout-inflated
+    // fragments SYNCHRONOUSLY inside setContentView — the activity's own
+    // post-inflation onCreate code (tremotesf queries the NavController
+    // by type-casting the fragment) only works because the chain already
+    // completed. ovelo's execution is posted, so every direct query hit
+    // an unattached fragment. Drive the manager's pending ops once at
+    // inflation time; on intact-chain families this is exactly the
+    // platform ordering, and on broken chains it is a harmless no-op
+    // resolution miss.
+    if manager != 0 {
+        let r = vm.call_virtual(manager, "execPendingActions", &[V::I32(1)]);
+        if r.is_err() || matches!(r, Ok(None)) {
+            let r2 = vm.call_virtual(manager, "execPendingActions", &[]);
+            if crate::hotflags().fragdbg {
+                eprintln!("[fragdbg] inflation sync-exec mgr=h{manager} () -> {:?}", r2.as_ref().map(|x| x.is_some()));
+            }
+        } else if crate::hotflags().fragdbg {
+            eprintln!("[fragdbg] inflation sync-exec mgr=h{manager} (Z) -> {:?}", r.as_ref().map(|x| x.is_some()));
+        }
     }
     if crate::hotflags().fragdbg {
         eprintln!("[fragdbg] {class_name} frag h{frag} attach={ra:?} create={rc:?} host{host} mgr{manager}");

@@ -83911,3 +83911,42 @@ modern-androidx fragment apps fail, in dependency order:
    synchronous execution of the dex's own transaction. The experimental
    diff is preserved at docs/z97-experiment.diff (inflation create
    suppression, shape-drive chain-intactness gate, sync-exec drive).
+
+### z97 addendum 15 — the mHost pre-seed root cause and the interactive breakthrough
+
+The double-attach endgame resolved by direct field-write tracing
+(`OVELO_TRACE_FIELD` extended to host writes — dex `iput` tracing alone was
+blind to the entire host compensation layer):
+
+1. **The child manager's `mHost` was pre-seeded by the host inflation
+   path.** `inflate_static_fragment` unconditionally wrote `mHost`/`mParent`
+   onto the child FragmentManager (`hostwrite … obj=<child-mgr>` with no
+   preceding dex `iput` anywhere in the trace). androidx's `attachController`
+   guard `if (mHost != null) throw IllegalStateException("Already attached")`
+   then fired on the dex chain's FIRST legitimate execution — the chain died
+   at `attach()` +00bc before `mState` ever advanced, so every later
+   `moveToExpectedState` re-entered `attach()` (3+ attachController invokes
+   on the same manager) and the fragment chain never completed.
+2. The earlier suspects were all exonerated by evidence: the shape-drive
+   suppression fired correctly, the `performAttach` inflation drive never
+   resolved on androidx 1.8+ (a harmless no-op, not the writer), and no dex
+   `iput` of `mHost` on the child manager exists anywhere in the boot.
+3. **Fix**: the mHost/mParent pre-seed is now gated to broken-chain families
+   (chain-intact pseudo key or performAttach resolution). On intact chains
+   the dex `attachController` writes both fields itself, exactly like the
+   platform.
+4. **Result on tremotesf**: zero chain throws (only benign first-boot
+   FileNotFoundException + coroutine ChildCancelled control flow remain),
+   full render, and — the interaction dead for the entire z91/z97 lane —
+   **the Add-server FAB tap navigates to the fully rendered server-edit
+   form** (Name/Domain/Port/HTTPS/API-path/Proxy/Certificates/Authentication
+   all present). The synchronous inflation-time execPendingActions drive
+   (addendum 14) plus the suppression of every inflation-time host
+   compensation (create/attach/mHost-seed) together reproduce the platform
+   ordering: the intact androidx chain owns the fragment lifecycle end to
+   end.
+5. Regression gates green (k9/LibreSudoku/NewPipe 0 crashes), test suite
+   3762 passed / 1 pre-existing environmental failure.
+6. Remaining lane members partial: etar renders chrome but the month grid
+   content is still absent; weechat renders chrome with empty content —
+   the next layer down (content materialization inside now-healthy chains).
