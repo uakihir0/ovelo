@@ -83558,3 +83558,24 @@ instance. Either way this is now a dex-execution-core investigation:
 R8 class merging is pervasive in 2024+ androidx apps, so this defect
 class likely gates the entire modern-androidx family (the majority of
 the uncounted pool). Open.
+
+### z97 addendum — structural fire picked the wrong method
+
+The host structural ON_CREATE fire was crashing inside the dex not
+because lifecycle dispatch is broken, but because
+find_lifecycle_registry_structural returns the FIRST
+single-enum-param void method in the class-chain scan — on modern
+androidx that is `postDispatchRunnable` of the R8-merged dispatcher
+shell (folded into the registry's own chain by vertical merging), which
+type-confuses fields on the registry receiver. Fix: prefer the public
+API names (handleLifecycleEvent/setCurrentState/…) when they survive,
+shape-heuristic fallback otherwise. After the fix the fire succeeds:
+`structural ON_CREATE fire … via handleLifecycleEvent -> Ok`. The
+consume-inside-onCreate ordering problem remains genuinely open: modern
+ReportFragment.dispatch is a no-op on API 29+ (the ALC path owns those
+events), so the fragment-commit synchronous fire cannot substitute for
+the platform's performCreate interleaving — and the host cannot
+interleave mid-dex-onCreate from outside. Whether the mid-onCreate
+consume throws are actually fatal or caught-and-retried dex-side is the
+next open question; the already-attached re-fire loop is the more
+promising remaining thread.

@@ -20024,6 +20024,15 @@ fn find_lifecycle_registry_structural(
 ) -> Option<(u32, String, Vec<(String, V)>)> {
     let mut todo = vec![(activity, 0u32)];
     let mut seen = std::collections::HashSet::new();
+    // R8 vertical merging can fold unrelated dispatch helpers (their
+    // methods also take the Lifecycle.Event enum) into the registry's
+    // own class chain — the first single-enum-method scan hit on
+    // modern androidx is the internal `postDispatchRunnable` of the
+    // merged dispatcher shell, which crashes on the registry receiver
+    // with field type confusion (cont.10549z97). When the public API
+    // names survive, they must win; the shape heuristic is only a
+    // fallback for fully-obfuscated registries.
+    let mut shape_fallback: Option<(u32, String, Vec<(String, V)>)> = None;
     while let Some((h, depth)) = todo.pop() {
         if h == 0 || depth > 2 || !seen.insert(h) || seen.len() > 128 {
             continue;
@@ -20097,7 +20106,19 @@ fn find_lifecycle_registry_structural(
                                 if let Some(d) = vm.dex_of(g) {
                                     if let Ok(mid) = d.method(crate::gl(g)) {
                                         if let Ok(nm) = d.string_rc(mid.name_idx) {
-                                            return Some((h, nm.to_string(), constants));
+                                            let cand = (h, nm.to_string(), constants);
+                                            if matches!(
+                                                nm.as_ref(),
+                                                "handleLifecycleEvent"
+                                                    | "setCurrentState"
+                                                    | "setState"
+                                                    | "dispatchEvent"
+                                            ) {
+                                                return Some(cand);
+                                            }
+                                            if shape_fallback.is_none() {
+                                                shape_fallback = Some(cand);
+                                            }
                                         }
                                     }
                                 }
@@ -20112,7 +20133,7 @@ fn find_lifecycle_registry_structural(
             todo.push((r, depth + 1));
         }
     }
-    None
+    shape_fallback
 }
 
 /// Lifecycle-first drive hook — see the inline chain notes (cont.10545g).
