@@ -20092,6 +20092,46 @@ fn network_call(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> 
         ("Landroid/net/wifi/WifiInfo;", "getNetworkId") | ("Landroid/net/wifi/WifiInfo;", "getHiddenSSID") => {
             Some(Some(V::I32(0)))
         }
+        ("Landroid/net/wifi/WifiManager;", "getDhcpInfo") => {
+            // AOSP returns the live lease when wifi is connected; ovelo's
+            // host genuinely has one, so mirror the connection-info IP and
+            // plausible lease parameters. Fields are positional in the
+            // HostState::List — `ifield` reads them back for the dex
+            // `iget DhcpInfo.ipAddress` family (daap onResume lane,
+            // cont.10549z82).
+            let ip = std::net::UdpSocket::bind("0.0.0.0:0")
+                .and_then(|s| {
+                    s.connect("8.8.8.8:80")?;
+                    s.local_addr()
+                })
+                .ok()
+                .and_then(|a| match a.ip() {
+                    std::net::IpAddr::V4(v4) => Some(v4.octets()),
+                    _ => None,
+                })
+                .map(|o| {
+                    ((o[3] as u32) << 24)
+                        | ((o[2] as u32) << 16)
+                        | ((o[1] as u32) << 8)
+                        | (o[0] as u32)
+                })
+                .unwrap_or(0) as i32;
+            let gw = (ip & 0xff) | (1 << 8); // x.x.x.1 in the same little-endian packing
+            let info = host(
+                vm,
+                "Landroid/net/DhcpInfo;",
+                HostState::List(vec![
+                    V::I32(ip),
+                    V::I32(gw),
+                    V::I32(0x00ff_ffff),
+                    V::I32(gw),
+                    V::I32(0),
+                    V::I32(gw),
+                    V::I32(3600),
+                ]),
+            );
+            Some(Some(info))
+        }
         ("Landroid/net/wifi/WifiManager;", "isWifiEnabled") => Some(Some(V::I32(1))),
         // Hidden hotspot query — apps reach it only reflectively
         // (`getDeclaredMethod("isWifiApEnabled")`, net.basov.lws cont.9993).

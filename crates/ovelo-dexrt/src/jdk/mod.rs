@@ -6742,6 +6742,27 @@ pub(crate) fn ifield(vm: &Vm, h: u32, owner: &str, name: &str) -> Option<V> {
             _ => Some(V::I64(0)),
         };
     }
+    // android.net.DhcpInfo public fields — positional list minted by
+    // WifiManager.getDhcpInfo; dex reads them with bare iget.
+    if owner == "Landroid/net/DhcpInfo;" {
+        let idx = match name {
+            "ipAddress" => 0usize,
+            "gateway" => 1,
+            "netmask" => 2,
+            "dns1" => 3,
+            "dns2" => 4,
+            "serverAddress" => 5,
+            "leaseDuration" => 6,
+            _ => return None,
+        };
+        return match vm.heap.get(h) {
+            Some(Obj::Host {
+                state: HostState::List(l),
+                ..
+            }) => Some(l.get(idx).copied().unwrap_or(V::I32(0))),
+            _ => Some(V::I32(0)),
+        };
+    }
     match (owner, name) {
         ("Landroid/accounts/Account;", "name") => {
             Some(pseudo_get(vm, h, P_DATA).unwrap_or(V::Ref(0)))

@@ -83164,3 +83164,17 @@ routed through the framework-bean gate with honest defaults. Verified:
 onCreate completes crash-free. REMAINING for openchordbook: window
 opens blank with no webview overlay activity in the log — the app
 never reaches its content creation (separate lane).
+
+## cont.10549z82 — DhcpInfo field surface (daap unblocked)
+
+org.mult.daap's Servers.onResume died on `iget DhcpInfo.ipAddress` —
+`WifiManager.getDhcpInfo` had no implementation, so the null receiver
+NPE'd the whole resume chain. Implemented: getDhcpInfo mints a
+positional-list host object mirroring the host's real IPv4 lease
+(same little-endian packing as getConnectionInfo) and `ifield` serves
+the seven public fields for bare iget reads. Verified: the server-list
+UI renders (Remembered Servers / Add Server / Listening for Local
+Servers with live scanning-state text updates). REMAINING: tapping
+Add Server does not present the entry dialog — unresolved whether the
+row click reaches dex or the dialog hits the windowless-presentation
+lane (z78/z79 family).
