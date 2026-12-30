@@ -83416,3 +83416,16 @@ which object the requireNonNull actually guards (methdump shows only
 the invoke sequence: getIntent→getExtras→requireNonNull→getParcelable
 with class-name keys). Boot cascades into the androidx.fragment lane
 (z91) afterwards, so even solved this is layer one of several.
+
+
+z93-APPENDIX: manifest evidence — `uk.org.ngo.squeezer.HomeLauncherActivity`
+is an activity-alias (no dex class exists) carrying the enabled
+MAIN+LAUNCHER filter; the real `itemlist.HomeActivity` declaration is
+android:enabled=false with a HOME+DEFAULT filter. ovelo's launcher
+resolution follows through to itemlist.HomeActivity — matching the
+device's ultimate target either way, so the paradox is NOT wrong-target
+resolution: the extras question stands regardless of alias handling.
+Open sub-defect for the parser: activity-alias owner names resolve to
+the targetActivity instead of the alias name (visible in mfdump output
+where the alias row reports the target as owner) — matters for any app
+whose logic reasons about component identity.
