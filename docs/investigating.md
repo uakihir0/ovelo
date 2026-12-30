@@ -84096,3 +84096,42 @@ crash. Non-fatal: the week view renders fully and the app is otherwise
 functional. Residual lane recorded, not chased further this round —
 the correct fix is in the dex-class instantiation identity lane, not
 in constructor plumbing.
+
+### z101 — dex MenuBuilder enumeration in legacy action bar (semantic fix, verification pending)
+
+whohasmystuff family investigation: `menu_items`/`menu_items_paired`
+enumerated ONLY the host shadow store (`HostState::Map`), so a genuine
+dex androidx MenuBuilder — minted through the app dex itself — kept its
+items in its own dex `mItems` ArrayList, invisible to the action-bar
+sync. Whole appcompat/legacy options-menu family affected: action bars
+render no action views even when the guest inflates a full menu.
+
+Fix in `sync_legacy_action_bar` (view.rs): when host enumeration is
+empty and the menu object is a dex instance exposing `size`/`getItem`
+virtually, enumerate items through the genuine dex interface and read
+per-item attributes (`isVisible`/`getTitle`/`getShowAsAction`/`getIcon`)
+as LOCALS with pseudo-wins/dex-fallback semantics — never pseudo-cached,
+so app-side mutations stay live.
+
+HONEST STATUS: semantically correct by construction (strictly more
+faithful than ignoring dex items), but end-to-end verification is
+pending — whohasmystuff turned out to define NO onCreateOptionsMenu
+anywhere in its dex (its menu XMLs are never inflated through the
+legacy path; the empty-list defect there is instead seeding-gated: the
+SQLite lentobjects table exists but has 0 rows and FirstStart stays
+true — NOT a rendering or loader defect), and pilfershushjammer's
+overflow popup does not present for reasons that appear orthogonal
+(popup presentation lane, not enumeration). Committed because the lane
+is strictly additive: it only fires when host enumeration was already
+empty, so populated-menu behavior cannot regress. Gates + suite green.
+
+Related negative results recorded this round (pool triage):
+- mafia end-icon tap rabbit hole: h3214 (material end-icon wrapper) IS
+  correctly positioned at x=339 inside the input frame; the composed
+  absolute hit rect of the + button is sound — yet dispatch_touch
+  resolves taps there to the overlapping full-width TextInputEditText
+  instead. The end-icon branch produces no hit at all in collect_hits
+  despite the point lying inside its computed frame — the pruning or
+  children enumeration of the material wrapper chain is suspect.
+  Unresolved; the edit-text overlay swallowing end-icon taps affects
+  every Material secure-text/input accessory button family.

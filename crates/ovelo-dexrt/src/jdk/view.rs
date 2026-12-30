@@ -35929,21 +35929,97 @@ fn sync_legacy_action_bar_width(vm: &mut Vm, activity: u32, bar_width: i32) {
         x: i32,
     }
     let mut entries = Vec::new();
-    for item in menu_items(vm, menu) {
+    // Dex MenuBuilder lane: when the menu object is a real dex instance
+    // (menu_of mints androidx MenuBuilder through the app dex), its items
+    // live in the dex mItems list — the host shadow store stays empty no
+    // matter what onCreateOptionsMenu inflated, and legacy action bars
+    // render no action views at all (whohasmystuff). Enumerate through
+    // the genuine dex interface and lift the item attributes the chrome
+    // pipeline reads into pseudo state. Guarded by has_dex_virtual so a
+    // host-menu receiver never recurses into its own interception.
+    let mut items = menu_items(vm, menu);
+    if items.is_empty() && matches!(vm.heap.get(menu), Some(Obj::Instance { .. })) {
+        if vm.has_dex_virtual(menu, "size", &[]) && vm.has_dex_virtual(menu, "getItem", &["I"]) {
+            let n = vm
+                .call_virtual(menu, "size", &[])
+                .ok()
+                .flatten()
+                .map(i32v)
+                .unwrap_or(0)
+                .min(64);
+            let mut dex_items = Vec::new();
+            for i in 0..n {
+                if let Ok(Some(V::Ref(ih))) = vm.call_virtual(menu, "getItem", &[V::I32(i)]) {
+                    if ih != 0 {
+                        dex_items.push(V::Ref(ih));
+                    }
+                }
+            }
+            items = dex_items;
+        }
+    }
+    for item in items {
         let V::Ref(ih) = item else { continue };
-        if ih == 0 || pseudo_get(vm, ih, P_MENU_VIS) == Some(V::I32(0)) {
+        if ih == 0 {
             continue;
         }
-        let title = pseudo_get(vm, ih, P_TEXT)
-            .and_then(|v| sv(vm, v))
-            .unwrap_or_default();
+        // Dex MenuItemImpl lane: items of a real dex MenuBuilder keep
+        // title / visibility / showAsAction in their own dex fields,
+        // invisible to pseudo readers. Read them through the genuine dex
+        // getters as LOCALS (never cached into pseudo — app mutations
+        // must stay live, and pseudo must not shadow them). Pseudo state
+        // wins when present so host-store items keep their behavior.
+        let dex_item = matches!(vm.heap.get(ih), Some(Obj::Instance { .. }));
+        let vis = if let Some(v) = pseudo_get(vm, ih, P_MENU_VIS) {
+            i32v(v)
+        } else if dex_item {
+            vm.call_virtual(ih, "isVisible", &[])
+                .ok()
+                .flatten()
+                .map(i32v)
+                .unwrap_or(1)
+        } else {
+            1
+        };
+        if vis == 0 {
+            continue;
+        }
+        let title = match pseudo_get(vm, ih, P_TEXT).and_then(|v| sv(vm, v)) {
+            Some(t) if !t.is_empty() => t,
+            _ if dex_item => vm
+                .call_virtual(ih, "getTitle", &[])
+                .ok()
+                .flatten()
+                .and_then(|v| sv(vm, v))
+                .unwrap_or_default(),
+            _ => String::new(),
+        };
         if title.is_empty() {
             continue;
         }
-        let show_as = pseudo_get(vm, ih, P_MENU_SHOW_AS).map(i32v).unwrap_or(0);
+        let show_as = match pseudo_get(vm, ih, P_MENU_SHOW_AS) {
+            Some(v) => i32v(v),
+            None if dex_item => vm
+                .call_virtual(ih, "getShowAsAction", &[])
+                .ok()
+                .flatten()
+                .map(i32v)
+                .unwrap_or(0),
+            None => 0,
+        };
         let icon = pseudo_get(vm, ih, P_IMAGE)
             .filter(|v| !matches!(v, V::Ref(0) | V::I32(0)))
-            .filter(|v| image_pixels(vm, *v).is_some());
+            .filter(|v| image_pixels(vm, *v).is_some())
+            .or_else(|| {
+                if !dex_item {
+                    return None;
+                }
+                vm.call_virtual(ih, "getIcon", &[])
+                    .ok()
+                    .flatten()
+                    .filter(|v| !matches!(v, V::Ref(0) | V::I32(0)))
+                    .filter(|v| image_pixels(vm, *v).is_some())
+            });
         let width = if icon.is_some() {
             48
         } else {
