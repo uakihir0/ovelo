@@ -28754,7 +28754,10 @@ fn graphics_call(
             let lum = 0.2126 * lin((color >> 16) & 0xff)
                 + 0.7152 * lin((color >> 8) & 0xff)
                 + 0.0722 * lin(color & 0xff);
-            Some(Some(V::F64(lum)))
+            // The dex signature is (I)F: AOSP computes in double and
+            // narrows to float on return. Returning F64 here crashed every
+            // consumer float op with `f32v F64` (keeply's onCreate).
+            Some(Some(V::F32(lum as f32)))
         }
         ("Landroid/graphics/Color;", "valueOf") => {
             // Color instances are sRGB value objects. The int overload
