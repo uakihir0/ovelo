@@ -2287,3 +2287,4 @@ evidence, not a destination for new findings.
 | MoneyWallet | 🟢 | 2114 | pkg=com.oriondev.moneywallet — Welcome flow renders fully; FIRST TIME navigates onboarding carousel (reflective mFactorySet reset routing fix) |
 | ASComplete | 🟢 | 2115 | pkg=org.codeberg.patkek.ascomplete — onboarding Welcome→Features→Settings navigation verified, toggle switches render (LocaleList.equals contract fix) |
 | glosso | 🟡 | 2116 | pkg=me.shirobyte42.glosso — onboarding Skip→main navigation verified; correct date/streak/bottom-nav render; "Today" heading wraps badly (text-layout defect)
+| BetterCounter | 🟡 | 2117 | pkg=org.kde.bettercounter — full loop verified: FAB→dialog→typed name→Save persists counter; + tap increments 0→1 with "Just now" timestamp; timestamp label slightly clipped at row edge
