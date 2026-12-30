@@ -20202,6 +20202,42 @@ pub fn drain_pending_static_frags(vm: &mut Vm) {
     }
 }
 
+/// Discover the activity's androidx FragmentManager with the full
+/// fallback chain: direct virtual call (old androidx), instance-field
+/// scan, then heap-wide scan. Modern androidx.fragment (1.8+) ships no
+/// `getSupportFragmentManager` at all — R8 inlines the trivial getter
+/// at every call site and the method is erased from the dex — so any
+/// compensation keyed on the virtual call silently never fires on
+/// current-generation apps (tremotesf mNonConfig lane, cont.10549z96).
+pub(crate) fn discover_fragment_manager(vm: &mut Vm, activity: u32) -> u32 {
+    if let Ok(Some(V::Ref(x))) = vm.call_virtual(activity, "getSupportFragmentManager", &[]) {
+        if x != 0 {
+            return x;
+        }
+    }
+    if let Some(x) = find_named_object(vm, activity, "FragmentManagerImpl") {
+        if x != 0 {
+            return x;
+        }
+    }
+    for h in vm.heap.live_handles() {
+        let cd = class_of(vm, V::Ref(h));
+        if cd.starts_with("Ljava/")
+            || cd.starts_with("Landroid/")
+            || cd.starts_with("Lkotlin")
+            || cd.starts_with('[')
+        {
+            continue;
+        }
+        if vm.assignable_desc(&cd, "Landroidx/fragment/app/FragmentManagerImpl;")
+            || is_fragment_manager_class(vm, &cd)
+        {
+            return h;
+        }
+    }
+    0
+}
+
 pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
     drain_pending_static_frags(vm);
     // EXPERIMENT GATE: the dex androidx FragmentManager machinery is
@@ -20224,45 +20260,7 @@ pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
         return;
     }
     advance_activity_lifecycle(vm, activity);
-    let manager = {
-        let mut m = 0u32;
-        match vm.call_virtual(activity, "getSupportFragmentManager", &[]) {
-            Ok(Some(V::Ref(x))) if x != 0 => m = x,
-            other => {
-                if crate::hotflags().fragdbg {
-                    eprintln!("[fragdbg] dynscan: getSupportFragmentManager -> {other:?}");
-                }
-            }
-        }
-        if m == 0 {
-            m = find_named_object(vm, activity, "FragmentManagerImpl").unwrap_or(0);
-        }
-        if m == 0 {
-            // Obfuscated activities can hide the manager from both the
-            // virtual call and the field scan. The FragmentManager is
-            // effectively a per-activity singleton — scan the heap for
-            // any live FragmentManagerImpl-assignable object, or (fully
-            // R8-renamed androidx — aisleron nl1) any object whose
-            // class signature-matches findFragmentById.
-            for h in vm.heap.live_handles() {
-                let cd = class_of(vm, V::Ref(h));
-                if cd.starts_with("Ljava/")
-                    || cd.starts_with("Landroid/")
-                    || cd.starts_with("Lkotlin")
-                    || cd.starts_with('[')
-                {
-                    continue;
-                }
-                if vm.assignable_desc(&cd, "Landroidx/fragment/app/FragmentManagerImpl;")
-                    || is_fragment_manager_class(vm, &cd)
-                {
-                    m = h;
-                    break;
-                }
-            }
-        }
-        m
-    };
+    let manager = discover_fragment_manager(vm, activity);
     if manager == 0 {
         if crate::hotflags().fragdbg {
             eprintln!("[fragdbg] dynscan: no fragment manager for activity h{activity}");

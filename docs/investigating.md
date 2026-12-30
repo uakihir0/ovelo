@@ -83491,3 +83491,34 @@ dominant sqlite layer in modern androidx apps, and nested database
 classes are common; Gson/Jackson/kotlin-reflect canonical-name
 consumers benefit too.
 
+## cont.10549z96 — modern androidx erased getSupportFragmentManager: compensation-discovery lane
+
+The entire host compensation layer keyed on
+`getSupportFragmentManager` silently never fires on current-generation
+apps: in androidx.fragment 1.8+ the trivial getter is R8-inlined at
+every call site and ERASED from the dex (verified in tremotesf:
+`getSupportFragmentManager`/`FragmentController`/`attachHost` strings
+absent from classes.dex; `attachController`/`mFragments` present).
+`backfill_activity_fragment_manager` therefore never ran, the top
+manager's `mNonConfig` stayed null, and every fragment's
+`getViewModelStore` NPE'd in `performCreateView` — the post-z94
+content blocker across the lane (tremotesf dialog fragments, etar
+calendar grid, weechat buffer list all share this layer).
+
+FIX: extracted the dynamic scan's full discovery chain (virtual call
+→ instance-field scan → heap-wide singleton scan) into
+`discover_fragment_manager` and rewired the backfill through it.
+Verified: tremotesf mViewModelStores NPE count drops (4+ to 2), the
+first-run UI renders completely, compose input dispatch verified
+end-to-end (snackbar region interactions deliver — though the
+snackbar auto-dismiss timing confounds counting-grade evidence).
+Gates clean (k9/libresudoku/newpipe 0 crashes).
+
+REMAINING OPEN LAYERS: the Add-server dialog fragment still does not
+open on FAB tap (no dialog-related throw evidence either — the dialog
+transaction may never start; deeper lane). The "already attached"
+re-fire noise persists for fragments whose first attach aborts in the
+consumeRestoredStateForKey chain — performRestore timing for fragment
+registries is the next suspect (activity-level restore verified
+working: correct key consumption order observed in methdbg).
+

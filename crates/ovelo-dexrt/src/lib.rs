@@ -12038,11 +12038,18 @@ impl Vm {
     /// activity's onCreate so a healthy dex attach wins and only the
     /// broken ordering is repaired.
     pub fn backfill_activity_fragment_manager(&mut self, activity: u32) {
-        let r = self.call_virtual(activity, "getSupportFragmentManager", &[]);
+        // Modern androidx.fragment (1.8+) erases getSupportFragmentManager
+        // from the dex entirely — R8 inlines the trivial getter — so a
+        // virtual-only lookup never fires on current-generation apps and
+        // the mNonConfig backfill silently never happens, cascading into
+        // Fragment.getViewModelStore NPEs in performCreateView for every
+        // fragment (tremotesf/etar/weechat lane, cont.10549z96). Use the
+        // full discovery chain shared with the dynamic scan.
+        let m = jdk::view::discover_fragment_manager(self, activity);
         if dbg_flag("OVELO_FRAGDBG") {
-            eprintln!("[fragdbg] backfill top: getSupportFragmentManager -> {:?}", r.as_ref().map(|x| x.is_some()));
+            eprintln!("[fragdbg] backfill top: manager -> h{m}");
         }
-        if let Ok(Some(V::Ref(m))) = r {
+        if m != 0 {
             jdk::view::backfill_manager_nonconfig(self, m);
         }
     }
