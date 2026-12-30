@@ -23709,7 +23709,7 @@ impl Vm {
                             })
                             .unwrap_or(true);
                         if hit {
-                            eprintln!("[throw] {method} +{pc:04x} -> {d}");
+                            eprintln!("[throw] h{r} {method} +{pc:04x} -> {d}");
                         }
                         match self.find_handler(fr, pc, r) {
                             Some(addr) => {
