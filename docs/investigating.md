@@ -83026,3 +83026,25 @@ ordunte (weather, ktor client) fails every network read with
   identity. Cast failures reduced but not eliminated — the remaining
   sites never pass through unbox-impl at all.
 - This lane affects every ktor-client app (large Kotlin family).
+
+
+### z75-addendum — ktor lane mechanism fully mapped
+
+The wrapper-insertion path is now precisely known:
+`StringValuesBuilderImpl` uses `CollectionsKt.caseInsensitiveMap()` — a
+dex `CaseInsensitiveMap` whose `put` wraps keys (`delegate.put(
+caseInsensitive(key), value)` — wrapper keys correctly exist on Android
+too) and whose `getEntries()` returns a kotlin-stdlib
+`DelegatingMutableSet` carrying the two converter lambdas
+(`entries$1`/`entries$2`) that unwrap keys back to plain strings as the
+iteration yields them. The ovelo failure therefore localizes to exactly
+one point: iteration over the DelegatingMutableSet yields RAW wrapper
+keys — the dex conversion layer is bypassed or misexecuted. Prime
+suspect per the collect.rs architecture: host-side collection/iterator
+interposition serving iteration from backing snapshots rather than the
+dex object's own iterator() chain (the entries() result is further
+wrapped by `unmodifiable`, which has host backing machinery). Next step
+when this lane is picked up: trace `iterator()` dispatch on the
+DelegatingMutableSet instance and check whether dex or host serves it.
+The <init> direct invocations observed (`CaseInsensitiveString("latitude")`
+etc.) are the CORRECT wrapper creation inside put — not the defect.
