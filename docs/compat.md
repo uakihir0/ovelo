@@ -2283,3 +2283,4 @@ evidence, not a destination for new findings.
 | CycleStreets | 🟢 | 2110 | pkg=net.cyclestreets — menu opens with Journey/Photomap/Add/Blog/Settings navigation verified, logo renders |
 | Wallabag (InThePoche) | 🟡 | 2111 | pkg=fr.gaulupeau.apps.InThePoche — drawer opens with Articles/Tags/Add/Settings/About; server-dependent core |
 | FeedWatcher | 🟡 | 2112 | pkg=me.murks.feedwatcher — Query Editor navigation verified with input area rendering |
+| FTP Server (swiftp) | 🟢 | 2113 | pkg=be.ppareit.swiftp_free — full settings render with real storage listing; Manage users navigates to complete user management screen (LruCache.create upcall fix) |
