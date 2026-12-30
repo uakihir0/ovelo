@@ -83151,3 +83151,16 @@ is not composited, the TYPE_ATTRIBUTE chase dead-ends, or getDrawable
 returns null for the color-typed resolution result. NEXT: trace
 obtainStyledArguments compositing for the defStyleRes layer +
 TYPE_ATTRIBUTE value handling in the TypedArray attribute feed.
+
+## cont.10549z81 — androidx.webkit ServiceWorkerWebSettings surface
+
+openchordbook's MainActivity.onCreate died in
+`ServiceWorkerControllerImpl.<init>` because
+`ServiceWorkerController.getServiceWorkerWebSettings()` fell through to
+the void stub — a type mismatch for its reference return, killing the
+chain (DEX_UNSUPPORTED). Fixed: the controller now returns a real
+`ServiceWorkerWebSettings` placeholder bean, and the bean class is
+routed through the framework-bean gate with honest defaults. Verified:
+onCreate completes crash-free. REMAINING for openchordbook: window
+opens blank with no webview overlay activity in the log — the app
+never reaches its content creation (separate lane).

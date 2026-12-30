@@ -6145,6 +6145,7 @@ pub(crate) fn call(
         || class == "Landroid/os/FileObserver;"
         || class == "Landroid/security/NetworkSecurityPolicy;"
         || class == "Landroid/webkit/ServiceWorkerController;"
+        || class == "Landroid/webkit/ServiceWorkerWebSettings;"
         || class == "Landroid/view/accessibility/CaptioningManager;"
         || class == "Landroid/widget/ZoomButtonsController;"
         || class == "Landroid/util/Range;"
@@ -14183,6 +14184,29 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             ))),
             "setServiceWorkerClient" => Some(None),
             "getServiceWorkerClient" => Some(Some(V::Ref(0))),
+            // androidx.webkit's ServiceWorkerControllerImpl constructor
+            // queries this unconditionally — a void fallback mismatches
+            // the reference return type and kills the calling activity's
+            // onCreate chain (openchordbook, cont.10549z81). The settings
+            // object is a pure bean inside a real web engine, so an empty
+            // placeholder honors the contract here.
+            "getServiceWorkerWebSettings" => Some(Some(host(
+                vm,
+                "Landroid/webkit/ServiceWorkerWebSettings;",
+                HostState::Empty,
+            ))),
+            _ => Some(None),
+        });
+    }
+    if class == "Landroid/webkit/ServiceWorkerWebSettings;" {
+        // Bean surface inside a real web engine — setters are
+        // fire-and-forget policy hints; getters answer the honest
+        // defaults of a fresh settings object.
+        return Ok(match name {
+            "getCacheMode" => Some(Some(V::I32(-1))),
+            "getAllowFileAccess" | "getAllowContentAccess" | "getBlockNetworkLoads" => {
+                Some(Some(V::I32(0)))
+            }
             _ => Some(None),
         });
     }
