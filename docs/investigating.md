@@ -83306,3 +83306,26 @@ when the app installed first, so moneywallet's wrapper must land
 before the delegate install on real devices — ovelo drives the
 delegate install too early (or hands out a shared inflater object the
 device would clone). Open lane: inflater clone-per-context fidelity.
+
+## cont.10549z88 — LruCache.create template-method upcall missing
+
+swiftp_free died in onCreate with `null receiver calling
+Boolean.booleanValue()` inside CAT's `CatUtil.isClassNameIgnored`. The
+dex bytecode is a bare `LruCache.get` → check-cast Boolean → unbox with
+NO null check — safe on Android only because the cache is an anonymous
+LruCache subclass overriding `create(key)`, which AOSP's `get` invokes
+on every miss. ovelo's host LruCache was a bare map_get: misses returned
+null forever, the unbox NPEd, and because the crash happened inside the
+CAT logging call itself, every subsequent lifecycle callback cascaded
+into secondary failures (FragmentManagerViewModel null receivers,
+SavedStateRegistry ordering noise — all downstream, none root).
+
+Fix: on miss, dispatch `create` through call_virtual_rt for dex-backed
+receivers and cache the created value — the exact AOSP contract.
+Non-overriding subclasses resolve to silent-null (correct: AOSP's
+default create returns null); host-backed receivers skip the upcall.
+swiftp now boots with full CAT logging (`[D/MainActivity] created`),
+renders the complete settings screen including the real storage-access
+listing, and Manage users navigates to a fully-rendered user management
+screen. Counted #2113. Cross-cutting: every LruCache-subclassing app
+(fossify thumbnail caches, CAT-logging apps) benefits.
