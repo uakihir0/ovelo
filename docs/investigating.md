@@ -82938,3 +82938,49 @@ Static triage indexed all 422 unprobed confirmed targets by size + compose/fragm
 ## cont.10549z72 — root-caused the blank-small-app lane opener: Color.luminance returned F64 for a dex F return type
 
 keeply boot log: `callback onCreate crashed: DEX_UNSUPPORTED f32v F64(0.9687896567960748)`. TRACE_THROW pinpointed the real frame: `MainActivity.g(II)V +0015` — `invoke-static Color.luminance(I)F` then `cmpl-float`. The host implementation of android.graphics.Color.luminance computed the WCAG luminance in f64 and returned `V::F64` — but the dex signature is `(I)F`, so the consumer's f32v() rejected it and the whole onCreate died, leaving a blank window. Fixed to narrow on return exactly as AOSP does (double math, float result). This is the type-width confusion family (move-result width sibling): any host method returning a wider/narrower value than its dex signature is a fatal boot defect for consumer apps, and luminance-in-onCreate is a common modern-app pattern (theme contrast decisions) — plausibly a whole blank-app family. Audit of sibling `Some(Some(V::F64` interception returns found the rest legitimate (getDouble/nextDouble/Location.convert etc). Verification harness upgrades this window: vmulti.sh (titlebar-activate + single clicks + per-click captures), triage index of all 422 unprobed by size+library flags.
+
+## cont.10549z73 — SAX XMLReader systemId resolution + setBackgroundColor ColorDrawable contract (sudoq family)
+
+sudoq booted crash-clean-looking but rendered a pure white window. The
+view tree was empty below ContentFrameLayout and onCreate died with an
+NPE chain rooted in the profile-store loader. Disassembly
+(`La1/d;.p(File)`) showed the true mechanism: the app parses its XML
+profile store with SAX, handing `XMLReaderFactory.createXMLReader()` an
+`InputSource` constructed with nothing but a file-path systemId. Two
+independent holes combined:
+
+1. `XMLReaderFactory.createXMLReader` was entirely stubbed — the SAX1
+   bootstrap path legacy apps use (SAXParserFactory is the SAX2 path).
+2. The InputSource implementation only understood the character-stream
+   constructor; the systemId string was stored in the stream slot and
+   the parse silently no-oped (read_reader_text on a String yields
+   nothing). SAX resolution order is characterStream → byteStream →
+   systemId-as-URI; the last leg now opens through the sandbox path
+   mapping.
+
+With the parse working the whole boot cascade cleared: zero crashes,
+full main menu (toolbar/title/four buttons), NEW SUDOKU → preferences
+screen (spinners/buttons), START → live game board with ticking timer
+and pencil marks. 71 of the 422 unprobed store apps reference SAX —
+this is a family fix, not a one-app fix.
+
+A second crash then surfaced in the game-screen constructor:
+`null receiver calling Drawable.setAlpha` — the guest did
+`setBackgroundColor(BLACK); getBackground().setAlpha(16)`. AOSP
+View.setBackgroundColor literally installs a ColorDrawable as the
+background, so getBackground() returns it; ovelo kept only the
+render-path color in both the dexrt arm AND the framework registered
+override (the override shadows the dexrt arm for the common view
+classes — the AGENTS.md CLI-override trap again; the dexrt arm alone
+was not sufficient). Both paths now materialize the ColorDrawable.
+Constructor completed, board gained full pencil-mark rendering.
+
+Verification harness note: host CGEvent clicks on this app's buttons
+do nothing (hit-frame divergence lane) but tapview input navigation
+works end-to-end — the earlier "blank after click" host capture was a
+harness artifact, not app behavior.
+
+Remaining sudoq lanes (not blocking the family): custom FullScrollLayout
+board cells measure to 40x40 compressed (board area 411x214 of the
+891-tall window; bottom half empty dark) — custom-view measurement lane;
+the number input pad does not appear in the view tree at all.
