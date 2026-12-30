@@ -83262,3 +83262,24 @@ alarms (8:30 Mon-Fri / 9:00 Sat-Sun) with toggles and per-item overflow
 menus. Toggle tap flips state with full row restyle. The remaining
 onCreateOptionsMenu ShareActionProvider cast NPE (menu actionProvider
 materialization lane) is tolerated non-fatally.
+
+## cont.10549z86 — the activity-transition rendering lane decomposes into content-missing instances
+
+Static trace of the composite path (guest.rs refresh_dex_tree): the
+render root resolves through `legacy_actionbar_decor(activity)` then
+`activity_content(activity)` — both scoped strictly to the FOREGROUND
+activity handle, and overlay compositing filters popup roots by owning
+activity (popup_view_roots_for). There is no path by which a covered
+activity's tree composites once the foreground activity has content.
+The smartfind symptom (post-transition window still paints the
+onboarding) is therefore not a compositor defect: when the new
+activity never registers content (onCreate crash chain or
+setContentView never completing), refresh_dex_tree hits the
+no-content early return and the host window simply keeps the LAST
+composited frame — the covered activity's final picture. Every
+"transition renders the old activity" case is an instance of the
+content-missing lane for the SECOND activity and must be debugged as
+such (why did that activity's content registration fail), not as
+window lifecycle. Live probe corroboration: smartfind's Get Started
+tap currently produces no startActivity at all (actdbg clean) — the
+listener chain itself is the open question there, separate lane.
