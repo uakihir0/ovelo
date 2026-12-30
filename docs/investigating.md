@@ -83909,5 +83909,5 @@ modern-androidx fragment apps fail, in dependency order:
    (the performAttach-resolution scan, pseudo-cached at registration) on
    ALL fragment compensations + either single-registration or
    synchronous execution of the dex's own transaction. The experimental
-   diff is preserved at /tmp/z97_experiment.diff (inflation create
+   diff is preserved at docs/z97-experiment.diff (inflation create
    suppression, shape-drive chain-intactness gate, sync-exec drive).
