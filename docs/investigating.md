@@ -83114,4 +83114,4 @@ dialog now presents an opaque panel. REMAINING: hubzilla/nomad's
 dialog is still transparent — its content does not route through
 `decor_of` with the dialog as owner (the dialog views appear to
 attach directly into the activity tree — windowless dialog
-presentation lane). SambaLite shares the symptom family.
+presentation lane). SambaLite shares the symptom family. Follow-up: the dex-decor supersede path (view.rs `decor_roots.insert(owner, top)`) dropped the applied background — re-application added there. STILL transparent in nomad afterward: the remaining suspect is that the dialog decor frame never gets sized/positioned (children render at absolute positions but the decor's own background rect collapses), or the dex decor render path ignores P_BGCOLOR. Canaries (K-9, LibreSudoku) verified regression-free after both changes.

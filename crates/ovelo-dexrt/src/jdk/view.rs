@@ -33345,6 +33345,11 @@ pub(crate) fn attach_at(
                 }
             }
             vm.decor_roots.insert(owner, top);
+            // The dex-built decor supersedes the synthetic one — the
+            // windowBackground applied there is lost with it, so the
+            // theme backing must be re-established on the new top or
+            // dialog windows render transparent (nomad lane, z78).
+            apply_window_background(vm, owner, top);
         }
     }
 }
