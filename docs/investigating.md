@@ -83283,3 +83283,26 @@ such (why did that activity's content registration fail), not as
 window lifecycle. Live probe corroboration: smartfind's Get Started
 tap currently produces no startActivity at all (actdbg clean) — the
 listener chain itself is the open question there, separate lane.
+
+## cont.10549z87 — LayoutInflater factory one-shot guard collided with P_DISPLAY_REF
+
+The one-shot setFactory/setFactory2 guard tracked installation with a
+bare pseudo key `u32::MAX - 983` — the exact same key as P_DISPLAY_REF,
+the inflater's own display back-pointer (lazily populated by the
+getDisplay path). Any inflater whose display had been resolved before
+the first setFactory2 call read as "factory already set" and threw the
+spurious IllegalStateException. Key-collision class bug: the
+pseudo-key space is shared per-object and bare literals had drifted
+onto the same slot. Fix: dedicated P_FACTORY_SET at u32::MAX - 7100
+(well clear of every allocated lane); the existing
+pseudo_key_offsets_are_globally_unique test validates uniqueness.
+LIVE NEGATIVE on moneywallet: the key fix does NOT cure its
+double-install crash — factdbg shows AppCompatDelegateImpl installs
+its factory on inflater h1290 first (already=false), then
+ThemedActivity.applyLayoutInflaterWrapper re-installs on the SAME
+object (already=true) and throws. On-device ordering must differ:
+AppCompat's installViewFactory null-checks getFactory() and skips
+when the app installed first, so moneywallet's wrapper must land
+before the delegate install on real devices — ovelo drives the
+delegate install too early (or hands out a shared inflater object the
+device would clone). Open lane: inflater clone-per-context fidelity.
