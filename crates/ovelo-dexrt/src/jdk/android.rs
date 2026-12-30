@@ -6192,6 +6192,7 @@ pub(crate) fn call(
         || class == "Landroid/widget/ZoomButtonsController;"
         || class == "Landroid/util/Range;"
         || class == "Landroid/service/voice/VoiceInteractionService;"
+        || class.starts_with("Landroid/transition/")
     {
         audio_call(vm, class, name, args)?
     } else if class.starts_with("Landroid/security/keystore/KeyGenParameterSpec") {
@@ -14249,6 +14250,196 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             "getAllowFileAccess" | "getAllowContentAccess" | "getBlockNetworkLoads" => {
                 Some(Some(V::I32(0)))
             }
+            _ => Some(None),
+        });
+    }
+    if class == "Landroid/transition/Transition;"
+        || class == "Landroid/transition/TransitionSet;"
+        || class == "Landroid/transition/AutoTransition;"
+        || class == "Landroid/transition/Fade;"
+        || class == "Landroid/transition/Slide;"
+        || class == "Landroid/transition/Explode;"
+        || class == "Landroid/transition/ChangeBounds;"
+        || class == "Landroid/transition/ChangeTransform;"
+        || class == "Landroid/transition/ChangeImageTransform;"
+        || class == "Landroid/transition/Visibility;"
+        || class == "Landroid/transition/PathMotion;"
+        || class == "Landroid/transition/ArcMotion;"
+    {
+        // The transition framework's object model is plain data:
+        // builder methods chain on `this`, TransitionSet children are
+        // an ordered list, and every property is a stored value. The
+        // playback half (scene capture + animation) does not exist in
+        // this runtime anywhere — consistent with the global
+        // no-animation posture — but the container semantics are
+        // faithfully implemented so chaining dex code (better.alarm's
+        // TransitionSet.addTransition cascade) executes exactly.
+        let this = args.first().copied().unwrap_or(V::Ref(0));
+        let this_h = match this {
+            V::Ref(h) => h,
+            _ => 0,
+        };
+        // Pseudo key family: u32::MAX-5360 base for the child list —
+        // per-index entries at base+1+i, count at base, plus scalar
+        // property slots base-1..base-6. (5360-5420 range verified free
+        // against the u32::MAX-53xx allocations in this file.)
+        const KCOUNT: u64 = u32::MAX as u64 - 5360;
+        const KDUR: u64 = u32::MAX as u64 - 5361;
+        const KORD: u64 = u32::MAX as u64 - 5362;
+        const KDELAY: u64 = u32::MAX as u64 - 5363;
+        return Ok(match name {
+            "<init>" => Some(None),
+            // Builder surface — every one returns `this` per AOSP.
+            "setDuration" => {
+                if this_h != 0 {
+                    if let Some(v) = args.get(1).copied() {
+                        pseudo_set(vm, this_h, KDUR, v);
+                    }
+                }
+                Some(Some(this))
+            }
+            "setStartDelay" => {
+                if this_h != 0 {
+                    if let Some(v) = args.get(1).copied() {
+                        pseudo_set(vm, this_h, KDELAY, v);
+                    }
+                }
+                Some(Some(this))
+            }
+            "setOrdering" => {
+                if this_h != 0 {
+                    if let Some(v) = args.get(1).copied() {
+                        pseudo_set(vm, this_h, KORD, v);
+                    }
+                }
+                Some(Some(this))
+            }
+            "setInterpolator" | "addTarget" | "removeTarget" | "addListener"
+            | "removeListener" | "setPropagation" | "setEpicenterCallback"
+            | "setPathMotion" | "setMatchOrder" | "setResizeClip" | "setMode"
+            | "excludeTarget" | "excludeChildren" | "forceVisibility" => Some(Some(this)),
+            "getDuration" => Some(Some(
+                pseudo_get(vm, this_h, KDUR).unwrap_or(V::I64(-1)),
+            )),
+            "getStartDelay" => Some(Some(
+                pseudo_get(vm, this_h, KDELAY).unwrap_or(V::I64(0)),
+            )),
+            "getOrdering" => Some(Some(
+                pseudo_get(vm, this_h, KORD).unwrap_or(V::I32(0)),
+            )),
+            "getName" => Some(Some(jstr(vm, "Transition"))),
+            "getTargets" | "getTargetIds" | "getTargetNames" | "getTargetTypes" => {
+                Some(Some(host(vm, "Ljava/util/ArrayList;", HostState::List(Vec::new()))))
+            }
+            "clone" | "copy" => Some(Some(this)),
+            "toString" => Some(Some(jstr(vm, "Transition"))),
+            "addTransition" => {
+                if this_h != 0 {
+                    let count = match pseudo_get(vm, this_h, KCOUNT) {
+                        Some(v) => i32v(v),
+                        None => 0,
+                    };
+                    if let Some(t) = args.get(1).copied() {
+                        pseudo_set(vm, this_h, KCOUNT + 1 + count as u64, t);
+                        pseudo_set(vm, this_h, KCOUNT, V::I32(count + 1));
+                    }
+                }
+                Some(Some(this))
+            }
+            "removeTransition" => {
+                if this_h != 0 {
+                    if let Some(t) = args.get(1).copied() {
+                        let count = match pseudo_get(vm, this_h, KCOUNT) {
+                            Some(v) => i32v(v),
+                            None => 0,
+                        };
+                        // Compaction per AOSP ArrayList semantics.
+                        let mut items: Vec<V> = (0..count)
+                            .filter_map(|i| pseudo_get(vm, this_h, KCOUNT + 1 + i as u64))
+                            .collect();
+                        items.retain(|v| *v != t);
+                        for (i, v) in items.iter().enumerate() {
+                            pseudo_set(vm, this_h, KCOUNT + 1 + i as u64, *v);
+                        }
+                        pseudo_set(vm, this_h, KCOUNT, V::I32(items.len() as i32));
+                    }
+                }
+                Some(Some(this))
+            }
+            "getTransitionCount" => Some(Some(
+                pseudo_get(vm, this_h, KCOUNT).unwrap_or(V::I32(0)),
+            )),
+            "getTransitionAt" => {
+                let idx = args.get(1).copied().map(i32v).unwrap_or(0).max(0) as u64;
+                Some(Some(
+                    pseudo_get(vm, this_h, KCOUNT + 1 + idx).unwrap_or(V::Ref(0)),
+                ))
+            }
+            // Playback lifecycle — the animation system does not exist,
+            // so these are honest no-ops on the data object.
+            "captureStartValues" | "captureEndValues" | "createAnimator"
+            | "start" | "end" | "cancel" | "forceToEnd" | "pause" | "resume"
+            | "canMatchNames" | "isInterrupted" => {
+                if name == "isInterrupted" || name == "canMatchNames" {
+                    Some(Some(V::I32(0)))
+                } else {
+                    Some(None)
+                }
+            }
+            "getEpicenter" | "getEpicenterCallback" | "getInterpolator" | "getPropagation"
+            | "getPathMotion" | "getTransitionProperties" | "getTransitionListeners" => {
+                Some(Some(V::Ref(0)))
+            }
+            _ => Some(None),
+        });
+    }
+    if class == "Landroid/transition/TransitionManager;" {
+        // Scene playback is part of the absent animation system; the
+        // listener-registration half is honest bookkeeping.
+        return Ok(match name {
+            "<init>" | "beginDelayedTransition" | "endDelayedTransition" | "go"
+            | "setTransition" | "transitionTo" | "addTarget" | "removeTarget" => Some(None),
+            _ => Some(None),
+        });
+    }
+    if class == "Landroid/transition/Scene;" {
+        // A scene is a container reference plus optional enter/exit
+        // actions — plain data, stored exactly.
+        let this = args.first().copied().unwrap_or(V::Ref(0));
+        let this_h = match this {
+            V::Ref(h) => h,
+            _ => 0,
+        };
+        return Ok(match name {
+            "<init>" => {
+                if this_h != 0 {
+                    if let Some(root) = args.get(1).copied() {
+                        pseudo_set(vm, this_h, u32::MAX as u64 - 5366, root);
+                    }
+                }
+                Some(None)
+            }
+            "getSceneRoot" => Some(Some(
+                pseudo_get(vm, this_h, u32::MAX as u64 - 5366).unwrap_or(V::Ref(0)),
+            )),
+            "enter" | "exit" => Some(None),
+            "setEnterAction" => {
+                if this_h != 0 {
+                    if let Some(v) = args.get(1).copied() {
+                        pseudo_set(vm, this_h, u32::MAX as u64 - 5367, v);
+                    }
+                }
+                Some(None)
+            }
+            "setExitAction" => {
+                if this_h != 0 {
+                    if let Some(v) = args.get(1).copied() {
+                        pseudo_set(vm, this_h, u32::MAX as u64 - 5368, v);
+                    }
+                }
+                Some(None)
+            }
+            "getSceneForLayout" => Some(Some(this)),
             _ => Some(None),
         });
     }

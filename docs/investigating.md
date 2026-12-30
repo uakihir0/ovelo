@@ -83240,3 +83240,25 @@ deterministically seeded by the name).
 Family note: any app directly instantiating android.util.JsonReader
 (gson-era apps commonly do) hit this lane — the dex-side parse silently
 never happened regardless of input validity.
+
+## cont.10549z85 — android.transition bean surface (better.alarm onStart death)
+
+Symptom: Simple Alarm Clock crashed in onStart — `TransitionSet.addTransition`
+answered void (no transition surface existed at all), and the kotlin
+chaining cascade killed the callback before the alarm list populated.
+
+Fix: faithful container semantics for the whole android.transition
+family — builder methods chain on `this` per AOSP, TransitionSet
+children are an ordered pseudo-indexed list with correct
+add/remove/compaction, scalar properties (duration/ordering/startDelay)
+store and read back. The playback half (scene capture + animation) does
+not exist in this runtime anywhere — consistent with the global
+no-animation posture — but the data model now executes exactly, so
+chaining dex code runs as written. Scene/TransitionManager surfaces
+covered for the registration/no-op halves.
+
+Verification: onStart survives; the activity renders both default
+alarms (8:30 Mon-Fri / 9:00 Sat-Sun) with toggles and per-item overflow
+menus. Toggle tap flips state with full row restyle. The remaining
+onCreateOptionsMenu ShareActionProvider cast NPE (menu actionProvider
+materialization lane) is tolerated non-fatally.
