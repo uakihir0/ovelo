@@ -83136,3 +83136,18 @@ listPreferredItemHeight lane). NEXT: trace the NavigationView ctor
 emulation and the background attribute delivery path. Affected family:
 every design-library drawer app without explicit android:background
 on the NavigationView.
+
+## cont.10549z80 — drawer lane: dex delivery path bytecode-confirmed
+
+methdump of pebbledialer's `android/support/design/widget/NavigationView.<init>`
+(the 3-arg ctor, proto 2713) confirms the exact AOSP delivery chain:
+`TintTypedArray.obtainStyledAttributes(ctx, attrs, R.styleable.NavigationView, 0, R.style.Widget_Design_NavigationView)`
+then `getDrawable(R$styleable.NavigationView_android_background)` then
+`ViewCompat.setBackground(this, drawable)`. No exceptions throw in the
+ctor under TRACE_THROW. So the break is inside the TypedArray
+machinery: either the defStyleRes layer (Widget_Design_NavigationView,
+whose background entry is TYPE_ATTRIBUTE → ?android:attr/windowBackground)
+is not composited, the TYPE_ATTRIBUTE chase dead-ends, or getDrawable
+returns null for the color-typed resolution result. NEXT: trace
+obtainStyledArguments compositing for the defStyleRes layer +
+TYPE_ATTRIBUTE value handling in the TypedArray attribute feed.
