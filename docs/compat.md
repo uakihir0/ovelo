@@ -2265,3 +2265,5 @@ evidence, not a destination for new findings.
 | jtx Board | 🟢 | 2092 | Journal view renders with real content — tab bar (Journals/Notes/Tasks), first-entry sample note with formatted text, bottom action bar. Caveats: content area blanked after heavy probing; verification limited to initial render plus minor responses. Evidence: docs/app-screenshots/app-jtx.png pkg=at.techbee.jtx |
 | Bible Verse App | 🟢 | 2093 | Bottom-navigation interaction verified — tapping Credits opens the credits page (Youversion attribution, special thanks) with correct tab highlighting; verse list render pending network. Evidence: docs/app-screenshots/app-bibleverse.png pkg=ch.joshuah.bibleverseapp |
 | Daily Dozen | 🟢 | 2094 | pkg=org.nutritionfacts.dailydozen — food checklist; item tap navigates to Herbs and Spices detail page with photo |
+| Ameixa | 🟢 | 2095 | pkg=org.xphnx.ameixa — icon-pack info app; menu tap navigates to License page |
+| Ameixa Monochrome | 🟢 | 2096 | pkg=org.xphnx.ameixamonochrome — icon-pack info app; menu tap navigates to License page |
