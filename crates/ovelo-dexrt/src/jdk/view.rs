@@ -18732,12 +18732,7 @@ fn restore_fragment_savedstate(vm: &mut Vm, frag: u32) -> bool {
             fdesc = vm.super_desc(&fdesc).unwrap_or_default();
         }
     }
-    if perform_resolves {
-        if fdbg {
-            eprintln!("[fragdbg] savedstate: performAttach resolves — dex self-restores, host drive skipped");
-        }
-        return false;
-    }
+    let _ = perform_resolves;
     // Locate (controller, registry, consume-name) — controller type T1
     // is a frag field type; T1 owns a field typed T2 where T2 declares
     // consumeRestoredStateForKey's signature.

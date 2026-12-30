@@ -24383,7 +24383,8 @@ impl Vm {
                 if crate::hotflags().throwdbg {
                     let cls = self.dbg_class_of(h);
                     let md = self.describe_method(fr.loc.midx);
-                    eprintln!("[throwdbg] athrow {cls} from {md}");
+                    let msg = self.describe_throw(h);
+                    eprintln!("[throwdbg] athrow {cls} from {md} :: {msg}");
                 }
                 // First-throw wins: a catch-all `throw` at the top of a
                 // helper (FragmentManager force-complete & co) would

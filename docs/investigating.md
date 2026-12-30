@@ -83844,3 +83844,35 @@ Remaining open layer: with the flag written, the consume chain survives
 but the chain's own performRestore still hits the lifecycle-state guard
 in some orderings — the premature lifecycle advancement itself (the
 z94-family host drive timing) is the next root to fix.
+
+### z97 addendum 13 — always-write is strictly correct; the already-restored layer
+
+Follow-up measurements after addendum 12:
+
+- The skip gate's premise was wrong: performAttach being resolvable does
+  NOT imply the dex chain restores in time — tremotesf's consume fires
+  inside NavHostFragment.onCreate before the chain completes regardless.
+  With the skip engaged the app regressed to blank with consistent
+  consume-before-restore crashes (3× propagation through onCreate,
+  reproducible across 3 cold boots — not flaky).
+- With the drive always writing the flag: consume propagation drops to
+  ZERO and tremotesf renders fully (toolbar, empty state, FAB). The
+  write is also provably harmless for timely-chain apps: the chain's
+  performRestore self-attaches, passes the lifecycle guard while the
+  owner is still pre-STARTED, and the only remaining guard is the
+  already-restored one — whose throw is the cost, never a corruption.
+- The precise remaining failure is now message-confirmed:
+  `SavedStateRegistry was already restored.` — androidx-1.8's
+  performRestore hard-throws on re-restore (it is NOT the lifecycle
+  state guard hypothesized in addendum 12), so the chain's unconditional
+  onPreAttached restore aborts attach after the host write. The consume
+  guard message ("only after the component has moved to CREATED") is
+  androidx's newer wording for the same isRestored boolean.
+- onPreAttached calls performRestore UNCONDITIONALLY (no isRestored
+  precheck in the dex), so the flag write and the intact chain are
+  fundamentally in tension: the write must land before any premature
+  consume, but the chain's later restore then throws. The correct final
+  fix is ordering — the premature consume exists because host
+  lifecycle compensation can fire fragment onCreate ahead of the
+  chain — or a chain-aware reset of the flag before the chain's own
+  restore point.
