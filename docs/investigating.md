@@ -83429,3 +83429,38 @@ Open sub-defect for the parser: activity-alias owner names resolve to
 the targetActivity instead of the alias name (visible in mfdump output
 where the alias row reports the target as owner) — matters for any app
 whose logic reasons about component identity.
+## cont.10549z94 — fragment lifecycle scan-fire sabotage: performAttach INITIALIZED invariant
+
+ROOT CAUSE of the z91 androidx.fragment attach lane. The host scan
+fire (send_lifecycle_events) for fragment-scoped registries ran with
+driver_stage=i32::MAX — completely ungated — firing ON_CREATE/ON_START/
+ON_RESUME on fragment LifecycleRegistries BEFORE the dex
+FragmentStateManager had even begun attaching the fragment. Timeline
+evidence (tremotesf): scan fired at registry cur_ord=1 (INITIALIZED)
+and pushed it to 4 (RESUMED) before the activity's onCreate had even
+started; when the dex attach chain later ran
+SavedStateRegistryImpl.performAttach — which hard-requires the registry
+still INITIALIZED — the check threw "Restarter must be created only
+during owner's initialization stage" inside every fragment attach,
+killing the whole fragment layer (6+ apps in the z91 lane).
+
+FIX: fragment-scoped scan-fires now read the fragment's mState field
+and skip entirely while it is INITIALIZING (-1) — i.e. until the dex
+machinery has begun attach. The compensation the drive exists for
+(machinery breaking MID-attach) still works because mState advances
+past -1 the moment dex attach starts. Unreadable mState (R8-renamed)
+is treated as not-yet-begun — dex machinery is the common case and
+must not be sabotaged. Gated regression-clean: k9/libresudoku/newpipe
+0 crashes; tremotesf now renders its full first-run Compose UI
+(toolbar, empty state, permission snackbar, FAB).
+
+REMAINING z91 layers (post-fix tremotesf evidence): the first attach
+still aborts downstream — consumeRestoredStateForKey throws "only
+after super.onCreate" (performRestore never ran for the registry —
+the ON_CREATE observer path or its ordering is the next suspect), the
+aborted attach never clears OnPreAttachedListeners so every retry
+re-throws "SavedStateRegistry was already attached" (34x noise), and
+performCreateView dies on a null FragmentManagerViewModel.mViewModelStores
+iget. FragmentDialog interaction still broken — tap on Add server FAB
+produces no dialog.
+

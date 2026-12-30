@@ -21814,10 +21814,29 @@ fn send_lifecycle_events(vm: &mut Vm, registry: u32, frag: u32, driver_gate: i32
     // evidence, cont.10549r). An activity with no driver record yet is
     // pre-onCreate by definition: firing anything is premature.
     let driver_stage = if driver_gate < 0 {
-        // Fragment-scoped registries: the host drive owns their cadence
-        // outright (performStart/performResume retries), no activity
-        // driver ordering applies.
-        i32::MAX
+        // Fragment-scoped registries: never fire while the dex
+        // FragmentStateManager has not begun attaching the fragment
+        // (mState still INITIALIZING/-1). androidx.savedstate's
+        // performAttach hard-requires the registry INITIALIZED when the
+        // dex attach chain runs; a scan tick landing before dex attach
+        // pushes the registry forward and every subsequent performAttach
+        // throws "Restarter must be created only during owner's
+        // initialization stage", killing the fragment (tremotesf,
+        // cont.10549z94). The compensation this drive exists for is the
+        // machinery breaking MID-attach (mState advanced past -1 then
+        // stuck) — fragments whose dex machinery never runs at all lose
+        // the drive, but z91 evidence shows modern androidx machinery
+        // actively executing, so the premature fire is the far costlier
+        // failure mode. Unreadable mState (R8-renamed) is treated as
+        // not-yet-begun: the dex machinery is the common case and must
+        // not be sabotaged.
+        let mstate = vm
+            .get_object_field(frag, "Landroidx/fragment/app/Fragment;", "mState")
+            .map(i32v);
+        match mstate {
+            Some(s) if s >= 0 => i32::MAX,
+            _ => return,
+        }
     } else {
         driver_gate
     };
