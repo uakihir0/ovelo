@@ -84042,3 +84042,36 @@ artifact from the crash state also cleared (icon + title render correctly).
 
 Regression gates k9/LibreSudoku/tremotesf all 0 crashes; dexrt suite 3762
 pass (1 pre-existing env failure).
+
+### z100 — getFontMetricsInt no-arg overload returned int, not object
+
+etar's week view died inside `DayView.<init>` with `refv I32(9)` — an
+integer sitting in a reference slot. pc+args invoke-error annotation
+(decimal offsets in methdump, hex in the trace) pinned the fault to
+`iget Paint$FontMetricsInt.bottom` at +02ab: the receiver register held
+I32(9). Root cause in the host Paint implementation: the no-arg
+`getFontMetricsInt()` overload — which Android declares as returning a
+fresh filled FontMetricsInt object — fell through the metrics-arg
+overload path and returned `I32(-ascent)` (the line height, ~9-12px,
+hence the 9). The dex bytecode then treated that int as an object
+reference. Fixed by mirroring the getFontMetrics no-arg path: allocate
+the FontMetricsInt object, fill all five fields, return the reference.
+Effect on etar: `DayFragment.makeView` completes, both ViewSwitcher
+children attach, and the week grid renders in full — day headers with
+today highlighted, hour gutter, current-time line, FAB — where before
+only calendar chrome showed. Cross-cutting: every app calling no-arg
+getFontMetricsInt (text-metrics-driven layout) hit the same type
+confusion. Diagnostic kept: invoke errors now annotate the faulting pc
+and argument values (`in <method> +<pc> args=[...]`); the args.clone
+cost is one small Vec copy per dex invoke, negligible in a debug
+interpreter and permanently useful. Instruction-level refv failures in
+iget/aput now carry the pc as well.
+
+Residual etar lane: `DayView.initAccessibilityVariables` reads the
+inherited `View.mContext` field, which materializes null — the host
+View constructor records the context only in P_CONTEXT pseudo-state,
+and the constructor interception never fires for this dex-instantiated
+view at all (traced: zero ctor hits). The mContext read-repair added at
+the iget site only helps when P_CONTEXT exists, so this layer needs the
+constructor-interception lane itself fixed; non-fatal (renders after
+the onPostResume callback throws).

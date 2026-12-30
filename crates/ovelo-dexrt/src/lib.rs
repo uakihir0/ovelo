@@ -24649,7 +24649,13 @@ impl Vm {
                 set!(regs[0], v);
             }
             0x4b..=0x51 => {
-                let (h, i, v) = (Self::refv(r(1)?)?, Self::i32v(r(2)?)?, r(0)?);
+                let (h, i, v) = (
+                    Self::refv(r(1)?).map_err(|_| {
+                        E::Vm(errd("dexrt.type", format!("aput-refv +{pc:04x} v={:?}", r(1).unwrap_or(V::I32(-1)))))
+                    })?,
+                    Self::i32v(r(2)?)?,
+                    r(0)?,
+                );
                 // Caller-aware class-write capture: which method stores
                 // Object.class into protobuf's pair-cache arrays — the
                 // cont.489 residual leaf. `aput` itself has no frame
@@ -24669,7 +24675,9 @@ impl Vm {
             }
             // ---- instance fields ----
             0x52..=0x58 => {
-                let h = Self::refv(r(1)?)?;
+                let h = Self::refv(r(1)?).map_err(|_| {
+                    E::Vm(errd("dexrt.type", format!("iget-refv +{pc:04x} v={:?} idx={:?}", r(1).unwrap_or(V::I32(-1)), ins.idx)))
+                })?;
                 if h == 0 {
                     let fdesc = self.describe_field(gi(ins.idx.unwrap_or(0)));
                     if fdesc.contains("mViewModelStores") && crate::dbg_flag("OVELO_THROWDBG") {
@@ -24793,6 +24801,27 @@ impl Vm {
                 let mut stored = stored;
                 if matches!(stored, None | Some(V::Ref(0)) | Some(V::I32(0))) {
                     let fdesc = self.describe_field(gi(ins.idx.unwrap_or(0)));
+                    // android.view.View.mContext — the host constructor
+                    // records context in P_CONTEXT, but the instance slot
+                    // materializes null (allocation zero-seed) so the
+                    // ifield fallback never fires, and dex subclass reads
+                    // of the inherited field NPE (etar DayView.
+                    // initAccessibilityVariables getSystemService). A
+                    // view's mContext is never legitimately null after
+                    // construction — repair from the constructor state
+                    // and store it so later reads hit directly.
+                    if fdesc.ends_with(".mContext") {
+                        if let Some(pv) = crate::jdk::pseudo_get(self, h, crate::jdk::view::P_CONTEXT) {
+                            if matches!(pv, V::Ref(c) if c != 0) {
+                                if let Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) =
+                                    self.heap.get_mut(h)
+                                {
+                                    fields.insert(f, pv);
+                                }
+                                stored = Some(pv);
+                            }
+                        }
+                    }
                     if fdesc.ends_with(".mNonConfig") {
                         let rcd = jdk::class_of(self, V::Ref(h));
                         if rcd.contains("FragmentManagerImpl")
@@ -25203,9 +25232,12 @@ impl Vm {
                         );
                     }
                 }
-                let res = self.invoke(midx, args, kind).map_err(|e| match e {
+                let res = self.invoke(midx, args.clone(), kind).map_err(|e| match e {
                     E::Vm(v) => {
-                        let d = format!("{v} in {}", self.describe_method(fr.loc.midx));
+                        let d = format!(
+                            "{v} in {} +{pc:04x} args={args:?}",
+                            self.describe_method(fr.loc.midx)
+                        );
                         E::Vm(v.with_detail(d))
                     }
                     E::Throw(h) => {

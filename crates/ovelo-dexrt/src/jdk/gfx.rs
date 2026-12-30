@@ -3285,7 +3285,7 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
             };
             let fh = match (fh, name, has_arg) {
                 (Some(fh), _, _) => Some(fh),
-                (None, "getFontMetrics", false) => match host(vm, desc, HostState::Empty) {
+                (None, _, false) => match host(vm, desc, HostState::Empty) {
                     V::Ref(fh) => Some(fh),
                     _ => None,
                 },
@@ -3324,14 +3324,13 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
                 } else {
                     Some(Some(V::I32(-asc as i32)))
                 }
-            } else if name == "getFontMetrics" {
-                // No-arg overload returns a fresh FontMetrics object.
+            } else {
+                // No-arg overloads return a fresh filled metrics object.
                 match fh {
                     Some(fh) => Some(Some(V::Ref(fh))),
-                    None => Some(Some(V::F32(-asc))),
+                    None if name == "getFontMetrics" => Some(Some(V::F32(-asc))),
+                    None => Some(Some(V::I32(-asc as i32))),
                 }
-            } else {
-                Some(Some(V::I32(-asc as i32)))
             }
         }
         "reset" => {

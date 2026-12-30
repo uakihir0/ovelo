@@ -9841,6 +9841,13 @@ pub(crate) fn call(
         "<init>" if this != 0 => {
             let is_view = pseudo_get(vm, this, P_IS_VIEW).is_some()
                 || vm.assignable_desc(&class_of(vm, V::Ref(this)), VIEW);
+            if std::env::var_os("OVELO_CTXDBG").is_some() && class_of(vm, V::Ref(this)).contains("DayView") {
+                eprintln!(
+                    "[ctxdbg] view-init h{this} cls={} is_view={is_view} arg1={:?}",
+                    class_of(vm, V::Ref(this)),
+                    args.get(1).copied()
+                );
+            }
             if is_view {
                 if let Some(V::Ref(c)) = args.get(1).copied() {
                     if c != 0 {

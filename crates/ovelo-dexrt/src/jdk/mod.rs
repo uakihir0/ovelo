@@ -6717,6 +6717,26 @@ pub(crate) fn ifield(vm: &Vm, h: u32, owner: &str, name: &str) -> Option<V> {
     {
         return Some(pseudo_get(vm, h, P_DATA).unwrap_or(V::Ref(0)));
     }
+    // android.view.View.mContext — the host constructor records the
+    // ctor context in P_CONTEXT (view.rs), but dex subclasses read the
+    // inherited protected field directly (`DayView.mContext` in etar's
+    // initAccessibilityVariables → getSystemService NPE). The declaring
+    // class is host-only, so no dex slot ever materializes; answer it
+    // from the constructor state whenever the receiver is a view.
+    if name == "mContext" {
+        if let Some(v) = pseudo_get(vm, h, view::P_CONTEXT) {
+            if !matches!(v, V::I32(0) | V::Ref(0)) {
+                return Some(v);
+            }
+        }
+        if std::env::var_os("OVELO_CTXDBG").is_some() {
+            eprintln!(
+                "[ctxdbg] mContext miss h{h} owner={owner} cls={} pctx={:?}",
+                class_of(vm, V::Ref(h)),
+                pseudo_get(vm, h, view::P_CONTEXT)
+            );
+        }
+    }
     if name == "in"
         && (owner == "Ljava/io/FilterInputStream;"
             || host_supers(owner).contains(&"Ljava/io/FilterInputStream;"))
