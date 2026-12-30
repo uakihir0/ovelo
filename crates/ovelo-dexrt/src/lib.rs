@@ -12114,6 +12114,9 @@ impl Vm {
         }
     }
 
+    /// Repair unset `mNonConfig` on every FragmentManagerImpl in the heap (top
+    /// manager plus nav child managers) so fragment `getViewModelStore` reads
+    /// survive apps whose dex attach ordering skips the ViewModelProvider chain.
     pub fn backfill_activity_fragment_manager(&mut self, activity: u32) {
         // Modern androidx.fragment (1.8+) erases getSupportFragmentManager
         // from the dex entirely — R8 inlines the trivial getter — so a

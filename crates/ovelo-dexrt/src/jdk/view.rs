@@ -20163,6 +20163,9 @@ pub fn fire_activity_lifecycle_event(vm: &mut Vm, activity: u32, event: &str) {
     }
 }
 
+/// Fire the structural ON_CREATE into the activity's lifecycle registry once,
+/// approximating the platform's performCreate-time dispatch so savedstate
+/// consume chains inside onCreate pass their initialization-stage checks.
 pub fn pre_drive_activity_state(vm: &mut Vm, activity: u32) {
     // Lifecycle-first drive (cont.10545g): androidx's performRestore
     // state-checks the registry against CREATED, so the consume chain
@@ -20267,6 +20270,8 @@ pub(crate) fn discover_fragment_manager(vm: &mut Vm, activity: u32) -> u32 {
     0
 }
 
+/// Drive dynamically-added fragments through their lifecycle for the given
+/// activity by scanning fragment managers and attached stores.
 pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
     drain_pending_static_frags(vm);
     // EXPERIMENT GATE: the dex androidx FragmentManager machinery is
