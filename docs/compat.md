@@ -2269,3 +2269,6 @@ evidence, not a destination for new findings.
 | Ameixa Monochrome | 🟢 | 2096 | pkg=org.xphnx.ameixamonochrome — icon-pack info app; menu tap navigates to License page |
 | Read4SpeechExperiments | 🟢 | 2097 | pkg=com.prhlt.aemus.Read4SpeechExperiments — instructions dialog dismisses to sentence display; Sentence counter renders |
 | Roam | 🟡 | 2098 | pkg=com.nic.roam — speedometer; settings panel navigation verified with sliders/toggles, but core function is GPS-dependent (environmental) |
+| Forget Me Not | 🟡 | 2099 | pkg=git.gay.gloocannon.forgetmenot — task list; New task form with Add task button appears on interaction; sparse but coherent render |
+| Evil Spin | 🟡 | 2100 | pkg=evil.spin — decision wheel; SPIN tap produces validation toast (Please add options before spinning); core wheel spin unproven without options |
+| DisplayExtend | 🟡 | 2101 | pkg=io.github.jqssun.displayextend — settings tab navigation verified with full refresh-rate options render; core display-extension function environment-dependent |
