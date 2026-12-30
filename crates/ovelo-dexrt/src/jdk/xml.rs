@@ -16,6 +16,8 @@ const END_TAG: i32 = 3;
 
 const PARSER: &str = "Landroid/content/res/XmlResourceParser;";
 const P_XML_HANDLER: u64 = 0xFFFD_FF42;
+const P_SYSID: u64 = 0xFFFD_FF43;
+const P_BYTESTREAM: u64 = 0xFFFD_FF44;
 
 /// `Resources.getXml(resId)` — a pull parser over the resource's binary
 /// XML; throws `Resources.NotFoundException` for ids that aren't
@@ -2177,8 +2179,36 @@ pub(crate) fn sax_parse(vm: &mut Vm, input_source: u32, handler: u32) -> Rt<()> 
         // than wrapping it in a SAX InputSource.
         _ => input_source,
     };
-    let Some(text) = read_reader_text(vm, reader) else {
-        return Ok(());
+    // SAX resolution order is characterStream, then byteStream, then the
+    // systemId opened as a URI. Legacy apps parse configuration files by
+    // handing the reader nothing but a file path systemId (sudoq's
+    // profile store); without the resolution the parse silently no-ops
+    // and the content handler never builds the document object.
+    let text = match read_reader_text(vm, reader) {
+        Some(t) => t,
+        None => {
+            let mut resolved: Option<String> = None;
+            if let Some(V::Ref(bh)) = pseudo_get(vm, input_source, P_BYTESTREAM) {
+                if bh != 0 {
+                    if let Some(bytes) = read_stream_bytes(vm, bh) {
+                        resolved = String::from_utf8(bytes).ok();
+                    }
+                }
+            }
+            if resolved.is_none() {
+                if let Some(sysid) = pseudo_get(vm, input_source, P_SYSID).and_then(|v| sv(vm, v)) {
+                    let path = sysid.strip_prefix("file://").unwrap_or(&sysid);
+                    let host = crate::jdk::io::fspath(vm, path);
+                    if let Ok(bytes) = std::fs::read(&host) {
+                        resolved = String::from_utf8(bytes).ok();
+                    }
+                }
+            }
+            match resolved {
+                Some(t) => t,
+                None => return Ok(()),
+            }
+        }
     };
     let events = parse_text_xml(&text);
     vm.call_virtual_rt(handler, "startDocument", &[])?;
@@ -3532,13 +3562,33 @@ pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
         return Ok(match name {
             "<init>" => {
                 if let Some(reader) = args.get(1).copied() {
-                    pseudo_set(vm, this, P_DATA, reader);
+                    // The single-argument constructor is overloaded across
+                    // types: a String argument is the SYSTEM ID form
+                    // (SAX resolves the URI itself at parse time) while a
+                    // Reader is the character-stream form. String host
+                    // objects carry StrBuf state.
+                    let is_string = sv(vm, reader).is_some();
+                    if is_string {
+                        pseudo_set(vm, this, P_SYSID, reader);
+                    } else {
+                        pseudo_set(vm, this, P_DATA, reader);
+                    }
                 }
                 Some(None)
             }
             "getCharacterStream" => Some(Some(pseudo_get(vm, this, P_DATA).unwrap_or(V::Ref(0)))),
             "setCharacterStream" => {
                 pseudo_set(vm, this, P_DATA, args.get(1).copied().unwrap_or(V::Ref(0)));
+                Some(None)
+            }
+            "getSystemId" => Some(Some(pseudo_get(vm, this, P_SYSID).unwrap_or(V::Ref(0)))),
+            "setSystemId" => {
+                pseudo_set(vm, this, P_SYSID, args.get(1).copied().unwrap_or(V::Ref(0)));
+                Some(None)
+            }
+            "getByteStream" => Some(Some(pseudo_get(vm, this, P_BYTESTREAM).unwrap_or(V::Ref(0)))),
+            "setByteStream" => {
+                pseudo_set(vm, this, P_BYTESTREAM, args.get(1).copied().unwrap_or(V::Ref(0)));
                 Some(None)
             }
             _ => None,
@@ -3579,6 +3629,63 @@ pub(crate) fn sax_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<O
         | ("Ljavax/xml/parsers/SAXParserFactory;", "setFeature") => Some(None),
         ("Ljavax/xml/parsers/SAXParser;", "getXMLReader") => {
             Some(Some(host(vm, "Lorg/xml/sax/XMLReader;", HostState::Empty)))
+        }
+        ("Lorg/xml/sax/helpers/XMLReaderFactory;", "createXMLReader") => {
+            // SAX1 bootstrap: the factory is the only path legacy apps
+            // have to a reader (sudoq parses its profile store this way).
+            // Mint the same host object shape SAXParser.getXMLReader
+            // returns — the parse/setContentHandler arms drive it.
+            Some(Some(host(vm, "Lorg/xml/sax/XMLReader;", HostState::Empty)))
+        }
+        ("Lorg/xml/sax/XMLReader;", "setErrorHandler")
+        | ("Lorg/xml/sax/XMLReader;", "setEntityResolver")
+        | ("Lorg/xml/sax/XMLReader;", "setDTDHandler")
+        | ("Lorg/xml/sax/XMLReader;", "setLexicalHandler") => {
+            // Stateful per the SAX contract: the handlers/resolvers are
+            // reader-held state the app may read back.
+            if let (Some(V::Ref(this)), Some(v)) = (args.first().copied(), args.get(1).copied()) {
+                let key = match name {
+                    "setErrorHandler" => u32::MAX - 2101,
+                    "setEntityResolver" => u32::MAX - 2102,
+                    "setDTDHandler" => u32::MAX - 2103,
+                    _ => u32::MAX - 2104,
+                };
+                pseudo_set(vm, this, key, v);
+            }
+            Some(None)
+        }
+        ("Lorg/xml/sax/XMLReader;", "getErrorHandler")
+        | ("Lorg/xml/sax/XMLReader;", "getEntityResolver")
+        | ("Lorg/xml/sax/XMLReader;", "getDTDHandler") => {
+            let key = match name {
+                "getErrorHandler" => u32::MAX - 2101,
+                "getEntityResolver" => u32::MAX - 2102,
+                _ => u32::MAX - 2103,
+            };
+            let out = match args.first() {
+                Some(V::Ref(this)) => pseudo_get(vm, *this, key).unwrap_or(V::Ref(0)),
+                _ => V::Ref(0),
+            };
+            Some(Some(out))
+        }
+        ("Lorg/xml/sax/XMLReader;", "setFeature") | ("Lorg/xml/sax/XMLReader;", "setProperty") => {
+            // The parse machinery implements the SAX2 defaults (namespace
+            // processing on, both uri/local and qName reported) which is
+            // what the standard feature set configures; validation-related
+            // features are inert for a non-validating parser.
+            Some(None)
+        }
+        ("Lorg/xml/sax/XMLReader;", "getFeature") => {
+            // SAX2 default for every feature the machinery implements is
+            // on; boolean-valued feature queries answer the SAX2 defaults.
+            Some(Some(V::I32(1)))
+        }
+        ("Lorg/xml/sax/XMLReader;", "getContentHandler") => {
+            let out = match args.first() {
+                Some(V::Ref(this)) => pseudo_get(vm, *this, P_XML_HANDLER).unwrap_or(V::Ref(0)),
+                _ => V::Ref(0),
+            };
+            Some(Some(out))
         }
         ("Lorg/xml/sax/XMLReader;", "setContentHandler") => {
             if let (Some(V::Ref(this)), Some(handler)) =
