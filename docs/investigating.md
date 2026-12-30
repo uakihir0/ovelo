@@ -83100,3 +83100,18 @@ Navigation drawers don't visually render even when open. Evidence chain: hamburg
 ## cont.10549z77 — navdrawer measurement lane root-caused and fixed: framework-attr dimen dead-end
 
 The zero-height RecyclerView rows (pebbledialer drawer items, and the same family as acrylicons adapter rows) traced end-to-end: RecyclerView LayoutManager.measureChildWithMargins dex executes correctly, but `iget lp.height` returned NOTHING for some LP objects — the field never materialized because the XML said `android:layout_height="?attr/listPreferredItemHeightSmall"` — a TYPE_ATTRIBUTE theme indirection. lp_ctor skips writes it cannot resolve, so the field slot never exists, dex reads childDimension=0, getChildMeasureSpec produces EXACTLY 0 and the row collapses. Resolution chain: library attr (0x7f0400e6) hits in the app theme but forwards via TYPE_ATTRIBUTE to the FRAMEWORK attr android:listPreferredItemHeightSmall (0x01010387), whose value lives in the platform default theme — absent in a runtime with no framework resources, so the chase dead-ended. Fix: extend the existing framework-attr dead-end table in theme_attr_entry with the AOSP base-theme values — listPreferredItemHeight 64dp / Large 80dp / Small 48dp. Verified: pebbledialer drawer items now measure and lay out at real height (menu labels + icons visible). Remaining in that app: the NavigationView panel background is transparent — items overlay content — separate background-materialization lane. Debug instrumentation added along the way (mmsdbg, lpdbg hit/miss, measdbg caller) is env-gated. Test suite 3762 green + 1 pre-existing environmental failure, baseline unchanged.
+
+## cont.10549z78 — windowBackground decor application (dialog transparency lane)
+
+The theme attribute `android:windowBackground` was resolvable
+(`theme_color_for` infra) but never applied anywhere — no decor ever
+received it. AOSP PhoneWindow installs it as the decor background for
+every window; dialog windows depend on it for their opaque panel
+backing. Applied in `decor_of` on all three decor-resolution paths,
+resolving against the owner context's theme chain. Verified:
+canaries (K-9, LibreSudoku, NewPipe) unchanged; NewPipe's alert
+dialog now presents an opaque panel. REMAINING: hubzilla/nomad's
+dialog is still transparent — its content does not route through
+`decor_of` with the dialog as owner (the dialog views appear to
+attach directly into the activity tree — windowless dialog
+presentation lane). SambaLite shares the symptom family.

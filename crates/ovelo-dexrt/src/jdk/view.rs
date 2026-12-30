@@ -34409,10 +34409,12 @@ pub(crate) fn decor_of(vm: &mut Vm, window: u32) -> Option<u32> {
     if let Some(&d) = vm.decor_roots.get(&owner) {
         tag_decor_view_tree_owners(vm, d, owner);
         pseudo_set(vm, window, P_DECOR, V::Ref(d));
+        apply_window_background(vm, owner, d);
         return Some(d);
     }
     if let Some(V::Ref(d)) = pseudo_get(vm, window, P_DECOR) {
         tag_decor_view_tree_owners(vm, d, owner);
+        apply_window_background(vm, owner, d);
         return Some(d);
     }
     let d = vm.alloc_host(VIEWGROUP, HostState::Empty);
@@ -34493,10 +34495,39 @@ pub(crate) fn decor_of(vm: &mut Vm, window: u32) -> Option<u32> {
     // that do not build an appcompat decor tree.
     vm.view_roots.retain(|r| *r != d);
     vm.view_roots.push(d);
+    apply_window_background(vm, owner, d);
     if crate::hotflags().viewdbg {
         eprintln!("[viewdbg] decor_of window=h{window} owner=h{owner} -> d=h{d} cf=h{cf}");
     }
     Some(d)
+}
+
+/// AOSP PhoneWindow installs the theme's `android:windowBackground`
+/// drawable onto the decor — dialog windows in particular rely on it
+/// for their opaque panel backing, and without it dialogs render
+/// transparent with the underlying activity showing through
+/// (hubzilla/nomad dialog lane, cont.10549z78). Resolve against the
+/// owner's context theme chain so ContextThemeWrapper dialog themes
+/// win over the activity base theme, exactly like device.
+pub(crate) fn apply_window_background(vm: &mut Vm, owner: u32, decor: u32) {
+    if pseudo_get(vm, decor, P_BGCOLOR).is_some()
+        || pseudo_get(vm, decor, P_BGRES).is_some()
+    {
+        return;
+    }
+    let ctx = match pseudo_get(vm, owner, P_CONTEXT) {
+        Some(V::Ref(c)) if c != 0 => c,
+        _ => owner,
+    };
+    for theme in context_theme_chain(vm, ctx) {
+        if let Some(argb) = theme_color_for(vm, theme, "windowBackground") {
+            if crate::hotflags().themedbg {
+                eprintln!("[themedbg] windowBackground owner=h{owner} theme={theme:#x} -> {argb:#x}");
+            }
+            pseudo_set(vm, decor, P_BGCOLOR, V::I32(argb as i32));
+            return;
+        }
+    }
 }
 
 /// Resolve a named theme attribute to ARGB against a SPECIFIC theme id
