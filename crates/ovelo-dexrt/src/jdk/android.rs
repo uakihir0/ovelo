@@ -12514,17 +12514,36 @@ pub(crate) fn call(
         }
     } else if class == "Landroid/util/LruCache;" {
         match name {
-            "get" => Some(Some(
-                map_get(
-                    vm,
-                    match args[0] {
-                        V::Ref(h) => h,
-                        _ => 0,
-                    },
-                    args[1],
-                )
-                .unwrap_or(V::Ref(0)),
-            )),
+            "get" => {
+                let h = match args[0] {
+                    V::Ref(h) => h,
+                    _ => 0,
+                };
+                let hit = map_get(vm, h, args[1]).unwrap_or(V::Ref(0));
+                if !matches!(hit, V::Ref(0)) {
+                    Some(Some(hit))
+                } else {
+                    // AOSP miss path: `LruCache.get` invokes the
+                    // overridable `create(key)` template method — apps
+                    // subclassing LruCache compute values there (CAT's
+                    // IGNORED_CLASS_NAMES cache in swiftp, thumbnail
+                    // caches across fossify apps). Without the upcall
+                    // every such cache reads null forever and the
+                    // downstream auto-unbox NPEs kill onCreate.
+                    let created = if matches!(vm.heap.get(h), Some(Obj::Instance { .. })) {
+                        vm.call_virtual_rt(h, "create", &[args[1]])?
+                    } else {
+                        None
+                    };
+                    match created {
+                        Some(v) if !matches!(v, V::Ref(0)) => {
+                            map_put(vm, h, args[1], v);
+                            Some(Some(v))
+                        }
+                        _ => Some(Some(V::Ref(0))),
+                    }
+                }
+            }
             "put" => {
                 if let V::Ref(h) = args[0] {
                     map_put(vm, h, args[1], args[2]);
