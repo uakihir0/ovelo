@@ -83732,3 +83732,27 @@ Two instrumentation caveats worth recording: describe_field emits
 test. And the repair only fires for interpreter-executed igets — had
 the read been AOT-compiled the repair would never have run; the
 positive result also confirms this read path is interpreted.
+
+### z97 addendum 9 — the performAttach double-fire mechanism (partial)
+
+With the mVMS read-repair in place the next layer surfaced: first-time
+fragment attaches throw "SavedStateRegistry was already attached" —
+the registry is performAttach'ed twice, meaning the first attach
+pass aborts AFTER performAttach but BEFORE the mState write at the
+end of FragmentStateManager.attach(), and the state machine re-enters.
+Investigated whether restore_fragment_savedstate's host drive causes
+it: the drive's performAttach resolution check never fires on
+androidx.fragment 1.8+ (the method moved to the controller class —
+added a controller-field-type resolution fallback, kept), AND the
+drive's shape-matched candidate scan is demonstrably broken on this
+family — it picks FragmentManagerImpl/NavHostFragment/SharingConfig
+instances by method-name collision and performRestore-fires a
+kotlinx SharingConfig object (h2766 evidence). However, gating the
+drive off entirely for unobfuscated androidx REGRESSED (onCreate then
+crashes with consume-before-restore): the broken host drive and the
+incomplete dex chain were partially compensating for each other. The
+lane needs the attach-abort root cause itself (what throws between
+performAttach and the mState write) — the SharingConfig corruption is
+a strong suspect for THAT abort, meaning the correct fix may be
+repairing candidate selection rather than gating. Reverted the gate;
+kept the controller-walk resolution fallback.

@@ -18680,12 +18680,55 @@ fn restore_fragment_savedstate(vm: &mut Vm, frag: u32) -> bool {
     // nav-controller registration). The drive exists for the R8
     // families where performAttach is renamed away, resolution below
     // fails, and nothing else ever restores the registry.
-    let perform_resolves = vm
+    let mut perform_resolves = vm
         .heap
         .class_of(frag)
         .and_then(|ci| vm.resolve_call_args(ci, "performAttach", &[]).ok())
         .and_then(|(m, _)| m)
         .is_some();
+    // cont.10549z97 addendum 9: androidx.fragment 1.8+ moved the attach
+    // off Fragment — SavedStateRegistryController.performAttach is a
+    // method of the CONTROLLER invoked from FragmentStateManager, so
+    // resolving on the fragment class always fails and the host drive
+    // ran in addition to the dex chain, double-attaching the registry
+    // ("SavedStateRegistry was already attached" escaping onStart).
+    // Fall back to resolving performAttach on the fragment's
+    // controller-typed field.
+    if !perform_resolves {
+        let mut fdesc = class_of(vm, V::Ref(frag));
+        'ctlwalk: for _ in 0..32 {
+            if fdesc.is_empty() || fdesc == "Ljava/lang/Object;" {
+                break;
+            }
+            if let Some(ty) = vm.type_index_of(&fdesc) {
+                if let Some((cg, _)) = vm.def_loc_of(ty) {
+                    if let Ok(Some(cd)) = vm.class_data_of(cg) {
+                        for f1 in cd.instance_fields.iter() {
+                            let g1 = vm.canon_field(crate::gx(crate::gd(cg), f1.field_idx));
+                            if let Some(t1) = vm.field_type_desc(g1) {
+                                if t1.contains("SavedStateRegistryController") {
+                                    if let Some(cty) = vm.type_index_of(&t1) {
+                                        if let Some((ccg, _)) = vm.def_loc_of(cty) {
+                                            if vm
+                                                .resolve_call_args(ccg, "performAttach", &[])
+                                                .ok()
+                                                .and_then(|(m, _)| m)
+                                                .is_some()
+                                            {
+                                                perform_resolves = true;
+                                                break 'ctlwalk;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            fdesc = vm.super_desc(&fdesc).unwrap_or_default();
+        }
+    }
     if perform_resolves {
         if fdbg {
             eprintln!("[fragdbg] savedstate: performAttach resolves — dex self-restores, host drive skipped");
