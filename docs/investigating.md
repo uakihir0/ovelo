@@ -83464,3 +83464,30 @@ performCreateView dies on a null FragmentManagerViewModel.mViewModelStores
 iget. FragmentDialog interaction still broken — tap on Add server FAB
 produces no dialog.
 
+## cont.10549z95 — getCanonicalName binary-vs-canonical: Room generated-impl lookup lane
+
+WeechatAndroid booted to a blank window with zero Restarter errors
+after the z94 fix — the root was one layer up: Application.onCreate
+died on Room's "Cannot find implementation for
+…ShortcutStatisticsDatabase$RecordsDatabase … does not exist".
+
+Room's generated-implementation lookup computes the impl class name
+from `klass.getCanonicalName()`: strips the package prefix, folds
+dots to underscores, appends `_Impl`. For the NESTED database class
+`ShortcutStatisticsDatabase.RecordsDatabase` the real generated class
+is `ShortcutStatisticsDatabase_RecordsDatabase_Impl` (underscores) —
+which requires the canonical name's `.` separators. ovelo's
+getCanonicalName answered the BINARY name (`$` separators), the
+dot-folding no-opped, and the lookup targeted a nonexistent
+`$`-suffixed class — Class.forName threw, Room crashed the
+Application.onCreate chain, the whole app blanked.
+
+FIX: getCanonicalName now follows JLS 6.7 — member-class `$` segments
+become `.`; anonymous/local classes (numeric tail after the last `$`)
+answer null. getName/getTypeName unchanged (binary). Verified:
+WeechatAndroid Application.onCreate survives, zero crash lines in the
+boot log (was 5+ distinct fatal chains). Cross-cutting: Room is the
+dominant sqlite layer in modern androidx apps, and nested database
+classes are common; Gson/Jackson/kotlin-reflect canonical-name
+consumers benefit too.
+

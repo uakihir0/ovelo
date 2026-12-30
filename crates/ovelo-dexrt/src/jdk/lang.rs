@@ -6322,7 +6322,7 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
             }
             Some(Some(class_obj(vm, d)))
         }
-        "getName" | "getCanonicalName" | "getTypeName" => {
+        "getName" | "getTypeName" => {
             let d = class_desc_of(
                 vm,
                 match args[0] {
@@ -6339,6 +6339,42 @@ pub(crate) fn class_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<
                 eprintln!("[vecdbg-name] getName -> {out} (desc {d})");
             }
             Some(Some(jstr(vm, &out)))
+        }
+        "getCanonicalName" => {
+            // JLS 6.7: the canonical name of a member class uses `.`
+            // separators where the binary name uses `$` — and
+            // anonymous/local classes have NO canonical name (null).
+            // Room's generated-implementation lookup is the critical
+            // consumer: it builds the impl name as
+            // canonicalName.substring(pkg)+"_Impl" with dots folded to
+            // underscores, so a nested database class
+            // `Db.Inner` looks up `Db_Inner_Impl`. Answering the binary
+            // `$` form here makes the lookup miss the real class and
+            // Room throws "Cannot find implementation … does not exist"
+            // inside Application.onCreate — the whole app blanks
+            // (WeechatAndroid, cont.10549z95).
+            let d = class_desc_of(
+                vm,
+                match args[0] {
+                    V::Ref(h) => h,
+                    _ => 0,
+                },
+            )
+            .unwrap_or_else(|| class_of(vm, args[0]));
+            if let Some(primitive) = primitive_name(&d) {
+                return Ok(Some(Some(jstr(vm, primitive))));
+            }
+            let base = dotted(&d);
+            let after_pkg = base.rsplit('.').next().unwrap_or(&base);
+            // Anonymous classes (`Outer$1`) and local classes
+            // (`Outer$1Local`) have no canonical name.
+            if let Some(i) = after_pkg.rfind('$') {
+                let tail = &after_pkg[i + 1..];
+                if tail.chars().next().is_some_and(|c| c.is_ascii_digit()) {
+                    return Ok(Some(Some(V::Ref(0))));
+                }
+            }
+            Some(Some(jstr(vm, &base.replace('$', "."))))
         }
         "getSimpleName" => {
             let d = class_desc_of(
