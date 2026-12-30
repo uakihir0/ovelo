@@ -2286,3 +2286,4 @@ evidence, not a destination for new findings.
 | FTP Server (swiftp) | 🟢 | 2113 | pkg=be.ppareit.swiftp_free — full settings render with real storage listing; Manage users navigates to complete user management screen (LruCache.create upcall fix) |
 | MoneyWallet | 🟢 | 2114 | pkg=com.oriondev.moneywallet — Welcome flow renders fully; FIRST TIME navigates onboarding carousel (reflective mFactorySet reset routing fix) |
 | ASComplete | 🟢 | 2115 | pkg=org.codeberg.patkek.ascomplete — onboarding Welcome→Features→Settings navigation verified, toggle switches render (LocaleList.equals contract fix) |
+| glosso | 🟡 | 2116 | pkg=me.shirobyte42.glosso — onboarding Skip→main navigation verified; correct date/streak/bottom-nav render; "Today" heading wraps badly (text-layout defect)
