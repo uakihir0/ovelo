@@ -2267,3 +2267,5 @@ evidence, not a destination for new findings.
 | Daily Dozen | 🟢 | 2094 | pkg=org.nutritionfacts.dailydozen — food checklist; item tap navigates to Herbs and Spices detail page with photo |
 | Ameixa | 🟢 | 2095 | pkg=org.xphnx.ameixa — icon-pack info app; menu tap navigates to License page |
 | Ameixa Monochrome | 🟢 | 2096 | pkg=org.xphnx.ameixamonochrome — icon-pack info app; menu tap navigates to License page |
+| Read4SpeechExperiments | 🟢 | 2097 | pkg=com.prhlt.aemus.Read4SpeechExperiments — instructions dialog dismisses to sentence display; Sentence counter renders |
+| Roam | 🟡 | 2098 | pkg=com.nic.roam — speedometer; settings panel navigation verified with sliders/toggles, but core function is GPS-dependent (environmental) |
