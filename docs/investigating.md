@@ -83073,3 +83073,22 @@ real dex bytecode, or blacklist converting-wrapper shapes (classes
 carrying Function1 fields). Either way the fix must be validated
 against the whole corpus since iteration fast paths are load-bearing
 for most list-heavy apps.
+
+
+### z75-addendum3 — discriminator attempt and the obfuscation wall
+
+Implemented the converting-wrapper discriminator in guest_list_backing
+(fields carrying kotlin lambda objects exclude penetration). Result: no
+effect on ordunte — because the app's kotlin-stdlib is R8-obfuscated:
+`Lkotlin/jvm/internal/Lambda;`, `FunctionReference`, `Function1` are ALL
+ABSENT from the dex — lambdas implement renamed interfaces (`Lj4/c;`).
+Name-based kotlin detection is structurally impossible for R8'd apps,
+which is most of the corpus. Deeper finding: the len=0 snapshots in the
+iterdbg trace suggest dex iterator execution through kotlin-stdlib
+wrappers yields empty in ovelo generally — the list_snapshot penetration
+fast path likely compensates for a dex-iterator-exec defect rather than
+merely optimizing. The correct fix is repairing dex iteration of
+kotlin-stdlib iterator wrappers (unknown defect, needs dedicated
+investigation); penetration then becomes pure optimization and can be
+gated safely. The discriminator is kept — correct for unobfuscated
+kotlin and harmless elsewhere.

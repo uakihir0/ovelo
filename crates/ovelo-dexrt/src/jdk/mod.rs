@@ -3380,6 +3380,32 @@ pub(crate) fn guest_list_backing(
     if depth == 0 || (!vm.is_guest_collection(h) && !json_container_subclass(vm, h, "Lorg/json/JSONArray;")) {
         return None;
     }
+    // Converting wrappers are not transparent backing views: kotlin
+    // stdlib's DelegatingMutableSet & co carry the converter lambdas as
+    // instance fields, and their whole point is transforming elements as
+    // iteration passes through (ktor's CaseInsensitiveMap entries unwrap
+    // CaseInsensitiveString keys to plain strings this way). Serving the
+    // backing snapshot directly bypasses the conversion — iteration must
+    // fall to the dex iterator. A transparent view never carries behavior
+    // lambdas, so their presence is the exact discriminator.
+    if let Some(Obj::Instance { fields, .. }) = vm.heap.get(h) {
+        let has_lambda = fields.iter().any(|(_, v)| {
+            matches!(v, V::Ref(fh) if *fh != 0 && matches!(vm.heap.get(*fh), Some(Obj::Instance { .. })) && {
+                let desc = crate::jdk::class_of(vm, V::Ref(*fh));
+                // kotlin lambdas compile to synthetic classes extending
+                // kotlin.jvm.internal.Lambda (or FunctionReference for
+                // callable references) — a concrete superclass chain is a
+                // reliable walk where interface resolution is not.
+                desc.starts_with("Lkotlin/jvm/functions/")
+                    || vm.assignable_desc(&desc, "Lkotlin/jvm/internal/Lambda;")
+                    || vm.assignable_desc(&desc, "Lkotlin/jvm/functions/Function1;")
+                    || vm.assignable_desc(&desc, "Lkotlin/jvm/functions/Function2;")
+            })
+        });
+        if has_lambda {
+            return None;
+        }
+    }
     // A lazily-minted mutation store (see `backing_handle`) takes
     // priority — delegate fields only describe reads.
     if let Some(V::Ref(bh)) = pseudo_get(vm, h, P_LIST_BACKING) {
