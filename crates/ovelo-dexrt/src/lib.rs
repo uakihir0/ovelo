@@ -16,7 +16,7 @@ mod res_attrs;
 mod value;
 
 pub use aot::Aot;
-pub use jdk::android::{flush_fragment_lifecycle, meta_bundle, P_METABUNDLE};
+pub use jdk::android::{flush_fragment_lifecycle, jsonreader_construct, meta_bundle, P_METABUNDLE};
 pub use jdk::view::{
     apply_ctor_style, seed_ctor_style_ids, P_ATTRS,
     P_THEME_ID,

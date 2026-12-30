@@ -1201,6 +1201,27 @@ impl GuestUi {
                 })) as HostCall,
             );
         }
+        // JsonReader constructor emulation: android.util.JsonReader is a
+        // host-only framework class, so dex `new JsonReader(reader)` never
+        // fires the dexrt "<init>" interception — the parse never ran and
+        // every reader method answered void (catgenerator's AvatarPartDb
+        // asset parse dying in onCreate). The construction logic itself
+        // lives in dexrt shared with the dispatch arm.
+        let _ = vm.register_host(
+            "Landroid/util/JsonReader;",
+            "<init>",
+            "(Ljava/io/Reader;)V",
+            Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
+                if let Some(V::Ref(this)) = a.first().copied() {
+                    ovelo_dexrt::jsonreader_construct(
+                        vm,
+                        this,
+                        a.get(1).copied().unwrap_or(V::Ref(0)),
+                    );
+                }
+                Ok(None)
+            })) as HostCall,
+        );
         // Framework widget constructor emulation (cont.6746): dex-material
         // widgets (MaterialButton/EFAB chain) super-call the framework
         // constructor with the WRAPPED context — but host-only framework

@@ -495,66 +495,108 @@ fn json_boolish(v: Option<JsonValue>) -> bool {
     }
 }
 
+/// JsonReader constructor work, shared between the jdk dispatch arm and
+/// the explicit constructor emulation registered from ovelo-framework:
+/// host-only framework class constructors never fire the dexrt `<init>`
+/// interception on direct dex instantiation (the AGENTS.md documented
+/// lane — catgenerator's `new JsonReader(reader)` reached beginArray
+/// with the parse never performed).
+pub fn jsonreader_construct(vm: &mut Vm, this: u32, reader: V) {
+    let chars = match reader {
+        V::Ref(rh) => match vm.heap.get(rh) {
+            Some(Obj::Host {
+                state: HostState::Chars(chars, pos, _),
+                ..
+            }) => Some(String::from_utf16_lossy(&chars[*pos..])),
+            _ => None,
+        },
+        _ => None,
+    };
+    // Wrapper readers (BufferedReader/FilterReader) do not carry the
+    // Chars payload on the outer object, so the fast extraction above
+    // misses them and every later method answered void (resultvoid
+    // cascade in catgenerator's json asset parse). Drain any reader
+    // through its own read() — the same shape InputStreamReader's
+    // constructor uses for byte streams.
+    let chars = chars.or_else(|| {
+        let rh = match reader {
+            V::Ref(rh) if rh != 0 => rh,
+            _ => return None,
+        };
+        let mut units: Vec<u16> = Vec::new();
+        loop {
+            if units.len() >= 8 * 1024 * 1024 {
+                break;
+            }
+            match vm.call_virtual_rt(rh, "read", &[]) {
+                Ok(Some(V::I32(c))) if c >= 0 => units.push(c as u16),
+                _ => break,
+            }
+        }
+        if units.is_empty() {
+            None
+        } else {
+            Some(String::from_utf16_lossy(&units))
+        }
+    });
+    if crate::hotflags().jsondbg {
+        eprintln!(
+            "[jsondbg] <init> this={} chars={}",
+            this,
+            chars.as_ref().map(|c| c.len()).unwrap_or(0)
+        );
+    }
+    if let Some(text) = chars {
+        if let Some(root) = (JsonParser {
+            s: text.as_bytes(),
+            i: 0,
+        })
+        .value()
+        {
+            let st = JsonReaderState {
+                root,
+                stack: Vec::new(),
+                root_used: false,
+            };
+            // Dex-created JsonReader instances arrive as
+            // Obj::Instance, so the plain Host-state write never
+            // landed and every later method answered void
+            // (catgenerator resultvoid cascade). Convert the object
+            // exactly like the InputStreamReader constructor does,
+            // preserving the dex class identity and field table.
+            let state = HostState::JsonReader(Box::new(st));
+            let instance = match vm.heap.get(this) {
+                Some(Obj::Instance {
+                    class_idx, fields, ..
+                }) => Some((*class_idx, fields.clone())),
+                _ => None,
+            };
+            if let Some((class_idx, fields)) = instance {
+                if let Some(o) = vm.heap.get_mut(this) {
+                    *o = Obj::Host {
+                        class_idx,
+                        desc: "Landroid/util/JsonReader;".to_string(),
+                        fields,
+                        state,
+                    };
+                }
+            } else if let Some(Obj::Host { state: st2, .. }) = vm.heap.get_mut(this) {
+                *st2 = state;
+            }
+        }
+    }
+}
+
 fn jsonreader_call(vm: &mut Vm, name: &str, args: &[V]) -> Result<Option<Option<V>>, crate::E> {
+    if crate::hotflags().jsondbg {
+        eprintln!("[jsondbg] call name={} nargs={}", name, args.len());
+    }
     let this = match args.first().copied() {
         Some(V::Ref(h)) => h,
         _ => return Ok(Some(None)),
     };
     if name == "<init>" {
-        let chars = match args.get(1).copied() {
-            Some(V::Ref(rh)) => match vm.heap.get(rh) {
-                Some(Obj::Host {
-                    state: HostState::Chars(chars, pos, _),
-                    ..
-                }) => Some(String::from_utf16_lossy(&chars[*pos..])),
-                _ => None,
-            },
-            _ => None,
-        };
-        // Wrapper readers (BufferedReader/FilterReader) do not carry the
-        // Chars payload on the outer object, so the fast extraction above
-        // misses them and every later method answered void (resultvoid
-        // cascade in catgenerator's json asset parse). Drain any reader
-        // through its own read() — the same shape InputStreamReader's
-        // constructor uses for byte streams.
-        let chars = chars.or_else(|| {
-            let rh = match args.get(1).copied() {
-                Some(V::Ref(rh)) if rh != 0 => rh,
-                _ => return None,
-            };
-            let mut units: Vec<u16> = Vec::new();
-            loop {
-                if units.len() >= 8 * 1024 * 1024 {
-                    break;
-                }
-                match vm.call_virtual_rt(rh, "read", &[]) {
-                    Ok(Some(V::I32(c))) if c >= 0 => units.push(c as u16),
-                    _ => break,
-                }
-            }
-            if units.is_empty() {
-                None
-            } else {
-                Some(String::from_utf16_lossy(&units))
-            }
-        });
-        if let Some(text) = chars {
-            if let Some(root) = (JsonParser {
-                s: text.as_bytes(),
-                i: 0,
-            })
-            .value()
-            {
-                let st = JsonReaderState {
-                    root,
-                    stack: Vec::new(),
-                    root_used: false,
-                };
-                if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
-                    *state = HostState::JsonReader(Box::new(st));
-                }
-            }
-        }
+        jsonreader_construct(vm, this, args.get(1).copied().unwrap_or(V::Ref(0)));
         return Ok(Some(None));
     }
     let mut st = match vm.heap.get(this) {

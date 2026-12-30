@@ -83198,3 +83198,45 @@ Regression: K-9/LibreSudoku/NewPipe byte-similar, suite 3762 green
 cross-cutting fix for every app whose theme-colored surfaces resolve
 through TypedArray.getDrawable — the design-support drawer family,
 dialog panels, and appcompat tinted containers.
+
+## cont.10549z84 — JsonReader constructor lane: host-only framework <init> never fires on direct dex instantiation (catgenerator)
+
+Symptom: Cat Avatar Generator crashed in onCreate with a resultvoid
+cascade on `JsonReader.hasNext` — the reader never carried a parse.
+
+Root cause chain, fully verified:
+1. `AvatarPartDb.init` does `new JsonReader(new InputStreamReader(stream, charset))`
+   — direct dex instantiation of a host-only framework class.
+2. The InputStreamReader constructor fired and decoded the full 2552-char
+   asset (OVELO_DUMP_READER evidence) — but the JsonReader `<init>`
+   interception NEVER fired: OVELO_JSONDBG shows beginArray/hasNext
+   reaching the host dispatch with zero preceding `<init>` call.
+3. This is the AGENTS.md documented lane: constructors of host-only
+   framework classes never fire the dexrt `<init>` interception when dex
+   instantiates them directly — direct instantiation needs explicit
+   constructor emulation via `vm.register_host` (the ContextThemeWrapper
+   template).
+4. Compounding latent defect: even had the arm fired, dex-created
+   instances arrive as Obj::Instance and the plain Host-state write
+   would never have landed — the object must be converted preserving
+   class identity and fields (the InputStreamReader pattern).
+
+Fix:
+- `jsonreader_construct(vm, this, reader)` extracted as a pub dexrt
+  entry point: extraction (Chars fast path / reader-drain fallback),
+  parse, and Instance→Host conversion in one place.
+- ovelo-framework's guest.rs registers the emulation for
+  `JsonReader.<init>(Ljava/io/Reader;)V` exactly like ContextThemeWrapper.
+
+Verification: constructor fires with chars=2552, the full
+beginArray/hasNext/nextString parse chain flows, zero crashes, and the
+app renders the complete composited cat avatar. Interaction verified
+end-to-end: typing "felix" into the toolbar name EditText fires the
+TextWatcher and regenerates a completely different name-seeded avatar
+(brown cat with laptop vs orange cat with headphones) — which also
+explains why two cold boots rendered identical cats (the avatar is
+deterministically seeded by the name).
+
+Family note: any app directly instantiating android.util.JsonReader
+(gson-era apps commonly do) hit this lane — the dex-side parse silently
+never happened regardless of input validity.
