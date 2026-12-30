@@ -28112,6 +28112,54 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                         && (sa.is_empty() || sb.is_empty() || sa == sb)) as i32,
                 )))
             }
+            // Object identity contract — dex compares locale lists in
+            // configuration-change paths (`LocaleList.equals` was the
+            // top result.void crash across the uncounted sweep, 16 hits).
+            // Tags compare by content; a non-LocaleList other is unequal.
+            "equals" => {
+                let mine = args
+                    .first()
+                    .and_then(|v| {
+                        s(
+                            vm,
+                            match v {
+                                V::Ref(h) => *h,
+                                _ => 0,
+                            },
+                        )
+                    })
+                    .unwrap_or_default();
+                let same = match args.get(1) {
+                    Some(V::Ref(oh)) if *oh != 0 => {
+                        // AOSP: `obj instanceof LocaleList` first, then the
+                        // locale arrays compare element-wise — tags equality
+                        // is the same contract for the host representation.
+                        class_of(vm, V::Ref(*oh)) == "Landroid/os/LocaleList;"
+                            && mine == s(vm, *oh).unwrap_or_default()
+                    }
+                    _ => false,
+                };
+                Some(Some(V::I32(same as i32)))
+            }
+            "hashCode" => {
+                let mine = args
+                    .first()
+                    .and_then(|v| {
+                        s(
+                            vm,
+                            match v {
+                                V::Ref(h) => *h,
+                                _ => 0,
+                            },
+                        )
+                    })
+                    .unwrap_or_default();
+                // java.lang.String.hashCode contract for stable hashing.
+                let h = mine
+                    .chars()
+                    .fold(0i32, |acc, c| acc.wrapping_mul(31).wrapping_add(c as i32));
+                Some(Some(V::I32(h)))
+            }
             _ => Some(None),
         },
         _ => None,

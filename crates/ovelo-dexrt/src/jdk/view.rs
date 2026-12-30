@@ -12938,11 +12938,15 @@ pub(crate) fn call(
             HostState::List(vec![]),
         ))),
         // DisplayCutout$Builder — bean chain; build() yields a plain
-        // no-insets cutout object.
-        "<init>" | "setSafeInsets" | "setBoundingRects" | "setWaterfallInsets"
+        // no-insets cutout object. The setters return the builder itself
+        // per the AOSP chaining contract — answering void breaks every
+        // `move-result-object` in the dex chain (dexrt.result.void in 4
+        // apps' onCreate paths, cont.10549z90 evidence).
+        "<init>" if class == "Landroid/view/DisplayCutout$Builder;" => Some(None),
+        "setSafeInsets" | "setBoundingRects" | "setWaterfallInsets"
             if class == "Landroid/view/DisplayCutout$Builder;" =>
         {
-            Some(None)
+            Some(Some(args[0]))
         }
         "build" if class == "Landroid/view/DisplayCutout$Builder;" => Some(Some(host(
             vm,
