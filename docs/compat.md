@@ -2274,3 +2274,5 @@ evidence, not a destination for new findings.
 | DisplayExtend | 🟡 | 2101 | pkg=io.github.jqssun.displayextend — settings tab navigation verified with full refresh-rate options render; core display-extension function environment-dependent |
 | Warmonger | 🟡 | 2102 | pkg=org.sirekanyan.warmongr — wh40k points calculator; search FAB navigates to Search page; content sparse |
 | IR Remote | 🟡 | 2103 | pkg=us.spotco.ir_remote — My remotes empty state navigates to Add remote page; core function needs IR hardware (environmental) |
+| OneTwo | 🟢 | 2104 | pkg=com.nicue.onetwo — life counter; New Game dialog opens fully rendered with player/life toggles and start buttons |
+| YacGuide | 🟡 | 2105 | pkg=com.yacgroup.yacguide — climbing guide; drawer opens with full menu, sync toast fires; content area sparse |
