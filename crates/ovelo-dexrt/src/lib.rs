@@ -4772,6 +4772,7 @@ pub struct Vm {
     pub(crate) view_root_birth: std::collections::HashMap<u32, u64>,
     /// Monotonic drain-pass counter driving the prune's age measure.
     pub(crate) drain_pass: u64,
+    frag_mgr_scan_hw: u32,
     /// LayoutInflater Factory/Factory2 consulted per-node while an
     /// inflate is in flight (appcompat substitutes its widgets and wires
     /// VectorDrawableCompat through exactly this hook). Stacked around
@@ -6318,6 +6319,7 @@ impl Vm {
             open_dialogs: Vec::new(),
             view_root_birth: std::collections::HashMap::new(),
             drain_pass: 0,
+            frag_mgr_scan_hw: 0,
             inflate_factory: None,
             prefs_files: HashMap::new(),
             provider_tables: HashMap::new(),
@@ -7450,11 +7452,14 @@ impl Vm {
     /// Write `v` into a guest-visible named field of a host/instance
     /// object — the same channel `iget` reads through.
     pub fn set_object_field(&mut self, h: u32, owner: &str, name: &str, v: V) {
+        // Must route through write_instance_field: once an instance's
+        // dense slots are materialized they are authoritative for dex
+        // iget reads, and a legacy-map-only write here is INVISIBLE to
+        // the dex — the z97 fragment lane's mNonConfig backfill wrote
+        // the field correctly by every host-side measure while the dex
+        // kept reading null (cont.10549z97).
         if let Some(g) = self.field_index_of(owner, name) {
-            let f = self.canon_field(g);
-            if let Some(m) = jdk::fields_mut(self, h) {
-                m.insert(f, v);
-            }
+            self.write_instance_field(h, g, v);
         }
     }
 
@@ -10430,6 +10435,41 @@ impl Vm {
     }
 
     fn drain_runnables_impl(&mut self, max: usize, workers_only: bool) -> usize {
+        // z97: interleave the fragment-manager mNonConfig backfill into
+        // the drain stream. Fragment transactions execute as drained
+        // runnables INSIDE the activity's onCreate — long before the
+        // lifecycle-callback backfill sites can run — and child managers
+        // (created in fragment constructors) miss their nonconfig when
+        // the dex attachController chain aborts on ordering. Scanning
+        // only handles above the high-water mark keeps this near-free:
+        // steady-state frames allocate few managers. Handle ids are
+        // monotonic, so anything at or below the watermark was already
+        // classified.
+        if !workers_only && std::env::var_os("OVELO_DRAIN_BF").is_some() {
+            let hw = self.frag_mgr_scan_hw;
+            let mut maxh = hw;
+            for h in self.heap.live_handles() {
+                if h <= hw {
+                    continue;
+                }
+                maxh = maxh.max(h);
+                let cd = jdk::class_of(self, V::Ref(h));
+                if cd.starts_with("Ljava/")
+                    || cd.starts_with("Landroid/")
+                    || cd.starts_with("Lkotlin")
+                    || cd.starts_with('[')
+                {
+                    continue;
+                }
+                if self.assignable_desc(&cd, "Landroidx/fragment/app/FragmentManagerImpl;")
+                    || cd.contains("FragmentManagerImpl")
+                {
+                    jdk::view::backfill_manager_nonconfig(self, h);
+                }
+            }
+            self.frag_mgr_scan_hw = maxh;
+        }
+
         if self.draining {
             return 0;
         }

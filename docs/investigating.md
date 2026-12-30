@@ -83605,3 +83605,21 @@ Decisive experiments on the remaining z91-lane failure:
    make the dex child-attachController chain complete naturally (the
    parent-ordering circular dependency) or interleave the backfill into
    the main-queue drain granularity — neither is cheap.
+
+### z97 addendum 3 — dense-layout split-brain theory disproven; hygiene fix kept
+
+The hypothesis that host field writes bypass materialized dense slots
+(making the mNonConfig backfill invisible to dex iget) is DISPROVEN for
+default runs: dense layout is opt-in (OVELO_DENSE_LAYOUT) and the probes
+never enable it — reads use the legacy map the backfill writes.
+set_object_field was still rerouted through write_instance_field as
+correct hygiene (dense-enabled configurations would hit the split for
+real). The mNonConfig paradox is therefore back to object identity or
+pure timing: every manager in the heap measures missing_nc=false while
+exactly two mViewModelStores NPEs fire inside the onCreate-time
+transaction batch — before any backfill can exist — and the
+self-sustaining already-attached loop (proven with the reset
+experiment) ossifies the damage. The lane needs the dex
+child-attachController ordering itself fixed; documented here as the
+exact residual. Drain-interleaved backfill (OVELO_DRAIN_BF) showed no
+benefit, consistent with the intra-runnable creation+use window.
