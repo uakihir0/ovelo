@@ -82984,3 +82984,25 @@ Remaining sudoq lanes (not blocking the family): custom FullScrollLayout
 board cells measure to 40x40 compressed (board area 411x214 of the
 891-tall window; bottom half empty dark) — custom-view measurement lane;
 the number input pad does not appear in the view tree at all.
+
+## cont.10549z74 — SAX-family harvest round (akvo counted 2053; hit-rate reality)
+
+Batch-probed 18 of the 71 SAX-referencing unprobed apps after the z73
+fix. Results: Akvo RSR Up fully verified (login form + About navigation,
+counted 2053). The rest distribute across KNOWN lanes, confirming SAX
+was necessary-but-not-sufficient for most of the family: measurement
+(flym wizard bottom-bar ImageButtons measure width-zero frames —
+frame=411,753,411,843 — so the next arrow never renders nor hit-tests;
+content screens otherwise rich), network-dependency (playdeals/ordunte
+render their error states CORRECTLY — verification ceiling, not a
+runtime defect), maps/GL (hikar black content under a correct toolbar),
+WebView-centrics (woheller69 browser bottom chrome renders, page area
+is the WKWebView lane), Clojure-runtime (ceilingbounce namespace load
+failure — structural), permission gates (adfree), and the heterogeneous
+blank-small-app lane (seqular/bombusmod/moshinda/aksharam/vi8).
+PasswordMaster renders its master-password form richly but the password
+fields are absent from the view tree (no EditText nodes at all — custom
+input lane). passwdsafe shows a red-flash content defect. Harvest rate
+this round: 1 count per ~18 probes — the SAX fix's real value is
+clearing the crash layer so the TRUE remaining lanes are now visible
+per-app rather than hiding behind boot NPEs.
