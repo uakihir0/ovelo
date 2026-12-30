@@ -2279,3 +2279,7 @@ evidence, not a destination for new findings.
 | BasicCashFlow | 🟢 | 2106 | pkg=org.eagsoftware.basiccashflow — settings panel navigation verified: currency options, backup save/load, delete transactions all rendered |
 | Docspell Share | 🟡 | 2107 | pkg=org.docspell.docspellshare — Create New Url form navigation verified; server-dependent core |
 | Buddha Quotes | 🟢 | 2108 | pkg=org.bandev.buddhaquotes — menu opens with Quote/Lists/Meditate/Settings/About navigation verified |
+| Battery Tool | 🟡 | 2109 | pkg=io.github.domi04151309.batterytool — intro Continue navigates to full main screen with stop-categories; battery-stats core permission-dependent |
+| CycleStreets | 🟢 | 2110 | pkg=net.cyclestreets — menu opens with Journey/Photomap/Add/Blog/Settings navigation verified, logo renders |
+| Wallabag (InThePoche) | 🟡 | 2111 | pkg=fr.gaulupeau.apps.InThePoche — drawer opens with Articles/Tags/Add/Settings/About; server-dependent core |
+| FeedWatcher | 🟡 | 2112 | pkg=me.murks.feedwatcher — Query Editor navigation verified with input area rendering |
