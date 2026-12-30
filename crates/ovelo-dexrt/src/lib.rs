@@ -22363,11 +22363,37 @@ impl Vm {
         }
         if args.len() == 1 {
             let kind = self.vcbox_kind(loc.midx);
-            if kind >= 2 {
-                // Kotlin value-class erasure: `box-impl`/`unbox-impl`
-                // are the identity function at runtime — the wrapper
-                // type exists only in the type system.
+            if kind == 2 {
+                // Kotlin value-class erasure: `box-impl` is the identity
+                // function at runtime — the wrapper type exists only in
+                // the type system.
                 return Ok(Some(args[0]));
+            }
+            if kind == 3 {
+                // `unbox-impl` erasure is the identity ONLY while the
+                // wrapper never materializes. Library constructors can
+                // still be invoke-direct'ed (ktor's CaseInsensitiveString
+                // is), and then the naive identity returned the WRAPPER
+                // itself — the downstream check-cast wrapper->String
+                // blew up every ktor request builder (ordunte family).
+                // Handed a real wrapper instance, the honest answer is
+                // the method's own bytecode: unbox-impl is exactly
+                // `iget-object content; return`, so fall through and
+                // execute it. Handed an already-erased value, identity
+                // remains correct.
+                let owner_is_instance = match self.method_sig(loc.midx) {
+                    Ok(ms) => match args[0] {
+                        V::Ref(h) if h != 0 => {
+                            let desc = crate::jdk::class_of(self, V::Ref(h));
+                            desc == ms.0 || self.assignable_desc(&desc, &ms.0)
+                        }
+                        _ => false,
+                    },
+                    Err(_) => false,
+                };
+                if !owner_is_instance {
+                    return Ok(Some(args[0]));
+                }
             }
         }
         self.depth += 1;
