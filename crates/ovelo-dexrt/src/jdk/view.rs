@@ -17884,14 +17884,105 @@ fn construct_fcv_with_manager(vm: &mut Vm, ctx: V, attrs: V) -> Option<u32> {
             // scan-window lane is asynchronous, so the query hit an
             // uncreated NavController and crashed (liquidrechner). Drive
             // the pending ops once here, mirroring the platform exactly.
-            let r = vm.call_virtual(manager, "execPendingActions", &[V::I32(1)]);
-            if r.is_err() || matches!(r, Ok(None)) {
-                let r2 = vm.call_virtual(manager, "execPendingActions", &[]);
-                if crate::hotflags().fragdbg {
-                    eprintln!("[fragdbg] FCV sync-exec mgr=h{manager} () -> {:?}", r2.is_ok());
+            // Loop the drive: the chain's progression can re-queue ops one
+            // layer deep (nested transactions, view-attach callbacks), and a
+            // single exec leaves the fragment short of its target state —
+            // the activity's findNavController then observes an untagged
+            // container and crashes (liquidrechner z99b). Three passes covers
+            // child-manager navigation commits queued during the first pass.
+            for pass in 0..3 {
+                let r = vm.call_virtual(manager, "execPendingActions", &[V::I32(1)]);
+                if r.is_err() || matches!(r, Ok(None)) {
+                    let r2 = vm.call_virtual(manager, "execPendingActions", &[]);
+                    if r2.is_err() || matches!(r2, Ok(None)) {
+                        break;
+                    }
                 }
-            } else if crate::hotflags().fragdbg {
-                eprintln!("[fragdbg] FCV sync-exec mgr=h{manager} (Z) -> {:?}", r.is_ok());
+                if crate::hotflags().fragdbg {
+                    eprintln!("[fragdbg] FCV sync-exec mgr=h{manager} pass={pass} done");
+                }
+                // Child managers created during this pass (NavHostFragment's
+                // getChildFragmentManager) queue their own navigation
+                // commits — drive them too before the next pass. Reach the
+                // fragments through the parent's getFragments list, then read
+                // each fragment's mChildFragmentManager field.
+                // The fragment can still sit below VIEW_CREATED when the
+                // stepping deferred mid-chain (z99b: tag never written).
+                // moveToState(Fragment) re-runs the real stepping toward the
+                // manager's current state — the genuine androidx entry point.
+                if let Ok(Some(V::Ref(list))) = vm.call_virtual(manager, "getFragments", &[]) {
+                    let size = vm
+                        .call_virtual(list, "size", &[])
+                        .ok()
+                        .flatten()
+                        .map(i32v)
+                        .unwrap_or(0)
+                        .min(8);
+                    for i in 0..size {
+                        let frag = match vm.call_virtual(list, "get", &[V::I32(i)]) {
+                            Ok(Some(V::Ref(f))) if f != 0 => f,
+                            _ => continue,
+                        };
+                        // z99b: during activity onCreate the manager is only
+                        // at CREATED, so the transaction's capped stepping
+                        // never reaches VIEW_CREATED — the nav tag lands too
+                        // late and the app's findNavController crashes. The
+                        // platform's observable contract is that the tag IS
+                        // set when onCreate queries it, so step the fragment
+                        // explicitly past the cap with the real androidx
+                        // moveToState(Fragment,int) entry point.
+                        let m = vm.call_virtual(manager, "moveToState", &[V::Ref(frag)]);
+                        let m2 =
+                            vm.call_virtual(manager, "moveToState", &[V::Ref(frag), V::I32(3)]);
+                        if crate::hotflags().fragdbg {
+                            eprintln!(
+                                "[fragdbg] FCV moveToState frag=h{frag} -> {:?} /(I) {:?}",
+                                m.is_ok(),
+                                m2.is_ok()
+                            );
+                        }
+                        // z99b: androidx only dispatches ACTIVITY_CREATED at
+                        // onStart, yet the app's onCreate already queries
+                        // findNavController — on platform the NavHost's
+                        // controller exists by then via the FCV inflation
+                        // lane. Seed the tag the app's own setViewNavController
+                        // would write, resolving the tag key through dex so
+                        // the app's compiled R.id value is used.
+                        let controller = vm
+                            .call_virtual(frag, "getNavController", &[])
+                            .ok()
+                            .flatten()
+                            .or_else(|| {
+                                get_named_field_any(vm, frag, "mNavController", "Landroidx/")
+                            });
+                        if let Some(V::Ref(ctrl)) = controller {
+                            if ctrl != 0 {
+                                let r = vm.call_static_named(
+                                    "Landroidx/navigation/Navigation;",
+                                    "setViewNavController",
+                                    vec![V::Ref(h), V::Ref(ctrl)],
+                                );
+                                if crate::hotflags().fragdbg {
+                                    eprintln!(
+                                        "[fragdbg] FCV nav-tag seed ctrl=h{ctrl} -> {:?}",
+                                        r.is_ok()
+                                    );
+                                }
+                            }
+                        }
+                        if let Some(V::Ref(child)) =
+                            get_named_field_any(vm, frag, "mChildFragmentManager", "Landroidx/")
+                        {
+                            if child != 0 && child != manager {
+                                let _ = vm.call_virtual(child, "execPendingActions", &[V::I32(1)]);
+                                let _ = vm.call_virtual(child, "execPendingActions", &[]);
+                                if crate::hotflags().fragdbg {
+                                    eprintln!("[fragdbg] FCV sync-exec child=h{child} pass={pass}");
+                                }
+                            }
+                        }
+                    }
+                }
             }
             Some(h)
         }

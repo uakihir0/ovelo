@@ -84020,3 +84020,25 @@ documented reentrancy-avoidance model), so the tail of the synchronous
 chain slides past the app's own query. Content materialization of the
 destination fragment also still renders blank even after the async
 completion — the deeper content lane is unfixed.
+
+### z99b — nav-tag ordering: seed the tag, don't fight the cap
+
+The z99 open lane resolved. Field-level timing trace (mState/mView/mViewParent
+on the NavHostFragment) pinned the real ordering: the fragment's
+performCreateView + onViewCreated + setViewNavController all run at the
+post-onCreate ACTIVITY_CREATED dispatch — dex-confirmed to live in
+FragmentActivity.onStart, NOT in onCreate. The in-window moveToState drive
+(even the explicit (Fragment, int) overload) cannot push the fragment past
+CREATED because androidx's internal stepping clamps to mCurState — fighting
+the cap is the wrong model.
+
+The observable platform contract is only that the tag exists when queried.
+Fix: inside the FCV sync-exec loop, once the fragment's NavController exists
+(getNavController virtual, mNavController field fallback), invoke the app's
+own `Navigation.setViewNavController` static — resolving the tag key through
+dex so the app's compiled R.id value is used rather than a guessed constant.
+liquidrechner onCreate now completes with zero crashes; the toolbar nav
+artifact from the crash state also cleared (icon + title render correctly).
+
+Regression gates k9/LibreSudoku/tremotesf all 0 crashes; dexrt suite 3762
+pass (1 pre-existing env failure).
