@@ -13196,7 +13196,11 @@ fn measurespec_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         "getSize" => V::I32(spec & !MODE_MASK),
         "makeMeasureSpec" | "makeMeasureSpecStatic" => {
             let mode = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
-            V::I32((spec & !MODE_MASK) | (mode & MODE_MASK))
+            let out = (spec & !MODE_MASK) | (mode & MODE_MASK);
+            if crate::dbg_flag("OVELO_MMSDBG") {
+                eprintln!("[mmsdbg] makeMeasureSpec size={spec} mode={mode:#x} -> {out:#x}");
+            }
+            V::I32(out)
         }
         "toString" => {
             let label = match spec & MODE_MASK {

@@ -14221,8 +14221,13 @@ pub(crate) fn call(
             // setMeasuredDimension (which many custom views do).
             if crate::hotflags().measdbg {
                 let (ws, hs) = (vint(args.get(1)), vint(args.get(2)));
+                let caller = vm
+                    .stack
+                    .last()
+                    .map(|m| vm.describe_method(*m).to_string())
+                    .unwrap_or_else(|| "host".into());
                 eprintln!(
-                    "[measdbg] measure h{this} {} spec={ws:#x},{hs:#x}",
+                    "[measdbg] measure h{this} {} spec={ws:#x},{hs:#x} <- {caller}",
                     crate::jdk::class_of(vm, V::Ref(this))
                 );
                 // Corruption-measure tracer: a host RelativeLayout/ImageButton
@@ -22575,6 +22580,15 @@ pub(crate) fn theme_attr_entry(vm: &Vm, attr_id: u32) -> Option<ovelo_apk::arsc:
         }
         let fw_dimen_dp: Option<i32> = match ev.data {
             0x010102eb => Some(56), // android:attr/actionBarSize
+            // AOSP framework base-theme list row heights — appcompat
+            // forwards its library attrs to these framework attrs
+            // (`?android:attr/listPreferredItemHeightSmall`), so
+            // design-library navigation drawer rows measure at the
+            // platform height instead of dead-ending to zero
+            // (pebbledialer drawer lane, cont.10549z77).
+            0x0101004d => Some(64), // android:attr/listPreferredItemHeight
+            0x01010386 => Some(80), // android:attr/listPreferredItemHeightLarge
+            0x01010387 => Some(48), // android:attr/listPreferredItemHeightSmall
             _ => None,
         };
         if let Some(dp) = fw_dimen_dp {
@@ -28097,8 +28111,14 @@ fn lp_ctor(vm: &mut Vm, class: &str, sig: &str, args: &[V]) {
         }
         for (attr, fields) in LP_ATTRS {
             let Some(v) = attrset_value(vm, args.get(2).copied().unwrap_or(V::Ref(0)), attr) else {
+                if std::env::var_os("OVELO_LPDBG").is_some() && (*attr == "layout_width" || *attr == "layout_height") {
+                    eprintln!("[lpdbg] h{this} {attr} MISS");
+                }
                 continue;
             };
+            if std::env::var_os("OVELO_LPDBG").is_some() && (*attr == "layout_width" || *attr == "layout_height") {
+                eprintln!("[lpdbg] h{this} {attr} hit v={v:?} px={:?}", lp_px(vm, v));
+            }
             if std::env::var_os("OVELO_LPDBG").is_some() && attr.starts_with("layout_margin") {
                 eprintln!("[lpdbg] {attr} -> {v:?} px={:?}", lp_px(vm, v));
             }
