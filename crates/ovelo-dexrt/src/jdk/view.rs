@@ -10501,6 +10501,33 @@ pub(crate) fn call(
         "setFactory" => {
             if let (Some(v), V::Ref(this)) = (args.get(1).copied(), args[0]) {
                 chain_factory_install(vm, this, u32::MAX - 980, v);
+                // AOSP ViewSwitcher.setFactory contract: the install
+                // immediately materializes BOTH child views through the
+                // factory's makeView() and adds them — getCurrentView()
+                // reads child 0 synchronously after the call returns
+                // (etar DayFragment.onCreateView requestFocus NPE: the
+                // switcher existed but had no children). LayoutInflater
+                // receivers share this method name, so gate on the
+                // receiver family.
+                let cd = class_of(vm, V::Ref(this));
+                if cd.contains("ViewSwitcher") || vm.extends_named(&cd, "ViewSwitcher") {
+                    if let V::Ref(f) = v {
+                        for _ in 0..2 {
+                            let mv = vm.call_virtual(f, "makeView", &[]);
+                            if std::env::var_os("OVELO_VSWDBG").is_some() {
+                                eprintln!("[vswdbg] makeView h{f} -> {mv:?}");
+                            }
+                            if let Ok(Some(V::Ref(child))) = mv {
+                                if child != 0 {
+                                    attach(vm, this, V::Ref(child));
+                                    if std::env::var_os("OVELO_VSWDBG").is_some() {
+                                        eprintln!("[vswdbg] attached h{child} -> switcher h{this} nchildren={:?}", children(vm, this).len());
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
             Some(None)
         }

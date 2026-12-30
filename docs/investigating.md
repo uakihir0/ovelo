@@ -83950,3 +83950,21 @@ blind to the entire host compensation layer):
 6. Remaining lane members partial: etar renders chrome but the month grid
    content is still absent; weechat renders chrome with empty content —
    the next layer down (content materialization inside now-healthy chains).
+
+### z98 — ViewSwitcher.setFactory child materialization + the invoke-range type-confusion lane
+
+1. **ViewSwitcher.setFactory never materialized children.** AOSP's contract
+   creates both child views synchronously through the factory's makeView()
+   at install time; ovelo's interception treated every setFactory receiver
+   as a LayoutInflater and stored the factory under inflater pseudo-keys.
+   etar's DayFragment.onCreateView NPEd on getCurrentView()==null (the
+   switcher existed but had no children). Fixed: ViewSwitcher-family
+   receivers now drive makeView twice and attach the children. Verified
+   makeView is invoked — the children creation itself dies in a deeper lane.
+2. **invoke-direct/range type-confusion lane (open)**: DayFragment.makeView
+   dies `dexrt.type: refv I32(9)` — a raw int occupies a reference argument
+   slot of the DayView constructor's invoke-direct/range (args: getActivity()
+   result, CalendarController.getInstance result, mViewSwitcher,
+   mEventLoader, mNumDays:int). Range-invoke register mapping or a
+   move-result-object width confusion upstream. Recorded with exact
+   receiver/value evidence for the interpreter lane.
