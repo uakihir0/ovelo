@@ -83399,3 +83399,20 @@ Confirmed empirically: the zerodiff pool's non-response is NOT caused
 by boot-cascade crashes (those apps render fine — their logic dies in
 input-handling lanes, not construction). The pool is exhausted for
 count purposes; every remaining member needs per-app lane work.
+
+## cont.10549z93 — squeezer launcher-extras paradox (OPEN, scoped)
+
+squeezer dies at +000a of JiveItemListActivity.onCreate:
+`Objects.requireNonNull(getIntent().getExtras())` — an UNCONDITIONAL
+check in the first ten units of the inherited onCreate (HomeActivity
+overrides nothing). Device evidence says the app works, so exactly one
+of these holds: (a) the real launcher activity is NOT HomeActivity and
+ovelo's manifest resolution picked the wrong MAIN/LAUNCHER target — a
+runtime defect class worth checking against multiple-filter manifests;
+(b) the launcher intent on device carries extras ovelo doesn't model;
+(c) the extras bundle non-null contract differs (getExtras lazily
+materializing). UNRESOLVED — register-level dex decode needed to pin
+which object the requireNonNull actually guards (methdump shows only
+the invoke sequence: getIntent→getExtras→requireNonNull→getParcelable
+with class-name keys). Boot cascades into the androidx.fragment lane
+(z91) afterwards, so even solved this is layer one of several.
