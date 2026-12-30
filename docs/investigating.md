@@ -83637,3 +83637,27 @@ ordering itself and it needs a dedicated core-runtime investigation,
 not compensation hacks. z91 lane parked at this exact point. All
 experimental hooks remain env-gated (OVELO_RESET_ATTACHED,
 OVELO_DRAIN_BF, OVELO_NO_SCANFIRE).
+
+### z97 addendum 5 — the cascade is ONE fragment, aborting silently
+
+Receiver-instrumented tracing (exception handles + methdbg receivers)
+narrowed the lane decisively:
+- The "34 already-attached throws" are 3 distinct exceptions — retry
+  cycles of a SINGLE fragment's registry (h2761 in the reference run).
+- Five other registries in the same batch attach cleanly, once each —
+  the fragment layer is mostly healthy; navigation itself fires
+  ("Destination changed: torrents_list_fragment").
+- h2761's first performAttach SUCCEEDS early in the onCreate batch;
+  NO crash follows — the attach simply never completes. The fragment
+  stays mState=INITIALIZING, so every later dispatchStateChange retry
+  re-enters attach() and dies at the already-attached guard — a guard
+  the platform never hits because attach either completes or the
+  fragment state machine advances past the initial steps.
+- The invisible first-abort is therefore not an exception at all: the
+  state machine stops advancing after performAttach with no error.
+  That smells like a lifecycle/coroutine handoff the fragment waits on
+  (its own lifecycle registry never reaching the next state because
+  the dispatch that would advance it is never delivered), or a
+  silently-dropped dex invocation inside the attach steps. This is the
+  exact residual for the next investigation; everything needed to
+  reproduce it is env-gated in the tree.
