@@ -212,6 +212,11 @@ artifact. Use small deltas (8000 then 900/900/...) for spaced taps.
   chains) and methdump control flow instead. Conversely a host-throw
   record's `+NNNN` caller offset IS in the caller's method — methdump
   offsets are decimal, trace offsets hex (cont.10548y).
+- methdbg/TRACECALL stdout block-buffering kills short probes: wrap
+  the invocation in `script -q /dev/null env ...` — a PTY makes stdout
+  line-buffered so methdbg lines survive a timeout kill (z97 addendum 9:
+  performAttach sequencing on tremotesf was invisible until the PTY
+  trick; without it the trace produced literally zero output).
 - `methdump`'s const-string operand resolution is garbage (it prints
   unrelated method signatures as string contents) — never trust its
   string output; use the invoke targets and control-flow structure
