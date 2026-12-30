@@ -83876,3 +83876,38 @@ Follow-up measurements after addendum 12:
   lifecycle compensation can fire fragment onCreate ahead of the
   chain — or a chain-aware reset of the flag before the chain's own
   restore point.
+
+### z97 addendum 14 — the complete root-cause map and the sync-exec endgame
+
+A full day of propagation-traced experiments (each committed state
+measurable against tremotesf) produced the definitive map of why
+modern-androidx fragment apps fail, in dependency order:
+
+1. **Real android attaches layout-inflated fragments SYNCHRONOUSLY**
+   inside setContentView. tremotesf's activity queries the NavController
+   by casting the fragment right after inflation — correct app code that
+   only works because the chain completed. ovelo executes fragment ops
+   in posted runnables, so every such direct query hits an unattached
+   fragment and the registry consume crashes.
+2. **ovelo's host compensations pre-do the chain's work**, and the
+   intact dex chain then dies on androidx's non-idempotent guards —
+   the mutual-compensation trap in three independent places:
+   inflation-time performCreate fire (premature consume), registration
+   child-manager attachController drive (Already attached), savedstate
+   method-drive (double performAttach). All three were verified by
+   gating experiments: each removal exposed the next layer.
+3. Experiment results matrix (tremotesf): committed state renders fully
+   but interaction dead; inflation-gate alone → blank + consume crash;
+   inflation-gate + shape-gate + synchronous execPendingActions drive at
+   inflation time → consume propagation ZERO with correct platform
+   ordering, but a further double-attach remains — evidence points to
+   the fragment being registered/committed TWICE (once by the dex
+   FragmentContainerView inflation, once by the host static-fragment
+   registration), so the second state manager's attach hits the first
+   manager's completed attach.
+4. THE ENDGAME (not yet implemented): unified chain-intactness gating
+   (the performAttach-resolution scan, pseudo-cached at registration) on
+   ALL fragment compensations + either single-registration or
+   synchronous execution of the dex's own transaction. The experimental
+   diff is preserved at /tmp/z97_experiment.diff (inflation create
+   suppression, shape-drive chain-intactness gate, sync-exec drive).
