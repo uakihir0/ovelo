@@ -16996,6 +16996,35 @@ impl Vm {
             Some(V::Ref(h)) if *h != 0 => Some(*h),
             _ => None,
         };
+        // View-family constructor context capture, path-independent:
+        // a dex `invoke-direct …View;.<init>(Context…)` in a view subclass
+        // chain resolves every which way inside (materialized host ctor
+        // no-op body, registered host ctor, view::call interception or
+        // the framework-stub tail), and several of those lanes never run
+        // the view.rs `<init>` arm that records P_CONTEXT — etar's
+        // DayView chain hits the materialized-body lane, so dex reads of
+        // the inherited mContext field NPE in initAccessibilityVariables.
+        // The AOSP constructor contract is exactly `mContext = context`;
+        // capture it at the universal invoke entry instead. Direct-only:
+        // constructors never dispatch virtually, and the arg1-context
+        // shape holds for every View constructor overload.
+        if matches!(kind, InvokeKind::Direct)
+            && self.describe_method(midx).contains("<init>")
+        {
+            if let (Some(V::Ref(this)), Some(V::Ref(c))) = (args.first(), args.get(1)) {
+                if *this != 0
+                    && *c != 0
+                    && jdk::pseudo_get(self, *this, jdk::view::P_CONTEXT).is_none()
+                    && (jdk::pseudo_get(self, *this, jdk::view::P_IS_VIEW).is_some()
+                        || self.assignable_desc(
+                            &jdk::class_of(self, V::Ref(*this)),
+                            "Landroid/view/View;",
+                        ))
+                {
+                    jdk::pseudo_set(self, *this, jdk::view::P_CONTEXT, V::Ref(*c));
+                }
+            }
+        }
         let out = self.invoke_inner(midx, args, kind, false);
         // OVELO_MTRACERET=<comma-substrings>: post-invocation result trace —
         // the read-side visibility probe: what a state read actually returns.

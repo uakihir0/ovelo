@@ -84075,3 +84075,24 @@ view at all (traced: zero ctor hits). The mContext read-repair added at
 the iget site only helps when P_CONTEXT exists, so this layer needs the
 constructor-interception lane itself fixed; non-fatal (renders after
 the onPostResume callback throws).
+
+### z100b — mContext constructor capture lane: partial, documented residual
+
+Follow-up on the z100 residual. Traced why dex-instantiated views miss
+P_CONTEXT: `View.<init>` in etar never reaches `call_builtin` at all —
+the exact-class jdk dispatch fires for `View$AccessibilityDelegate` and
+`MarginLayoutParams` constructors but the base `Landroid/view/View;`
+ctor invoke is invisible there, consistent with the materialized-host-
+class lane (synthetic dex bodies) swallowing the invoke before the
+builtin cascade. Moved the context capture to the universal `invoke()`
+entry gated on `InvokeKind::Direct` + `<init>`, where every constructor
+invocation must pass regardless of which internal lane services it.
+The etar receiver additionally reports `class_of = Landroid/view/View`
+rather than the dex DayView descriptor — evidence the object reaching
+initAccessibilityVariables is not a straightforward dex instance at all
+(host-minted plain View substituting for the dex class), which would
+also explain why even the universal capture leaves this one residual
+crash. Non-fatal: the week view renders fully and the app is otherwise
+functional. Residual lane recorded, not chased further this round —
+the correct fix is in the dex-class instantiation identity lane, not
+in constructor plumbing.
