@@ -25188,6 +25188,13 @@ impl Vm {
                     }
                     E::Throw(h) => {
                         let caller = self.describe_method(fr.loc.midx);
+                        if crate::hotflags().throwdbg {
+                            let cls = self.dbg_class_of(h);
+                            let callee = self.describe_method(midx);
+                            eprintln!(
+                                "[throwdbg] propagate {cls} at {caller} +{pc:04x} via {callee}"
+                            );
+                        }
                         if let Some(Obj::Throwable { detail, .. }) = self.heap.get_mut(h) {
                             *detail = format!("{} in {}", detail, caller);
                         }

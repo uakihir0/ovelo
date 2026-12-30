@@ -83796,3 +83796,51 @@ FragmentStateManager.attach (attachController's tail or the mState
 write itself). The drive stays: semantically correct compensation,
 zero regression on gates, and it eliminates one whole failure class
 for apps whose dex restore chain is incomplete.
+
+### z97 addendum 12 — the savedstate mutual-compensation trap, fully mapped
+
+Method-level propagation tracing (new `[throwdbg] propagate` lines print
+caller+PC for every exception frame unwind) finally resolved the whole
+cascade for androidx-1.8+ apps (tremotesf as the reference):
+
+1. The dex chain is **complete** in unobfuscated 1.8+ families:
+   `Fragment$2.onPreAttached` performs `performAttach` (+0004) and
+   `performRestore` (+0018) itself. Any host performAttach drive
+   double-attaches the registry and the retry loop dies on androidx's
+   non-idempotent guards — the original z97 loop.
+2. `performRestore` in savedstate-1.3+ self-attaches when unattached
+   and skips silently when `isRestored` is already set, BUT it hard-guards
+   on the owner lifecycle: `check(state < STARTED) { "performRestore
+   cannot be called when owner is ..." }`. When ovelo's compensation
+   drives advance the owner lifecycle ahead of the posted attach chain,
+   the chain's own restore always throws — the restore never validly
+   completes through the dex path in these families.
+3. The consume that actually crashes apps reads
+   `registry.upstream.isRestored` — androidx-1.8+ merges
+   `consumeRestoredStateForKey` into an unrelated class (tremotesf:
+   kotlinx `SharingConfig`) whose boolean guard lives on a DELEGATE
+   instance one reference-hop inside the registry object.
+4. The host drive is therefore still necessary, but only its restore
+   effect matters on a fresh boot — there is no bundle to unpack, so the
+   entire semantics reduce to the single `isRestored` boolean. The drive
+   now writes that flag directly: behaviorally identified by flipping
+   each unset boolean field on the registry and its reference-held
+   delegates, keeping only the write that makes the consume probe pass,
+   reverting all others. Neither attach nor restore methods are ever
+   host-invoked anymore, so the double-attach family is impossible by
+   construction.
+5. The skip gate (performAttach-resolves scan) now walks every
+   reference-typed fragment field instead of matching the class NAME —
+   R8 merging renames the controller arbitrarily (tremotesf:
+   `androidx/compose/runtime/NestedContentMap`), so the name check never
+   engaged. `OVELO_NO_SAVEDSTATE_DRIVE=1` env-gates the whole drive for
+   clean-chain measurement.
+6. MEASUREMENT TRAP: `script -q /dev/null cmd 2>file` redirects the
+   script wrapper's stderr, NOT the inner command's — a "zero throws"
+   observation was such an artifact. throwdbg is eprintln-based and
+   needs no PTY; capture it with a plain redirect.
+
+Remaining open layer: with the flag written, the consume chain survives
+but the chain's own performRestore still hits the lifecycle-state guard
+in some orderings — the premature lifecycle advancement itself (the
+z94-family host drive timing) is the next root to fix.

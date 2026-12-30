@@ -18670,6 +18670,9 @@ fn materialize_lazy_ref_field(vm: &mut Vm, frag: u32, g1: crate::GIdx, t1: &str)
 
 fn restore_fragment_savedstate(vm: &mut Vm, frag: u32) -> bool {
     let fdbg = crate::hotflags().fragdbg;
+    if std::env::var_os("OVELO_NO_SAVEDSTATE_DRIVE").is_some() {
+        return false;
+    }
     // Unobfuscated androidx fragments self-restore: the host attach
     // dispatch calls performAttach by name, and the dex chain inside
     // performs the registry restore itself. Host-driving the restore
@@ -18706,7 +18709,7 @@ fn restore_fragment_savedstate(vm: &mut Vm, frag: u32) -> bool {
                         for f1 in cd.instance_fields.iter() {
                             let g1 = vm.canon_field(crate::gx(crate::gd(cg), f1.field_idx));
                             if let Some(t1) = vm.field_type_desc(g1) {
-                                if t1.contains("SavedStateRegistryController") {
+                                if t1.starts_with('L') {
                                     if let Some(cty) = vm.type_index_of(&t1) {
                                         if let Some((ccg, _)) = vm.def_loc_of(cty) {
                                             if vm
@@ -18924,49 +18927,107 @@ fn restore_fragment_savedstate(vm: &mut Vm, frag: u32) -> bool {
             any_restored = true;
             continue;
         }
-        // Drive the controller's real perform- chain: the ()V candidate
-        // is performAttach; (Bundle)V candidates are
-        // performRestore/performSave — postcondition-checked so a wrong
-        // order/member can't stick.
-        let cdesc = class_of(vm, V::Ref(controller));
+        // cont.10549z97 addendum 12: the method-drive attached the
+        // registry itself, so the dex chain's own performAttach later hit
+        // androidx's non-idempotent already-attached guard (tremotesf's
+        // NavHostFragment attach loop). On a fresh boot performRestore's
+        // semantics reduce to exactly the `restored` boolean (there is no
+        // bundle to unpack), so write the flag directly — identified
+        // behaviorally: flip each unset boolean, keep the write that makes
+        // the consume probe pass, revert the others. The write never
+        // interferes with the dex chain's own attach/restore timing.
         let mut done = false;
-        for (name, arity) in virtuals_by_sig(vm, &cdesc, &[], "V") {
-            if arity != 0 {
+        let mut bfields: Vec<crate::GIdx> = Vec::new();
+        let mut rdesc = class_of(vm, V::Ref(registry));
+        for _ in 0..32 {
+            if rdesc.is_empty() || rdesc == "Ljava/lang/Object;" {
+                break;
+            }
+            if let Some(ty) = vm.type_index_of(&rdesc) {
+                if let Some((cg, _)) = vm.def_loc_of(ty) {
+                    if let Ok(Some(cd)) = vm.class_data_of(cg) {
+                        for f1 in cd.instance_fields.iter() {
+                            let g1 = vm.canon_field(crate::gx(crate::gd(cg), f1.field_idx));
+                            if vm.field_type_desc(g1).as_deref() == Some("Z") {
+                                bfields.push(g1);
+                            }
+                        }
+                    }
+                }
+            }
+            rdesc = vm.super_desc(&rdesc).unwrap_or_default();
+        }
+        if fdbg {
+            eprintln!("[fragdbg] savedstate: registry h{registry} bfields={}", bfields.len());
+        }
+        // cont.10549z97 addendum 12b: androidx 1.8+ merges the consume
+        // method into an unrelated class (tremotesf: SharingConfig) whose
+        // guard reads `this.upstream.isRestored` — the flag lives on a
+        // DELEGATE instance, not the registry object itself. Scan the
+        // registry's boolean fields first, then the booleans of each
+        // reference instance it holds; the postcondition probe keeps every
+        // wrong write reverted.
+        let mut scan_targets: Vec<(u32, Vec<crate::GIdx>)> = vec![(registry, bfields)];
+        for inner in instance_refs(vm, registry) {
+            if inner == 0 || scan_targets.iter().any(|(h, _)| *h == inner) {
                 continue;
             }
-            let _ = vm.call_virtual_sig(controller, &name, &[], &[]);
+            let mut ib: Vec<crate::GIdx> = Vec::new();
+            let mut idesc = class_of(vm, V::Ref(inner));
+            for _ in 0..32 {
+                if idesc.is_empty() || idesc == "Ljava/lang/Object;" {
+                    break;
+                }
+                if let Some(ty) = vm.type_index_of(&idesc) {
+                    if let Some((cg, _)) = vm.def_loc_of(ty) {
+                        if let Ok(Some(cd)) = vm.class_data_of(cg) {
+                            for f1 in cd.instance_fields.iter() {
+                                let g1 = vm.canon_field(crate::gx(crate::gd(cg), f1.field_idx));
+                                if vm.field_type_desc(g1).as_deref() == Some("Z") {
+                                    ib.push(g1);
+                                }
+                            }
+                        }
+                    }
+                }
+                idesc = vm.super_desc(&idesc).unwrap_or_default();
+            }
+            if !ib.is_empty() {
+                scan_targets.push((inner, ib));
+            }
+        }
+        'scanouter: for (target, bfields) in scan_targets {
+        for g1 in bfields {
+            let registry = target;
+            if matches!(vm.get_object_field_gidx(registry, g1), Some(V::I32(1))) {
+                continue;
+            }
+            vm.write_instance_field(registry, g1, V::I32(1));
+            if fdbg {
+                let probe_now = consumes(vm);
+                eprintln!("[fragdbg] savedstate: h{registry} flagw g{} -> probe={probe_now}", g1 as i32);
+                if probe_now {
+                    done = true;
+                    break;
+                }
+                vm.write_instance_field(registry, g1, V::I32(0));
+                continue;
+            }
             if consumes(vm) {
                 if fdbg {
-                    eprintln!("[fragdbg] savedstate: registry h{registry} restored via {name}()");
+                    eprintln!("[fragdbg] savedstate: registry h{registry} restored via flag-write");
                 }
                 done = true;
                 break;
             }
+            vm.write_instance_field(registry, g1, V::I32(0));
         }
-        if !done {
-            for (name, arity) in virtuals_by_sig(vm, &cdesc, &["Landroid/os/Bundle;"], "V") {
-                if arity != 1 {
-                    continue;
-                }
-                let _ = vm.call_virtual_sig(
-                    controller,
-                    &name,
-                    &["Landroid/os/Bundle;"],
-                    &[V::Ref(0)],
-                );
-                if consumes(vm) {
-                    if fdbg {
-                        eprintln!("[fragdbg] savedstate: registry h{registry} restored via {name}(Bundle)");
-                    }
-                    done = true;
-                    break;
-                }
-            }
+        if done { break 'scanouter; }
         }
         if done {
             any_restored = true;
         } else if fdbg {
-            eprintln!("[fragdbg] savedstate: registry h{registry} unrestored after drives");
+            eprintln!("[fragdbg] savedstate: registry h{registry} unrestored after flag scan");
         }
     }
     any_restored
@@ -20271,7 +20332,10 @@ pub fn ensure_activity_registry_restored(vm: &mut Vm, activity: u32) {
     if already {
         return;
     }
-    let _ = vm.call_virtual_sig(registry, "performRestore", &["Landroid/os/Bundle;"], &[V::Ref(0)]);
+    let r = vm.call_virtual_sig(registry, "performRestore", &["Landroid/os/Bundle;"], &[V::Ref(0)]);
+    if crate::dbg_flag("OVELO_FRAGDBG") {
+        eprintln!("[fragdbg] activity-restore drive act=h{activity} reg=h{registry} -> {r:?}");
+    }
 }
 
 /// Lifecycle-first drive hook — see the inline chain notes (cont.10545g).
