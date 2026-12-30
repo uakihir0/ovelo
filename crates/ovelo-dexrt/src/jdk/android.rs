@@ -495,6 +495,27 @@ fn json_boolish(v: Option<JsonValue>) -> bool {
     }
 }
 
+/// Lazily allocate the host list object backing a pseudo-keyed child
+/// collection on `owner` — the TransitionSet children contract. Returns
+/// the list object's handle.
+fn kids_list(vm: &mut Vm, owner: u32, key: u64) -> Option<u32> {
+    if owner == 0 {
+        return None;
+    }
+    if let Some(V::Ref(h)) = pseudo_get(vm, owner, key) {
+        if h != 0 {
+            return Some(h);
+        }
+    }
+    let out = host(vm, "Ljava/util/ArrayList;", HostState::List(Vec::new()));
+    if let V::Ref(h) = out {
+        pseudo_set(vm, owner, key, out);
+        Some(h)
+    } else {
+        None
+    }
+}
+
 /// JsonReader constructor work, shared between the jdk dispatch arm and
 /// the explicit constructor emulation registered from ovelo-framework:
 /// host-only framework class constructors never fire the dexrt `<init>`
@@ -14279,14 +14300,15 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             V::Ref(h) => h,
             _ => 0,
         };
-        // Pseudo key family: u32::MAX-5360 base for the child list —
-        // per-index entries at base+1+i, count at base, plus scalar
-        // property slots base-1..base-6. (5360-5420 range verified free
-        // against the u32::MAX-53xx allocations in this file.)
-        const KCOUNT: u64 = u32::MAX as u64 - 5360;
-        const KDUR: u64 = u32::MAX as u64 - 5361;
-        const KORD: u64 = u32::MAX as u64 - 5362;
-        const KDELAY: u64 = u32::MAX as u64 - 5363;
+        // Pseudo keys in the verified-free 5370-5376 range (the earlier
+        // 5360-5368 draft collided with the Toast offsets and the
+        // activity-animation slots). The child list lives in a single
+        // host ArrayList object referenced from KIDS — per-index pseudo
+        // keys would spill upward into arbitrary allocations.
+        const KIDS: u64 = u32::MAX as u64 - 5370;
+        const KDUR: u64 = u32::MAX as u64 - 5371;
+        const KORD: u64 = u32::MAX as u64 - 5372;
+        const KDELAY: u64 = u32::MAX as u64 - 5373;
         return Ok(match name {
             "<init>" => Some(None),
             // Builder surface — every one returns `this` per AOSP.
@@ -14335,13 +14357,15 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             "toString" => Some(Some(jstr(vm, "Transition"))),
             "addTransition" => {
                 if this_h != 0 {
-                    let count = match pseudo_get(vm, this_h, KCOUNT) {
-                        Some(v) => i32v(v),
-                        None => 0,
-                    };
                     if let Some(t) = args.get(1).copied() {
-                        pseudo_set(vm, this_h, KCOUNT + 1 + count as u64, t);
-                        pseudo_set(vm, this_h, KCOUNT, V::I32(count + 1));
+                        let kids = kids_list(vm, this_h, KIDS);
+                        if let Some(Obj::Host {
+                            state: HostState::List(v),
+                            ..
+                        }) = kids.and_then(|h| vm.heap.get_mut(h))
+                        {
+                            v.push(t);
+                        }
                     }
                 }
                 Some(Some(this))
@@ -14349,31 +14373,45 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             "removeTransition" => {
                 if this_h != 0 {
                     if let Some(t) = args.get(1).copied() {
-                        let count = match pseudo_get(vm, this_h, KCOUNT) {
-                            Some(v) => i32v(v),
-                            None => 0,
-                        };
-                        // Compaction per AOSP ArrayList semantics.
-                        let mut items: Vec<V> = (0..count)
-                            .filter_map(|i| pseudo_get(vm, this_h, KCOUNT + 1 + i as u64))
-                            .collect();
-                        items.retain(|v| *v != t);
-                        for (i, v) in items.iter().enumerate() {
-                            pseudo_set(vm, this_h, KCOUNT + 1 + i as u64, *v);
+                        let kids = kids_list(vm, this_h, KIDS);
+                        if let Some(Obj::Host {
+                            state: HostState::List(v),
+                            ..
+                        }) = kids.and_then(|h| vm.heap.get_mut(h))
+                        {
+                            // AOSP ArrayList semantics: first occurrence only.
+                            if let Some(pos) = v.iter().position(|x| *x == t) {
+                                v.remove(pos);
+                            }
                         }
-                        pseudo_set(vm, this_h, KCOUNT, V::I32(items.len() as i32));
                     }
                 }
                 Some(Some(this))
             }
-            "getTransitionCount" => Some(Some(
-                pseudo_get(vm, this_h, KCOUNT).unwrap_or(V::I32(0)),
-            )),
+            "getTransitionCount" => {
+                let n = kids_list(vm, this_h, KIDS)
+                    .and_then(|h| match vm.heap.get(h) {
+                        Some(Obj::Host {
+                            state: HostState::List(v),
+                            ..
+                        }) => Some(v.len() as i32),
+                        _ => None,
+                    })
+                    .unwrap_or(0);
+                Some(Some(V::I32(n)))
+            }
             "getTransitionAt" => {
-                let idx = args.get(1).copied().map(i32v).unwrap_or(0).max(0) as u64;
-                Some(Some(
-                    pseudo_get(vm, this_h, KCOUNT + 1 + idx).unwrap_or(V::Ref(0)),
-                ))
+                let idx = args.get(1).copied().map(i32v).unwrap_or(0).max(0) as usize;
+                let out = kids_list(vm, this_h, KIDS)
+                    .and_then(|h| match vm.heap.get(h) {
+                        Some(Obj::Host {
+                            state: HostState::List(v),
+                            ..
+                        }) => v.get(idx).copied(),
+                        _ => None,
+                    })
+                    .unwrap_or(V::Ref(0));
+                Some(Some(out))
             }
             // Playback lifecycle — the animation system does not exist,
             // so these are honest no-ops on the data object.
@@ -14414,19 +14452,19 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             "<init>" => {
                 if this_h != 0 {
                     if let Some(root) = args.get(1).copied() {
-                        pseudo_set(vm, this_h, u32::MAX as u64 - 5366, root);
+                        pseudo_set(vm, this_h, u32::MAX as u64 - 5374, root);
                     }
                 }
                 Some(None)
             }
             "getSceneRoot" => Some(Some(
-                pseudo_get(vm, this_h, u32::MAX as u64 - 5366).unwrap_or(V::Ref(0)),
+                pseudo_get(vm, this_h, u32::MAX as u64 - 5374).unwrap_or(V::Ref(0)),
             )),
             "enter" | "exit" => Some(None),
             "setEnterAction" => {
                 if this_h != 0 {
                     if let Some(v) = args.get(1).copied() {
-                        pseudo_set(vm, this_h, u32::MAX as u64 - 5367, v);
+                        pseudo_set(vm, this_h, u32::MAX as u64 - 5375, v);
                     }
                 }
                 Some(None)
@@ -14434,7 +14472,7 @@ fn audio_call(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Opt
             "setExitAction" => {
                 if this_h != 0 {
                     if let Some(v) = args.get(1).copied() {
-                        pseudo_set(vm, this_h, u32::MAX as u64 - 5368, v);
+                        pseudo_set(vm, this_h, u32::MAX as u64 - 5376, v);
                     }
                 }
                 Some(None)
