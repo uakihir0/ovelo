@@ -83092,3 +83092,7 @@ kotlin-stdlib iterator wrappers (unknown defect, needs dedicated
 investigation); penetration then becomes pure optimization and can be
 gated safely. The discriminator is kept — correct for unobfuscated
 kotlin and harmless elsewhere.
+
+## cont.10549z76 — drawer lane is two stacked defects (pebbledialer)
+
+Navigation drawers don't visually render even when open. Evidence chain: hamburger tap flips the toolbar toggle to the arrow state (input lands fine), dumpview shows DrawerLayout at 0,56,411,843 with the NavigationView child at frame=0,0,240,787 — layout position is correct and open. Yet neither the host capture nor the guest surface shot shows any panel. Two independent defects stack: (1) every NavigationMenuItemView measures height ZERO (frame=0,8,240,8) — the adapter-row measurement lane again: the item is wrap_content and its only content child (AppCompatCheckedTextView with real text) is lph=-1 match_parent, a circular measure dependency the runtime resolves to zero; (2) even an empty but present 240px NavigationView panel never paints — either its background never materializes (design-lib drawers rely on theme/style-supplied backgrounds) or the DrawerLayout's second-child compositing is dropped. The row measurement failure is the same family as acrylicons' adapter rows and flym's zero-width appintro buttons: match_parent-inside-wrap_content measurement circularity. Held as the navdrawer+adapter-row compound lane — structural fix needed in measurement, no approximation.
