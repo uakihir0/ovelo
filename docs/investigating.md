@@ -83006,3 +83006,23 @@ input lane). passwdsafe shows a red-flash content defect. Harvest rate
 this round: 1 count per ~18 probes — the SAX fix's real value is
 clearing the crash layer so the TRUE remaining lanes are now visible
 per-app rather than hiding behind boot NPEs.
+
+## cont.10549z75 — ktor value-class lane: unbox-impl partial fix, wrapper-insertion path open
+
+ordunte (weather, ktor client) fails every network read with
+`check-cast CaseInsensitiveString -> String` inside ktor's own
+`StringValuesKt.appendAll` — the key pipeline. Findings:
+- `appendAll` does `entries() -> getKey() -> check-cast String` with NO
+  unbox-impl in the flow, so in correct execution the map keys ARE raw
+  strings. In ovelo real CaseInsensitiveString wrapper instances sit in
+  the key position.
+- box-impl erasure (identity) is correct for compiled boxing sites, but
+  the wrapper constructor IS invoke-direct-able within the library
+  module, and somewhere in the builder/entries pipeline a real wrapper
+  is materialized and stored. Unresolved: exact insertion site — needs
+  object-allocation tracing (heap snapshot or constructor-entry probe).
+- Fixed half: unbox-impl now executes its real bytecode when handed a
+  materialized wrapper (iget the underlying field) instead of the wrong
+  identity. Cast failures reduced but not eliminated — the remaining
+  sites never pass through unbox-impl at all.
+- This lane affects every ktor-client app (large Kotlin family).
