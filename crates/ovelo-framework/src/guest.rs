@@ -1803,12 +1803,19 @@ impl GuestUi {
                 // manually-painted color silently reverted to none
                 // (fossify decorView night background, cont.1543).
                 ovelo_dexrt::pseudo_set(vm, this, ovelo_dexrt::P_BGCOLOR, V::I32(raw));
-                // AOSP: setting a plain color replaces any drawable/xml
-                // background. Clear in both materialization states — the
-                // dex extraction consults these keys when P_BGCOLOR is
-                // later overwritten absent.
-                ovelo_dexrt::pseudo_remove(vm, this, ovelo_dexrt::P_BACKGROUND_DRAWABLE);
                 ovelo_dexrt::pseudo_remove(vm, this, ovelo_dexrt::P_BGRES);
+                // AOSP View.setBackgroundColor literally installs a
+                // ColorDrawable as the background — getBackground() then
+                // returns it and callers mutate it in place (sudoq's
+                // gesture overlay dims the board through
+                // `getBackground().setAlpha`). Removing the drawable slot
+                // regressed that contract to a null return.
+                let dh = vm.alloc_host(
+                    "Landroid/graphics/drawable/ColorDrawable;",
+                    ovelo_dexrt::HostState::Empty,
+                );
+                ovelo_dexrt::pseudo_set(vm, dh, ovelo_dexrt::P_DRAW_COLOR, V::I32(raw));
+                ovelo_dexrt::pseudo_set(vm, this, ovelo_dexrt::P_BACKGROUND_DRAWABLE, V::Ref(dh));
                 let Some(rc) = ui.views.get(&this).cloned() else {
                     return Ok(None);
                 };

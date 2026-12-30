@@ -15873,14 +15873,20 @@ pub(crate) fn call(
             if crate::hotflags().bgwrite {
                 eprintln!("[bgwrite] setBackgroundColor h{this} {} val={:?}", class_of(vm, V::Ref(this)), args.get(1));
             }
-            pseudo_set(
-                vm,
-                this,
-                P_BGCOLOR,
-                args.get(1).cloned().unwrap_or(V::I32(0)),
-            );
-            pseudo_remove(vm, this, P_BACKGROUND_DRAWABLE);
+            let color = args.get(1).cloned().unwrap_or(V::I32(0));
+            pseudo_set(vm, this, P_BGCOLOR, color);
             pseudo_remove(vm, this, P_BGRES);
+            // AOSP View.setBackgroundColor literally installs a
+            // ColorDrawable as the background — getBackground() then
+            // returns it and callers mutate it in place (sudoq's gesture
+            // overlay dims the board through `getBackground().setAlpha`).
+            // Keeping only the render-path color regressed that contract
+            // to a null return.
+            let d = host(vm, "Landroid/graphics/drawable/ColorDrawable;", HostState::Empty);
+            if let V::Ref(dh) = d {
+                pseudo_set(vm, dh, P_DRAW_COLOR, color);
+                pseudo_set(vm, this, P_BACKGROUND_DRAWABLE, V::Ref(dh));
+            }
             Some(None)
         }
         // AOSP View background tinting: both stay null until set, and
