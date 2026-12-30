@@ -19186,12 +19186,14 @@ pub(crate) fn backfill_manager_nonconfig(vm: &mut Vm, manager: u32) {
     if let Some((ncctor, ps)) = picked {
         let argv: Vec<V> = ps.iter().map(|_| V::I32(0)).collect();
         if let Ok(nc) = vm.instantiate_ctor(&ncd, ncctor, &argv) {
-            let cf = vm.canon_field(fg);
-            if let Some(m) = crate::jdk::fields_mut(vm, manager) {
-                m.insert(cf, V::Ref(nc));
-                if crate::hotflags().fragdbg {
-                    eprintln!("[fragdbg] backfill mgr h{manager} wrote nonconfig h{nc}");
-                }
+            // Must route through write_instance_field: the dex iget for
+            // mNonConfig reads via the raw global field index, and once
+            // dense slots exist they are authoritative — a legacy-map
+            // insert under canon_field(fg) is invisible to the dex on
+            // both counts (cont.10549z97 addendum 6).
+            vm.write_instance_field(manager, fg, V::Ref(nc));
+            if crate::hotflags().fragdbg {
+                eprintln!("[fragdbg] backfill mgr h{manager} wrote nonconfig h{nc}");
             }
         }
     }

@@ -83661,3 +83661,17 @@ narrowed the lane decisively:
   silently-dropped dex invocation inside the attach steps. This is the
   exact residual for the next investigation; everything needed to
   reproduce it is env-gated in the tree.
+
+### z97 addendum 6 — the backfill write WAS invisible; mVMS NPE cured
+
+The decisive defect: backfill_manager_nonconfig wrote the FragmentManagerViewModel
+instance into the legacy field map under canon_field(fg) — bypassing
+write_instance_field, exactly the invisibility trap lib.rs documents. The
+dex iget reads mNonConfig through the raw global index / dense slots, so
+every backfill "success" was a write nobody could read; heap scans (which
+read through the same legacy path) reported missing_nc=false while the dex
+kept hitting null. Routing the write through write_instance_field(manager, fg)
+eliminated the getViewModelStore NPE entirely (2 crashes/run → 0, stable
+across runs). The attach-abort loop still fires twice and the add-server
+dialog navigation still does not complete — the remaining residual is the
+fragment state machine stall documented in addendum 5.
