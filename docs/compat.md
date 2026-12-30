@@ -2273,3 +2273,4 @@ evidence, not a destination for new findings.
 | Evil Spin | 🟡 | 2100 | pkg=evil.spin — decision wheel; SPIN tap produces validation toast (Please add options before spinning); core wheel spin unproven without options |
 | DisplayExtend | 🟡 | 2101 | pkg=io.github.jqssun.displayextend — settings tab navigation verified with full refresh-rate options render; core display-extension function environment-dependent |
 | Warmonger | 🟡 | 2102 | pkg=org.sirekanyan.warmongr — wh40k points calculator; search FAB navigates to Search page; content sparse |
+| IR Remote | 🟡 | 2103 | pkg=us.spotco.ir_remote — My remotes empty state navigates to Add remote page; core function needs IR hardware (environmental) |
