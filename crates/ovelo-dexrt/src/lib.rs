@@ -4772,7 +4772,7 @@ pub struct Vm {
     pub(crate) view_root_birth: std::collections::HashMap<u32, u64>,
     /// Monotonic drain-pass counter driving the prune's age measure.
     pub(crate) drain_pass: u64,
-    frag_mgr_scan_hw: u32,
+    pub(crate) frag_mgr_scan_hw: u32,
     /// LayoutInflater Factory/Factory2 consulted per-node while an
     /// inflate is in flight (appcompat substitutes its widgets and wires
     /// VectorDrawableCompat through exactly this hook). Stacked around
@@ -24649,9 +24649,24 @@ impl Vm {
             0x52..=0x58 => {
                 let h = Self::refv(r(1)?)?;
                 if h == 0 {
+                    let fdesc = self.describe_field(gi(ins.idx.unwrap_or(0)));
+                    if fdesc.contains("mViewModelStores") && crate::dbg_flag("OVELO_THROWDBG") {
+                        // z97 addendum 7 diagnostics: exactly which managers
+                        // lack mNonConfig at the moment the fragment crashes —
+                        // the backfill scan's coverage is otherwise invisible.
+                        let mut report = Vec::new();
+                        for hh in self.heap.live_handles() {
+                            let cd = jdk::class_of(self, V::Ref(hh));
+                            if cd.contains("FragmentManagerImpl") {
+                                let missing = jdk::view::manager_nonconfig_missing(self, hh);
+                                report.push(format!("h{hh}({})={missing}", if cd.len()>40 { &cd[cd.len()-40..] } else { &cd }));
+                            }
+                        }
+                        eprintln!("[throwdbg] nonconfig census: {}", report.join(" "));
+                    }
                     let d = format!(
                         "iget {} @{pc:04x} in {}",
-                        self.describe_field(gi(ins.idx.unwrap_or(0))),
+                        fdesc,
                         self.describe_method(fr.loc.midx),
                     );
                     return Err(self.throw_builtin("Ljava/lang/NullPointerException;", &d));
@@ -24744,6 +24759,42 @@ impl Vm {
                     }
                     }
                 };
+                // cont.10549z97 addendum 8 — read-side lazy repair: the
+                // crashing manager is created and consumed inside a SINGLE
+                // runnable (census: h5594 nonconfig-missing even with the
+                // per-runnable scan), so no scan cadence can ever win the
+                // race. When the dex reads a manager's null mNonConfig the
+                // correct value is never legitimately null post-attach —
+                // instantiate the FragmentManagerViewModel on the spot,
+                // exactly what the dex attachController chain would have
+                // written had it completed.
+                let mut stored = stored;
+                if matches!(stored, None | Some(V::Ref(0)) | Some(V::I32(0))) {
+                    let fdesc = self.describe_field(gi(ins.idx.unwrap_or(0)));
+                    if fdesc.ends_with(".mNonConfig") {
+                        let rcd = jdk::class_of(self, V::Ref(h));
+                        if rcd.contains("FragmentManagerImpl")
+                            || self.assignable_desc(&rcd, "Landroidx/fragment/app/FragmentManagerImpl;")
+                        {
+                            jdk::view::backfill_manager_nonconfig(self, h);
+                            if crate::dbg_flag("OVELO_THROWDBG") {
+                                let after = match self.heap.get(h) {
+                                    Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
+                                        fields.get(&f).copied()
+                                    }
+                                    _ => None,
+                                };
+                                eprintln!("[throwdbg] nonconfig read-repair h{h} -> {after:?}");
+                            }
+                            stored = match self.heap.get(h) {
+                                Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
+                                    fields.get(&f).copied()
+                                }
+                                _ => stored,
+                            };
+                        }
+                    }
+                }
                 static TMDBG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
                 if *TMDBG.get_or_init(|| dbg_flag("OVELO_TMDBG")) {
                     let fname = self.describe_field(gi(ins.idx.unwrap_or(0)));

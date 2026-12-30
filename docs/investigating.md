@@ -83703,3 +83703,32 @@ What the full dex read of attachController establishes instead:
   the outcome of the top-manager getViewModelStore/ViewModelProvider chain
   (host-side ViewModelStore emulation integrity) once the input sweep frees
   the probe window.
+
+### z97 addendum 8 — read-side lazy repair cures the mVMS NPE
+
+The decisive experiment chain: the per-runnable scan dropped the
+already-attached loop to zero yet the crash survived — census proof
+that the crashing manager (h5588/h5594 lane) is created AND consumed
+inside one runnable's execution, so no scan cadence can ever win the
+race. Constructor-completion hooks were the remaining candidate, but
+the simpler deterministic point is the READ itself: a manager's
+mNonConfig is never legitimately null once the dex reads it — the
+field exists precisely so the view-model store can be derived, and
+the dex attachController chain would have written it before any read
+in a correct execution. The iget slow path now detects a null read of
+`.mNonConfig` on a FragmentManagerImpl receiver and materializes the
+FragmentManagerViewModel on the spot (same construction as the
+backfill), writes it through write_instance_field, and returns it.
+Result on tremotesf: mVMS NPEs 1→0, already-attached loop 2→0, and
+the fragment transaction batch now proceeds far enough to expose the
+NEXT layer — dex-visible IllegalStateException from
+SavedStateRegistryImpl.performAttach (3×) in the child-manager
+dispatchStateChange cascade, which is a separate invariant violation
+(registry state at attach time) now under investigation.
+
+Two instrumentation caveats worth recording: describe_field emits
+`{class}.{name}` with NO type suffix — the first repair predicate
+`.mNonConfig:` never matched; ends_with(".mNonConfig") is the correct
+test. And the repair only fires for interpreter-executed igets — had
+the read been AOT-compiled the repair would never have run; the
+positive result also confirms this read path is interpreted.

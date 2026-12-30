@@ -2232,6 +2232,14 @@ pub(crate) fn run_on_main(
         vm.delayed_runnables.push((r, true, due));
         return Ok(None);
     }
+    // cont.10549z97 addendum 8: scan for newly-created FragmentManagerImpls
+    // before EVERY runnable — the z97 census proved the crashing manager is
+    // created and crashed-within between drain-top scans (h5588 lane): the
+    // transaction batch creates the child manager and a coroutine in the
+    // same drain performs the view creation that reads its mNonConfig.
+    if std::env::var_os("OVELO_RUNNABLE_BF").is_some() {
+        crate::jdk::view::scan_new_fragment_managers(vm);
+    }
     vm.worker_active.insert(r);
     let out = run_on_main_inner(vm, r);
     vm.worker_active.remove(&r);

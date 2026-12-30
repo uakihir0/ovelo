@@ -19140,6 +19140,57 @@ fn nonconfig_type(vm: &Vm) -> String {
         .unwrap_or_else(|| "Landroidx/fragment/app/FragmentManagerViewModel;".to_string())
 }
 
+/// Diagnostic/read-only check: does this manager currently lack a visible
+/// mNonConfig value (the z97 census helper).
+pub(crate) fn manager_nonconfig_missing(vm: &Vm, manager: u32) -> bool {
+    let ncd = vm
+        .declared_field_type("mNonConfig")
+        .filter(|t| t.starts_with('L'))
+        .unwrap_or_else(|| "Landroidx/fragment/app/FragmentManagerViewModel;".to_string());
+    let mdesc = class_of(vm, V::Ref(manager));
+    let Some(fg) = vm.find_field_by_type(&mdesc, &ncd, false) else {
+        return false;
+    };
+    // Read-only inspection must not mutate the vm — duplicate of the
+    // canon lookup logic without the mutable caches.
+    let _ = fg;
+    let f = vm.canon_field(fg);
+    match vm.heap.get(manager) {
+        Some(crate::Obj::Instance { fields, .. }) | Some(crate::Obj::Host { fields, .. }) => {
+            matches!(fields.get(&f), None | Some(V::Ref(0)) | Some(V::I32(0)))
+        }
+        _ => false,
+    }
+}
+
+/// Incremental heap scan: backfill mNonConfig on every FragmentManagerImpl
+/// created since the last scan (high-water mark lives on the Vm). Shared by
+/// the drain-top scan and the per-runnable scan (cont.10549z97 addendum 8).
+pub(crate) fn scan_new_fragment_managers(vm: &mut Vm) {
+    let hw = vm.frag_mgr_scan_hw;
+    let mut maxh = hw;
+    for h in vm.heap.live_handles() {
+        if h <= hw {
+            continue;
+        }
+        maxh = maxh.max(h);
+        let cd = class_of(vm, V::Ref(h));
+        if cd.starts_with("Ljava/")
+            || cd.starts_with("Landroid/")
+            || cd.starts_with("Lkotlin")
+            || cd.starts_with('[')
+        {
+            continue;
+        }
+        if vm.assignable_desc(&cd, "Landroidx/fragment/app/FragmentManagerImpl;")
+            || cd.contains("FragmentManagerImpl")
+        {
+            backfill_manager_nonconfig(vm, h);
+        }
+    }
+    vm.frag_mgr_scan_hw = maxh;
+}
+
 pub(crate) fn backfill_manager_nonconfig(vm: &mut Vm, manager: u32) {
     if manager == 0 {
         return;
