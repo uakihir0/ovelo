@@ -174,6 +174,15 @@ artifact. Use small deltas (8000 then 900/900/...) for spaced taps.
   lists; dropping it from the outer funnel silently unresolves the
   method and kills calling activities in onCreate (acrylic regression,
   cont.1008).
+- TRACETHROW ONLY SEES DEX-RAISED EXCEPTIONS: the `[throw]` print sits in
+  the dex athrow path — host-thrown exceptions (vm.throw_builtin, 677 call
+  sites including every iget/iput null-receiver NPE) print ONLY under
+  OVELO_THROWDBG=1 as `[throwdbg] vm-throw`. An iget NPE therefore leaves no
+  `[throw]` trace at raise; it appears there only if it later propagates
+  through dex frames. Any "no exception visible" evidence gathered without
+  THROWDBG is meaningless for host-emulated framework machinery — the z97
+  mVMS false-positive cure (addendum 6→7) came exactly from this trap.
+  When hunting a silent abort, always run BOTH flags.
 - Method tracing via OVELO_METHDBG prints to stdout (block-buffered) —
   negative trace evidence is meaningless if the process was pkill'ed
   before flush. eprintln-based flags (draindbg/inputdbg) survive.
