@@ -774,7 +774,7 @@ const P_DISPLAY_REF: u32 = u32::MAX - 983;
 /// must NOT collide with P_DISPLAY_REF (the inflater's own display
 /// back-pointer), which previously shared key 983 and made the guard
 /// misfire on any inflater whose display had been resolved.
-const P_FACTORY_SET: u32 = u32::MAX - 7100;
+pub(crate) const P_FACTORY_SET: u32 = u32::MAX - 7100;
 const P_TEXT_COLORSL: u32 = u32::MAX - 984;
 const P_VT_SAMPLES: u32 = u32::MAX - 1401;
 const P_VT_VX: u32 = u32::MAX - 1402;

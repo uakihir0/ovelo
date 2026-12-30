@@ -9752,6 +9752,30 @@ fn reflect_call(
                             }
                         }
                     } else if let V::Ref(oh) = obj {
+                        // Reflective guard-reset hack: apps that re-wrap an
+                        // activity's inflater (moneywallet's ThemedLayoutInflater
+                        // chain) reset `LayoutInflater.mFactorySet` through
+                        // reflection before calling setFactory2 — a documented
+                        // grey-hat pattern for chaining the appcompat factory.
+                        // The host guard state lives in the pseudo-key lane,
+                        // not the instance field table, so the write must be
+                        // routed through or the reset is invisible and
+                        // setFactory2 throws "factory already set" exactly as
+                        // if the hack had never run.
+                        if oh != 0
+                            && member == "mFactorySet"
+                            && owner.contains("LayoutInflater")
+                        {
+                            let truthy = !matches!(v, V::I32(0) | V::Ref(0));
+                            if truthy {
+                                pseudo_set(vm, oh, crate::jdk::view::P_FACTORY_SET, V::I32(1));
+                            } else if let Some(f) = fields_mut(vm, oh) {
+                                // pseudo state IS the field map — deleting
+                                // the key is the false-write (the guard
+                                // checks presence, not value).
+                                f.remove(&(crate::jdk::view::P_FACTORY_SET as u64));
+                            }
+                        }
                         if let Some(f) = fields_mut(vm, oh) {
                             f.insert(fid, v);
                         }

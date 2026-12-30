@@ -83329,3 +83329,22 @@ renders the complete settings screen including the real storage-access
 listing, and Manage users navigates to a fully-rendered user management
 screen. Counted #2113. Cross-cutting: every LruCache-subclassing app
 (fossify thumbnail caches, CAT-logging apps) benefits.
+
+## cont.10549z89 — reflective mFactorySet reset must route to the pseudo-key guard
+
+moneywallet's ThemedActivity.applyLayoutInflaterWrapper chains the
+appcompat factory by reflection: read getFactory2, then
+`LayoutInflater.class.getDeclaredField("mFactorySet")` → setAccessible
+→ `setBoolean(inflater, false)` — resetting the one-shot guard — then
+setFactory2 with a ThemedLayoutInflater wrapper that delegates to the
+original factory. A documented grey-hat pattern for wrapping factory
+inflation. ovelo's reflective Field.set wrote into the instance field
+table, but the guard state lives in the P_FACTORY_SET pseudo-key lane —
+the reset was invisible, setFactory2 threw "factory already set", and
+onCreate died before any content. The z87 ordering theory was WRONG:
+device ordering is identical (appcompat installs first); the difference
+is purely that the reflection hack works on device. Fix: Field.set*
+writes to LayoutInflater.mFactorySet route to the pseudo-key lane
+(delete-on-false; the guard checks presence). moneywallet now renders
+the full Welcome flow and FIRST TIME navigates the onboarding carousel
+with illustration, page dots and back/next controls. Counted #2114.
