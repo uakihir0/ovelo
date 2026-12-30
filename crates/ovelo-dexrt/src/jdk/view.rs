@@ -20232,6 +20232,48 @@ fn find_lifecycle_registry_structural(
     shape_fallback
 }
 
+/// cont.10549z97 addendum 11: guarantee the ACTIVITY's own saved-state
+/// registry is restored before the fragment machinery consumes it.
+/// attachController's top branch calls
+/// getSavedStateRegistry().consumeRestoredStateForKey on the activity —
+/// when dex's own performRestore chain did not effectively complete the
+/// consume throws, attach() aborts before the mState write, and the
+/// state machine re-enters into performAttach's already-attached guard.
+/// Resolving through the activity's own getSavedStateRegistry pins the
+/// SAME instance the dex consume will hit (the identity-split trap),
+/// and the probe consume keeps an already-restored registry untouched.
+pub fn ensure_activity_registry_restored(vm: &mut Vm, activity: u32) {
+    let Some(ci) = vm.heap.class_of(activity) else {
+        return;
+    };
+    let Ok((m, _)) = vm.resolve_call_args(ci, "getSavedStateRegistry", &[]) else {
+        return;
+    };
+    let Some(_gm) = m else {
+        return;
+    };
+    let Ok(Some(V::Ref(registry))) = vm.call_virtual(activity, "getSavedStateRegistry", &[]) else {
+        return;
+    };
+    if registry == 0 {
+        return;
+    }
+    let probe = jstr(vm, "__ovelo_probe__");
+    let probe_args = [probe];
+    let already = vm
+        .call_virtual_sig(
+            registry,
+            "consumeRestoredStateForKey",
+            &["Ljava/lang/String;"],
+            &probe_args,
+        )
+        .is_ok();
+    if already {
+        return;
+    }
+    let _ = vm.call_virtual_sig(registry, "performRestore", &["Landroid/os/Bundle;"], &[V::Ref(0)]);
+}
+
 /// Lifecycle-first drive hook — see the inline chain notes (cont.10545g).
 /// Fire one named lifecycle event into the activity's structural
 /// registry — the generalized form of pre_drive_activity_state

@@ -83780,3 +83780,19 @@ performRestore actually fire on the same registry instance the consume
 throws on (identity split vs chain-never-runs vs flag-write invisible).
 The consume throw propagates out of attachController → attach() aborts
 before iput mState → moveToExpectedState re-enters → already-attached.
+
+### z97 addendum 11 — activity-registry restore drive (necessary, not sufficient)
+
+ensure_activity_registry_restored resolves the registry through the
+activity's own getSavedStateRegistry — guaranteeing the restored
+instance is exactly the object the dex consume will hit — probe-guards
+on consumeRestoredStateForKey and fires performRestore(Bundle=null).
+Verified: tremotesf still crashes identically (2 uncaught ISEs), so the
+activity registry was NOT the missing piece — consume evidence showed
+h1513's consumes already succeeded post-performRestore. The remaining
+abort inside attachController is therefore NOT the consume guard: the
+re-entry loop's first pass dies somewhere else in units 188-191 of
+FragmentStateManager.attach (attachController's tail or the mState
+write itself). The drive stays: semantically correct compensation,
+zero regression on gates, and it eliminates one whole failure class
+for apps whose dex restore chain is incomplete.

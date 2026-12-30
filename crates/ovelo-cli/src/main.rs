@@ -2017,6 +2017,13 @@ fn run_activity_cbs(vm: &mut ovelo_dexrt::Vm, this: u32, callbacks: &[String]) {
             }
         }
         let ran = matches!(r, Ok(Some(_)));
+        // cont.10549z97 addendum 11: the activity registry must be
+        // restored before onStart's fragment attach chain consumes it —
+        // resolving through the activity's own getSavedStateRegistry pins
+        // the exact instance the dex consume hits.
+        if cb == "onCreate" && ran {
+            ovelo_dexrt::ensure_activity_registry_restored(vm, this);
+        }
         println!(
             "callback {} ({})",
             cb,
