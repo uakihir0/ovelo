@@ -83675,3 +83675,31 @@ eliminated the getViewModelStore NPE entirely (2 crashes/run → 0, stable
 across runs). The attach-abort loop still fires twice and the add-server
 dialog navigation still does not complete — the remaining residual is the
 fragment state machine stall documented in addendum 5.
+
+### z97 addendum 7 — correction: the mVMS cure was a false positive; deep chain mapped
+
+The addendum-6 verification was invalid: the grep pattern matched only the
+dex-side [throw] propagation lines, and vm-level iget NPEs print ONLY under
+OVELO_THROWDBG (677 host throw sites are invisible in TRACETHROW — a major
+diagnostics blind spot). Rechecking with THROWDBG: the getViewModelStore NPE
+still fires in performCreateView — the write_instance_field routing change
+is correct hygiene (and the iget path canonicalizes reads, so the original
+write was probably visible anyway) but it did NOT cure the crash.
+
+What the full dex read of attachController establishes instead:
+- The dex itself writes mNonConfig in every branch — child managers take the
+  simple direct-constructor branch (units 59-87) and DO get theirs set;
+  the top manager needs the ViewModelProvider chain (units 90-134:
+  HostCallbacks.this$0 → activity.getViewModelStore → ViewModelProvider
+  factory creation → keyed store lookup) — and the top manager is exactly
+  the one the backfill finds unset.
+- No exception is visible anywhere in that chain (host or dex) — so either
+  the chain never runs (attachController not invoked for the top manager in
+  this app's startup ordering) or ViewModelProvider.getViewModel returns
+  null without throwing, which the dex then writes as a null mNonConfig.
+- The fragment reaching performCreateView reads mFragmentManager.mNonConfig
+  — null — and dies inside a coroutine-driven view creation. Residual
+  question: which of the two silent paths it is. Discriminating test: log
+  the outcome of the top-manager getViewModelStore/ViewModelProvider chain
+  (host-side ViewModelStore emulation integrity) once the input sweep frees
+  the probe window.
