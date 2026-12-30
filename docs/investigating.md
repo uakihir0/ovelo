@@ -83348,3 +83348,54 @@ writes to LayoutInflater.mFactorySet route to the pseudo-key lane
 (delete-on-false; the guard checks presence). moneywallet now renders
 the full Welcome flow and FIRST TIME navigates the onboarding carousel
 with illustration, page dots and back/next controls. Counted #2114.
+
+## cont.10549z90 — result.void crash census: builder chaining and object-contract voids
+
+Aggregate of `dexrt.result.void` crashes across the uncountable sweep:
+`LocaleList.equals` (16 hits) and `DisplayCutout$Builder.setSafeInsets`
+(12 hits) dominated — both fell into void default answers where the dex
+expected a primitive/reference result. Fixed: builder setters return the
+receiver per the AOSP chaining contract; LocaleList gains content-based
+equals/hashCode against the host tag representation (instanceof-gated).
+drivesoberly/ascomplete boot crash-free after the pair.
+
+LESSON for future censuses: `dexrt.result.void <method>` lines are the
+cheapest defect mine — each is a host method answering void where dex
+read a result. Grep them before theorizing.
+
+## cont.10549z91 — androidx.fragment attachment lane scoping (OPEN)
+
+squeezer/WeechatAndroid/tremotesf/etar crash cascade anatomy (evidence
+from uk.org.ngo.squeezer boot):
+1. requireNonNull NPE in the activity's own onCreate — some framework
+   surface answers null the app requires non-null (untraced origin).
+2. `null receiver iput Ljz;.g` in onStart/onResumeFragments — a null
+   object in a field-write receiver slot (type confusion or genuinely
+   null fragment state).
+3. `consumeRestoredStateForKey only after super.onCreate` — the
+   SavedStateRegistry performRestore/ON_CREATE ordering contract:
+   ComponentActivity.onCreate must run performRestore before the
+   lifecycle dispatch reaches ON_CREATE, but Recreator observes the
+   unrestored state. Host-observable ordering lane.
+4. `FragmentManager has not been attached to a host` in execPendingActions
+   during onResume — FragmentController.attachController never ran or
+   the HostCallbacks instantiation failed silently upstream.
+5. `null receiver calling Preferences.getX` — shared-preferences backed
+   object fields null.
+
+These are interleaved androidx-integration gaps, NOT independent
+defects: fixing any one layer exposes the next. The lane is the
+largest remaining structural blocker (6+ apps in the zerodiff sweep
+alone crash inside androidx.fragment paths). Entry points for the next
+investigator: trace FragmentHostCallback construction first — if the
+anonymous HostCallbacks class fails instantiation, everything cascades.
+
+## cont.10549z92 — zerodiff resweep after LruCache/mFactorySet fixes: zero new unlocks
+
+Re-ran the full two-phase harness over the zerodiff pool (251 apps)
+with the LruCache.create + mFactorySet fixes in place: 21 hits, ALL
+identical to the pre-fix hit set — zero new apps gained interaction.
+Confirmed empirically: the zerodiff pool's non-response is NOT caused
+by boot-cascade crashes (those apps render fine — their logic dies in
+input-handling lanes, not construction). The pool is exhausted for
+count purposes; every remaining member needs per-app lane work.
