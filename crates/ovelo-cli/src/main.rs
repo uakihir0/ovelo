@@ -1973,6 +1973,25 @@ fn run_activity_cbs(vm: &mut ovelo_dexrt::Vm, this: u32, callbacks: &[String]) {
         // Ok(None) on success, so a None-retry always re-executed the
         // body — androidx's performRestore is not idempotent and the
         // second pass throws "SavedStateRegistry was already restored".
+        // Child fragment managers (NavHostFragment's) come into existence
+        // during the transactions of the PREVIOUS callback — backfill
+        // their mNonConfig BEFORE this callback's dex body runs, since
+        // the attach chain inside onStart/onPostResume reads it
+        // (cont.10549z97: the already-attached loop is a downstream
+        // symptom of the first attach dying on the mNonConfig NPE).
+        if cb == "onStart" || cb == "onResume" || cb == "onPostResume" {
+            vm.backfill_activity_fragment_manager(this);
+            // EXPERIMENT (z97): fragment attach retries die at
+            // performAttach's already-attached guard because the FIRST
+            // attempt attached the registry and then aborted deeper
+            // (mNonConfig NPE) — the retry never gets past the guard.
+            // Resetting the flag emulates the never-completed first
+            // attach; if the fragment layer then comes alive the loop
+            // theory is proven.
+            if std::env::var_os("OVELO_RESET_ATTACHED").is_some() {
+                vm.experimental_reset_attached_flags();
+            }
+        }
         let r = vm
             .call_virtual(this, cb, first_args)
             .inspect_err(|e| println!("callback {cb} crashed: {e}"));

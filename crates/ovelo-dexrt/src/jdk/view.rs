@@ -21765,6 +21765,9 @@ fn complete_special_effect_operations(vm: &mut Vm, controller: u32) {
 }
 
 fn send_lifecycle_events(vm: &mut Vm, registry: u32, frag: u32, driver_gate: i32) {
+    if std::env::var_os("OVELO_NO_SCANFIRE").is_some() {
+        return;
+    }
     let edesc = "Landroidx/lifecycle/Lifecycle$Event;";
     // Flap guard: re-delivering the full ON_CREATE/ON_START/ON_RESUME
     // sequence to an already-advanced registry drives the state DOWN

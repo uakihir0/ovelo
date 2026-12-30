@@ -12037,6 +12037,43 @@ impl Vm {
     /// lifecycle dispatch (babybook onStart chain). Invoked after the
     /// activity's onCreate so a healthy dex attach wins and only the
     /// broken ordering is repaired.
+    /// EXPERIMENTAL (z97) — reset the `attached` boolean on every
+    /// SavedStateRegistryImpl-shaped object so a fragment-attach retry
+    /// can pass the performAttach guard after an aborted first attach.
+    pub fn experimental_reset_attached_flags(&mut self) {
+        let hs: Vec<u32> = self.heap.live_handles();
+        for h in hs {
+            let cd = jdk::class_of(self, V::Ref(h));
+            if !(cd.contains("SavedStateRegistryImpl") || cd.contains("SavedStateRegistry")) {
+                continue;
+            }
+            for key_owner in ["Landroidx/savedstate/internal/SavedStateRegistryImpl;", "Landroidx/savedstate/SavedStateRegistry;"] {
+                if let Some(g) = self.field_index_of(key_owner, "attached") {
+                    let f = self.canon_field(g);
+                    if let Some(m) = jdk::fields_mut(self, h) {
+                        m.insert(f, V::I32(0));
+                    }
+                }
+                // obfuscated single-letter boolean fields: scan by type
+                if let Some(obj_fields) = jdk::fields_mut(self, h) {
+                    let keys: Vec<u64> = obj_fields.keys().copied().collect();
+                    for k in keys {
+                        if let Some(fd) = self.field_type_desc(k) {
+                            if fd.as_str() == "Z" {
+                                if let Some(m2) = jdk::fields_mut(self, h) {
+                                    if matches!(m2.get(&k), Some(V::I32(1))) {
+                                        m2.insert(k, V::I32(0));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                break;
+            }
+        }
+    }
+
     pub fn backfill_activity_fragment_manager(&mut self, activity: u32) {
         // Modern androidx.fragment (1.8+) erases getSupportFragmentManager
         // from the dex entirely — R8 inlines the trivial getter — so a

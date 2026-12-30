@@ -83579,3 +83579,29 @@ interleave mid-dex-onCreate from outside. Whether the mid-onCreate
 consume throws are actually fatal or caught-and-retried dex-side is the
 next open question; the already-attached re-fire loop is the more
 promising remaining thread.
+
+### z97 addendum 2 — the self-sustaining attach-abort loop
+
+Decisive experiments on the remaining z91-lane failure:
+1. The consumeRestoredStateForKey throws are RED HERRINGS — dex-caught,
+   onCreate completes ("callback onCreate (dex)", no crash).
+2. The fatal cascade is onStart/onPostResume: fragment attach dies at
+   performAttach's already-attached guard. Disabling the host scan-fire
+   (OVELO_NO_SCANFIRE) AND the dynamic drive (OVELO_NO_DYNDRIVE) both
+   leave the count at 34 — the double-fire is NOT host-driven, it is
+   intrinsic: the FIRST attach passes performAttach, aborts deeper
+   (mNonConfig/mViewModelStores NPE inside performCreateView), and every
+   retry then dies at the guard before reaching the point the host
+   backfill already fixed. The loop is self-sustaining.
+3. Proof: OVELO_RESET_ATTACHED (experimental, resets the dex `attached`
+   booleans before onStart/onResume) drops the already-attached count
+   34→11 — but onStart still crashes because the first-abort cause
+   (mNonConfig null at first-transaction time, which executes inside
+   onCreate before any backfill can interleave) is untouched.
+4. mNonConfig backfill state is NOT the whole story: post-onCreate
+   scans show every manager in the heap with missing_nc=false — yet the
+   NPE fires inside the transaction execution that runs DURING onCreate,
+   before the first backfill opportunity. The correct fix must either
+   make the dex child-attachController chain complete naturally (the
+   parent-ordering circular dependency) or interleave the backfill into
+   the main-queue drain granularity — neither is cheap.
