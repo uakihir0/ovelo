@@ -86264,3 +86264,22 @@ byte-identical — no regression on verified apps. mnemosyne content
 still blank — the chain continues downstream (observer firing / Room
 query / row population) — probe lane: verify whether listObserver
 onChanged executes at all post-train.
+
+### z114 addendum 2 — mnemosyne chain is Flow+asLiveData, not plain LiveData
+
+MnemosyneViewModel.retrieveItems() = `itemDao.getItems().asLiveData()`
+— Room returns a kotlinx.coroutines Flow converted by asLiveData().
+That builder is a COROUTINE-backed LiveData: collection starts only
+when the LiveData transitions to active, runs inside a coroutine on
+the lifecycle-aware scope, and Room's emission depends on the
+invalidation tracker plus the query executor. The full dependency
+chain in ovelo: activity lifecycle STARTED (now delivered, z114
+addendum 1) → LiveData active transition → liveData{} coroutine
+launch (kotlinx dispatchers + suspend machinery) → Room invalidation
+tracker / query executor → SQLite open+query → emission flows back.
+Probe order post-gates: (1) does the observer's onChanged EVER run
+(methdbg filter on the observer class or onChanged), (2) does the
+asLiveData coroutine launch (coroutine diagnostics), (3) does the
+Room database open at all (db.rs / SQLite throws). birthdaydroid is a
+different shape entirely (5 LiveData refs — adapter lane direct) —
+needs its own upstream read.
