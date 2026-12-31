@@ -21657,7 +21657,12 @@ fn inflate_static_fragment(
                                                     }
                                                 }
                                                 for (sm, sfrag) in sms {
-                                                    if std::env::var("OVELO_FULL_FRAGDRIVE").is_err() {
+                                                    // z119k default-on: dynamically-created
+                                                    // destination fragments die in the same broken
+                                                    // manager dispatch as static ones — without the
+                                                    // re-drive their views never attach into the
+                                                    // navigation container (birthdaydroid lane).
+                                                    if std::env::var("OVELO_NO_FULL_FRAGDRIVE").is_ok() {
                                                         break;
                                                     }
                                                     let fin = drive_state_machine_direct(vm, sm, sfrag, 5);
@@ -21783,8 +21788,16 @@ fn inflate_static_fragment(
         fv = container;
         write_fragment_mview_semantic(vm, frag, fv);
     }
-    if fv != 0 && fv != container {
-        if pseudo_get(vm, fv, P_PARENT).is_none() {
+    if fv != 0 {
+        // z119n correction: the attach is what the fv!=container condition
+        // belongs to — the lifecycle callbacks below must run even when the
+        // fragment's view IS the static container (platform runs
+        // onViewCreated for statically-inflated fragments exactly the same).
+        // Gating them on the attach condition left NavHostFragment's
+        // NavController never tagged: findNavController(activity) crashed
+        // onCreate with "does not have a NavController" and navigation
+        // never executed (birthdaydroid destination content empty).
+        if fv != container && pseudo_get(vm, fv, P_PARENT).is_none() {
             attach_at(vm, container, V::Ref(fv), None, false, None);
         }
         // The view lifecycle owner must exist before onViewCreated: collectors

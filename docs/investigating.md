@@ -86720,3 +86720,26 @@ viewless, which regressed birthdaydroid's shell in probes. The correct
 implementation: keep performCreateView for static fragments, and at
 completion graft the produced view into the placeholder container's
 hierarchy position (parent + index recorded at static-inflation time).
+
+### z119 addendum p — onViewCreated gating correction + z119k default-on
+
+Two corrections landed: (1) z119n's fv==container path skipped the whole
+callback block including onViewCreated — platform runs it for static
+fragments exactly the same, and its absence left the NavController never
+tagged on the host view (findNavController crashed onCreate with
+"does not have a NavController"). The fv!=container condition now gates
+only the attach. birthdaydroid boot is crash-free again. (2) z119k's
+generalized heap-scan re-drive is now default-on (opt-out via
+OVELO_NO_FULL_FRAGDRIVE) — regression pins byte-identical either way.
+
+OPEN and precisely mapped: the destination fragment's root view IS
+inflated (h2194 id=0x7f09010b receives the content RecyclerView h2216)
+but is NEVER addView'd into the navigation container h919 — the
+viewdbg log shows no `addView h919 <-` line at any point. The dex
+state-machine addViewToContainer step either never executes or resolves
+its container reference to a stale/absent object. scan evidence:
+ContactListFragment small-ints contain 4 (the machine advances) yet the
+container stays nc=0. Next probe: trace the fragment's mContainer field
+content at drive time — if null/stale, the transaction's container-id
+resolution is the lane; if correct, the addViewToContainer invoke inside
+c() is dying silently (method-level trace).
