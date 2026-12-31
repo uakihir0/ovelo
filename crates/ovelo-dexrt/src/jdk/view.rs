@@ -18707,6 +18707,110 @@ fn method_name_at(vm: &Vm, g: crate::GIdx) -> Option<String> {
     })
 }
 
+/// z119b: repair a null Lifecycle.State-typed instance field on a
+/// fragment. Real Fragment constructors initialize mMaxState to RESUMED;
+/// host-lane construction paths that leave it null kill the dex
+/// FragmentStateManager state math with an Enum.ordinal() NPE — the
+/// first failure after the active-check is fixed. Shape-resolved: the
+/// State type is an enum (own-type static constants) with an instance
+/// method (State)Z — isAtLeast. Writes the RESUMED constant (enum
+/// constant names survive R8 via name()/toString()).
+fn repair_null_lifecycle_state_field(vm: &mut Vm, frag: u32) -> bool {
+    let dbg = crate::hotflags().fragdbg;
+    // phase 1 (immutable): locate (state-field, RESUMED-static) pair.
+    let mut found: Option<(crate::GIdx, crate::GIdx)> = None;
+    {
+        let mut cur = class_of(vm, V::Ref(frag));
+        for _ in 0..8 {
+            if cur.is_empty() || cur == "Ljava/lang/Object;" || found.is_some() {
+                break;
+            }
+            let Some(ty) = vm.type_index_of(&cur) else { break };
+            let Some((cg, def)) = vm.def_loc_of(ty) else { break };
+            let superclass = def.superclass_idx;
+            let Ok(Some(cdata)) = vm.class_data_of(cg) else { break };
+            for f in cdata.instance_fields.iter() {
+                let fg = vm.canon_field(crate::gx(crate::gd(cg), f.field_idx));
+                let Some(fty) = vm.field_type_desc(fg) else { continue };
+                if !fty.starts_with('L') {
+                    continue;
+                }
+                let Some(ety) = vm.type_index_of(&fty) else { continue };
+                let Some((ecg, _)) = vm.def_loc_of(ety) else { continue };
+                let Ok(Some(ecdata)) = vm.class_data_of(ecg) else { continue };
+                let own_consts = ecdata
+                    .static_fields
+                    .iter()
+                    .filter(|sf| {
+                        let sg = vm.canon_field(crate::gx(crate::gd(ecg), sf.field_idx));
+                        vm.field_type_desc(sg).as_deref() == Some(fty.as_str())
+                    })
+                    .count();
+                if own_consts < 3 {
+                    continue;
+                }
+                let is_at_least = ecdata.virtual_methods.iter().any(|m| {
+                    let mg = crate::gx(crate::gd(ecg), m.method_idx);
+                    let ps = vm.method_param_descs(mg);
+                    ps.len() == 1
+                        && ps[0] == fty
+                        && vm.method_return_desc(mg).as_deref() == Some("Z")
+                });
+                if !is_at_least {
+                    continue;
+                }
+                for sf in ecdata.static_fields.iter() {
+                    let sgx = crate::gx(crate::gd(ecg), sf.field_idx);
+                    let sg = vm.canon_field(sgx);
+                    if vm.field_type_desc(sg).as_deref() != Some(fty.as_str()) {
+                        continue;
+                    }
+                    let fname = vm.dex_of(sgx).and_then(|d| {
+                        d.field(crate::gl(sgx))
+                            .ok()
+                            .and_then(|fid| d.string_rc(fid.name_idx).ok().map(|x| x.to_string()))
+                    });
+                    if fname.as_deref() == Some("RESUMED") {
+                        found = Some((fg, sg));
+                        break;
+                    }
+                }
+                if found.is_some() {
+                    break;
+                }
+            }
+            if superclass == u32::MAX {
+                break;
+            }
+            let Some(d) = vm.dex_of(cg) else { break };
+            cur = d.type_descriptor(superclass as u32).unwrap_or_default();
+        }
+    }
+    let Some((fg, sg)) = found else { return false };
+    // phase 2: skip when already set, otherwise write RESUMED.
+    if matches!(vm.get_object_field_gidx(frag, fg), Some(V::Ref(r)) if r != 0) {
+        return false;
+    }
+    let Some(val) = vm.sget_pub(sg) else { return false };
+    if !matches!(val, V::Ref(r) if r != 0) {
+        return false;
+    }
+    let cf = vm.canon_field(fg);
+    if let Some(obj) = vm.heap.get_mut(frag) {
+        match obj {
+            Obj::Instance { fields, .. } | Obj::Host { fields, .. } => {
+                fields.insert(cf, val);
+                if dbg {
+                    eprintln!("[fragdbg] repaired null State field on frag h{frag} -> RESUMED");
+                }
+                return true;
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
 /// z119: replicate the dex FragmentStore active registration that real
 /// inflation performs. The host static-inflation lane pushes fragments
 /// into the store's mAdded list but nothing ever populates the mActive
@@ -18872,14 +18976,22 @@ fn make_fragment_active_structural(vm: &mut Vm, manager: u32, store: u32, frag: 
             if dbg {
                 eprintln!("[fragdbg] makeactive: frag h{frag} already active");
             }
+            repair_null_lifecycle_state_field(vm, frag);
             return true;
         }
     }
     for (mn, rty) in candidates {
         // The state manager class must be constructible from
         // (dispatcher, fragment) — constructor resolution inside
-        // instantiate_with does the exact matching.
-        if !rty.starts_with('L') || rty == frag_cd {
+        // instantiate_with does the exact matching. CRITICAL filter:
+        // skip candidates whose parameter is the Fragment type itself —
+        // those are add/removeFragment, and trial-invoking addFragment
+        // permanently inserts a synthetic fragment into mAdded, which
+        // the dex machinery then walks (z119 first-cut noise).
+        if !rty.starts_with('L') {
+            continue;
+        }
+        if rty == frag_cd || vm.assignable_desc(&frag_cd, &rty) {
             continue;
         }
         let Ok(rsm) = vm.instantiate_with(&rty, &[V::Ref(dispatcher), V::Ref(frag)]) else {
@@ -18904,6 +19016,7 @@ fn make_fragment_active_structural(vm: &mut Vm, manager: u32, store: u32, frag: 
             if dbg {
                 eprintln!("[fragdbg] makeactive: frag h{frag} ACTIVE via store.{mn} (sm h{after})");
             }
+            repair_null_lifecycle_state_field(vm, frag);
             return true;
         }
     }
