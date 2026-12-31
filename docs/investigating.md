@@ -86247,3 +86247,20 @@ literal lifecycle lanes should resolve — making (a)'s stage-gating or
 (b)/(c) the prime suspects rather than structural blindness.
 NEXT (post-gates): probe with FRAGDBG+LIFECYCLE evidence for the
 activity registry state, plus TRACE_THROW around Room open.
+
+### z114 addendum 1 — activity lifecycle train landed
+
+Root defect found: `activity_stage` is written by NOBODY — the
+advance_activity_lifecycle stage gate silently pinned every
+activity-scoped lifecycle observer inactive in every app since the
+lane was built (LiveData delivery requires STARTED; mnemosyne's
+Room-backed list observer is activity-scoped). Fix: fire ON_START /
+ON_RESUME into the activity's structural registry after the matching
+host-driven callback completes (AOSP ActivityThread ordering) — once
+each, ordinal-ascending, no flap. Verified: mnemosyne's registry now
+receives the full train (structural ON_START/ON_RESUME fire ->
+handleLifecycleEvent Ok). kaesekaestchen 65018 and virtuosity 28259
+byte-identical — no regression on verified apps. mnemosyne content
+still blank — the chain continues downstream (observer firing / Room
+query / row population) — probe lane: verify whether listObserver
+onChanged executes at all post-train.

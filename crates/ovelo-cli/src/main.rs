@@ -2031,6 +2031,23 @@ fn run_activity_cbs(vm: &mut ovelo_dexrt::Vm, this: u32, callbacks: &[String]) {
             }
         }
         let ran = matches!(r, Ok(Some(_)));
+        // z114: deliver the matching lifecycle event into the activity's
+        // registry after each callback completes — AOSP ordering.
+        // activity_stage is never written by anyone, so the
+        // advance_activity_lifecycle gate has silently pinned every
+        // activity-scoped lifecycle observer (LiveData delivery requires
+        // STARTED) inactive in every app since the lane was built —
+        // mnemosyne's Room-backed list observer never fires because of
+        // this. fire_activity_lifecycle_event resolves the registry
+        // structurally (survives full-mode R8) and each event fires
+        // exactly once per activity here because the callbacks do —
+        // ordinal-ascending and non-repeating, so no registry flap.
+        if ran && cb == "onStart" {
+            ovelo_dexrt::fire_activity_lifecycle_event(vm, this, "ON_START");
+        }
+        if ran && cb == "onResume" {
+            ovelo_dexrt::fire_activity_lifecycle_event(vm, this, "ON_RESUME");
+        }
         // cont.10549z97 addendum 11: the activity registry must be
         // restored before onStart's fragment attach chain consumes it —
         // resolving through the activity's own getSavedStateRegistry pins
