@@ -20758,6 +20758,49 @@ fn inflate_static_fragment(
             }
         }
     }
+    // z111 addendum 23: the dex dispatch cascade never advances the
+    // activity manager past CREATED on this family — every fragment
+    // caps at mFragmentManagerState and view creation (needs 2+) never
+    // runs. Drive the manager's own moveToState(int, boolean) by proto
+    // shape — the exact method dispatchResume ends in — so the store
+    // sweep advances all fragments in platform order.
+    if manager != 0 {
+        let mut cdesc = class_of(vm, V::Ref(manager));
+        'scan: for _ in 0..8 {
+            if cdesc.is_empty() || cdesc == "Ljava/lang/Object;" {
+                break;
+            }
+            if let Some(ty) = vm.type_index_of(&cdesc) {
+                if let Some((cg, _)) = vm.def_loc_of(ty) {
+                    if let Ok(Some(cd)) = vm.class_data_of(cg) {
+                        for m in cd.virtual_methods.iter() {
+                            let g = crate::gx(crate::gd(cg), m.method_idx);
+                            let ps = vm.method_param_descs(g);
+                            if ps.len() == 2 && ps[0] == "I" && ps[1] == "Z" {
+                                if let Some(d) = vm.dex_of(g) {
+                                    if let Ok(mid) = d.method(crate::gl(g)) {
+                                        if let Ok(nm) = d.string_rc(mid.name_idx) {
+                                            let mname = nm.to_string();
+                                            let r = vm.call_virtual(
+                                                manager,
+                                                &mname,
+                                                &[V::I32(5), V::I32(1)],
+                                            );
+                                            if crate::hotflags().fragdbg {
+                                                eprintln!("[fragdbg] mgr-mts shape-drive {mname}(5,true) mgr=h{manager} -> {r:?}");
+                                            }
+                                            break 'scan;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            cdesc = vm.super_desc(&cdesc).unwrap_or_default();
+        }
+    }
     let performed = vm
         .call_virtual(frag, "performCreateView", &create_args)
         .is_ok();
