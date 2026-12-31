@@ -85955,3 +85955,18 @@ kaesekaestchen, whose navhost chain works). The orphan roots are the
 inflated content waiting for a container link. Next probe: trace whether
 the initial transaction's ops execute dex-side and where the container
 resolution diverges from the kaesekaestchen lane.
+
+### z111 addendum 69 — gameplay interaction verified; count decision analysis
+
+PLAY tap → navigation → game board renders crisp and clean (no overlay),
+edge taps produce red played edges, player-turn avatar highlighting works
+(cheese bright/mouse grey alternates) — the core game loop is
+interaction-verified end to end (kaesekaestchen-gameplay.png). Count
+assessment under the pixel-perfect standard: game screen faithful; the
+one remaining defect is the start-screen preview rendering — analysis:
+largest PNG assets are 192x192 while the preview frame is 347px wide, so
+bitmap upscale pixelation may partially match real-device behavior, BUT
+the overlapping-pieces appearance suggests animated-drawable frames
+compositing instead of replacing (multiple animation frames drawn over
+each other). That animation-compositing lane is the next investigation;
+until it is resolved the app stays uncounted.
