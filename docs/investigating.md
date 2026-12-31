@@ -85242,3 +85242,21 @@ manager — the registration lane's manager resolution vs the scan
 lane's — and unify them on the dex-truth instance. Cheap probe:
 print the class+identity of the object the activity's controller
 field chain yields vs what findFragmentById-shape resolution yields.
+
+### z111 addendum 25 — constructor-write emulation landed
+
+Evidence "dex mFragmentManager typed write hit=false" proved the
+FCV constructor's direct field writes never execute on the host
+static-inflate path (the constructor itself never runs there — the
+host lane instantiates the fragment). Oracle truth: those writes are
+the ONLY source of mHost/mFragmentManager/mContainer — attach()
+never writes them. Emulated in the static-inflate lane, filling only
+null slots (never clobbering dex-chain writes). Verified landing:
+ctorwrite mFragmentManager/mHost/mContainer all true on the nav host.
+The nav host's mState now moves -1 → 1 through the static-mts drive.
+Content still absent: post-drive the manager census stays at CREATED
+and no StartFragment instantiation fires this boot — the remaining
+layer is the navigation transaction's execution against the child
+manager: investigate whether the commit ever reaches h1413's queue
+and whether execPendingActions on it actually processes ops (the
+redrive returns Ok but may early-out on empty/current queues).

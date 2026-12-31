@@ -20367,6 +20367,44 @@ fn inflate_static_fragment(
         }
     }
 
+    // z111 constructor-write emulation: on the host static-inflate path
+    // the FragmentContainerView dex constructor never runs, so its direct
+    // field writes (mFragmentManager/mHost/mContainer — oracle:
+    // FragmentContainerView.kt constructor writes these BEFORE committing
+    // the add transaction, and FragmentStateManager.attach() never writes
+    // them) never happen either. The fragment then navigates with a null
+    // mHost and dies in FragmentFactory.instantiate. Replicate the
+    // constructor writes here, only filling slots the dex chain left
+    // null — the attachController guards never see these fields, so the
+    // writes cannot trip the already-attached protection.
+    if manager != 0 {
+        let cur = vm.get_object_field(frag, fdesc, "mFragmentManager");
+        if matches!(cur, None | Some(V::Ref(0)) | Some(V::I32(0))) {
+            let ok = set_instance_field_typed_named(vm, frag, manager, "mFragmentManager");
+            if crate::hotflags().fragdbg {
+                eprintln!("[fragdbg] ctorwrite mFragmentManager frag=h{frag} mgr=h{manager} -> {ok}");
+            }
+        }
+    }
+    if host != 0 {
+        let cur = vm.get_object_field(frag, fdesc, "mHost");
+        if matches!(cur, None | Some(V::Ref(0)) | Some(V::I32(0))) {
+            let ok = set_instance_field_typed_named(vm, frag, host, "mHost");
+            if crate::hotflags().fragdbg {
+                eprintln!("[fragdbg] ctorwrite mHost frag=h{frag} host=h{host} -> {ok}");
+            }
+        }
+    }
+    if container != 0 {
+        let cur = vm.get_object_field(frag, fdesc, "mContainer");
+        if matches!(cur, None | Some(V::Ref(0)) | Some(V::I32(0))) {
+            let ok = set_instance_field_typed_named(vm, frag, container, "mContainer");
+            if crate::hotflags().fragdbg {
+                eprintln!("[fragdbg] ctorwrite mContainer frag=h{frag} container=h{container} -> {ok}");
+            }
+        }
+    }
+
     if let Some(V::Ref(child_mgr)) = vm.get_object_field(frag, fdesc, "mChildFragmentManager") {
         // cont.10549z97 addendum 15b: these writes ARE the already-attached
         // root cause on intact-chain families — pre-seeding the child
