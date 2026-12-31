@@ -86760,3 +86760,24 @@ dispatch — in which case the fragment view inflation came from the dex
 machinery's partial progress. The deeper root remains the manager dispatch
 itself: every structural drive is scaffolding around it. Pins byte-identical
 (65018/28259).
+
+### z120 addendum 5 — BREAKTHROUGH: orphan-regraft container attach
+
+The destination-fragment attach lane is solved structurally: the broken
+navigation lane leaves fragment views either parentless or parented into a
+DETACHED duplicate container (z119m). The periodic rescan now walks the
+parent chain of every driven fragment's view — when the ancestry never
+reaches a live view root, the view is detached from the orphan parent and
+re-grafted into the real transaction container, resolved by scanning the
+fragment's int fields for resource-id-range values (0x7f000000..0x7fffffff
+survives R8 — mContainerId is a plain resource id) against every hierarchy
+root. Probe evidence: `z120 container-attach frag h1578 view h2161 ->
+container h919 (id 0x7f090137)` fires and birthdaydroid's contact list
+renders END TO END — the full pipeline (seeded contacts provider -> z118
+event types -> navigation destination fragment -> RecyclerView
+materialization -> data rows) produces Alan Turing / Grace Hopper / Ada
+Lovelace rows with correct dates, days-to-go and ages. Shot evidence:
+docs/app-screenshots/birthdaydroid-list.png. Pins byte-identical
+(65018/28259). Remaining fidelity gaps before counting: the turning-age
+badges render as mispositioned "↑N" text overlapping the avatar, the FAB
+icon is blank, toolbar shows a duplicated nav artifact.

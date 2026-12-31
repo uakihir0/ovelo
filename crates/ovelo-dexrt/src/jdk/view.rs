@@ -20510,6 +20510,19 @@ pub(crate) fn manager_nonconfig_missing(vm: &Vm, manager: u32) -> bool {
 /// Incremental heap scan: backfill mNonConfig on every FragmentManagerImpl
 /// created since the last scan (high-water mark lives on the Vm). Shared by
 /// the drain-top scan and the per-runnable scan (cont.10549z97 addendum 8).
+/// z120: resolve a view id across every live hierarchy root — mirrors the
+/// window-level findViewById span so transaction container ids resolve
+/// wherever the navigation host was inflated.
+fn find_view_in_hierarchy(vm: &mut Vm, id: i32) -> Option<u32> {
+    for i in (0..vm.view_roots.len()).rev() {
+        let r = vm.view_roots[i];
+        if let Some(h) = find_in_tree(vm, r, id) {
+            return Some(h);
+        }
+    }
+    None
+}
+
 /// z119k/z120 lane: heap-scan every (state-manager, fragment) pair and
 /// re-drive each fragment's dex state machine toward RESUMED. The manager
 /// dispatch chain is silently broken in R8-renamed androidx, so both static
@@ -20545,13 +20558,94 @@ pub(crate) fn rescan_fragment_state_machines(vm: &mut Vm) {
             }
         }
     }
-    for (sm, sfrag) in sms {
+    for (sm, sfrag) in &sms {
         if std::env::var("OVELO_NO_FULL_FRAGDRIVE").is_ok() {
             break;
         }
-        let fin = drive_state_machine_direct(vm, sm, sfrag, 5);
+        let fin = drive_state_machine_direct(vm, *sm, *sfrag, 5);
         if crate::hotflags().fragdbg {
             eprintln!("[fragdbg] z119k periodic re-drive sm h{sm} frag h{sfrag} final={fin}");
+        }
+    }
+    // z120 lane: container attach for driven destination fragments. The
+    // broken manager dispatch means the dex addViewToContainer step never
+    // runs — but the platform outcome is fully determined: the fragment's
+    // view must be inserted into the container the transaction named. The
+    // container id survives R8 as a plain resource-id int field on the
+    // fragment (0x7f000000..=0x7fffffff range); resolve it against the live
+    // hierarchy and attach the orphaned view structurally.
+    let mut done: Vec<u32> = Vec::new();
+    for (_, sfrag) in sms {
+        if done.contains(&sfrag) {
+            continue;
+        }
+        done.push(sfrag);
+        // fragment view: single View-assignable reference field, mirroring
+        // scan_frag_perform's view_ok semantic.
+        let fview = match vm.heap.get(sfrag) {
+            Some(crate::value::Obj::Instance { fields, .. })
+            | Some(crate::value::Obj::Host { fields, .. }) => fields.values().find_map(|v| match v {
+                V::Ref(r) if *r != 0 => {
+                    let rd = class_of(vm, V::Ref(*r));
+                    if vm.assignable_desc(&rd, "Landroid/view/View;") { Some(*r) } else { None }
+                }
+                _ => None,
+            }),
+            _ => None,
+        };
+        let Some(fview) = fview else { continue };
+        // Orphan test: walk the parent chain — a view whose ancestry never
+        // reaches a live hierarchy root sits inside the detached duplicate
+        // container the broken navigation lane created (z119m) and must be
+        // re-grafted into the real container exactly as the platform's
+        // addViewToContainer would have done.
+        let mut rooted = false;
+        let mut cur = fview;
+        for _ in 0..24 {
+            match pseudo_get(vm, cur, P_PARENT) {
+                Some(V::Ref(p)) if p != 0 => cur = p,
+                _ => break,
+            }
+            if vm.view_roots.contains(&cur) {
+                rooted = true;
+                break;
+            }
+        }
+        if rooted {
+            continue;
+        }
+        if crate::hotflags().fragdbg {
+            let hasp = matches!(pseudo_get(vm, fview, P_PARENT), Some(V::Ref(p)) if p != 0);
+            eprintln!("[fragdbg] z120 orphan frag h{sfrag} view h{fview} parent={hasp} — attempting container resolution");
+        }
+        // detach from the orphan parent first so the attach is clean.
+        if let Some(V::Ref(op)) = pseudo_get(vm, fview, P_PARENT) {
+            if op != 0 {
+                detach(vm, op, V::Ref(fview), false);
+            }
+        }
+        // candidate container ids: int fields in the resource-id range.
+        let mut cids: Vec<i32> = match vm.heap.get(sfrag) {
+            Some(crate::value::Obj::Instance { fields, .. })
+            | Some(crate::value::Obj::Host { fields, .. }) => fields.values().filter_map(|v| match v {
+                V::I32(i) if *i >= 0x7f00_0000 && *i <= 0x7fff_ffff => Some(*i),
+                _ => None,
+            }).collect(),
+            _ => Vec::new(),
+        };
+        cids.sort_unstable();
+        cids.dedup();
+        for cid in cids {
+            if cid == 0x7fff_ffff || cid == 0x7f00_0000 {
+                continue;
+            }
+            if let Some(container) = find_view_in_hierarchy(vm, cid) {
+                if crate::hotflags().fragdbg {
+                    eprintln!("[fragdbg] z120 container-attach frag h{sfrag} view h{fview} -> container h{container} (id {cid:#x})");
+                }
+                attach_at(vm, container, V::Ref(fview), None, false, None);
+                break;
+            }
         }
     }
 }
