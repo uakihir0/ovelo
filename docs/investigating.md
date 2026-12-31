@@ -86374,3 +86374,43 @@ in the RecyclerView) is still pending — the lane unblocks the data
 source but says nothing about the adapter/materialization lane
 downstream, which z114 already flagged as the next suspect if rows
 still do not render.
+
+### z118 — birthdaydroid contacts chain: three stacked defects, two fixed
+
+Probe chain (ctdbg instrumentation): the contacts query DOES fire (twice,
+proj=7 — the exact upstream projection `_id/lookup/data1/display_name/
+photo_thumb_uri/data2/data3`), so the z117 lane is exercised. Yet the
+main RecyclerView stays nc=0. Dissection:
+
+1. FIXED (z117 amendment): the cursor column set lacked `lookup` and
+   `photo_thumb_uri`. ContactCreator hard-drops any contact with a null
+   lookupKey (ContactFactoryException, silently logged) — every seeded
+   contact died in conversion. Also corrected the event-type default:
+   ContactsContract Event.TYPE_BIRTHDAY is 3, not 1.
+2. FIXED (z118): with lookup keys present, conversion still died —
+   TRACE_THROW showed an NPE at `CharSequence.toString()` on a null
+   receiver inside `ContactsContract$CommonDataKinds$Event.getTypeLabel`
+   propagation: the framework method was entirely unimplemented and the
+   arm-less fallthrough returned null, which the app calls toString() on
+   unchecked. Crucially the NPE is NOT a ContactFactoryException, so it
+   escapes the per-contact catch and kills the whole getAllContacts —
+   zero contacts regardless of data. Implemented host-side with the AOSP
+   mapping (3=Birthday/1=Anniversary/2=Other/custom echoes the label).
+   Post-fix probe: zero c2-chain exceptions — conversion now runs clean.
+3. OPEN (primary remaining): the fragment transaction that would install
+   the list fragment dies with "Fragment NavHostFragment{...} is not an
+   active fragment of FragmentManager" — the dex op machinery executes
+   (a.x() -> m.U0), but the host-side static-inflation registration
+   (register_static_fragment) only pushes into the store's mAdded list
+   and never into the mActive HashMap<String, FragmentStateManager> the
+   dex moveToState checks. androidx FragmentStore.makeActive is the
+   missing lane — in full-mode R8 the method is renamed, so resolution
+   must be structural (single Fragment-param void method on the store
+   shape). Interesting corollary: kaesekaestchen navigation worked
+   through the host broken-chain fallback, but birthdaydroid's dex
+   machinery gets far enough to hit the active-check — closing this gap
+   properly could unlock the dex-native navigation lane wholesale.
+
+Also observed: the throw backtrace attribution interleaves j$/time
+frames with the fragment runnable — the desugared java.time IS
+executing (date conversion running), consistent with defect 2 fixed.

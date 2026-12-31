@@ -9192,6 +9192,7 @@ pub(crate) fn call(
                     Some(Some(out.unwrap_or(V::Ref(0))))
                 } else if uri.starts_with("content://com.android.contacts") {
                     // z117: seedable contacts provider — see db::contacts_cursor.
+                    eprintln!("[ctdbg] contacts query uri={uri} proj={}", projection.len());
                     Some(Some(db::contacts_cursor(vm, &uri, &projection)))
                 } else if uri.starts_with("content://media/") || uri.contains("externalstorage.documents") {
                     let cursor = if uri.starts_with("content://media/") {
@@ -12477,6 +12478,38 @@ pub(crate) fn call(
         || class.starts_with("Landroid/database/")
     {
         super::db::db_call(vm, name, args)?
+    } else if class == "Landroid/provider/ContactsContract$CommonDataKinds$Event;" {
+        match name {
+            // z118: AOSP resolves type labels from framework resources
+            // (Birthday/Anniversary/Other), echoing the caller label for
+            // custom types. birthdaydroid's EventTypeLabelService calls
+            // toString() on the result unchecked — a null return NPEs
+            // out of the per-contact conversion and escapes the loop's
+            // ContactFactoryException catch, killing the entire load.
+            "getTypeLabel" | "getTypeLabelResource" => {
+                let ty = match args.get(1) {
+                    Some(V::I32(i)) => *i as i64,
+                    Some(V::I64(i)) => *i,
+                    _ => 0,
+                };
+                if name == "getTypeLabelResource" {
+                    // Resource-id variant: unknown here — 0 is a valid
+                    // "no resource" sentinel callers tolerate.
+                    return Ok(Some(Some(V::I32(0))));
+                }
+                let label = sv(vm, *args.get(2).unwrap_or(&V::Ref(0)));
+                let text = match (ty, label) {
+                    (3, _) => "Birthday".to_string(),
+                    (1, _) => "Anniversary".to_string(),
+                    (2, _) => "Other".to_string(),
+                    (0, Some(l)) if !l.is_empty() => l,
+                    (_, Some(l)) if !l.is_empty() => l,
+                    _ => "Other".to_string(),
+                };
+                Some(Some(jstr(vm, &text)))
+            }
+            _ => None,
+        }
     } else if class.starts_with("Landroid/provider/") {
         match name {
             // `MediaStore$Files.getContentUri("external")` →

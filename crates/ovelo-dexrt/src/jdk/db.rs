@@ -1240,11 +1240,13 @@ pub(crate) fn contacts_cursor(vm: &mut Vm, _uri: &str, projection: &[String]) ->
     const COLS: &[&str] = &[
         "_id",
         "contact_id",
+        "lookup",
         "display_name",
         "mimetype",
         "data1",
         "data2",
         "data3",
+        "photo_thumb_uri",
     ];
     struct Seed {
         name: String,
@@ -1261,7 +1263,7 @@ pub(crate) fn contacts_cursor(vm: &mut Vm, _uri: &str, projection: &[String]) ->
                 seeds.push(Seed {
                     name: f[0].to_string(),
                     date: f[1].to_string(),
-                    ty: f.get(2).and_then(|t| t.parse().ok()).unwrap_or(1),
+                    ty: f.get(2).and_then(|t| t.parse().ok()).unwrap_or(3),
                 });
             }
         }
@@ -1270,12 +1272,12 @@ pub(crate) fn contacts_cursor(vm: &mut Vm, _uri: &str, projection: &[String]) ->
         seeds.push(Seed {
             name: "Ada Lovelace".into(),
             date: "1815-12-10".into(),
-            ty: 1,
+            ty: 3,
         });
         seeds.push(Seed {
             name: "Alan Turing".into(),
             date: "1912-06-23".into(),
-            ty: 1,
+            ty: 3,
         });
     }
     let mut rows: Vec<Vec<V>> = Vec::new();
@@ -1286,6 +1288,10 @@ pub(crate) fn contacts_cursor(vm: &mut Vm, _uri: &str, projection: &[String]) ->
             row.push(match *col {
                 "_id" => V::I64(id),
                 "contact_id" => V::I64(id),
+                // birthdaydroid's ContactCreator hard-drops any contact
+                // whose lookup key is null (ContactFactoryException) —
+                // synthesize stable keys.
+                "lookup" => jstr(vm, &format!("ovelo-lookup-{id}")),
                 "display_name" => jstr(vm, &s.name),
                 "mimetype" => jstr(vm, "vnd.android.cursor.item/contact_event"),
                 "data1" => jstr(vm, &s.date),
