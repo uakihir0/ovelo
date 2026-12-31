@@ -84135,3 +84135,61 @@ Related negative results recorded this round (pool triage):
   children enumeration of the material wrapper chain is suspect.
   Unresolved; the edit-text overlay swallowing end-icon taps affects
   every Material secure-text/input accessory button family.
+
+### z102 — material end-icon hit swallowing: bringToFront z-order lane
+
+**Symptom** (mafia / com.github.iamrezamousavi.mafia): text entry works,
+the custom end icon (+) appears when text is typed, correctly laid out
+at the right edge — but taps inside the icon resolve to the overlapping
+full-width TextInputEditText; the player-add action is unreachable.
+Every Material secure-text/input-accessory button family shares this
+shape (password toggles, clear-text, custom end actions).
+
+**Investigation** (touchdbg): the tap at the icon center collects BOTH
+the edit text AND the end-icon chain into the hit list — but the edit
+text is ordered first, and the first-interactive preference picks it.
+The end icon additionally carried no interactive flags at all.
+
+**Root cause — two missing AOSP mechanisms, both required:**
+
+1. `View.bringToFront`/`ViewGroup.bringChildToFront` were unimplemented
+   (bringChildToFront an empty stub, bringToFront absent entirely).
+   material-components-android `TextInputLayout` constructs start/end
+   icon layouts inside inputFrame BEFORE the edit text is appended
+   (constructor order [startLayout, endLayout, editText]), then calls
+   `startLayout.bringToFront(); endLayout.bringToFront()` when the edit
+   text attaches (TIL.java:1609-1610) — reordering the children array
+   so the icon layouts are topmost. AOSP touch dispatch iterates
+   children in reverse z-order, so on a real device the end icon owns
+   taps in the overlap region even though the edit text underlaps it
+   full-width. With the reorder stubbed, ovelo kept construction order
+   and the edit text swallowed every icon tap.
+2. `interactive_view` did not treat the ImageButton family as
+   interactive. AOSP's `Widget.ImageButton` default style carries
+   `clickable=true` (styles.xml), so every ImageButton descendant —
+   including material's CheckableImageButton end icons — consumes
+   touches by construction. No listener registration is needed for the
+   view to be a valid hit target.
+
+**Fix** (view.rs): implement both bringToFront arms as children-array
+reorders (move to end + invalidate), and add the ImageButton-family
+assignability check to interactive_view.
+
+**Collateral findings**: OnGlobalLayout listeners DO fire and material's
+updateDummyDrawables DOES install compound drawables on the edit text
+(cddbg evidence) — but `getCompoundPaddingRight` etc. return bare view
+padding ignoring compound drawable widths entirely (view.rs:15613).
+That is a separate fidelity lane (text not inset from icons visually);
+not fixed here.
+
+**Verification** (mafia, touchdbg): before the fix the hit list
+ordered the edit text first and the end icon carried no interactive
+flags (`h3240[-]`); after, the tap at the icon center resolves
+`hit h3240 CheckableImageButton` with the icon first in the hit list
+(`h3240[i]` ahead of `h3363[i]`). End-to-end click-through is still
+blocked downstream: the app never registers a non-null listener on the
+icon because its fragment init chain dies in the z97 residual
+SavedStateRegistry double-attach crash — the listener lane is
+unreachable until that lands. The z-order/interactivity correction is
+AOSP-faithful independent of that blocker. Gates k9/tremotesf 0
+crashes; suite unaffected (host-only reorder).

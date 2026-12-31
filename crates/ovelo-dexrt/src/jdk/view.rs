@@ -11096,7 +11096,63 @@ pub(crate) fn call(
             }
             Some(None)
         }
-        "bringChildToFront" => Some(None),
+        "bringToFront" => {
+            // AOSP View.bringToFront delegates to the parent's
+            // bringChildToFront(this) — no-op when unparented.
+            let parent = match pseudo_get(vm, this, P_PARENT) {
+                Some(V::Ref(p)) if p != 0 => p,
+                _ => 0,
+            };
+            if parent != 0 {
+                if let Some(a) = children_arr(vm, parent) {
+                    let mut moved = false;
+                    if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(a) {
+                        if let Some(pos) = data.iter().position(|&c| c == V::Ref(this)) {
+                            let v = data.remove(pos);
+                            data.push(v);
+                            moved = true;
+                        }
+                    }
+                    if moved {
+                        bump_invalid_seq(vm, parent);
+                    }
+                }
+            }
+            Some(None)
+        }
+        "bringChildToFront" => {
+            // AOSP moves the child to the END of the children array —
+            // later children draw on top and win hit dispatch. Material
+            // TextInputLayout relies on this absolutely: start/end icon
+            // layouts are constructed inside inputFrame BEFORE the edit
+            // text is added, then brought to front once the edit text
+            // attaches so the icons — not the full-width edit text —
+            // own taps in the overlap region. As a stub every material
+            // end-icon (password toggle, clear, custom actions) was
+            // hit-swallowed by the edit text above it (z102 mafia).
+            if let Some(V::Ref(ch)) = args.get(1).copied() {
+                if ch != 0 {
+                    if let Some(a) = children_arr(vm, this) {
+                        let mut moved = false;
+                        if let Some(Obj::Array { data, .. }) = vm.heap.get_mut(a) {
+                            if let Some(pos) = data.iter().position(|&c| c == V::Ref(ch)) {
+                                let v = data.remove(pos);
+                                data.push(v);
+                                moved = true;
+                            }
+                        }
+                        if moved {
+                            // AOSP bringChildToFront ends in requestLayout +
+                            // invalidate — hit dispatch order changes with no
+                            // geometry change, and the paint order flips the
+                            // icon above the field content.
+                            bump_invalid_seq(vm, this);
+                        }
+                    }
+                }
+            }
+            Some(None)
+        }
         // ---------- ViewPager ----------
         // ---------- GLSurfaceView ----------
         // The invoke site may name the dex subclass (GLFieldView), so
@@ -30430,6 +30486,13 @@ fn dispatch_touch_inner(
                 d == "Landroid/widget/Spinner;"
                     || vm.assignable_desc(&d, "Landroid/widget/Spinner;")
             }
+            // AOSP's Widget.ImageButton default style carries
+            // clickable=true — every ImageButton-family view consumes
+            // touches by construction even before any listener attaches.
+            // Material's CheckableImageButton (the end-icon family)
+            // inherits exactly this path; without it the icon was hit
+            // but never targetable even once z-order was fixed (z102).
+            || vm.assignable_desc(&class_of(vm, V::Ref(h)), "Landroid/widget/ImageButton;")
             || vm.has_dex_virtual(h, "dispatchTouchEvent", &["Landroid/view/MotionEvent;"])
             || vm.has_dex_virtual(h, "onTouchEvent", &["Landroid/view/MotionEvent;"])
     }
@@ -32515,15 +32578,19 @@ pub(crate) fn view_debug_dump(vm: &mut Vm) {
                 lp_field(vm, lp, "leftMargin").and_then(|f| lp_px(vm, f)).unwrap_or(0),
                 lp_field(vm, lp, "topMargin").and_then(|f| lp_px(vm, f)).unwrap_or(0),
                 format!(
-                    " lp={} grav={} lpw={} lph={}",
+                    " lp={} grav={} lpw={} lph={} mr={} mb={} mend={}",
                     class_of(vm, V::Ref(lp)),
                     lp_gravity_of(vm, lp),
                     lp_field(vm, lp, "width").and_then(|v| lp_px(vm, v)).unwrap_or(-2),
                     lp_field(vm, lp, "height").and_then(|v| lp_px(vm, v)).unwrap_or(-2),
+                    lp_field(vm, lp, "rightMargin").and_then(|v| lp_px(vm, v)).unwrap_or(0),
+                    lp_field(vm, lp, "bottomMargin").and_then(|v| lp_px(vm, v)).unwrap_or(0),
+                    lp_field(vm, lp, "endMargin").and_then(|v| lp_px(vm, v)).unwrap_or(-999),
                 ),
             ),
             _ => (0, 0, String::new()),
         };
+        let (pl, pt, pr, pb) = view_padding(vm, h);
         let txv = match pseudo_get(vm, h, P_TRANSX) { Some(V::F32(f)) => f, Some(V::I32(i)) => i as f32, _ => 0.0 };
         let tyv = match pseudo_get(vm, h, P_TRANSY) { Some(V::F32(f)) => f, Some(V::I32(i)) => i as f32, _ => 0.0 };
         // measure/draw consistency forensics (cont.10509): print the
@@ -32547,7 +32614,7 @@ pub(crate) fn view_debug_dump(vm: &mut Vm) {
             String::new()
         };
         eprintln!(
-            "[viewdump] {:pad$}h{h} {} frame={},{},{},{} vis={} nc={} int={} ml={ml} mt={mt}{lpinfo} tx={txv} ty={tyv}{}{}{tsinfo} text={txt:?} cd={cd:?} hint={hint:?}",
+            "[viewdump] {:pad$}h{h} {} frame={},{},{},{} vis={} nc={} int={} ml={ml} mt={mt}{lpinfo} pad={pl},{pt},{pr},{pb} tx={txv} ty={tyv}{}{}{tsinfo} text={txt:?} cd={cd:?} hint={hint:?}",
             "",
             desc,
             pint(vm, h, P_LEFT),
