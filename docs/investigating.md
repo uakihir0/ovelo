@@ -84395,7 +84395,19 @@ caveat documented).
    drawable armed, bg_color=None — the boxes are not painted by the
    flattened host background lane.
 
-**Next experiments**: (a) identify whether the black rectangles coincide
+**RESOLVED** (same session): the producer was `selector_xml_color_pick`
+dropping `<item android:alpha>` — `mtrl_filled_background_color`'s resting
+row is `alpha=0.12 color=?attr/colorOnSurface`, a light-gray wash
+(0xE0E0E0 over white) on device; without the multiplier the opaque
+near-black colorOnSurface passed through full strength. Fixed by scaling
+the row alpha through selector resolution (same family as the vector.rs
+cont.10523 lane). Verified: virtuosity and captainslog fields now render
+0xE0E0E0 exactly matching the alpha-over-white oracle math; gates
+(tremotesf/k9/LibreSudoku) 0 crashes, 3762 tests green. The fix is
+cross-cutting for every material filled-box text field and any selector
+color row carrying android:alpha.
+
+**Next experiments** (original pre-fix notes kept for the record): (a) identify whether the black rectangles coincide
 with the EditText frames exactly or with a parent container (dumpview
 frame comparison); (b) probe whether the box pixels are present in the
 very first frame (static render) vs appear after focus — already known:

@@ -19720,11 +19720,11 @@ enum SelColor {
     /// theme resolution at the caller, never raw-resource chase.
     Attr(u32),
 }
-fn selector_xml_color_pick(res: &crate::res::ApkResources, res_id: u32) -> Option<SelColor> {
+fn selector_xml_color_pick(res: &crate::res::ApkResources, res_id: u32) -> Option<(SelColor, f32)> {
     use ovelo_apk::manifest::Value as MV;
     let doc = res.document(res_id)?;
-    let mut first: Option<SelColor> = None;
-    let mut resting: Option<SelColor> = None;
+    let mut first: Option<(SelColor, f32)> = None;
+    let mut resting: Option<(SelColor, f32)> = None;
     for e in doc.iter().filter(|e| e.depth == 1 && e.name == "item") {
         let pick = match e.android("color") {
             Some(MV::Reference(r)) => Some(SelColor::Ref(*r)),
@@ -19739,15 +19739,28 @@ fn selector_xml_color_pick(res: &crate::res::ApkResources, res_id: u32) -> Optio
             _ => None,
         };
         let Some(pick) = pick else { continue };
+        // `<item android:alpha>` scales the row color's alpha — the
+        // material filled-text-field selector (mtrl_filled_background_
+        // color) is colorOnSurface at alpha 0.12, a light-gray wash on
+        // device; dropping the multiplier painted full-strength opaque
+        // near-black boxes over every filled EditText (captainslog/
+        // virtuosity z107). Same defect family as the vector CSL lane
+        // (sensors2, cont.10523).
+        let alpha = match e.android("alpha") {
+            Some(MV::Float(f)) => *f,
+            Some(MV::Int(i)) => *i as f32,
+            Some(MV::Other { data_type: 0x04, data }) => f32::from_bits(*data),
+            _ => 1.0,
+        };
         if first.is_none() {
-            first = Some(match pick {
+            first = Some((match pick {
                 SelColor::Lit(c) => SelColor::Lit(c),
                 SelColor::Ref(r) => SelColor::Ref(r),
                 SelColor::Attr(r) => SelColor::Attr(r),
-            });
+            }, alpha));
         }
         if !e.attrs.iter().any(|a| a.name.starts_with("state_")) {
-            resting = Some(pick);
+            resting = Some((pick, alpha));
             break;
         }
     }
@@ -19813,6 +19826,7 @@ fn chain_attr_entry(
 fn resolve_color_id_impl(vm: &mut Vm, res_id: u32, chain: Option<&[u32]>) -> u32 {
     let mut id = res_id;
     let mut data = 0xFF00_0000u32;
+    let mut sel_alpha = 1.0f32;
     let dbg_fail = crate::hotflags().coldbg;
     if crate::hotflags().fabdbg2 {
         eprintln!("[fabdbg2] rci res_id={res_id:#x} chain={chain:?} theme={:#x}", vm.theme_id);
@@ -19885,15 +19899,18 @@ fn resolve_color_id_impl(vm: &mut Vm, res_id: u32, chain: Option<&[u32]>) -> u32
                     break;
                 }
                 match selector_xml_color_pick(res, id) {
-                    Some(SelColor::Ref(r)) => {
+                    Some((SelColor::Ref(r), a2)) => {
+                        sel_alpha *= a2;
                         id = r;
                         continue;
                     }
-                    Some(SelColor::Lit(c)) => {
+                    Some((SelColor::Lit(c), a2)) => {
+                        sel_alpha *= a2;
                         data = c;
                         break;
                     }
-                    Some(SelColor::Attr(a)) => {
+                    Some((SelColor::Attr(a), a2)) => {
+                        sel_alpha *= a2;
                         // Theme-resolve the attr to a color or a further
                         // resource reference, mirroring the dtype-0x02
                         // branch of this loop.
@@ -19968,6 +19985,10 @@ fn resolve_color_id_impl(vm: &mut Vm, res_id: u32, chain: Option<&[u32]>) -> u32
                 break;
             }
         }
+    }
+    if sel_alpha < 1.0 {
+        let a = (((data >> 24) as f32) * sel_alpha).round() as u32;
+        data = (a.min(255) << 24) | (data & 0x00FF_FFFF);
     }
     if dbg_fail && data == 0xFF00_0000 {
         eprintln!("[coldbg] resolve_color_id {res_id:#x} -> opaque-black-default");
