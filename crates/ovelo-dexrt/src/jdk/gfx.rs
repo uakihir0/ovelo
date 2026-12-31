@@ -6653,7 +6653,23 @@ fn guest_draw_ops_inner(vm: &mut Vm, view: u32, w: i32, h: i32, expand: bool) ->
                     if iw > 0 && ih > 0 && w > 0 && h > 0
                         && !super::view::uniform_rounded_silhouette(iw, ih, &px)
                     {
-                        let fit = (w as f32 / iw as f32).min(h as f32 / ih as f32).min(1.0);
+                        // AOSP fitCenter (the ImageView default) scales
+                        // uniformly in BOTH directions — only CENTER and
+                        // CENTER_INSIDE cap at 1.0. The blanket never-
+                        // upscale left small-intrinsic drawables tiny
+                        // inside correctly-sized frames (kaesekaestchen's
+                        // start-screen preview board, z111 addendum 66).
+                        let st = super::view::image_scale_type_index(vm, view);
+                        // Upscale only for LARGE frames: small-icon frames
+                        // (toolbar/button icons) keep never-upscale because
+                        // their intrinsics are density-uncorrected and any
+                        // upscale pixelates them (opencalc keypad icons);
+                        // big content frames (kaesekaestchen's 347px preview
+                        // board) upscale per AOSP fitCenter.
+                        let big_frame = w >= 120 || h >= 120;
+                        let cap = matches!(st, 5 | 7) || !big_frame;
+                        let raw_fit = (w as f32 / iw as f32).min(h as f32 / ih as f32);
+                        let fit = if cap { raw_fit.min(1.0) } else { raw_fit };
                         let dw = (iw as f32 * fit).max(1.0);
                         let dh = (ih as f32 * fit).max(1.0);
                         ops.push(CanvasOp::Bitmap {

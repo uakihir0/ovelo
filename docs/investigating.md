@@ -85929,3 +85929,17 @@ P_MEAS_W/H vs final frame for h3848 and check whether the drawable
 bounds or image matrix are set from the early measured size and never
 updated when the correct frame lands (frame-set should re-fit the
 drawable — check the ImageView configure path).
+
+### z111 addendum 67 — fitCenter upscale with large-frame gate: preview fixed, icons protected
+
+AOSP fitCenter scales uniformly in both directions but ovelo capped at
+never-upscale. Blanket upscale regressed small-icon rendering (opencalc
+keypad icons pixelated — intrinsics are density-uncorrected). Landed
+compromise: upscale only when the target frame is large (>=120px on
+either axis), keeping small icons never-upscale. Verified: kaesekaestchen
+preview now fills its frame (board/cheese/mouse composition visible);
+opencalc keypad correct again (^/decimal/backspace crisp). Remaining
+fidelity gap: the preview pixelates because the vector/bitmap is
+rasterized at intrinsic size then bitmap-upscaled — correct fix is
+re-rasterizing vector drawables at display size (vector-raster lane),
+journaled as the next fidelity improvement. virtuosity unchanged 28259.
