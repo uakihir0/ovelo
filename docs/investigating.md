@@ -85857,3 +85857,16 @@ because real traversals measure-then-layout inside one pass. Also in
 this lane: 3-arg addViewInLayout layout-request fix, fresh-attach
 marking in attach_at. Remaining minor: the game preview thumbnail at
 top center still renders shrunken — separate smaller lane.
+
+### z111 addendum 62 — start screen FIXED; game renders with moves; overlay remains
+
+Post-fix evidence: boot renders the start screen fully laid out
+(kaesekaestchen-start-fixed.png); PLAY tap navigates, the game board
+renders the complete dot grid with correct positioning AND registers
+moves (red edge visible — input pipeline works end-to-end)
+(kaesekaestchen-game-overlay.png). Remaining blocker for counting: the
+outgoing start fragment's view is never removed on the replace op —
+start-screen widgets show through the transparent game background.
+That is the store-level remove/replace defect (previously attacked
+with the ping-pong z-sweep emulation, since parked). Regression check:
+virtuosity 28259, liquidrechner 22451 — unchanged. Suite 3766 green.
