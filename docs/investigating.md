@@ -86855,3 +86855,22 @@ this spurious CCE). Discriminator probe (needs quiet machine): instrument
 the check-cast slow path to print the resolved type descriptor vs the
 operand index, then compare with the dex file's actual type at that index.
 This lane gates every Room/Flow modern app — high runtime-wide value.
+
+### z123 addendum 1 — receiveCatching resume-boxing pinpointed
+
+Ground truth established by direct dex analysis: the throwing check-cast
+is at the tail of `AbstractChannel.receiveCatching-JP2dKIU` — after the
+`receiveSuspend` suspension resumes, the code does
+`check-cast (resumed value) -> ChannelResult` then `unbox-impl`. The
+resumed value MUST be the ChannelResult box; ovelo delivers the RAW
+ELEMENT (the data ArrayList) — the box step is skipped somewhere in the
+suspend/resume path. Channels are pure dex (no host emulation), so this
+is a dexrt-semantic class bug — prime suspects: virtual/interface
+resolution picking the plain-`receive` resume semantics (element not box)
+for the receiveCatching waiter, or inline-class boxing confusion at the
+continuation boundary. The pre-suspension fast path (pollInternal ->
+success-JP2dKIU wrap) is correctly structured — only the SUSPEND-then-
+resume path delivers unboxed. Everything needed for the fix is in this
+entry: instrument receiveSuspend's resume dispatch and compare the
+waiter type against kotlinx source (receiveCatching waiters must resume
+with the box; plain receive waiters with the element).
