@@ -1338,6 +1338,198 @@ pub(crate) fn contacts_cursor(vm: &mut Vm, _uri: &str, projection: &[String]) ->
     V::Ref(c)
 }
 
+/// In-session calendar event record for the CalendarContract lane.
+#[derive(Clone)]
+pub(crate) struct CalEvent {
+    pub id: i64,
+    pub title: String,
+    pub location: String,
+    pub description: String,
+    pub dtstart: i64,
+    pub dtend: i64,
+    pub all_day: i64,
+    pub calendar_id: i64,
+}
+
+pub(crate) fn calendar_registry() -> &'static std::sync::Mutex<(i64, Vec<CalEvent>)> {
+    static REG: std::sync::OnceLock<std::sync::Mutex<(i64, Vec<CalEvent>)>> =
+        std::sync::OnceLock::new();
+    REG.get_or_init(|| std::sync::Mutex::new((0, Vec::new())))
+}
+
+/// CalendarContract provider lane: calendars/events/instances cursors.
+/// One writable local calendar always exists (a device-faithful local
+/// account); events come from the in-session registry populated by the
+/// insert lane, so an event the user creates in-app appears in queries
+/// exactly as it would on a real device.
+pub(crate) fn calendar_cursor(vm: &mut Vm, uri: &str, projection: &[String]) -> V {
+    const CAL_COLS: &[&str] = &[
+        "_id",
+        "name",
+        "calendar_displayName",
+        "account_name",
+        "account_type",
+        "ownerAccount",
+        "calendar_color",
+        "calendar_access_level",
+        "visible",
+        "sync_events",
+        "calendar_timezone",
+        "maxReminders",
+        "allowedReminders",
+    ];
+    const EV_COLS: &[&str] = &[
+        "_id",
+        "calendar_id",
+        "title",
+        "eventLocation",
+        "description",
+        "dtstart",
+        "dtend",
+        "eventTimezone",
+        "allDay",
+        "eventColor",
+        "organizer",
+        "hasAlarm",
+        "accessLevel",
+        "dirty",
+        "deleted",
+    ];
+    const INST_COLS: &[&str] = &[
+        "_id",
+        "event_id",
+        "begin",
+        "end",
+        "startDay",
+        "endDay",
+        "startMinute",
+        "endMinute",
+    ];
+    let path = uri
+        .strip_prefix("content://com.android.calendar/")
+        .unwrap_or("");
+    let table = path.split('/').next().unwrap_or("");
+    let mut rows: Vec<Vec<V>> = Vec::new();
+    let cols: &[&str] = match table {
+        "calendars" => {
+            let mut row: Vec<V> = Vec::new();
+            for col in CAL_COLS {
+                row.push(match *col {
+                    "_id" => V::I64(1),
+                    "name" => jstr(vm, "local"),
+                    "calendar_displayName" => jstr(vm, "Local"),
+                    "account_name" => jstr(vm, "local"),
+                    "account_type" => jstr(vm, "LOCAL"),
+                    "ownerAccount" => jstr(vm, "local"),
+                    // orange-ish — the AOSP local-calendar default family
+                    "calendar_color" => V::I32(-6643),
+                    // 700 = CAL_ACCESS_OWNER
+                    "calendar_access_level" => V::I32(700),
+                    "visible" | "sync_events" => V::I32(1),
+                    "calendar_timezone" => jstr(vm, "UTC"),
+                    "maxReminders" => V::I32(5),
+                    "allowedReminders" => jstr(vm, "0,1,2"),
+                    _ => V::Ref(0),
+                });
+            }
+            rows.push(row);
+            CAL_COLS
+        }
+        "events" => {
+            let snap: Vec<CalEvent> = calendar_registry().lock().unwrap().1.clone();
+            for e in &snap {
+                let mut row: Vec<V> = Vec::new();
+                for col in EV_COLS {
+                    row.push(match *col {
+                        "_id" => V::I64(e.id),
+                        "calendar_id" => V::I64(e.calendar_id),
+                        "title" => jstr(vm, &e.title),
+                        "eventLocation" => jstr(vm, &e.location),
+                        "description" => jstr(vm, &e.description),
+                        "dtstart" => V::I64(e.dtstart),
+                        "dtend" => V::I64(e.dtend),
+                        "eventTimezone" => jstr(vm, "UTC"),
+                        "allDay" => V::I32(e.all_day as i32),
+                        "eventColor" => V::I32(-6643),
+                        "organizer" => jstr(vm, "local"),
+                        "hasAlarm" | "accessLevel" | "dirty" | "deleted" => V::I32(0),
+                        _ => V::Ref(0),
+                    });
+                }
+                rows.push(row);
+            }
+            EV_COLS
+        }
+        "instances" => {
+            // instances/when/<startMs>/<endMs> — expand the registry's
+            // non-recurring events overlapping the queried window.
+            let segs: Vec<&str> = path.split('/').collect();
+            let (qs, qe) = if segs.len() >= 4 {
+                (
+                    segs[2].parse::<i64>().unwrap_or(0),
+                    segs[3].parse::<i64>().unwrap_or(i64::MAX),
+                )
+            } else {
+                (0, i64::MAX)
+            };
+            let snap: Vec<CalEvent> = calendar_registry().lock().unwrap().1.clone();
+            for e in &snap {
+                if e.dtend < qs || e.dtstart > qe {
+                    continue;
+                }
+                let mut row: Vec<V> = Vec::new();
+                for col in INST_COLS {
+                    row.push(match *col {
+                        "_id" => V::I64(e.id),
+                        "event_id" => V::I64(e.id),
+                        "begin" => V::I64(e.dtstart),
+                        "end" => V::I64(e.dtend),
+                        "startDay" | "endDay" => V::I64(0),
+                        "startMinute" | "endMinute" => V::I64(0),
+                        _ => V::Ref(0),
+                    });
+                }
+                rows.push(row);
+            }
+            INST_COLS
+        }
+        // attendees/reminders — empty but well-formed
+        _ => {
+            static EMPTY: &[&str] = &["_id"];
+            EMPTY
+        }
+    };
+    // Honor the projection order exactly as the contacts lane does.
+    let (out_cols, out_rows): (Vec<String>, Vec<Vec<V>>) = if projection.is_empty() {
+        (cols.iter().map(|c| c.to_string()).collect(), rows)
+    } else {
+        let idx: Vec<Option<usize>> = projection
+            .iter()
+            .map(|p| cols.iter().position(|c| c == p))
+            .collect();
+        let mut nr = Vec::with_capacity(rows.len());
+        for row in &rows {
+            nr.push(
+                idx.iter()
+                    .map(|i| i.map(|x| row[x]).unwrap_or(V::Ref(0)))
+                    .collect(),
+            );
+        }
+        (projection.to_vec(), nr)
+    };
+    let col_v: Vec<V> = out_cols.iter().map(|c| jstr(vm, c)).collect();
+    let col_arr = arr(vm, STRING, col_v);
+    let row_refs: Vec<V> = out_rows.into_iter().map(|r| arr(vm, OBJ, r)).collect();
+    let rows_l = host(vm, "Ljava/util/ArrayList;", HostState::List(row_refs));
+    let V::Ref(c) = host(vm, "Landroid/database/Cursor;", HostState::Empty) else {
+        unreachable!()
+    };
+    pseudo_set(vm, c, P_CUR_COLS, col_arr);
+    pseudo_set(vm, c, P_CUR_ROWS, rows_l);
+    pseudo_set(vm, c, P_CUR_POS, V::I32(-1));
+    V::Ref(c)
+}
+
 pub(crate) fn media_cursor(vm: &mut Vm, uri: &str, projection: &[String]) -> V {
     const COLS: &[&str] = &[
         "_id",

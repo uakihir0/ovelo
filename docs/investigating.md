@@ -86610,3 +86610,31 @@ Open sub-questions for the next pass:
    performCreateView — their XML view is the view. The correct fix is
    preventing the creation, or making the navigation target the
    in-hierarchy container.
+
+### z120 — etar edit-form lane: calendar provider + MaterialButton attach NPE
+
+etar renders the week view faithfully and FAB interaction opens
+EditEventActivity, but the form never appears: Loading… persists. Two
+distinct lanes identified in sequence:
+
+1. CalendarContract absence (FIXED this commit): the calendars query now
+   returns one writable local calendar row, events/instances are backed
+   by an in-session registry, and insert into
+   content://com.android.calendar/events records rows so the
+   create→display loop can close. Query log evidence:
+   `query enter uri="content://com.android.calendar/calendars"` fires.
+2. MaterialButton attach NPE (OPEN): THROWDBG shows
+   `null receiver calling MaterialShapeDrawable.isElevationOverlay…`
+   propagating through MaterialShapeUtils.setParentAbsoluteElevation
+   out of MaterialButton.onAttachedToWindow — twice (both Cancel/Done).
+   MaterialShapeUtils passes the button's own background into the
+   overlay check; the NPE means the background the constructor composed
+   (MaterialShapeDrawable, possibly wrapped in inset/layer drawables)
+   is NOT what getBackground returns — the material background
+   composition/unwrapping lane is the next investigation target. The
+   form views ARE inflated (TextInputEditText/Spinner visible in
+   dumpview at 0,0,0,0) — layout never completes because the attach
+   exception tears the hierarchy down.
+
+The Loading… overlay itself is correct behavior: it dismisses when the
+edit fragment's view hierarchy assembles, which the NPE prevents.

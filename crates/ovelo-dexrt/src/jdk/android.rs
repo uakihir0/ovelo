@@ -9190,6 +9190,8 @@ pub(crate) fn call(
                         vm.call_virtual_rt(ph, "query", &provider_args)?
                     };
                     Some(Some(out.unwrap_or(V::Ref(0))))
+                } else if uri.starts_with("content://com.android.calendar") {
+                    Some(Some(db::calendar_cursor(vm, &uri, &projection)))
                 } else if uri.starts_with("content://com.android.contacts") {
                     // z117: seedable contacts provider — see db::contacts_cursor.
                     eprintln!("[ctdbg] contacts query uri={uri} proj={}", projection.len());
@@ -9453,6 +9455,67 @@ pub(crate) fn call(
                     let values = args.get(2).copied().unwrap_or(V::Ref(0));
                     let out = vm.call_virtual_rt(ph, "insert", &[uri_v, values])?;
                     Some(Some(out.unwrap_or(V::Ref(0))))
+                } else if uri.starts_with("content://com.android.calendar/events") {
+                    // CalendarContract lane: record the event so instances/
+                    // events queries reflect it — the in-app create→display
+                    // loop closes exactly as on a real device. ContentValues
+                    // is a host map-backed bean: scan its entries by key.
+                    let values = args.get(2).copied().unwrap_or(V::Ref(0));
+                    let mut title = String::new();
+                    let mut location = String::new();
+                    let mut description = String::new();
+                    let mut dtstart = 0i64;
+                    let mut dtend = 0i64;
+                    let mut all_day = 0i64;
+                    let mut calendar_id = 1i64;
+                    if let V::Ref(vh) = values {
+                        if let Some(Obj::Host {
+                            state: HostState::Map(m),
+                            ..
+                        }) = vm.heap.get(vh)
+                        {
+                            let entries: Vec<(Option<String>, V)> = m
+                                .iter()
+                                .map(|(k, v)| (sv(vm, *k), *v))
+                                .collect();
+                            for (k, v) in entries {
+                                match k.as_deref() {
+                                    Some("title") => title = sv(vm, v).unwrap_or_default(),
+                                    Some("eventLocation") => {
+                                        location = sv(vm, v).unwrap_or_default()
+                                    }
+                                    Some("description") => {
+                                        description = sv(vm, v).unwrap_or_default()
+                                    }
+                                    Some("dtstart") => dtstart = i64v(v),
+                                    Some("dtend") => dtend = i64v(v),
+                                    Some("allDay") => all_day = i64v(v),
+                                    Some("calendar_id") => calendar_id = i64v(v),
+                                    _ => {}
+                                }
+                            }
+                        }
+                    }
+                    let id = {
+                        let mut reg = db::calendar_registry().lock().unwrap();
+                        reg.0 += 1;
+                        let id = reg.0;
+                        reg.1.push(db::CalEvent {
+                            id,
+                            title,
+                            location,
+                            description,
+                            dtstart,
+                            dtend,
+                            all_day,
+                            calendar_id,
+                        });
+                        id
+                    };
+                    // Uri-typed return — the resolver contract hands back a
+                    // Uri, not a String; mint the host Uri bean.
+                    let uh = host(vm, "Landroid/net/Uri;", HostState::StrBuf(format!("content://com.android.calendar/events/{id}")));
+                    Some(Some(uh))
                 } else {
                     Some(Some(V::Ref(0)))
                 }
