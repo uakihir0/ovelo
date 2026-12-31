@@ -20648,6 +20648,20 @@ fn inflate_static_fragment(
             let r = vm.call_virtual(manager, &mname, &[V::Ref(frag), V::I32(5)]);
             if crate::hotflags().fragdbg {
                 eprintln!("[fragdbg] static-mts shape-drive {mname} frag=h{frag} -> {r:?}");
+                if let Some(obj) = vm.heap.get(frag) {
+                    let ints: Vec<i32> = match obj {
+                        crate::value::Obj::Instance { fields, .. }
+                        | crate::value::Obj::Host { fields, .. } => fields
+                            .values()
+                            .filter_map(|v| match v {
+                                V::I32(i) if (-1..=7).contains(i) => Some(*i),
+                                _ => None,
+                            })
+                            .collect(),
+                        _ => Vec::new(),
+                    };
+                    eprintln!("[fragdbg] static-mts post-drive frag h{frag} small-ints={ints:?}");
+                }
             }
         }
     }

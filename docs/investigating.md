@@ -84774,3 +84774,30 @@ on the nav host after the drive — int fields in -1..=7 reveal the
 true final mState; if < 5 the stall location inside the walk is the
 target (mCalled/SuperNotCalled is silently absorbed by dex catch
 blocks, lifecycle-registry observer add is another candidate).
+
+### z111 addendum 7 — oracle-freeze mechanism identified (CREATED stall)
+
+Census proof: post-drive small-ints=[0,0,1,1,0,1,0,0,0,1,0,0,0,1,1]
+— max value 1, the nav host stalls at CREATED. FragmentStateManager
+.computeExpectedState oracle truth: for a fragment with mFromLayout=true
+and mInLayout=false, `maxState = min(maxState, mFragment.mState)` —
+**frozen at current state** while the manager is below ACTIVITY_CREATED,
+and capped at CREATED even after. mInLayout=true is the only escape
+(then maxState becomes at least VIEW_CREATED once the view has a
+parent). mInLayout is set true inside the androidx view-inflation
+path (createView/ensureInflatedView) when the fragment's view is
+inflated into its container during layout inflation — a path the
+host-driven creation ordering in ovelo bypasses. Two-way branch for
+the next probe: (a) if mFromLayout is actually TRUE in the dex
+(set by the FragmentContainerView commit path), the freeze explains
+the CREATED stall exactly — fix = ensure mInLayout flips true when
+the host attaches the fragment view into the container (fields are
+R8-obfuscated booleans; identification strategy needed — e.g. drive
+the moveToState AFTER view attachment when the real chain would set
+it, or observe which boolean flips in a working app like virtuosity
+where the same chain reaches RESUMED); (b) if mFromLayout is FALSE,
+the freeze never applies and the stall is elsewhere (re-examine).
+virtuosity reaching RESUMED(7) with the same machinery is the key
+comparison — its fragments are dynamically added (not layout
+fragments), so mFromLayout=false and no freeze — consistent with
+this theory.
