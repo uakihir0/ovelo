@@ -87032,3 +87032,39 @@ now uses that same loopback server rather than `loadFileURL`. Karui
 immediately renders its full UI, accepts native input, creates notes, and
 persists them across a cold relaunch; counted as 2139. This is a second
 runtime-wide local-WebView unlock in the same family.
+
+### z127 — premature fragment re-drive is a boot regression (negative result)
+
+Experiment (never committed; preserved in git stash `fragscan-wip`): a periodic
+whole-heap scan in drain_runnables that (a) detects fragments name-blindly via
+the ComponentCallbacks interface anchor — necessary because full-R8 builds
+rename the Fragment base class itself so `Landroidx/fragment/app/Fragment;`
+does not exist in the type table and every assignable_desc probe is constant-false
+(kaesekaestchen renames it to `Landroidx/fragment/app/a;`-family letters) — and
+(b) re-drives every discovered fragment state machine and container-attaches
+orphaned fragment views.
+
+Detection worked exactly as designed: frags=3, sms=47 in kaesekaestchen where
+the name-keyed scan saw literally nothing. Removal timing was also correct:
+the start fragment was first judged removed at scan 18 (~7.2s), immediately
+after the PLAY-tap replace — store-membership evidence is sound.
+
+But the lane is a net regression and was abandoned: the pinned boot capture
+(shot at 10s, byte size 58632 / viewdump count=26 on the control binary,
+deterministic across runs with and without data wipe) collapses to a blank
+4896 bytes / count=18 with the scan active. Mechanism: at scan 8 (~3s) the
+z120 lane container-attached the fragment's then-current mView — a plain
+empty `Landroid/view/View;` placeholder (h3718, nc=0) — into the
+FragmentContainerView BEFORE the dex inflation chain produced the real start
+screen. Once a view is attached the real inflation never completes; the start
+screen never materializes at all. Disabling the re-drive half
+(OVELO_NO_FULL_FRAGDRIVE=1) did not help — the container-attach alone is fatal.
+A secondary finding: the visible overlap remnants after PLAY are NOT reachable
+from the removed fragment object at all (instance_refs contains zero views —
+the multi-view teardown found views=1, the parentless placeholder only), so
+teardown-by-fragment-reference cannot fix the overlap; the duplicate visible
+copy is materialized by an upstream lane that never links it to the fragment.
+The overlap fix must attack the duplication/materialization upstream, not the
+removal downstream. Control pin procedure note: shot timing must be ≥10s on
+a loaded machine; 7s shots can capture pre-inflation boot and mimic blank
+regressions.
