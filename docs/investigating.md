@@ -85685,3 +85685,17 @@ chain broken upstream in the dex measure cascade), or the solver state
 is computed on a duplicate constraintlayout instance (the phantom-
 instance pattern z111 already proved for FragmentManagers — worth
 checking whether measure and layout run on the same object).
+
+### z111 addendum 52 — measure-lane architecture mapped; cache/memo suspect
+
+Measure arm architecture (view.rs): dex onMeasure dispatches ONLY when
+`!measuring && !cache_hit && !memo_hit && !cl_simple && !text_simple &&
+has_dex_virtual`. The cl_simple/text_simple bypasses are opt-in flags
+(off by default) — but cache_hit/memo_hit suppress dex onMeasure on
+repeat passes. If h3471's FIRST measure is served from a poisoned cache
+(or the memo from an earlier pass at the wrong hierarchy level), the dex
+solver never populates its widgets while dex onLayout still runs and
+writes zero frames. OVELO_MSRDBG prints per-measure cache/memo/virtual
+resolution — next probe: boot with msrdbg and check whether h3471's
+onMeasure dex entry is ever taken (arm has_virtual=true + non-cached)
+or every pass is cache/memo-served.
