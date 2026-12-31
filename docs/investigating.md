@@ -86436,3 +86436,18 @@ pid-owned layer-0 window, osascript-raises the process frontmost,
 settles 6s, then captures — verified to produce true blank evidence
 (ahorcado dies in onCreate with a flutter-embedding
 ConcurrentModificationException — real defect evidence, not artifact).
+
+### z116 addendum 3 — serial-sweep requires screen presence; mass re-sweep deprioritized
+
+Control test: virtuosity (counted, definitely rendering) captured
+500x500 monochrome through the serial harness while other probes were
+running — the intermediate boot geometry never resolves when the window
+never gains screen presence, and screencapture can even fail outright
+("could not create image from window") on never-composited windows.
+Gate captures work because gates run on a quiet machine where each new
+window opens frontmost. Probe work and sweep work are therefore mutually
+exclusive machine-wide, not just input-wise. Since the z111 addendum-64
+analysis established that 76/84 of the noshot pool is blocked in lanes
+unrelated to the recent fixes (network/db/crash chains), the expected
+yield of a full blocking re-sweep is low — targeted lane work takes
+priority. If a sweep is ever run, it must own the machine completely.
