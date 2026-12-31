@@ -86681,3 +86681,19 @@ AOSP source: current etar uses `CalendarData.s12HoursNoAmPm`/`s24Hours`
 defect; the missing day names were the real gap, and implementing the
 string lane upgraded the labels as a side effect (the app re-reads the
 format lane once strings resolve non-empty).
+
+### z120 addendum 3 — edit-form visibility-flip lane mapped (PARKED)
+
+The edit form's root ScrollView is explicitly setVisibility(8/GONE)
+exactly once and never flipped back to VISIBLE — even with a 40-second
+settle window. The form's ConstraintLayout (44 children, fully inflated)
+never lays out purely because its ScrollView parent is GONE. The flip on
+a real device fires from the model-loaded completion path after the
+calendars query; the query itself now completes through the provider
+lane (content-log evidence), so the break is downstream: cursor-column
+contentment (getColumnIndexOrThrow families), the writability check on
+the seeded calendar row, or the completion-callback thread delivery.
+This is the last gate for etar's event-creation flow; the week view
+itself is oracle-faithful and FAB navigation is verified. Parked state:
+probe `OVELO_VISDBG=1` + `OVELO_CONTENTDBG=1` together and diff the
+post-query exception/callback window.
