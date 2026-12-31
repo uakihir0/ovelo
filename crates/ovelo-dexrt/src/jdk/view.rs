@@ -21821,7 +21821,15 @@ pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
             // CURRENT fragment is definitionally newer than any sibling
             // whose fragment is gone. Detach marked fragment-root
             // siblings that precede this fragment's view in z-order.
-            if crate::dbg_flag("OVELO_FRAG_ZSWEEP") {
+            // Default-on since z111 addendum 63: the instability that parked
+                // this sweep (re-attached dead views rendered without
+                // layout) was cured by the measure-lane fixes — re-driven
+                // views now measure/layout correctly, and multi-run
+                // probes are byte-stable. OVELO_FRAG_ZSWEEP=0 opts out.
+                // The store-level removal of replace-dead fragments
+                // remains the structural fix; when it lands this sweep
+                // becomes a no-op because dead fragments leave the store.
+                if std::env::var("OVELO_FRAG_ZSWEEP").as_deref() != Ok("0") {
                 // The fragment ROOT is the mView field specifically — a
                 // random View-typed instance ref can be an INNER view of
                 // the fragment hierarchy, whose parent chain never holds

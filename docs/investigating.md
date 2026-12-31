@@ -85870,3 +85870,19 @@ start-screen widgets show through the transparent game background.
 That is the store-level remove/replace defect (previously attacked
 with the ping-pong z-sweep emulation, since parked). Regression check:
 virtuosity 28259, liquidrechner 22451 — unchanged. Suite 3766 green.
+
+### z111 addendum 63 — z-sweep default-on: game screen clean, stable, regression-free
+
+OVELO_FRAG_ZSWEEP is now default-on (opt out with =0). Justification:
+the original parking reasons are gone — (1) re-attached dead views
+rendering without layout is cured by the measure-lane fixes, (2)
+multi-run probes are byte-stable (13408/13384/13411), (3) zero
+regression on virtuosity (28259 identical) and liquidrechner (slightly
+improved 22451→22594). Game screen renders clean: full grid, avatars,
+played edges, NO start-screen overlay. The store-level removal of
+replace-dead fragments remains the structural fix — when it lands the
+sweep becomes a no-op. Counting assessment: game screen is
+pixel-plausible and interactive (red edge = live game logic), but the
+start-screen preview thumbnail still renders shrunken — visible
+fidelity defect; kaesekaestchen NOT yet counted per the pixel-perfect
+standard. Next lanes: preview-thumbnail sizing, store-level removal.
