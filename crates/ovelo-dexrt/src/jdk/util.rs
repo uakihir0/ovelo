@@ -1754,35 +1754,123 @@ pub(crate) fn call(
                     // degradation) crashes the formatter with
                     // StringIndexOutOfBounds inside <clinit>.
                     let base = args.iter().find_map(|a| sv(vm, *a)).unwrap_or_default();
-                    let path = format!("{}.properties", base.replace('.', "/"));
-                    let pairs = vm
-                        .apk_res
-                        .as_ref()
-                        .and_then(|r| r.read(&path))
-                        .map(|bytes| parse_properties(&bytes))
-                        .unwrap_or_default();
-                    let entries: Vec<(V, V)> = pairs
-                        .into_iter()
-                        .map(|(k, v)| (jstr(vm, &k), jstr(vm, &v)))
-                        .collect();
-                    Some(Some(host(
-                        vm,
-                        "Ljava/util/PropertyResourceBundle;",
-                        HostState::Map(entries),
-                    )))
+                    // JVM lookup order is class-first: a bundle whose
+                    // resources compile to ListResourceBundle subclasses
+                    // inside the dex (prettytime's i18n family — every app
+                    // rendering relative timestamps) must instantiate that
+                    // class, not fall to the .properties path. Returning the
+                    // real dex object also makes downstream getString calls
+                    // resolve through the dex implementation.
+                    let desc = format!("L{};", base.replace('.', "/"));
+                    let class_defined = vm
+                        .type_index_of(&desc)
+                        .and_then(|ty| vm.def_of(ty).map(|_| ()))
+                        .is_some();
+                    let mut classed: Option<V> = None;
+                    if class_defined {
+                        if let Ok(h) = vm.instantiate(&desc) {
+                            classed = Some(V::Ref(h));
+                        }
+                    }
+                    if let Some(v) = classed {
+                        Some(Some(v))
+                    } else {
+                        let path = format!("{}.properties", base.replace('.', "/"));
+                        let pairs = vm
+                            .apk_res
+                            .as_ref()
+                            .and_then(|r| r.read(&path))
+                            .map(|bytes| parse_properties(&bytes))
+                            .unwrap_or_default();
+                        let entries: Vec<(V, V)> = pairs
+                            .into_iter()
+                            .map(|(k, v)| (jstr(vm, &k), jstr(vm, &v)))
+                            .collect();
+                        Some(Some(host(
+                            vm,
+                            "Ljava/util/PropertyResourceBundle;",
+                            HostState::Map(entries),
+                        )))
+                    }
                 }
-                "getString" => {
+                "getString" | "getObject" => {
                     let h = args.first().copied().unwrap_or(V::Ref(0));
                     let key = args.get(1).copied().unwrap_or(V::Ref(0));
                     let hit = map_get(vm, match h { V::Ref(hh) => hh, _ => 0 }, key);
                     match hit {
                         Some(v) if !is_null(v) => Some(Some(v)),
-                        // Unknown keys degrade to the key itself — localized
-                        // UI text then shows identifiers instead of a
-                        // MissingResourceException aborting the call path.
                         _ => {
-                            let k = sv(vm, key).unwrap_or_default();
-                            Some(Some(jstr(vm, &k)))
+                            // Class-based bundle: a real dex instance (the
+                            // prettytime family) carries its entries in the
+                            // dex getContents/handleGetObject implementation,
+                            // not in a host map — delegate.
+                            let mut dexhit: Option<V> = None;
+                            let mut dex_bundle = false;
+                            if let V::Ref(hh) = h {
+                                if matches!(vm.heap.get(hh), Some(crate::Obj::Instance { .. })) {
+                                    dex_bundle = true;
+                                    // ListResourceBundle subclasses implement
+                                    // only getContents() in dex — the scanning
+                                    // handleGetObject lives in the base class
+                                    // (host-emulated), so scan the contents
+                                    // rows directly: each row is [key, value].
+                                    if let Ok(Some(V::Ref(rows))) = vm.call_virtual(hh, "getContents", &[]) {
+                                        if let Some(crate::Obj::Array { data: rowv, .. }) = vm.heap.get(rows) {
+                                            let rowv = rowv.clone();
+                                            let ks = sv(vm, key).unwrap_or_default();
+                                            if std::env::var("OVELO_RBDBG").is_ok() {
+                                                let avail: Vec<String> = rowv.iter().take(200).filter_map(|r| {
+                                                    if let V::Ref(rh) = r {
+                                                        if let Some(crate::Obj::Array { data: pair, .. }) = vm.heap.get(*rh) {
+                                                            return sv(vm, pair[0]);
+                                                        }
+                                                    }
+                                                    None
+                                                }).collect();
+                                                eprintln!("[rbdbg] want={ks} rows={} avail={avail:?}", rowv.len());
+                                            }
+                                            for row in rowv {
+                                                if let V::Ref(rh) = row {
+                                                    if let Some(crate::Obj::Array { data: pair, .. }) = vm.heap.get(rh) {
+                                                        if pair.len() == 2 {
+                                                            let matched = sv(vm, pair[0])
+                                                                .map(|k| k == ks)
+                                                                .unwrap_or(false);
+                                                            if matched {
+                                                                dexhit = Some(pair[1]);
+                                                                break;
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            if let Some(v) = dexhit {
+                                Some(Some(v))
+                            } else if dex_bundle {
+                                // Real semantic for class-based bundles: a
+                                // missing key throws MissingResourceException.
+                                // PrettyTime's format chain deliberately
+                                // catches it to fall back from tense-specific
+                                // keys (MinutePastPluralName) to the generic
+                                // unit names (MinutePluralName) — echoing the
+                                // key suppressed that fallback and leaked raw
+                                // identifiers into every relative timestamp.
+                                let k = sv(vm, key).unwrap_or_default();
+                                return Err(vm.throw_builtin(
+                                    "Ljava/util/MissingResourceException;",
+                                    &k,
+                                ));
+                            } else {
+                                // Unknown keys degrade to the key itself — localized
+                                // UI text then shows identifiers instead of a
+                                // MissingResourceException aborting the call path.
+                                let k = sv(vm, key).unwrap_or_default();
+                                Some(Some(jstr(vm, &k)))
+                            }
                         }
                     }
                 }
@@ -1845,20 +1933,6 @@ pub(crate) fn call(
                             HostState::Iter(std::rc::Rc::new(keys), 0),
                         )),
                     })
-                }
-                "getObject" => {
-                    // Real map lookup mirroring getString — constant null
-                    // starved every object-valued resource (defect #79).
-                    let h = args.first().copied().unwrap_or(V::Ref(0));
-                    let key = args.get(1).copied().unwrap_or(V::Ref(0));
-                    let hit = map_get(vm, match h { V::Ref(hh) => hh, _ => 0 }, key);
-                    match hit {
-                        Some(v) if !is_null(v) => Some(Some(v)),
-                        _ => {
-                            let k = sv(vm, key).unwrap_or_default();
-                            Some(Some(jstr(vm, &k)))
-                        }
-                    }
                 }
                 _ => None,
             }

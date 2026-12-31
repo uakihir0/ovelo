@@ -87138,3 +87138,30 @@ apps (label-matched, not pkg-tag-matched — most compat rows predate the
 pkg= tag convention). A 5-way parallel re-sweep (pid-diff window
 matching, host capture) measures what z119-z130 unlocked across the whole
 pool.
+
+### z132 — class-based ResourceBundles: prettytime relative timestamps fixed
+
+Notally's note rows rendered raw identifiers ("JustNowPastPrefix
+JustNowPattern JustNowPastSuffix") where real devices show "just now".
+Root cause chain: PrettyTime compiles its i18n resources to
+ListResourceBundle CLASSES inside the dex (no .properties files ship in
+the APK at all), and ResourceBundle.getBundle in ovelo only ever loaded
+.properties files. Three-part fix in the util.rs bundle surface:
+
+1. getBundle now tries the class-based lookup first (JVM order) —
+   instantiate `L<base>;` when the dex defines it and return the real dex
+   object.
+2. getString/getObject delegate class-based receivers by scanning the dex
+   getContents() rows directly (ListResourceBundle subclasses implement
+   only getContents; the scanning handleGetObject lives in the host-
+   emulated base class).
+3. Misses in class-based bundles now throw MissingResourceException
+   instead of echoing the key — PrettyTime's format chain deliberately
+   catches it to fall back from tense-specific keys (MinutePastPluralName)
+   to the generic unit names (MinutePluralName); echoing suppressed the
+   fallback. Per-unit bundles carry exactly 7 keys (pattern, tense
+   prefixes/suffixes, plain singular/plural names) by design.
+
+Result: notally rows render "9 minutes ago" verbatim. PrettyTime is the
+standard relative-time library — every feed/notes/chat app using it
+benefits. Debug: OVELO_RBDBG=1 prints wanted key vs available rows.
