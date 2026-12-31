@@ -85915,3 +85915,17 @@ the host doesn't serve the way the draw math expects. This is the ONLY
 remaining visual defect on the start screen; the game screen renders
 clean. Closest next probe: compare the view's frame vs what its onDraw
 reads via getWidth/getHeight at draw time.
+
+### z111 addendum 66 — preview is an ImageView; early host layout seeds 32x32
+
+h3848 is Landroidx/appcompat/widget/n (AppCompatImageView obfuscated) —
+the preview is a drawable in an ImageView, not a custom draw. layoutdbg
+catches an early HOST fallback layout at 32,32,32,32 before the correct
+solver frame 32,32,379,298 arrives. The shrunken overlapping rendering
+is consistent with the drawable rendering at intrinsic/early-measured
+size rather than scaled to the final frame — the ImageView scale/matrix
+lane seeded by the premature 32x32 host layout. Next probe: capture
+P_MEAS_W/H vs final frame for h3848 and check whether the drawable
+bounds or image matrix are set from the early measured size and never
+updated when the correct frame lands (frame-set should re-fit the
+drawable — check the ImageView configure path).
