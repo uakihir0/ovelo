@@ -85734,3 +85734,16 @@ a regression probe that inflates a minimal constraintlayout XML with
 one explicit constraint and checks whether the child lands at the
 solved position. If zero, the defect is reproducible in isolation and
 the solver execution can be traced instruction-level.
+
+### z111 addendum 55 — final-state frames: margin-only positioning, chains unresolved
+
+Final-state viewdump: children of h3471 carry NON-zero but collapsed
+frames — h3597 at 32,0,138,28, h3671 at 32,0,32,64, h3551 at 32,32,32,32 —
+every child piled at (margin-left, ~0). This is margin-only positioning:
+the host fallback applies LP margins (ml=32 everywhere) but the solved
+constraint positions never override. The visual overlap at origin is the
+pile-up. Constraint anchors verified present in LPs (0x7f080172 family
+ids). The resolution chain inside the dex solver never produces
+positions — confirming addendum 54's globally-degenerate-solver theory.
+The isolated-repro regression probe (minimal two-child chain XML) is the
+next step; it turns this into an instruction-level traceable defect.
