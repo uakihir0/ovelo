@@ -85307,3 +85307,18 @@ hit-target resolution. NEXT: instrument ViewGroup.dispatchTouchEvent
 host path for the fragment subtree; verify the button's listener
 pseudo/field state (mOnClickListener or the kotlin synthetic) exists;
 check ACTION_DOWN/UP sequencing reaches the dex onClick.
+
+### z111 addendum 29 — full interaction chain works; render-invalidation is the last layer
+
+COMPLETE CHAIN VERIFIED: tap -> hit-resolve -> performClick -> listener
+invoke ok -> navigate -> transaction executes -> SpielFragment
+instantiated (in-store) -> stall-escape host-drives its lifecycle ->
+view created AND ADDED to the container (h1096 nc=3; SpielFragment root
+h5834 with SpielfeldView h5906 framed 32,128,379,7xx as the TOP child).
+Yet the render still shows StartFragment — h5834's subtree composites
+nothing, not even its opaque background covering the tabs/PLAY beneath.
+The defect is now precisely isolated: host-materialized fragment views
+added post-boot never enter the render/compositing walk — an
+invalidation/render-list registration gap, not input, not navigation,
+not lifecycle. NEXT: find how dex-triggered addView paths mark the
+window dirty vs the host fragment lane's add; the fix is likely small.
