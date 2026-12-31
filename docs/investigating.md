@@ -86283,3 +86283,22 @@ asLiveData coroutine launch (coroutine diagnostics), (3) does the
 Room database open at all (db.rs / SQLite throws). birthdaydroid is a
 different shape entirely (5 LiveData refs — adapter lane direct) —
 needs its own upstream read.
+
+### z115 — nfcmessageboard is NOT an MVVM lane: basic inflation failure
+
+Upstream (github.com/mofosyne/NFCMessageBoard, Java, no kotlin):
+MainScreen is a legacy plain-views activity — setContentView of a
+ScrollView > LinearLayout > TextView/EditText static layout. Zero
+fragments, zero LiveData in app code (the dex RecyclerView/LiveData
+references are unused androidx library ballast). Yet the content area
+renders blank while the toolbar is correct. This is a BASIC INFLATION
+lane failure — ScrollView content hosting or the activity content
+frame itself — categorically different from the MVVM lanes, and
+likely the shared root of many simpler blank-content apps.
+birthdaydroid depends on ContactsContract reads — counting it
+end-to-end requires seeding contacts into the provider (infrastructure
+lane; deferred design note: implement ContactsContract query support
+with seedable rows — many apps read contacts).
+Probe order post-gates: dumpview on nfcmessageboard — is the ScrollView
+in the tree at all? If yes, are the TextViews measured? Discriminates
+inflation-drop from measure-collapse.
