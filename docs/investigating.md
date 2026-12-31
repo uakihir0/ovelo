@@ -86345,3 +86345,32 @@ md5 expects in canonical-sweep.sh, then rerun the sweep to confirm
 byte-stable passes. The 8-retry × 3s-pair loop never saw any other
 geometry in 48+s, so 523x1035 is the settled final size on this
 machine at current window logic.
+
+### z117 — seedable contacts provider cursor lane
+
+birthdaydroid's content lane (mapped in z114) is contacts-provider driven:
+`AndroidContactService` queries `ContactsContract.Data.CONTENT_URI` with a
+projection of contact_id/data1(START_DATE)/display_name/data2(TYPE)/data3,
+selection `mimetype = contact_event`. With no provider emulation the query
+returned an empty cursor and the RecyclerView stayed at nc=0 forever —
+the empty-render state observed in probes.
+
+Lane landed: `db::contacts_cursor` synthesizes a cursor over columns
+`_id/contact_id/display_name/mimetype/data1/data2/data3`, rows carrying
+`mimetype=vnd.android.cursor.item/contact_event`, data1 = ISO date,
+data2 = event type. Seeds read from `~/.ovelo/contacts-seed.tsv`
+(name<TAB>yyyy-mm-dd<TAB>type lines) so probes/users can inject state;
+built-in fallback rows (Ada Lovelace 1815-12-10, Alan Turing 1912-06-23)
+keep the lane nonzero out of the box. Projection ordering is honored by
+column reordering with null fill, matching the platform contract that
+positional getString indexes follow the requested projection. Wired in
+the ContentResolver query arm ahead of the media branch for any
+`content://com.android.contacts` uri. Regression test
+`contacts_cursor_seeds_events_with_projection_order` covers moveToNext
+plus positional reads in projection order (suite 3767 green).
+
+Open: probe-verification in birthdaydroid itself (row materialization
+in the RecyclerView) is still pending — the lane unblocks the data
+source but says nothing about the adapter/materialization lane
+downstream, which z114 already flagged as the next suspect if rows
+still do not render.

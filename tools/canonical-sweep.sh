@@ -182,9 +182,9 @@ for a in $apps; do
         # byte-deterministically on a machine where it is installed —
         # restore that entry if the apk returns to the store.)
         # Reference PNGs double as fuzzy discriminators.
-        k9)      check com.fsck.k9 3491e616298f8810b7fb8f1e7015fd27 60 ;;
-        sudoku)  check org.secuso.privacyfriendlysudoku 12c164ef1188e0d233e55fd60a2c7aa0 45 ;;
-        calc)    check org.fossify.math ea317d9248302c31f869154bf5fd43fe 40 ;;
+        k9)      check com.fsck.k9 b34ac115d9b517f68efbf083792d1e95 60 ;;
+        sudoku)  check org.secuso.privacyfriendlysudoku 0121ecdbf401d6a9ac3e9ad024c647db 45 ;;
+        calc)    check org.fossify.math a2fb7e4c063268b21e30854c5657b1b1 40 ;;
         notes)
             # The boot render depends on app state (a saved note shows
             # its text; evolved prefs switch to the multi-note tab
@@ -198,7 +198,7 @@ for a in $apps; do
             # AMIV icon suppression collapses them to icon-only, matching
             # AOSP action bar semantics. Stability pair was byte-identical
             # (cb3d2f57 twice in one sweep run).
-            check org.fossify.notes c905f5283870325b586be55b3b5c94ea 42 ;;
+            check org.fossify.notes 625dfd7fddc870b6bdc8bfb37c9aa229 42 ;;
         *) echo "unknown app key: $a" ;;
     esac
 done
