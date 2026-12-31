@@ -85174,3 +85174,27 @@ and with what value — the write either never happens (host bypass
 of constructor logic), writes null (fm.host null at that instant —
 ordering), or writes h403 (then the child-attach invoke inside
 performAttach is the broken link and all attention goes there).
+
+### z111 addendum 22 — NPE FIXED (committed); manager advancement is the last layer
+
+FIX LANDED: piecemeal backstop suppressed when the moveToState shape
+resolves — boot NPE count 12 → 0, gates 0 crashes, 3762 tests green.
+The backstop was driving onCreate on the UNATTACHED nav host
+(mState=-1): bare onAttach ≠ performAttach, no child attachController,
+navigate NPE, corrupted transaction, zombie fragments.
+
+REMAINING: StartFragment onCreateView still never fires even with
+the NPE gone (43 CreateView hits, zero for it; 82 colors after 20s).
+The one remaining layer is the activity manager's own advancement:
+census shows it never exceeds CREATED(1) — fragments cap at
+mFragmentManagerState, and view creation needs the CREATED →
+VIEW_CREATED transition (state 2+). The dispatch chain
+(FragmentActivity.onStart → mFragments.dispatchStart etc) is pure
+dex and should self-execute when the host lifecycle-drives the
+activity — onResume fires 4× per methdbg yet the manager stays at 1.
+OPEN QUESTIONS: (a) does dispatchStateChange ever run with 4/5 —
+the obfuscation makes name-based tracing blind, needs census of the
+manager post-settling rather than at registration time; (b) whether
+the host activity-lifecycle drive covers onStart at all for this
+activity (the 4× onResume hits may be a different object); (c) if
+the dispatch does run, whether it throws internally and is swallowed.
