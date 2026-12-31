@@ -6729,6 +6729,17 @@ pub(crate) fn ifield(vm: &Vm, h: u32, owner: &str, name: &str) -> Option<V> {
                 return Some(v);
             }
         }
+        // Views constructed by fully-dex inflation lanes never pass the
+        // host construction stamping, so P_CONTEXT is empty and the raw
+        // field read NPEs every context use (etar DayView). The view's
+        // context is in practice always the activity or one of its
+        // wrappers — answering the activity is strictly better than the
+        // null that kills the caller.
+        if vm.assignable_desc(&class_of(vm, V::Ref(h)), "Landroid/view/View;")
+            && vm.cur_activity != 0
+        {
+            return Some(V::Ref(vm.cur_activity));
+        }
         if std::env::var_os("OVELO_CTXDBG").is_some() {
             eprintln!(
                 "[ctxdbg] mContext miss h{h} owner={owner} cls={} pctx={:?}",

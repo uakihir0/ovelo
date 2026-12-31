@@ -139,6 +139,7 @@ const P_FRAG_SCAN_DEFER: u32 = u32::MAX - 5165;
 const P_FRAG_CHAIN_INTACT: u32 = u32::MAX - 5181;
 const P_FRAG_ROOT_VIEW: u32 = u32::MAX - 5183;
 const P_FRAG_REPLACED_VIEW: u32 = u32::MAX - 5184;
+const P_FRAG_STATIC_INFLATED: u32 = u32::MAX - 5194;
 // z111: process-global cache of the fragment manager the static-inflate
 // lane resolved — every discovery lane must agree on one instance or the
 // scan machinery walks a phantom manager the dex chain never uses.
@@ -19219,6 +19220,7 @@ fn register_static_fragment(vm: &mut Vm, manager: u32, frag: u32) -> bool {
 }
 
 fn register_static_fragment_inner(vm: &mut Vm, manager: u32, frag: u32) -> bool {
+    pseudo_set(vm, frag, P_FRAG_STATIC_INFLATED, V::I32(1));
     // Old androidx (fragment 1.0/1.1) keeps the fragment list DIRECTLY
     // on the manager as `mAdded: ArrayList` — and the dex
     // findFragmentById iterates exactly that field first
@@ -21707,14 +21709,20 @@ fn inflate_static_fragment(
             cdesc = vm.super_desc(&cdesc).unwrap_or_default();
         }
     }
-    let performed = vm
+    // z119n: a statically-inflated fragment's XML view IS its view —
+    // platform never runs performCreateView for it. Creating one anyway
+    // makes NavHostFragment.onCreateView produce a detached programmatic
+    // FragmentContainerView that navigation populates instead of the
+    // in-hierarchy XML one (z119m orphaning mechanism).
+    let static_inflated = pseudo_get(vm, frag, P_FRAG_STATIC_INFLATED).map(i32v) == Some(1);
+    let performed = !static_inflated && vm
         .call_virtual(frag, "performCreateView", &create_args)
         .is_ok();
     let mut fv = match vm.get_object_field(frag, fdesc, "mView") {
         Some(V::Ref(v)) if v != 0 => v,
         _ => 0,
     };
-    if fv == 0 || !performed {
+    if (fv == 0 || !performed) && !static_inflated {
         let direct_r = call_virtual_or_sig(
             vm,
             frag,
@@ -21741,7 +21749,11 @@ fn inflate_static_fragment(
             fv = list;
         }
     }
-    if fv != 0 {
+    if fv == 0 && static_inflated && container != 0 {
+        fv = container;
+        write_fragment_mview_semantic(vm, frag, fv);
+    }
+    if fv != 0 && fv != container {
         if pseudo_get(vm, fv, P_PARENT).is_none() {
             attach_at(vm, container, V::Ref(fv), None, false, None);
         }
@@ -25148,6 +25160,16 @@ fn try_construct_view(vm: &mut Vm, desc: &str, ctx: V, attrs: V) -> Option<u32> 
                         if c != 0 {
                             pseudo_set(vm, h, P_CONTEXT, V::Ref(c));
                         }
+                    }
+                }
+                // etar lane: AOSP-copied custom views (DayView et al) read
+                // the raw inherited `mContext` field instead of getContext()
+                // — the pseudo is invisible to that iget. Mirror the context
+                // into the instance field the constructor body would have
+                // written had the framework <init> ever run.
+                if let V::Ref(c) = ctx {
+                    if c != 0 {
+                        vm.set_object_field(h, "Landroid/view/View;", "mContext", V::Ref(c));
                     }
                 }
                 if pseudo_get(vm, h, P_ATTRS).is_none() {
