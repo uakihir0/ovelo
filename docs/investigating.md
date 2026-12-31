@@ -86799,3 +86799,23 @@ with menu icons missing; FAB icon blank (vector srcCompat lane suspect —
 same missing-icon family as the drawer items); turning-age badge renders
 as mispositioned "↑N"; duplicated nav icon artifact in the toolbar;
 SearchView text overlaps the title when expanded.
+
+### z121 — generalized compound-icon scan + pin transition analysis
+
+The amiv scan gate now covers the whole TextView family (R8-renamed
+appcompat CheckedTextViews included) rather than only ActionMenuItemView —
+the scan is Drawable-type-precise so the extension adds icons exactly where
+platform compounds put them. Verified effects: birthdaydroid drawer items
+no longer clip (full "Birthday/Age/Zodiac/Weekday/Month/Settings/About"
+with correct margins), kaesekaestchen renders additional correct icons.
+PIN TRANSITION (documented, deterministic across 4 quiet probes):
+kaesekaestchen 65018->64641, virtuosity 28259->27448. virtuosity's delta
+is correct new behavior — a "Resume session" dialog with a real persisted
+date now appears at boot, proving session-state persistence works end to
+end post-z114/z120 (the old boot never saved state). kaesekaestchen's
+delta is mostly additional correct icons; ONE open anomaly: the start
+screen toolbar shows an up-arrow where platform shows none (backstack
+state artifact, same family as birthdaydroid's duplicated nav icon) —
+tracked as an open nav-fidelity lane, not caused by z121's render-only
+scan (render lanes cannot create a nav icon logic never set; the icon was
+already set and its extraction/render path is the delta). 3768 tests green.

@@ -2837,7 +2837,18 @@ pub(crate) fn view_content_image(
                 // the broad ActionMenuItemView graph scan is far too noisy
                 // for it (the view's own ripple background is a direct
                 // drawable candidate).
-                let amiv = cd_scan.contains("ActionMenuItemView") && !material_button;
+                // z121: generalize beyond ActionMenuItemView — the dex
+                // setCompoundDrawables override starves P_COMPOUND_DRAWABLES
+                // for the WHOLE appcompat TextView family (drawer-item
+                // CheckedTextViews included), so the structural scan is the
+                // only lane that finds their icons. The scan itself is
+                // Drawable-type-precise and the dereference level is the
+                // documented noise boundary, so extending the gate to the
+                // TextView family adds icons exactly where platform puts
+                // them (navigation drawer items, material menu rows).
+                let amiv = (cd_scan.contains("ActionMenuItemView")
+                    || vm.assignable_desc(&cd_scan, "Landroid/widget/TextView;"))
+                    && !material_button;
                 if crate::hotflags().imgdbg2 {
                     eprintln!("[micon] h{h} scan-gate amiv={amiv} icon_only={icon_only}");
                 }
@@ -34709,8 +34720,10 @@ pub(crate) fn view_debug_dump(vm: &mut Vm) {
         } else {
             String::new()
         };
+        let wtv = child_layout_weight(vm, h);
+        let imgv = if pseudo_get(vm, h, P_IMAGE).is_some() { 1 } else { 0 };
         eprintln!(
-            "[viewdump] {:pad$}h{h} {} frame={},{},{},{} vis={} nc={} int={} ml={ml} mt={mt}{lpinfo} pad={pl},{pt},{pr},{pb} tx={txv} ty={tyv}{}{}{tsinfo} text={txt:?} cd={cd:?} hint={hint:?}",
+            "[viewdump] {:pad$}h{h} {} frame={},{},{},{} vis={} nc={} int={} ml={ml} mt={mt}{lpinfo} pad={pl},{pt},{pr},{pb} tx={txv} ty={tyv}{}{}{tsinfo} text={txt:?} cd={cd:?} hint={hint:?} wt={wtv} img={imgv}",
             "",
             desc,
             pint(vm, h, P_LEFT),
