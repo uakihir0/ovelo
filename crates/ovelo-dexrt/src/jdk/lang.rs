@@ -3703,9 +3703,21 @@ fn strbuf(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>
                     // rely on it (appending the whole input instead
                     // duplicated the source into the output). Indexes
                     // are UTF-16 units per the CharSequence contract.
-                    let t = sv(vm, args[1]).unwrap_or_default();
+                    // Dex-defined CharSequence implementors (gson's
+                    // Streams$AppendableWriter$CurrentWrite is the
+                    // canonical case) carry their text only behind dex
+                    // `toString` — plain sv reads them as empty and the
+                    // range check then throws on every write.
+                    let t = text::cs_arg(vm, args[1]);
                     let (loi, hii) = (i32v(args[2]), i32v(args[3]));
                     let ulen = ovelo_dex::utf16_units(&t).len();
+                    if std::env::var_os("OVELO_SBDBG").is_some() {
+                        let cls = match args[1] {
+                            V::Ref(ch) if ch != 0 => class_of(vm, V::Ref(ch)),
+                            other => format!("{other:?}"),
+                        };
+                        eprintln!("[sbdbg] append3 csq cls={cls} svlen={ulen} lo={loi} hi={hii}");
+                    }
                     if loi < 0 || hii < loi || hii as usize > ulen {
                         return Err(vm.throw_builtin(
                             "Ljava/lang/IndexOutOfBoundsException;",

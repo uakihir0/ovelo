@@ -84577,3 +84577,34 @@ applies the style chain when resolving attrs. lp_ctor now resolves
 width/height through the style parent walk when the direct attrs miss; the
 virtuosity rows measure match_parent full width exactly as on device, and
 the healing wrap default only remains for truly attr-less construction.
+
+### z110 — gson serialization crash: dex-defined CharSequence reads empty through sv (viewcarousel, cross-cutting)
+
+**Symptom.** viewcarousel crashed in `onCreate` inside
+`Gson.toJson` → `JsonWriter.nullValue` →
+`Streams$AppendableWriter.write(char[],int,int)` with
+`IndexOutOfBoundsException: start 0, end 4, length 0` — the writer was
+appending the four characters of `"null"` to an appendable whose
+`append(CharSequence, start, end)` host arm measured the sequence as empty.
+
+**Root cause.** gson's `AppendableWriter` writes through a dex-defined
+`CharSequence` implementation (`CurrentWrite`) rather than a plain
+`java/lang/String`. The host `StringBuilder.append(CharSequence, int, int)`
+emulation extracted the text with `sv()`, which only understands host strings
+and host builders — a dex `Obj::Instance` implementing `CharSequence` reads
+as empty, so `ulen = 0` and every non-empty append range throws. Gson's
+`toJson(Object)` path is used pervasively (config serialization, fragment
+argument packing), so this defect broke any app that serializes through
+gson's writer rather than the one-shot string path.
+
+**Fix.** `crates/ovelo-dexrt/src/jdk/lang.rs` — the 3-arg append arm now
+extracts the sequence through `text::cs_arg`, which falls back to invoking
+the object's dex `toString()` for `Obj::Instance` receivers — exactly the
+lane already used for layout text measurement. The instrumentation added
+during diagnosis (`OVELO_SBDBG` printing the csq class in the 3-arg arm) is
+retained.
+
+**Verification.** viewcarousel `onCreate` boots with zero uncaught
+exceptions (previously two per boot) and renders its carousel pages.
+Gates: k9 / LibreSudoku / tremotesf / mafia all boot crash-free; test suite
+3762 passed + 1 integration.
