@@ -85116,3 +85116,31 @@ with host-driven construction. NEXT: trace which manager instance
 the NavController/navigation actually uses (methdbg NavController
 construction receiver chain) and find the reassignment site of
 mChildFragmentManager (TRACE_FIELD or iput watch).
+
+### z111 addendum 20 — initState innocent; zombie-fragment theory
+
+Oracle: initState() (which re-creates mChildFragmentManager and
+nulls mHost) fires ONLY in destroy/detach cleanup paths — irrelevant
+on first boot. The four manager instances are probably legitimate:
+h405 activity, h1413 navhost child, h107/h1843 child managers of the
+two lifecycle-v fragments (h303/h521) and/or StartFragment. Reframed
+consistent theory: instantiation through the child factory SUCCEEDS
+at least once (methdbg: y.a recv=h1429 with the StartFragment class
+name) — so the NPE is a FIRST-attempt failure later papered over.
+The first navigation crashes mid-transaction: the destination
+fragment object gets created in a retry/later drive but the op
+sequence that would register and state-manage it already died —
+leaving a ZOMBIE fragment: instantiated, never driven, never
+onCreateView. Everything observed fits. The first NPE happens
+because at the first navigation moment the committing manager's
+mHost is still null — an ORDERING defect: navigation fires before
+the attach chain completes. The deferral machinery (z112) plus
+piecemeal lanes reshuffled attach/create ordering in ways the
+platform never produces. FIX DIRECTION (highest-probability,
+platform-faithful): guarantee attach-before-create for the nav host
+inside the static-inflate lane — drive performAttach-equivalent (or
+the full T-walk starting from INITIALIZING before ANY create drive)
+so the first navigation always sees an attached child manager;
+verify the walk actually starts at -1 (census pre-drive) — if the
+piecemeal lanes already advanced the fragment past ATTACHED before
+the walk, THAT is the ordering break to eliminate.
