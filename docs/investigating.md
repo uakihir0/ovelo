@@ -84902,3 +84902,33 @@ field was never written — consistent with attachController or the
 manager constructor chain being partially host-emulated. NOTE: the
 FitWindowsLinearLayout NoSuchMethodException above it is normal
 appcompat control flow (reflection probe, caught) — red herring.
+
+### z111 addendum 12 — ROOT CAUSE: activity manager's mHost is null
+
+methdump of c0$e.a (= FragmentFactory.instantiate) decoded:
+```
+0: iget c0$e.b  -> c0        (factory's manager field)
+2: iget c0.q    -> z         (manager's mHost — the host callback)
+4: iget z.f     -> Context   (host's context — NPE HERE)
+6: getClass / getClassLoader ...
+```
+The NPE receiver is `manager.q` — **the manager's mHost is null at
+navigation time**: attachController never ran for the ACTIVITY's
+fragment manager. Every downstream symptom follows: the factory
+can't resolve a classloader context → instantiate NPEs → navigate
+dies inside the nav host's onCreate → the walk aborts at CREATED →
+children never advance. In the oracle chain, attachController runs
+via ComponentActivity's addOnContextAvailableListener registration
+(FragmentActivity.java:140) firing inside onCreate — all dex. Two
+candidate breaks: (a) the context-available listener mechanism never
+fires in ovelo (host activity-lifecycle driving bypasses the dex
+onCreate body portion that dispatches it, or the listener registry
+is a host stub), (b) the activity instance construction is partially
+host-emulated so mFragments/controller wiring is incomplete. NEXT:
+probe whether attachController-shaped invokes happen at all for the
+activity manager — and whether ComponentActivity's
+onContextAvailable dispatch runs. virtuosity contrast: its manager
+IS attached (fragments reach RESUMED) — either its attach path
+fires correctly or the host fallback lanes cover it; diffing the two
+boot traces for attachController evidence is the cheapest decisive
+comparison.
