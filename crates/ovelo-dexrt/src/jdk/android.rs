@@ -42119,6 +42119,32 @@ mod bitmap_decode_bounds_tests {
     /// pixels encode their coordinates crops (1,1,2x2) to the exact
     /// interior pixels.
     #[test]
+    fn dateutils_day_of_week_string_lane() {
+        // etar week-header lane: getDayOfWeekString feeds the canvas-drawn
+        // day names — regression lock for the LENGTH_* truncation semantics.
+        let mut vm = test_vm();
+        let call = |vm: &mut crate::Vm, dow: i32, len: i32| {
+            let out = crate::jdk::call(
+                vm,
+                "Landroid/text/format/DateUtils;",
+                "getDayOfWeekString",
+                "",
+                &[V::I32(dow), V::I32(len)],
+            );
+            match out {
+                Ok(Some(Some(v))) => crate::jdk::sv(vm, v).unwrap_or_default(),
+                _ => panic!("getDayOfWeekString unresolved"),
+            }
+        };
+        assert_eq!(call(&mut vm, 3, 10), "Tuesday", "LENGTH_LONG full");
+        assert_eq!(call(&mut vm, 3, 20), "Tue", "LENGTH_MEDIUM abbreviated");
+        assert_eq!(call(&mut vm, 3, 30), "Tu", "LENGTH_SHORT two-letter");
+        assert_eq!(call(&mut vm, 3, 50), "T", "LENGTH_SHORTEST one-letter");
+        assert_eq!(call(&mut vm, 1, 20), "Sun", "Sunday index");
+        assert_eq!(call(&mut vm, 7, 20), "Sat", "Saturday index");
+    }
+
+    #[test]
     fn create_bitmap_crop_extracts_region_pixel_exact() {
         let mut vm = test_vm();
         // pixel (x,y) = byte value y*4+x in R channel, 255 alpha
