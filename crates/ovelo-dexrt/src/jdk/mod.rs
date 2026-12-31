@@ -5865,6 +5865,42 @@ pub(crate) fn sfield(vm: &mut Vm, owner: &str, name: &str, ftype: &str) -> Optio
             HostState::StrBuf(name.to_string()),
         ));
     }
+    // CalendarContract inner-class CONTENT_URI statics — etar/AOSP
+    // calendar builds every provider query uri off these
+    // (`Instances.CONTENT_URI.buildUpon()`), and a null static kills the
+    // entire event-loading chain with an NPE before the first query.
+    // Identity-stable per (owner, name) so Uri.equals comparisons hold.
+    if owner.starts_with("Landroid/provider/CalendarContract$")
+        && ftype == "Landroid/net/Uri;"
+        && name.contains("URI")
+    {
+        let inner = owner
+            .trim_start_matches("Landroid/provider/CalendarContract$")
+            .trim_end_matches(';')
+            .to_string();
+        let key = format!("calcontract:{inner}:{name}");
+        if let Some(&h) = vm.fw_singletons.get(&key) {
+            return Some(V::Ref(h));
+        }
+        let table = match inner.as_str() {
+            "Calendars" => "calendars",
+            "Events" => "events",
+            "Instances" => "instances/when",
+            "Reminders" => "reminders",
+            "Attendees" => "attendees",
+            "CalendarAlerts" => "calendar_alerts",
+            other => &other.to_lowercase(),
+        };
+        let v = host(
+            vm,
+            "Landroid/net/Uri;",
+            HostState::StrBuf(format!("content://com.android.calendar/{table}")),
+        );
+        if let V::Ref(h) = v {
+            vm.fw_singletons.insert(key, h);
+        }
+        return Some(v);
+    }
     // Settings.System.DEFAULT_*_URI: javac cannot inline object
     // constants, so every `DEFAULT_RINGTONE_URI.toString()` arrives as
     // a real static read — null here NPEs app startup (chess-clock).

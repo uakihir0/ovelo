@@ -10455,12 +10455,20 @@ pub(crate) fn call(
                 }
             }
             Some(Some(match pseudo_get(vm, this, P_CONTEXT) {
-                Some(v) => v,
-                // Windows created through window_of always carry their
-                // owner's context; a bare host Window in a test answers
-                // null rather than fabricating one.
-                None if class == WINDOW => V::Ref(0),
-                None => stub_ctx(vm),
+                // A recorded null/zero is worse than the activity: views
+                // constructed by fully-dex inflation lanes can carry an
+                // explicitly-stamped zero when their constructor context
+                // read failed upstream. On a real device a view's context
+                // is never null once attached — answer the activity.
+                Some(v) if !matches!(v, V::Ref(0) | V::I32(0)) => v,
+                Some(_) | None if class == WINDOW => V::Ref(0),
+                Some(_) | None => {
+                    if vm.cur_activity != 0 {
+                        V::Ref(vm.cur_activity)
+                    } else {
+                        stub_ctx(vm)
+                    }
+                }
             }))
         }
         // AOSP ArrayAdapter.getContext answers the constructor's context —
@@ -11062,6 +11070,28 @@ pub(crate) fn call(
                                 eprintln!("[viewdbg] addmark h{ch} <- h{this} {} {name}", class_of(vm, V::Ref(this)));
                             }
                             mark_layout_requested(vm, ch);
+                        }
+                    }
+                }
+                // Inflation-context propagation: fully-dex inflation lanes
+                // construct children without any host-visible constructor
+                // hook, so their P_CONTEXT never gets stamped. In practice
+                // every view in one hierarchy shares the inflation context
+                // — copying the parent's context into a context-less child
+                // is strictly closer to platform truth than the null that
+                // NPEs downstream getContext consumers (etar edit form).
+                if let V::Ref(ch) = child {
+                    if ch != 0 {
+                        let missing = matches!(
+                            pseudo_get(vm, ch, P_CONTEXT),
+                            None | Some(V::Ref(0)) | Some(V::I32(0))
+                        );
+                        if missing {
+                            if let Some(ctx @ V::Ref(chh)) = pseudo_get(vm, this, P_CONTEXT) {
+                                if chh != 0 {
+                                    pseudo_set(vm, ch, P_CONTEXT, ctx);
+                                }
+                            }
                         }
                     }
                 }

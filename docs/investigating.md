@@ -86638,3 +86638,30 @@ distinct lanes identified in sequence:
 
 The Loading… overlay itself is correct behavior: it dismisses when the
 edit fragment's view hierarchy assembles, which the NPE prevents.
+
+### z120 addendum 1 — CalendarContract statics + inflation-context propagation
+
+Two further lanes landed for the etar edit form:
+
+1. `CalendarContract$*.CONTENT_URI` statics minted identity-stable in
+   sfield — the entire event-loading chain built uris off null statics
+   and NPE'd in `Event.loadEvents` before the first query. After the fix
+   the Loading… overlay completes and dismisses (edit action buttons
+   switch from text-label loading state to icon actions).
+2. Inflation-context propagation in addView: fully-dex inflation never
+   stamps P_CONTEXT on children, and downstream consumers
+   (EventLocationAdapter.<init> calling context.getContentResolver())
+   NPE'd on the null. Copying the parent's context into context-less
+   children at attach time — strictly closer to platform truth than
+   null. EventLocationAdapter NPE verified gone.
+3. getContext marked arm now falls back to the activity for zero-stamped
+   contexts instead of answering the recorded null.
+
+REMAINING for the edit form (open): the form's ConstraintLayout children
+are inflated but never laid out (0,0,0,0 frames) — same z111-family
+symptom inside a fragment-less activity lane; and reflective
+NoSuchFieldException noise on constraintlayout R$id lookups (possibly
+benign control flow). The Loading… overlay dismissal is timing-flaky
+across probes — consistent with the worker-thread delivery lane (pmk)
+that gates CursorLoader result delivery; that shared infra lane is the
+next investigation target since it blocks every loader-driven app.
