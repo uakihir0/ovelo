@@ -1226,6 +1226,112 @@ pub(crate) fn albumart_media_path(vm: &Vm, uri: &str) -> Option<String> {
 /// narrowing isn't applied. `projection` is the caller's requested
 /// column list — positional reads (`getString(0)`) must return the
 /// requested column, not the full-schema first column.
+/// ContactsContract.Data cursor (z117): ovelo has no contacts database,
+/// so birthday/calendar/contact apps otherwise read permanent empty
+/// states — a device with zero contacts is technically correct but
+/// makes the entire app family unverifiable. Seed rows come from
+/// ~/.ovelo/contacts-seed.tsv when present (name<TAB>yyyy-mm-dd<TAB>
+/// type per line; type 1=birthday 2=anniversary 3=other), falling back
+/// to two built-in sample contacts so the lanes are exercisable out of
+/// the box. Columns follow the Data table's generic shape: mimetype
+/// discrimination rows carry data1=START_DATE, data2=TYPE, data3=LABEL;
+/// display_name is the join column apps actually read.
+pub(crate) fn contacts_cursor(vm: &mut Vm, _uri: &str, projection: &[String]) -> V {
+    const COLS: &[&str] = &[
+        "_id",
+        "contact_id",
+        "display_name",
+        "mimetype",
+        "data1",
+        "data2",
+        "data3",
+    ];
+    struct Seed {
+        name: String,
+        date: String,
+        ty: i64,
+    }
+    let mut seeds: Vec<Seed> = Vec::new();
+    let seed_path = std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default())
+        .join(".ovelo/contacts-seed.tsv");
+    if let Ok(text) = std::fs::read_to_string(&seed_path) {
+        for line in text.lines() {
+            let f: Vec<&str> = line.split('\t').collect();
+            if f.len() >= 2 && !f[0].is_empty() {
+                seeds.push(Seed {
+                    name: f[0].to_string(),
+                    date: f[1].to_string(),
+                    ty: f.get(2).and_then(|t| t.parse().ok()).unwrap_or(1),
+                });
+            }
+        }
+    }
+    if seeds.is_empty() {
+        seeds.push(Seed {
+            name: "Ada Lovelace".into(),
+            date: "1815-12-10".into(),
+            ty: 1,
+        });
+        seeds.push(Seed {
+            name: "Alan Turing".into(),
+            date: "1912-06-23".into(),
+            ty: 1,
+        });
+    }
+    let mut rows: Vec<Vec<V>> = Vec::new();
+    for (i, s) in seeds.iter().enumerate() {
+        let id = (i + 1) as i64;
+        let mut row: Vec<V> = Vec::new();
+        for col in COLS {
+            row.push(match *col {
+                "_id" => V::I64(id),
+                "contact_id" => V::I64(id),
+                "display_name" => jstr(vm, &s.name),
+                "mimetype" => jstr(vm, "vnd.android.cursor.item/contact_event"),
+                "data1" => jstr(vm, &s.date),
+                "data2" => V::I64(s.ty),
+                "data3" => V::Ref(0),
+                _ => V::Ref(0),
+            });
+        }
+        rows.push(row);
+    }
+    // Honor the projection when given: column order follows the
+    // projection, filling unknowns with null — positional reads
+    // (getString(0)) must land on the requested column.
+    let (out_cols, out_rows): (Vec<String>, Vec<Vec<V>>) = if projection.is_empty() {
+        (
+            COLS.iter().map(|c| c.to_string()).collect(),
+            rows,
+        )
+    } else {
+        let idx: Vec<Option<usize>> = projection
+            .iter()
+            .map(|p| COLS.iter().position(|c| c == p))
+            .collect();
+        let mut nr = Vec::with_capacity(rows.len());
+        for row in &rows {
+            nr.push(
+                idx.iter()
+                    .map(|i| i.map(|x| row[x]).unwrap_or(V::Ref(0)))
+                    .collect(),
+            );
+        }
+        (projection.to_vec(), nr)
+    };
+    let col_v: Vec<V> = out_cols.iter().map(|c| jstr(vm, c)).collect();
+    let col_arr = arr(vm, STRING, col_v);
+    let row_refs: Vec<V> = out_rows.into_iter().map(|r| arr(vm, OBJ, r)).collect();
+    let rows_l = host(vm, "Ljava/util/ArrayList;", HostState::List(row_refs));
+    let V::Ref(c) = host(vm, "Landroid/database/Cursor;", HostState::Empty) else {
+        unreachable!()
+    };
+    pseudo_set(vm, c, P_CUR_COLS, col_arr);
+    pseudo_set(vm, c, P_CUR_ROWS, rows_l);
+    pseudo_set(vm, c, P_CUR_POS, V::I32(-1));
+    V::Ref(c)
+}
+
 pub(crate) fn media_cursor(vm: &mut Vm, uri: &str, projection: &[String]) -> V {
     const COLS: &[&str] = &[
         "_id",
@@ -4145,6 +4251,44 @@ mod tests {
         match got {
             Ok(Some(Some(v))) => assert_eq!(sv(&vm, v).as_deref(), Some("second"), "row must be replaced"),
             _ => panic!("readback failed"),
+        }
+    }
+
+    #[test]
+    fn contacts_cursor_seeds_events_with_projection_order() {
+        // z117: the contacts provider lane must return seeded event rows
+        // and honor the projection's column order — birthdaydroid reads
+        // START_DATE/DISPLAY_NAME positionally.
+        let (bytes, _ix) = build(&[C {
+            ext: false,
+            class: "Landroid/database/Cursor;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        let proj = vec!["data1".to_string(), "display_name".to_string()];
+        let cur = contacts_cursor(&mut vm, "content://com.android.contacts/data", &proj);
+        let V::Ref(ch) = cur else { panic!("not a ref") };
+        assert_ne!(ch, 0);
+        cursor_call(&mut vm, "moveToNext", &[V::Ref(ch)]).ok();
+        // position 0 must be data1 (the date), position 1 display_name.
+        let got_date = cursor_call(&mut vm, "getString", &[V::Ref(ch), V::I32(0)]);
+        match got_date {
+            Ok(Some(Some(v))) => {
+                let d = sv(&vm, v).unwrap_or_default();
+                assert!(d.contains('-'), "data1 must be an ISO date, got {d}");
+            }
+            _ => panic!("data1 read failed"),
+        }
+        let got_name = cursor_call(&mut vm, "getString", &[V::Ref(ch), V::I32(1)]);
+        match got_name {
+            Ok(Some(Some(v))) => {
+                assert!(!sv(&vm, v).unwrap_or_default().is_empty(), "display_name must be non-empty");
+            }
+            _ => panic!("display_name read failed"),
         }
     }
 

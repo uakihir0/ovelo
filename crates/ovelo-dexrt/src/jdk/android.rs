@@ -9190,6 +9190,9 @@ pub(crate) fn call(
                         vm.call_virtual_rt(ph, "query", &provider_args)?
                     };
                     Some(Some(out.unwrap_or(V::Ref(0))))
+                } else if uri.starts_with("content://com.android.contacts") {
+                    // z117: seedable contacts provider — see db::contacts_cursor.
+                    Some(Some(db::contacts_cursor(vm, &uri, &projection)))
                 } else if uri.starts_with("content://media/") || uri.contains("externalstorage.documents") {
                     let cursor = if uri.starts_with("content://media/") {
                         db::media_cursor(vm, &uri, &projection)
