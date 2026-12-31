@@ -85220,3 +85220,25 @@ NEXT: check whether the child manager state advances post-drive
 child manager's pending ops after the manager drive completes the
 chain — cheap experiment: drive execPendingActions on the child
 after the mgr-mts drive.
+
+### z111 addendum 24 — scan roots at h107, never h405/h1413: identity confusion confirmed
+
+dynscan evidence: the periodic fragment scan ONLY ever iterates
+manager **h107** (its store lists contain only h105 — a q$a
+host-callback object, no fragments) — h405 and h1413 are NEVER
+scanned. Combined with the factory birth order (h107 created BEFORE
+h405), the likely truth: h107 is the REAL activity FragmentManager
+(created in the activity constructor dex chain), and h405 — the
+instance all the host lanes resolved and drove — is a phantom or
+different-role manager (possibly materialized by the host's own
+resolution machinery). The scan lane independently discovers h107
+through the activity's object graph — the dex truth — while the
+registration/attach lanes resolved h405 through a divergent path.
+This explains the entire paradox chain: drives applied to h405/h1413
+complete cleanly but advance nothing the dex chain actually uses;
+the scan-driven repair machinery never touches the fragments
+navigation actually manages. NEXT: trace how each lane resolves the
+manager — the registration lane's manager resolution vs the scan
+lane's — and unify them on the dex-truth instance. Cheap probe:
+print the class+identity of the object the activity's controller
+field chain yields vs what findFragmentById-shape resolution yields.

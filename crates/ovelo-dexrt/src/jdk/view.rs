@@ -19051,6 +19051,48 @@ fn attach_child_manager_shape(vm: &mut Vm, frag: u32, manager: u32, host: u32) {
         if fdbg {
             eprintln!("[fragdbg] child-mgr attached-exec h{child} -> {:?}/{:?}", e1.is_ok(), e2.is_ok());
         }
+        // z111: the initial-navigation ops may execute before the child
+        // manager's state ever advances (ordering inversion against the
+        // registration-lane drives) — the fragments then freeze at low
+        // state and nothing re-sweeps them. Re-drive moveToState(IZ)V
+        // with always=true: the oracle early-returns only when both
+        // state matches AND always is false, so this forces the store
+        // sweep exactly like the platform's repeated dispatch.
+        let mut cdesc2 = class_of(vm, V::Ref(child));
+        'mts: for _ in 0..8 {
+            if cdesc2.is_empty() || cdesc2 == "Ljava/lang/Object;" {
+                break;
+            }
+            if let Some(ty) = vm.type_index_of(&cdesc2) {
+                if let Some((cg, _)) = vm.def_loc_of(ty) {
+                    if let Ok(Some(cd)) = vm.class_data_of(cg) {
+                        for m in cd.virtual_methods.iter() {
+                            let g = crate::gx(crate::gd(cg), m.method_idx);
+                            let ps = vm.method_param_descs(g);
+                            if ps.len() == 2 && ps[0] == "I" && ps[1] == "Z" {
+                                if let Some(d) = vm.dex_of(g) {
+                                    if let Ok(mid) = d.method(crate::gl(g)) {
+                                        if let Ok(nm) = d.string_rc(mid.name_idx) {
+                                            let mname = nm.to_string();
+                                            let r3 = vm.call_virtual(
+                                                child,
+                                                &mname,
+                                                &[V::I32(5), V::I32(1)],
+                                            );
+                                            if fdbg {
+                                                eprintln!("[fragdbg] child-mgr mts-redrive {mname} h{child} -> {r3:?}");
+                                            }
+                                            break 'mts;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            cdesc2 = vm.super_desc(&cdesc2).unwrap_or_default();
+        }
         return;
     }
     // attachController shape: exactly three L params, assignable from
