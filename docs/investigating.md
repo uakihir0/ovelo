@@ -84304,3 +84304,13 @@ dependency too: normal power-on sequencing stops any pre-existing
 emulator before creating the new one, so even the FIRST power-on
 hits this poll — meaning fix priority is worker resumption, after
 which both the boot and the shutdown chain unblock together.
+
+### z104 addendum 4 — persist.pmk contamination invalidated earlier analysis; serialization write lane is a real defect
+
+Decisive correction to addenda 1-3: every prior pmk probe booted with a **zero-length `persist.pmk`** at `data/files/data/local/ovelo/files/persist.pmk` — written empty by ovelo's own broken ObjectOutputStream lane on a previous run's shutdown. On boot `MainActivity.onResume → SaveStateManager.loadState → loadStateFromFile` deserializes it, `readObject` returns null on the empty stream (should throw EOFException), and the chain NPEs with `null receiver calling EmulatorInterface.initTransient` — the NPE fires on EVERY boot before any user input. With the file actually deleted (correct path — earlier deletions targeted the wrong location), the boot is throw-free.
+
+Two distinct ovelo defects surface here, both broader than pmk:
+1. **ObjectOutputStream writes empty files** — any app serializing state to disk gets corrupt-on-reload behavior (kser.rs lane).
+2. **ObjectInputStream.readObject on a truncated/empty stream returns null instead of throwing EOFException** — real Android throws; apps catch EOF and treat it as "no state", whereas null propagates into NPEs on unrelated receivers.
+
+Open question for the MCU lane: with a clean boot the power slider state is ambiguous (thumb at left) and the display text never leaves the blank placeholder `/ / / / ...` even after digit taps — whether the MCU microcode produces output at all remains unverified. The display-update plumbing itself is confirmed end-to-end correct (TextView content exactly matches the displayIndicator argument).
