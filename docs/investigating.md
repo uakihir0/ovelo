@@ -84485,3 +84485,22 @@ invisible list is a downstream lane: either the RecyclerView row
 materialization or the Room/LiveData data emission into the adapter.
 This reframes the remaining work completely away from lifecycle
 plumbing.
+
+**Final characterization (same session)**: the data-emission lane is
+also EXONERATED — viewdump shows the RecyclerView (frame 0,56,411,787)
+with nc=3 materialized rows carrying ALL correct content: "MyRoutine"
+(tw=85.3 measured), "Sample Routine" with the full 4-exercise text,
+Start buttons — adapter rows exist and Room/LiveData delivery works.
+The defect is pure LAYOUT COLLAPSE: every row-internal frame reads
+0,0,0,0. The MaterialCardViews (lpw=-2/lph=-2 wrap) measure to
+16,43,16,43 zero-size; their inner ConstraintLayout (lpw=-1 match) is
+12,12,12,12; every TextView has correct measured text width (tw=) but
+frame 0,0,0,0. Classic measure-spec negotiation failure: match-parent
+children inside wrap-content MaterialCardView inside RecyclerView rows,
+compounded by ConstraintLayout 0-width constraint weights (the Start
+button lpw=0). The first row (a plain ConstraintLayout header,
+match-parent width) lays out fine — the collapse is specific to the
+wrap-width card measure path. This lane is cross-cutting for every
+card-in-RecyclerView layout in modern apps. Next: trace the measure
+spec propagation for wrap-content cards — the child measure width spec
+should be AT_MOST(parent-available) not zero.
