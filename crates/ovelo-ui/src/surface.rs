@@ -841,12 +841,46 @@ impl Surface {
         let y0 = dy.max(clip.y);
         let x1 = (dx + dw as i32).min(clip.x1);
         let y1 = (dy + dh as i32).min(clip.y1);
+        // AOSP draws bitmaps with bilinear filtering on by default —
+        // nearest-neighbor blockiness here was visible as pixelation on
+        // every upscaled drawable (fitCenter icons, launcher artwork).
+        // Sample at pixel centers with bilinear weights; when the scale
+        // is 1:1 the taps collapse to the exact texel and the cost is
+        // the same as before.
+        let scale_x = src_w as f32 / dw as f32;
+        let scale_y = src_h as f32 / dh as f32;
         for y in y0..y1 {
-            let sy = (y - dy) as usize * src_h / dh;
+            let fy = (y - dy) as f32 * scale_y + (scale_y - 1.0) * 0.5;
+            let cy = fy.clamp(0.0, src_h as f32 - 1.0);
+            let iy = cy.floor() as usize;
+            let iy1 = (iy + 1).min(src_h - 1);
+            let ty = cy - iy as f32;
             for x in x0..x1 {
-                let sx = (x - dx) as usize * src_w / dw;
-                let i = (sy * src_w + sx) * 4;
-                self.blend_pixel(x, y, premul(&src[i..i + 4]), cov);
+                let fx = (x - dx) as f32 * scale_x + (scale_x - 1.0) * 0.5;
+                let cx = fx.clamp(0.0, src_w as f32 - 1.0);
+                let ix = cx.floor() as usize;
+                let ix1 = (ix + 1).min(src_w - 1);
+                let tx = cx - ix as f32;
+                let mut acc = [0f32; 4];
+                for (wy, yy) in [(1.0 - ty, iy), (ty, iy1)] {
+                    for (wx, xx) in [(1.0 - tx, ix), (tx, ix1)] {
+                        let wgt = wy * wx;
+                        if wgt == 0.0 {
+                            continue;
+                        }
+                        let i = (yy * src_w + xx) * 4;
+                        for k in 0..4 {
+                            acc[k] += src[i + k] as f32 * wgt;
+                        }
+                    }
+                }
+                let px = [
+                    acc[0].round() as u8,
+                    acc[1].round() as u8,
+                    acc[2].round() as u8,
+                    acc[3].round() as u8,
+                ];
+                self.blend_pixel(x, y, premul(&px), cov);
             }
         }
     }
@@ -1104,5 +1138,27 @@ mod tests {
         let (r, ..) = pa.straight();
         // 0.5-lin gray under 50% 128-gray: between 128 and 188, not extremes.
         assert!(r > 140 && r < 200, "center {r}");
+    }
+}
+
+#[cfg(test)]
+mod bilinear_tests {
+    #[test]
+    fn blit_scaled_upscale_interpolates_between_texels() {
+        let mut s = crate::surface::Surface::new(8, 8).unwrap();
+        // 2x1 source: black then white, upscaled 4x horizontally.
+        // The midpoint texels must blend toward gray — nearest would
+        // produce only pure black or pure white.
+        let src: Vec<u8> = vec![0, 0, 0, 255, 255, 255, 255, 255];
+        s.blit_scaled(0, 0, 8, 1, 2, 1, &src, 255);
+        let mut saw_mid = false;
+        let px = s.pixels();
+        for x in 0..8 {
+            let v = px[(x as usize) * 4];
+            if v > 20 && v < 235 {
+                saw_mid = true;
+            }
+        }
+        assert!(saw_mid, "bilinear upscale must produce intermediate texels");
     }
 }

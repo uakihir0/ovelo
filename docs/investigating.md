@@ -85970,3 +85970,19 @@ the overlapping-pieces appearance suggests animated-drawable frames
 compositing instead of replacing (multiple animation frames drawn over
 each other). That animation-compositing lane is the next investigation;
 until it is resolved the app stays uncounted.
+
+### z112 — nearest-neighbor bitmap scaling replaced with bilinear (fixed)
+
+Every scaled drawable blit (`Surface::blit_scaled`, used by the
+axis-aligned `draw_image` path) sampled nearest-neighbor, while AOSP
+draws bitmaps with bilinear filtering on by default. Result: any
+upscaled drawable — fitCenter ImageView content, launcher artwork,
+kaesekaestchen's start-screen preview — rendered blocky-pixelated where
+a real device renders smooth. The affine path (`draw_image_affine`)
+was already bilinear; the upright fast path was not. Fixed with
+pixel-center bilinear sampling in blit_scaled. Verified: opencalc
+keypad unchanged at byte-identical size (47725, icons still crisp —
+1:1 scales collapse to exact texels), kaesekaestchen preview now
+smooth. Oracle note: kaesekaestchen's artwork is handcrafted SVG
+(github StefanOltmann/kaesekaestchen README) — the remaining slight
+blur is the vector-raster-at-intrinsic-size lane, not a regression.
