@@ -85087,3 +85087,32 @@ hold h403, the theory dies and the NPE must be re-read (e.g. the
 null is not q but the factory's OWN b field chain — re-verify the
 methdump register flow with actual register contents via METHDBG on
 the instantiate invocation).
+
+### z111 addendum 19 — FOUR manager instances exist; phantom confirmed
+
+methdbg factory evidence:
+```
+c0$e.<init> h127  <- manager h107   (EARLIEST — before h405!)
+c0$e.<init> h421  <- manager h405   (activity manager)
+c0$e.<init> h1429 <- manager h1413  (scan-found child, attached)
+c0$e.<init> h1859 <- manager h1843  (fourth instance)
+```
+Four FragmentManager instances. h107 is created BEFORE the activity
+manager h405 — consistent with the nav host fragment's inline
+mChildFragmentManager instantiation at construction time. The
+phantom-instance theory is confirmed structurally: h1413 (the
+attached, scan-found one) is likely a LATER re-initialization —
+Fragment.init() re-creating mChildFragmentManager — while navigation
+or performAttach operate on different instances. The NPE manager is
+one of {h107, h1843} — whichever navigation actually commits on —
+with null mHost because the host-scan/attach lanes only ever find
+the CURRENT field value (h1413), never the instance the dex chain
+uses. ROOT QUESTION for the fix: what re-creates the child manager?
+Fragment.init() runs on re-instantiation — but this is first boot.
+Alternative: the HOST lanes themselves materialize a fresh manager
+when resolving (registration machinery creating host-side manager
+objects), or the dex constructor's inline init ordering interleaves
+with host-driven construction. NEXT: trace which manager instance
+the NavController/navigation actually uses (methdbg NavController
+construction receiver chain) and find the reassignment site of
+mChildFragmentManager (TRACE_FIELD or iput watch).
