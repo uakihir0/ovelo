@@ -4384,15 +4384,29 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                         }
                     }
                 }
-                match pos {
+                let before = items.len();
+                let hit = match pos {
                     Some(i) => {
                         if let Some(l) = list_mut(vm, h) {
                             l.remove(i);
                         }
-                        Some(Some(V::I32(1)))
+                        true
                     }
-                    None => Some(Some(V::I32(0))),
+                    None => false,
+                };
+                if crate::hotflags().containsdbg {
+                    let interesting = matches!(needle, V::Ref(nh) if nh != 0 && vm.dbg_class_of(nh).contains("SpecialEffectsController"))
+                        || items.iter().any(|v| matches!(v, V::Ref(nh) if *nh != 0 && vm.dbg_class_of(*nh).contains("SpecialEffectsController")));
+                    if interesting {
+                        let after = list_len(vm, h).unwrap_or(0);
+                        let ncls = match needle {
+                            V::Ref(nh) if nh != 0 => vm.dbg_class_of(nh),
+                            _ => format!("{needle:?}"),
+                        };
+                        eprintln!("[containsdbg] list-remove h{h} {} n={before}->{after} pos={pos:?} hit={hit} needle={needle:?}<{ncls}>", vm.dbg_class_of(h));
+                    }
                 }
+                Some(Some(V::I32(if hit { 1 } else { 0 })))
             }
         }
         "removeAll" | "removeIf" | "retainAll" => {
@@ -4815,6 +4829,16 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                 }
             }
             if crate::hotflags().containsdbg {
+                let recv_shape = match vm.heap.get(h) {
+                    Some(Obj::Host { state, .. }) => match state {
+                        HostState::List(l) => format!("host-list{}", l.len()),
+                        HostState::Empty => "host-empty".to_string(),
+                        _ => "host-other".to_string(),
+                    },
+                    Some(Obj::Instance { fields, .. }) => format!("inst-fields{}", fields.len()),
+                    Some(Obj::Array { data, .. }) => format!("array{}", data.len()),
+                    _ => "other".to_string(),
+                };
                 let kind = |e: &V| match e {
                     V::Ref(eh) => {
                         let k = match vm.heap.get(*eh) {
@@ -4836,7 +4860,7 @@ fn list_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option
                 let item0 = items.first().map(kind);
                 let arg = kind(&args[1]);
                 eprintln!(
-                    "[containsdbg] h{h} {} n={} item0={item0:?} arg={arg} -> {c}",
+                    "[containsdbg] h{h} {} {recv_shape} n={} item0={item0:?} arg={arg} -> {c}",
                     vm.dbg_class_of(h),
                     items.len()
                 );

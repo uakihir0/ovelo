@@ -86956,3 +86956,41 @@ roots) rather than inside the nav container, so the z111/z120
 container-detach/regraft lanes never fire for it. The remove-op family
 is now the precise blocker for this app's count, same as kaesekaestchen
 fidelity: fragment replace navigation leaves both generations visible.
+
+### z125 — fragment removal backstop: store-membership evidence
+
+Defensive tightening of the z119k/z120 lifecycle backstops for the
+fragment-replace blocker. The host lanes must never re-drive or
+re-graft a fragment the dex transaction machinery has already removed;
+unobfuscated androidx exposes this through `mRemoving/mDetached`, but
+R8-renamed builds erase both names. Added structural evidence instead:
+resolve the owning FragmentManager's FragmentStore and its added-list,
+remember when a fragment was once present, and treat later absence as
+positive removal evidence. Fragments hold both parent and child
+manager-shaped references, so ownership is discriminated by actual
+membership rather than field order. Rescans cache the per-fragment
+decision so the structural scan does not become a hot-loop cost.
+ArrayList removal instrumentation also proved object removal itself
+works for `SpecialEffectsController$FragmentStateManagerOperation`
+(`n=1->0`, hit=true), narrowing the remaining MHWorldDatabase blocker
+to whether the outgoing fragment's state manager is ever driven after
+`executeOps`, or whether an exception before `iput-boolean mRemoving`
+leaves removal half-complete. This is diagnostic/defensive, not the
+proven root fix. Suite green and boot pins byte-exact before commit.
+
+### z125 addendum 1 — ConstraintLayoutStates resource-id lead narrowed
+
+Investigated the MHWorldDatabase `Resources$NotFoundException(resource
+id 0x5)` thrown in `ConstraintLayoutStates.load`. Upstream
+constraintlayout 2.2.1 shows the id comes either from
+`layoutDescription`/`constraintSet` resource attrs in inflation or a
+programmatic `loadLayoutDescription`. A full binary-resource scan of
+the APK finds no `layoutDescription` attribute in any XML resource,
+so this is not a missing XML file. The likely defects are (a) a
+TypedArray index/styleable mismatch causing an unrelated small integer
+to be read as the resource id, or (b) a programmatic call receiving an
+arsc entry's string-pool index (5) rather than the resource id. The
+exception is caught by androidx and therefore may be noisy rather than
+fatal, but it remains a concrete resource-resolution correctness lead.
+`examples/resgrep.rs` was added for attribute/name searches across
+obfuscated binary XML resources.

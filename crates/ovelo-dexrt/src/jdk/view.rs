@@ -139,6 +139,7 @@ const P_FRAG_SCAN_DEFER: u32 = u32::MAX - 5165;
 const P_FRAG_CHAIN_INTACT: u32 = u32::MAX - 5181;
 const P_FRAG_ROOT_VIEW: u32 = u32::MAX - 5183;
 const P_FRAG_REPLACED_VIEW: u32 = u32::MAX - 5184;
+const P_FRAG_STORE_SEEN: u32 = u32::MAX - 5185;
 const P_FRAG_STATIC_INFLATED: u32 = u32::MAX - 5194;
 // z111: process-global cache of the fragment manager the static-inflate
 // lane resolved — every discovery lane must agree on one instance or the
@@ -19035,7 +19036,6 @@ fn make_fragment_active_structural(vm: &mut Vm, manager: u32, store: u32, frag: 
     };
     // 2. dispatcher — instance referenced by the manager whose class
     //    declares a constructor taking the manager's class.
-    let mgr_cd = class_of(vm, V::Ref(manager));
     let mut dispatcher = 0u32;
     for r in instance_refs(vm, manager) {
         let cd = class_of(vm, V::Ref(r));
@@ -19080,7 +19080,6 @@ fn make_fragment_active_structural(vm: &mut Vm, manager: u32, store: u32, frag: 
         }
         return false;
     }
-    let disp_cd = class_of(vm, V::Ref(dispatcher));
     // 3. scan the store's class chain for void single-ref-param methods
     //    whose param type is constructible from (dispatcher, fragment):
     //    that param type IS the FragmentStateManager class.
@@ -20534,6 +20533,106 @@ fn find_view_in_hierarchy(vm: &mut Vm, id: i32) -> Option<u32> {
     None
 }
 
+/// A fragment the dex transaction machinery marked as removing/detached
+/// must never be re-driven or re-grafted by the host backstop lanes: the
+/// platform keeps the object alive for the back stack, but its view and
+/// lifecycle are on the way down. Name-keyed reads are exact for
+/// unobfuscated androidx; R8-renamed builds fall back to the store-
+/// membership evidence added below rather than guessing boolean fields.
+fn manager_store_membership(vm: &Vm, manager: u32, frag: u32) -> Option<bool> {
+    let mut store = 0u32;
+    let lit = vm
+        .get_object_field(manager, "Landroidx/fragment/app/FragmentManagerImpl;", "mFragmentStore")
+        .or_else(|| get_named_field_any(vm, manager, "mFragmentStore", "Landroidx/fragment/app/FragmentStore;"));
+    if let Some(V::Ref(r)) = lit {
+        if r != 0 {
+            store = r;
+        }
+    }
+    if store == 0 {
+        for cand in instance_refs(vm, manager) {
+            let fields = instance_refs(vm, cand);
+            let has_map = fields.iter().any(|r| class_of(vm, V::Ref(*r)).contains("HashMap"));
+            let has_list = fields.iter().any(|r| class_of(vm, V::Ref(*r)).contains("ArrayList"));
+            if has_map && has_list {
+                store = cand;
+                break;
+            }
+        }
+    }
+    if store == 0 {
+        return None;
+    }
+    let mut list = 0u32;
+    if let Some(V::Ref(r)) = get_named_field_any(vm, store, "mAdded", "Ljava/util/ArrayList;") {
+        if r != 0 {
+            list = r;
+        }
+    }
+    if list == 0 {
+        for r in instance_refs(vm, store) {
+            if list_len(vm, r).is_some() {
+                list = r;
+                break;
+            }
+        }
+    }
+    if list == 0 {
+        return None;
+    }
+    let items = list_snapshot(vm, list)?;
+    Some(items.iter().any(|v| matches!(v, V::Ref(r) if *r == frag)))
+}
+
+fn fragment_store_membership(vm: &Vm, frag: u32) -> Option<bool> {
+    // Fragments hold TWO manager-shaped references: the parent manager
+    // that owns them and their own child manager. Field iteration order
+    // is not semantic, so the first manager-shaped ref is often the wrong
+    // one. Membership itself is the discriminator: the owning manager's
+    // store is the one whose added list contains the fragment.
+    let mut resolved = false;
+    for r in instance_refs(vm, frag) {
+        let cd = class_of(vm, V::Ref(r));
+        if !is_fragment_manager_class(vm, &cd) {
+            continue;
+        }
+        match manager_store_membership(vm, r, frag) {
+            Some(true) => return Some(true),
+            Some(false) => resolved = true,
+            None => {}
+        }
+    }
+    if resolved { Some(false) } else { None }
+}
+
+fn fragment_marked_removed(vm: &mut Vm, frag: u32) -> bool {
+    let fdesc = "Landroidx/fragment/app/Fragment;";
+    let rem = vm.get_object_field(frag, fdesc, "mRemoving");
+    let det = vm.get_object_field(frag, fdesc, "mDetached");
+    if rem.as_ref().map(|v| i32v(*v)).unwrap_or(0) != 0
+        || det.as_ref().map(|v| i32v(*v)).unwrap_or(0) != 0
+    {
+        return true;
+    }
+    // When the literal androidx fields resolve, they are authoritative —
+    // no need to pay the structural manager/store scan every rescan.
+    // R8-renamed builds lack both names and use membership evidence below.
+    if rem.is_some() && det.is_some() {
+        return false;
+    }
+    // R8 renames mRemoving/mDetached, but it cannot rename away store
+    // membership. Once a fragment has been observed in its manager's
+    // added-fragment list, later absence is positive removal evidence.
+    match fragment_store_membership(vm, frag) {
+        Some(true) => {
+            pseudo_set(vm, frag, P_FRAG_STORE_SEEN, V::I32(1));
+            false
+        }
+        Some(false) => pseudo_get(vm, frag, P_FRAG_STORE_SEEN).map(i32v) == Some(1),
+        None => false,
+    }
+}
+
 /// z119k/z120 lane: heap-scan every (state-manager, fragment) pair and
 /// re-drive each fragment's dex state machine toward RESUMED. The manager
 /// dispatch chain is silently broken in R8-renamed androidx, so both static
@@ -20569,9 +20668,24 @@ pub(crate) fn rescan_fragment_state_machines(vm: &mut Vm) {
             }
         }
     }
+    let mut removed_cache: std::collections::HashMap<u32, bool> = std::collections::HashMap::new();
     for (sm, sfrag) in &sms {
         if std::env::var("OVELO_NO_FULL_FRAGDRIVE").is_ok() {
             break;
+        }
+        let removed = match removed_cache.get(sfrag) {
+            Some(v) => *v,
+            None => {
+                let v = fragment_marked_removed(vm, *sfrag);
+                removed_cache.insert(*sfrag, v);
+                v
+            }
+        };
+        if removed {
+            if crate::hotflags().fragdbg {
+                eprintln!("[fragdbg] z119k skip removed frag h{sfrag}");
+            }
+            continue;
         }
         let fin = drive_state_machine_direct(vm, *sm, *sfrag, 5);
         if crate::hotflags().fragdbg {
@@ -20591,6 +20705,20 @@ pub(crate) fn rescan_fragment_state_machines(vm: &mut Vm) {
             continue;
         }
         done.push(sfrag);
+        let removed = match removed_cache.get(&sfrag) {
+            Some(v) => *v,
+            None => {
+                let v = fragment_marked_removed(vm, sfrag);
+                removed_cache.insert(sfrag, v);
+                v
+            }
+        };
+        if removed {
+            if crate::hotflags().fragdbg {
+                eprintln!("[fragdbg] z120 skip removed frag h{sfrag}");
+            }
+            continue;
+        }
         // fragment view: single View-assignable reference field, mirroring
         // scan_frag_perform's view_ok semantic.
         let fview = match vm.heap.get(sfrag) {
@@ -20639,7 +20767,7 @@ pub(crate) fn rescan_fragment_state_machines(vm: &mut Vm) {
         let mut cids: Vec<i32> = match vm.heap.get(sfrag) {
             Some(crate::value::Obj::Instance { fields, .. })
             | Some(crate::value::Obj::Host { fields, .. }) => fields.values().filter_map(|v| match v {
-                V::I32(i) if *i >= 0x7f00_0000 && *i <= 0x7fff_ffff => Some(*i),
+                V::I32(i) if *i >= 0x7f00_0000 => Some(*i),
                 _ => None,
             }).collect(),
             _ => Vec::new(),
