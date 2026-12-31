@@ -847,6 +847,21 @@ impl Surface {
         // Sample at pixel centers with bilinear weights; when the scale
         // is 1:1 the taps collapse to the exact texel and the cost is
         // the same as before.
+        // Exact 1:1 blits (the common case — icons and text bitmaps at
+        // natural size) keep the integer nearest path: the taps would
+        // collapse onto exact texels anyway, and the float bilinear math
+        // below costs several times more per pixel in debug builds.
+        if dw == src_w && dh == src_h {
+            for y in y0..y1 {
+                let sy = (y - dy) as usize;
+                for x in x0..x1 {
+                    let sx = (x - dx) as usize;
+                    let i = (sy * src_w + sx) * 4;
+                    self.blend_pixel(x, y, premul(&src[i..i + 4]), cov);
+                }
+            }
+            return;
+        }
         let scale_x = src_w as f32 / dw as f32;
         let scale_y = src_h as f32 / dh as f32;
         for y in y0..y1 {

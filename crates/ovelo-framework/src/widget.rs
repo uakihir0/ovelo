@@ -1426,6 +1426,9 @@ impl Drawable for Button {
         // double-paints it (the ExtendedFAB "++" artifact, cont.6590).
         if self.tv.text.is_empty() {
         if let Some((iw, ih, px)) = &self.tv.view.image {
+            if std::env::var_os("OVELO_BTNDRAW").is_some() {
+                eprintln!("[btndraw] img {iw}x{ih} measured={}x{} at {},{} alpha={}", s.w, s.h, self.tv.view.left, self.tv.view.top, self.tv.view.alpha);
+            }
             let fit = ((s.w as f32 / *iw as f32).min(s.h as f32 / *ih as f32)).min(1.0);
             let (dw, dh) = ((*iw as f32 * fit) as i32, (*ih as f32 * fit) as i32);
             let x = self.tv.view.left + (s.w - dw) / 2;

@@ -86027,3 +86027,28 @@ lives in those icons. Oracle also confirms: preview composition exact
 match, SPIELEN/PLAY button exact match (green arrow + mouse), slider
 exact match — the start screen is otherwise faithful. Game-screen
 oracle shows captured boxes fill with large player avatars.
+
+### z113 addendum 2 — person-icon chain fully traced; two fixes landed
+
+Complete evidence chain for the missing person-mode icons:
+(1) the selectors are R8-minified AppCompatImageButtons
+(`androidx/appcompat/widget/l` extends `Landroid/widget/ImageButton;` —
+superq dex evidence); (2) vector extraction works end-to-end —
+contentlane capture shows correct 24x24 person silhouettes with opaque
+pixels, tint 0xff333333 resolves and applies (vector_tint probe);
+(3) TWO runtime-wide defects fixed: (a) the widget-kind gate in
+make_dex_view used `desc.contains("Button")` — minified single-letter
+class names never match, buttons fell through to Plain losing the image
+lane; fixed with extends_named("ImageButton"/"Button") ancestry gates;
+(b) materialize never seeded the image — sync updates are the only
+transfer and can be missed; fixed by seeding btn image at materialize;
+(4) REMAINING defect: the button DOES paint (btndraw instrumentation:
+img 24x24 measured 128x128) but at host position (0,80) instead of the
+dex frame (52,330)/(231,330) — both buttons stacked at the same wrong
+coordinate inside the preview region, then overpainted. The frame-sync
+for these fragment ConstraintLayout children carries wrong positions —
+related to the z111 positioning family: dumpview P_LEFT/P_TOP are
+correct (52,330) yet the host widget placement is wrong. Also notable:
+Button image paint caps scale at min(1.0) (never upscale) — even
+correctly positioned, the 24px icon would not fill the 128px frame as
+fitCenter requires (oracle: icons fill most of the region).

@@ -662,15 +662,31 @@ fn make_dex_view(vm: &Vm, info: &ovelo_dexrt::DexViewInfo, fonts: &Rc<FontSet>) 
         tv.radio = info.desc.contains("RadioButton")
             || vm.extends_named(&info.desc, "RadioButton");
         GuestView::Text(tv)
-    } else if info.desc.contains("Button") {
+    } else if info.desc.contains("Button")
+        // R8-minified appcompat renames its widget classes to single
+        // letters (`androidx/appcompat/widget/l` IS AppCompatImageButton
+        // in kaesekaestchen) — the name substring misses them all, and
+        // the buttons fell through to Plain, losing the image lane
+        // entirely (invisible person-mode icons). Ancestry resolves
+        // through the unminified framework superclass.
+        || vm.extends_named(&info.desc, "ImageButton")
+        || vm.extends_named(&info.desc, "Button")
+    {
         // ImageButton ancestry (incl. appcompat's OverflowMenuButton —
         // a leaf name that doesn't say "ImageButton") falls back to a
         // transparent face instead of the legacy gray chrome.
         let mut btn = Button::new("", 16.0, dark, fonts.clone());
         btn.image_button =
             info.desc.contains("ImageButton") || vm.extends_named(&info.desc, "ImageButton");
-        if std::env::var_os("OVELO_BTNDDBG").is_some() && info.desc.contains("Button") {
-            eprintln!("[btndbg] {} image_button={} is_group={}", info.desc, btn.image_button, info.is_group);
+        // Seed the image at materialize: the sync update path is the
+        // usual transfer lane, but icon buttons whose state never
+        // changes after creation (kaesekaestchen's person-mode toggles)
+        // can miss it entirely and render empty forever.
+        if btn.tv.view.image.is_none() {
+            btn.tv.view.image = info.image.clone();
+        }
+        if std::env::var_os("OVELO_BTNDDBG").is_some() {
+            eprintln!("[btndbg] {} image_button={} is_group={} has_img={}", info.desc, btn.image_button, info.is_group, info.image.is_some());
         }
         GuestView::Btn(btn)
     } else if info.text.is_some()
