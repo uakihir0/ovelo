@@ -85901,3 +85901,17 @@ dominant blockers lie elsewhere. glosso's skeleton lane (data loading)
 is a candidate next investigation; the layout regression test
 (fallback_layout_preserves_layout_requested_for_unmeasured_view) is
 landed, suite 3767+.
+
+### z111 addendum 65 — preview defect isolated: custom-view internal scaling, not layout
+
+Frame-verified: the preview view h3848 is correctly sized (347x266) and
+all start-screen children are correctly positioned — constraintlayout
+resolution works end-to-end. The remaining defect is INTERNAL to the
+custom preview view: it draws its mini-board content at a small fraction
+of its frame with overlapping pieces (visible in the 14s-settled shot).
+Lane: the custom view's onDraw scaling — likely reading a dimension
+(view width/height at draw time, or a measured dimension pseudo) that
+the host doesn't serve the way the draw math expects. This is the ONLY
+remaining visual defect on the start screen; the game screen renders
+clean. Closest next probe: compare the view's frame vs what its onDraw
+reads via getWidth/getHeight at draw time.
