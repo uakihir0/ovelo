@@ -86009,3 +86009,21 @@ contribution. Needs: dumpview probe of the start screen + capture-side
 desc/checked dump. (Play Store oracle comparison meanwhile PROVED the
 start-screen preview artwork composition faithful — the feature graphic
 matches the render element-for-element.)
+
+### z113 addendum 1 — premise collapses: no radio buttons in the real UI
+
+Play Store tablet screenshots (w1052-h592 scrape lane — actual in-app
+oracle captures!) show the real start screen: the player-mode selector
+is person ICONS (single dark person = selected, greyed double-person =
+unselected) with labels beneath — NO radio circles anywhere. The
+RadioButton XMLs (0_.xml/Zl.xml) belong to a different screen. The
+live dumpview structure matches the oracle layout exactly: h4197/h4240
+(`androidx/appcompat/widget/l` — R8-minified appcompat containers,
+nc=1) occupy the icon regions, MaterialTextViews the labels. THE ACTUAL
+visual defect: the minified containers' single child never appears in
+the dump and nothing renders in the icon regions — the person icons
+(vector artwork) are missing. Selected-state theming (dark vs grey)
+lives in those icons. Oracle also confirms: preview composition exact
+match, SPIELEN/PLAY button exact match (green arrow + mouse), slider
+exact match — the start screen is otherwise faithful. Game-screen
+oracle shows captured boxes fill with large player avatars.
