@@ -85747,3 +85747,18 @@ ids). The resolution chain inside the dex solver never produces
 positions — confirming addendum 54's globally-degenerate-solver theory.
 The isolated-repro regression probe (minimal two-child chain XML) is the
 next step; it turns this into an instruction-level traceable defect.
+
+### z111 addendum 56 — children NEVER measured: resolution aborts pre-measurement
+
+Sharpest evidence yet: h3597/h3671 (h3471's children) produce ZERO
+msrdbg/clspec entries in a fully-instrumented boot — they are never
+measured through the host measure arm at all. androidx constraint
+resolution measures children inside the solver pass — their complete
+absence means resolution aborts BEFORE child measurement, silently (no
+exceptions under THROWDBG). Container size 411x787 is still correct
+because it derives from the container's own specs, not resolution.
+The silent pre-measurement abort inside pure dex code with correct
+input data (verified LP anchors) points to a runtime-semantics defect
+in whatever the resolution chain touches first — object arrays, sparse
+arrays, or the anchor-copy loop. The isolated-repro probe remains the
+next step. Test suite 3766 passed (grew from 3765).
