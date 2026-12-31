@@ -84214,3 +84214,40 @@ extent + drawablePadding in the getters.
 end-icon dummy install was confirmed dex-side (cddbg nz=1); visual
 inset only manifests with near-full-width input — correct by
 construction against the AOSP contract.
+
+### z104 — pmk MK-61: emulator thread chain fully fires, MCU output never reaches display (PARKED)
+
+com.cax.pmk.ext (Электроника МК 61 — Soviet calculator emulator,
+pure-dex, offline). Input chain fully verified: power slider swipe
+fires switchOnCalculator(true) → new Emulator() → setAngleMode/
+setSpeedMode/setMkModel → initTransient → EmulatorInterface.start()
+ALL invoked (methdbg interface capture). Keypad taps reach
+Emulator.keypad(I). Yet the display (AutoScaleTextView with the
+bundled digital-7 LED font) never leaves the blank-placeholder text.
+
+Facts established:
+- The LED font registers/rasterizes correctly — "/" is an
+  intentionally EMPTY glyph in digital-7-mod (blank digit slot), so
+  the blank initial display is CORRECT rendering, not a font defect.
+- Emulator extends java.lang.Thread; run() is a tight no-sleep loop
+  stepping the MCU, paced to real time via tick42/syncCounter.
+  CPU sits at 100% after power-on (45% even before) vs 2% for an
+  idle known-good app — the thread very likely IS stepping.
+- No exceptions anywhere in the emulator path after a fresh boot
+  (TRACE_THROW clean); step/run are dex-dex so methdbg can't see them.
+- Display text 8s after power-on still the placeholder — MCU display
+  output never reaches show_indicator → indicatorInterface → TextView.
+- Slider.onTouchEvent NPEs on a null thumb Drawable.getBounds in
+  some runs (custom widget drawable resolution gap) but power-on
+  still fires, so it is not the gate.
+- persist.pmk round-trip is broken independently: the file is
+  written zero-length, so loadState's ObjectInputStream.readObject
+  NPEs at initTransient on subsequent boots (Externalizable lane —
+  Emulator implements readExternal/writeExternal; kser coverage
+  unverified).
+
+Open hypotheses: (1) dex Thread.start on a dex subclass doesn't run
+the body (despite CPU evidence), (2) the tight loop starves the UI
+thread's handler queue so indicator posts never process, (3) the MCU
+microcode loop depends on a timing primitive whose semantics differ.
+Needs thread-liveness instrumentation to discriminate.
