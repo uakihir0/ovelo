@@ -84360,3 +84360,46 @@ Following the user's directive to use real androidx sources as the oracle (andro
 **Verification**: mafia boots with 0 crashes and 0 already-attached for the first time; end-to-end input script (tap field, type "Alice", tap the + end-icon at the exact z102-verified rect) adds the player — the pink player row with checkbox/name/delete renders. This closes the z97/z105 lane mechanism: nothing inside the androidx fragment chain itself was ever broken for mafia — the entire edifice of host compensation was compensating for the fragment never entering the dex chain at all.
 
 Regression risk note: the constructor-pick loosening affects every FragmentContainerView inflation; gates (tremotesf/k9/LibreSudoku) and the test suite validated before commit.
+
+### z107 — EditText black-box rendering (captainslog/mafia family, in progress)
+
+**Symptom**: captainslog's Add/Edit Event form renders its three
+TextInputEditText fields as solid pure-black (0x000000) sharp-cornered
+rectangles; mafia's player-name field shows text inside a mispositioned
+dark box. Text entry itself works (captainslog counted 2129 with the
+caveat documented).
+
+**Evidence chain** (oracle: material-1.13.0 exact sources, dl.google.com):
+1. material oracle: `Base.Widget.MaterialComponents.TextInputLayout` sets
+   `boxBackgroundColor = @null`; the FilledBox widget overrides it to
+   `@color/mtrl_filled_background_color` (a stateful ColorStateList).
+   `TextInputLayout` constructor: `MaterialResources.getColorStateList`
+   null → all box colors `Color.TRANSPARENT`; the box fill is never
+   opaque black on any real path.
+2. ovelo theme resolution surfaces the `@null` item as
+   `dt=0x1 (TYPE_REFERENCE) data=0x0` — a hit, so material's null-check
+   fails and the zero value flows in. `entry_v` maps it to `I32(0)`,
+   and `TypedArray.getColorStateList` wraps it in a non-null
+   ColorStateList whose resting color is 0x00000000.
+3. That still only explains a TRANSPARENT fill, not opaque black —
+   `fillmine` never applies `argb == 0` as a draw color at all, and a
+   captainslog probe shows zero black fills mined. The opaque-black
+   fill's true producer is UNRESOLVED.
+4. Counter-evidence against a systematic material-box defect: mafia's
+   outlined box renders correctly (white field, thin outline) in the
+   same mode-2 configuration — the black-box outcome is captainslog-
+   specific, so suspect the legacy/appcompat backward-compat path
+   (`Widget.Design.TextInputLayout`, boxBackgroundMode=none) or a
+   host-side text-backing lane instead.
+5. bgdbg on captainslog's three TextInputEditTexts: no background
+   drawable armed, bg_color=None — the boxes are not painted by the
+   flattened host background lane.
+
+**Next experiments**: (a) identify whether the black rectangles coincide
+with the EditText frames exactly or with a parent container (dumpview
+frame comparison); (b) probe whether the box pixels are present in the
+very first frame (static render) vs appear after focus — already known:
+static; (c) trace the shape/vector drawable fill path for alpha-loss
+paralleling the vector.rs "dark boxes" fix (alpha ignored →
+full-strength dark boxes); (d) compare against a legacy EditText without
+TextInputLayout to isolate the material layer.
