@@ -85986,3 +85986,26 @@ keypad unchanged at byte-identical size (47725, icons still crisp —
 smooth. Oracle note: kaesekaestchen's artwork is handcrafted SVG
 (github StefanOltmann/kaesekaestchen README) — the remaining slight
 blur is the vector-raster-at-intrinsic-size lane, not a regression.
+
+### z113 — RadioButton affordance missing on kaesekaestchen (open)
+
+kaesekaestchen's player-mode selector ("Single Player"/"Multi Player")
+is a pair of `RadioButton`s (binary axml evidence: res/-o.xml, 0_.xml,
+Zl.xml carry RadioButton + buttonTint). Real Android renders the radio
+circle left of the label; ovelo renders bare labels starting at the
+left edge — no ring, no compound padding. Static chain inspection found
+every link present: is_compound detection covers RadioButton,
+ViewInfo.compound_checked is captured, guest.rs propagates checked and
+sets tv.radio for descs containing "RadioButton", widget.rs draws the
+ring whenever checked.is_some(). The failure must therefore be in the
+runtime chain: either (a) these views never carry a RadioButton-ish
+desc in the capture (R8 rename suspicion — needs dumpview evidence),
+(b) compound_checked stays None because is_compound fails at capture,
+or (c) the ring is drawn but mispositioned/clipped. ALSO suspicious:
+the labels render flush at the frame's left edge, while AOSP layout
+accounts for the button drawable width in both measurement and text
+offset — even fixing the ring requires the compound-drawable measure
+contribution. Needs: dumpview probe of the start screen + capture-side
+desc/checked dump. (Play Store oracle comparison meanwhile PROVED the
+start-screen preview artwork composition faithful — the feature graphic
+matches the render element-for-element.)
