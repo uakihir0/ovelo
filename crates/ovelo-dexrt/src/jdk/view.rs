@@ -8439,6 +8439,12 @@ pub(crate) fn call(
                     _ => 1.0,
                 };
                 pseudo_set(vm, this, P_ANIM_ALPHA, V::F32(alpha));
+                if crate::hotflags().alphadbg {
+                    let tgt = pseudo_get(vm, this, P_ANIM_TARGET).unwrap_or(V::Ref(0));
+                    if let V::Ref(th) = tgt {
+                        eprintln!("[alphadbg-write] animator alpha({alpha}) armed target=h{th}");
+                    }
+                }
                 // AOSP auto-start: arming an animated property begins the
                 // animation without an explicit start() call — the canonical
                 // `view.animate().alpha(x).setDuration(d)` chain never calls
@@ -14069,6 +14075,9 @@ pub(crate) fn call(
             let v = host(vm, "Landroid/view/ViewPropertyAnimator;", HostState::Empty);
             if let V::Ref(anim) = v {
                 pseudo_set(vm, anim, P_ANIM_TARGET, V::Ref(this));
+            }
+            if crate::hotflags().alphadbg {
+                eprintln!("[alphadbg-write] animate() on h{this} {}", vm.dbg_class_of(this));
             }
             Some(Some(v))
         }
@@ -23022,15 +23031,41 @@ fn ensure_view_owner_structural(vm: &mut Vm, frag: u32) -> u32 {
 // Construct the FragmentViewLifecycleOwner host-side when the fragment has
 // a view but no owner — see the call sites for why dex performCreateView
 // leaves it missing. Returns the owner handle or 0.
+/// Obfuscation-resilient instance-field read: scans every field carrying
+/// `name`/`ty` regardless of declaring owner (R8 renames the androidx
+/// owner classes themselves, so literal-owner `get_object_field` lookups
+/// resolve nothing in full-mode minified builds — kaesekaestchen's
+/// fragment never got a view lifecycle owner because mView/mViewLifecycle
+/// Owner reads against the literal Fragment descriptor always missed).
+fn get_named_field_structural(vm: &Vm, h: u32, name: &str, ty: &str) -> Option<V> {
+    for (_owner, g) in vm.field_keys_named(name, ty).iter() {
+        if let Some(v) = vm.get_object_field_gidx(h, *g) {
+            return Some(v);
+        }
+    }
+    None
+}
+
 fn ensure_fragment_view_owner(vm: &mut Vm, frag: u32) -> u32 {
     let fdesc = "Landroidx/fragment/app/Fragment;";
-    if let Some(V::Ref(o)) = vm.get_object_field(frag, fdesc, "mViewLifecycleOwner") {
+    if let Some(V::Ref(o)) = vm
+        .get_object_field(frag, fdesc, "mViewLifecycleOwner")
+        .or_else(|| {
+            get_named_field_structural(
+                vm,
+                frag,
+                "mViewLifecycleOwner",
+                "Landroidx/fragment/app/FragmentViewLifecycleOwner;",
+            )
+        })
+    {
         if o != 0 {
             return o;
         }
     }
     let has_view = matches!(
-        vm.get_object_field(frag, fdesc, "mView"),
+        vm.get_object_field(frag, fdesc, "mView")
+            .or_else(|| get_named_field_structural(vm, frag, "mView", "Landroid/view/View;")),
         Some(V::Ref(v)) if v != 0
     );
     if !has_view {
@@ -23077,6 +23112,32 @@ fn advance_fragment_view_lifecycle(vm: &mut Vm, frag: u32) {
     {
         if fragment_registry != 0 {
             send_lifecycle_events(vm, fragment_registry, frag, -1);
+        }
+    } else {
+        // Full-mode R8 renames the Fragment owner class itself, so the
+        // literal mLifecycleRegistry read above never resolves and the
+        // registry drive dies silently — exactly what pinned every
+        // lifecycle-bound LiveData observer inactive in kaesekaestchen
+        // (alpha data-binding never emitted). Resolve the registry by
+        // class shape instead and fire the train once per registry;
+        // single-shot because the flap guard cannot read the ordinal
+        // through minified state accessors.
+        let marker = u32::MAX - 7072;
+        let already = crate::jdk::pseudo_get(vm, frag, marker).map(crate::jdk::i32v) == Some(1);
+        if !already {
+            if let Some((registry, method, constants)) = find_lifecycle_registry_structural(vm, frag)
+            {
+                crate::jdk::pseudo_set(vm, frag, marker, V::I32(1));
+                for evname in ["ON_CREATE", "ON_START", "ON_RESUME"] {
+                    if let Some((_, ev)) = constants.iter().find(|(n, _)| n == evname) {
+                        let ev = *ev;
+                        let r = vm.call_virtual(registry, &method, &[ev]);
+                        if crate::hotflags().fragdbg {
+                            eprintln!("[fragdbg] structural-fragtrain {evname} h{frag} registry h{registry} via {method} -> {r:?}");
+                        }
+                    }
+                }
+            }
         }
     }
     let owner = ensure_fragment_view_owner(vm, frag);
@@ -23467,7 +23528,18 @@ fn send_lifecycle_events(vm: &mut Vm, registry: u32, frag: u32, driver_gate: i32
         // not be sabotaged.
         let mstate = vm
             .get_object_field(frag, "Landroidx/fragment/app/Fragment;", "mState")
-            .map(i32v);
+            .map(i32v)
+            .or_else(|| {
+                // R8 full-mode renames the Fragment owner class itself —
+                // the literal lookup resolves nothing even though the
+                // field NAME mState survives (kaesekaestchen). Scan every
+                // int field carrying the name regardless of owner.
+                vm.field_keys_named("mState", "I")
+                    .iter()
+                    .filter_map(|(_, g)| vm.get_object_field_gidx(frag, *g))
+                    .map(i32v)
+                    .next()
+            });
         match mstate {
             Some(s) if s >= 0 => i32::MAX,
             _ => return,
@@ -23475,6 +23547,36 @@ fn send_lifecycle_events(vm: &mut Vm, registry: u32, frag: u32, driver_gate: i32
     } else {
         driver_gate
     };
+    if driver_gate < 0 && cur_ord < 4 {
+        // Structural fallback: full-mode R8 renames Lifecycle$Event and
+        // LifecycleRegistry themselves, so the literal loop below never
+        // resolves a single constant (kaesekaestchen: zero occurrences
+        // of either descriptor). The enum CONSTANT names survive
+        // (semantic through name()/toString()) — fire the train through
+        // the structural finder, once per registry. Single-shot is the
+        // safe envelope: without a readable ordinal the flap guard
+        // cannot distinguish CREATED from RESUMED, and re-firing
+        // ON_CREATE into a RESUMED registry drives the state DOWN.
+        let marker = u32::MAX - 7071;
+        let fired = crate::jdk::pseudo_get(vm, registry, marker).map(crate::jdk::i32v) == Some(1);
+        if !fired {
+            if let Some((sreg, method, constants)) = find_lifecycle_registry_structural(vm, frag) {
+                if sreg == registry {
+                    crate::jdk::pseudo_set(vm, registry, marker, V::I32(1));
+                    for evname in ["ON_CREATE", "ON_START", "ON_RESUME"] {
+                        if let Some((_, ev)) = constants.iter().find(|(n, _)| n == evname) {
+                            let ev = *ev;
+                            let r = vm.call_virtual(registry, &method, &[ev]);
+                            if crate::hotflags().fragdbg {
+                                eprintln!("[fragdbg] structural-frag {evname} fire registry h{registry} via {method} -> {r:?}");
+                            }
+                        }
+                    }
+                    return;
+                }
+            }
+        }
+    }
     for (event, target_ord, need_stage) in [
         ("ON_CREATE", 2, 1),
         ("ON_START", 3, 2),

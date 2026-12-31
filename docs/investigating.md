@@ -86167,3 +86167,40 @@ fragment's viewLifecycleOwner getCurrentState), and if stuck at
 INITIALIZED/CREATED, drive the dex lifecycle-state transitions in the
 host moveToState path. Cross-check: mnemosyne/birthdaydroid content
 lanes almost certainly ride the same mechanism.
+
+### z113 addendum 7 — FIXED: structural fragment-lifecycle train — LiveData data-binding lane ALIVE
+
+ROOT CAUSE (final): full-mode R8 renames the androidx owner classes
+themselves — `Landroidx/fragment/app/Fragment;`, `Lifecycle$Event;`,
+`LifecycleRegistry;` all have ZERO occurrences in the dex — so every
+literal-descriptor field/enum lookup in the fragment lifecycle drive
+resolved nothing, the registry train never fired past a stray
+ON_CREATE, and LifecycleBoundObserver.shouldBeActive() (needs STARTED)
+stayed false forever: LiveData/Transformations/data-binding emissions
+silently dropped. kaesekaestchen's mode-button alphas are data-bound
+(`@{viewModel.einzelspielerImageButtonAlpha}` — 1.0f selected / 0.1f
+dimmed); the binding executed once with null-unboxed default 0.0 (the
+observed setAlpha(0) writes) and the correcting emission never came.
+
+FIX: when the literal mLifecycleRegistry read fails, resolve the
+fragment's registry by class shape (find_lifecycle_registry_structural)
+and fire the ON_CREATE/ON_START/ON_RESUME train through the structural
+method — once per fragment (the flap guard can't read ordinals through
+minified accessors, so single-shot is the safe envelope). Also made
+the mState attach-gate read structural (field-name scan) and added a
+structural fallback inside send_lifecycle_events for the literal-enum
+dead case.
+
+VERIFIED: start screen now pixel-faithful vs Play Store oracle —
+single-player icon dark (alpha 1.0), multi-player dimmed (alpha 0.1),
+slider/tabs/PLAY/preview all correct. Gameplay re-verified end-to-end:
+PLAY navigates, grid renders crisp, edge tap produces red played edge,
+turn indication (cheese highlighted / mouse dimmed — same LiveData
+alpha lane) correct. Screenshots:
+docs/app-screenshots/kaesekaestchen-start-livedata.png and
+kaesekaestchen-gameplay-livedata.png.
+
+RUNTIME-WIDE: the entire MVVM data-flow lane (LiveData + Transformations
++ data-binding, THE standard modern Android stack) was dead in
+full-mode-R8 apps before this — mnemosyne/birthdaydroid content lanes
+are immediate re-test candidates.
