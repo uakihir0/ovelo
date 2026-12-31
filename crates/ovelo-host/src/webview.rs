@@ -632,6 +632,177 @@ mod macos {
       } catch (_) {}
       return null;
     };
+    // Capacitor native bridge, same philosophy as the cordova shim below:
+    // window.androidBridge is the object Android exposes through
+    // addJavascriptInterface — its mere presence makes native-bridge.js
+    // detect the platform as android and route every plugin call through
+    // postMessage. Plugin contracts are the documented @capacitor ones,
+    // backed by the same localStorage persistence lane (prayerbook/huallet
+    // boot-chain gate: SplashScreen/App/Device/Preferences/Filesystem).
+    window.__capPending = [];
+    window.androidBridge = {
+      postMessage: function(json) {
+        try {
+          var data = JSON.parse(json);
+          var res = window.__capDispatch(data);
+          if (!res) return;
+          res.callbackId = data.callbackId;
+          res.pluginId = data.pluginId;
+          res.methodName = data.methodName;
+          var deliver = function() {
+            if (typeof window.androidBridge.onmessage === 'function') {
+              try { window.androidBridge.onmessage({ data: JSON.stringify(res) }); } catch (_) {}
+            } else {
+              window.__capPending.push(res);
+            }
+          };
+          setTimeout(deliver, 0);
+        } catch (_) {}
+      },
+      onmessage: null
+    };
+    var __capFlush = setInterval(function() {
+      try {
+        if (typeof window.androidBridge.onmessage === 'function' && window.__capPending.length) {
+          var q = window.__capPending.splice(0);
+          q.forEach(function(res) {
+            try { window.androidBridge.onmessage({ data: JSON.stringify(res) }); } catch (_) {}
+          });
+        }
+      } catch (_) {}
+    }, 50);
+    window.__capDispatch = function(data) {
+      function ok(v) { return { success: true, data: v === undefined ? {} : v }; }
+      function errv(msg) { return { success: false, error: { message: msg || 'unimplemented' } }; }
+      var plugin = data.pluginId, method = data.methodName, o = data.options || {};
+      function capstore() {
+        if (!window.__capstore) {
+          try { window.__capstore = JSON.parse(window.localStorage.getItem('__ovelo_capstore') || '{}'); } catch (_) { window.__capstore = {}; }
+        }
+        return window.__capstore;
+      }
+      function capsave() {
+        try { window.localStorage.setItem('__ovelo_capstore', JSON.stringify(capstore())); } catch (_) {}
+      }
+      function capfs() {
+        if (!window.__capfs) {
+          try { window.__capfs = JSON.parse(window.localStorage.getItem('__ovelo_capfs') || '{}'); } catch (_) { window.__capfs = {}; }
+        }
+        return window.__capfs;
+      }
+      function capfssave() {
+        try { window.localStorage.setItem('__ovelo_capfs', JSON.stringify(capfs())); } catch (_) {}
+      }
+      function fkey(dir, path) { return (dir || 'DATA') + ':' + (path || ''); }
+      try {
+        if (plugin === 'Preferences') {
+          var st = capstore();
+          if (method === 'get') { var v = st[o.key]; return ok({ value: v === undefined ? null : v }); }
+          if (method === 'set') { st[o.key] = o.value; capsave(); return ok(); }
+          if (method === 'remove') { delete st[o.key]; capsave(); return ok(); }
+          if (method === 'clear') { window.__capstore = {}; capsave(); return ok(); }
+          if (method === 'keys') { return ok({ keys: Object.keys(st) }); }
+          return ok();
+        }
+        if (plugin === 'Device') {
+          if (method === 'getInfo') {
+            return ok({ model: 'ovelo', platform: 'android', operatingSystem: 'android', osVersion: '13', manufacturer: 'ovelo', isVirtual: false, webViewVersion: '1.0', memUsed: 0, diskFree: 1000000000, diskTotal: 2000000000, realDiskFree: 1000000000, realDiskTotal: 2000000000 });
+          }
+          if (method === 'getId') return ok({ identifier: '00000000-0000-0000-0000-000000000000' });
+          if (method === 'getBatteryInfo') return ok({ batteryLevel: 1.0, isCharging: true });
+          if (method === 'getLanguageCode') return ok({ value: 'en' });
+          if (method === 'getLanguageTag') return ok({ value: 'en-US' });
+          return ok();
+        }
+        if (plugin === 'App') {
+          if (method === 'getInfo') return ok({ name: 'app', id: 'app', build: '1', version: '1.0' });
+          if (method === 'getState') return ok({ isActive: true });
+          if (method === 'getLaunchUrl') return ok();
+          if (method === 'addListener' || method === 'removeListener' || method === 'removeAllListeners') return ok();
+          if (method === 'canOpenUrl' || method === 'openUrl') return ok({ value: true });
+          return ok();
+        }
+        if (plugin === 'SplashScreen' || plugin === 'Haptics' || plugin === 'Share' || plugin === 'StatusBar' || plugin === 'Keyboard' || plugin === 'Network') {
+          if (plugin === 'Network' && method === 'getStatus') return ok({ connected: true, connectionType: 'wifi' });
+          if (plugin === 'Share' && method === 'canShare') return ok({ value: true });
+          return ok();
+        }
+        if (plugin === 'Filesystem') {
+          var fsx = capfs();
+          var k = fkey(o.directory, o.path);
+          if (method === 'writeFile') {
+            fsx[k] = { data: (typeof o.data === 'string' ? o.data : ''), mtime: Date.now(), type: 'file' };
+            capfssave();
+            return ok({ uri: 'capfs://' + k });
+          }
+          if (method === 'appendFile') {
+            var ex = fsx[k] || { data: '', mtime: 0, type: 'file' };
+            ex.data += (typeof o.data === 'string' ? o.data : '');
+            ex.mtime = Date.now();
+            fsx[k] = ex;
+            capfssave();
+            return ok({ uri: 'capfs://' + k });
+          }
+          if (method === 'readFile') {
+            if (!fsx[k]) return errv('File does not exist');
+            return ok({ data: fsx[k].data });
+          }
+          if (method === 'deleteFile') {
+            if (!fsx[k]) return errv('File does not exist');
+            delete fsx[k];
+            capfssave();
+            return ok();
+          }
+          if (method === 'mkdir') {
+            fsx[k] = { data: '', mtime: Date.now(), type: 'directory' };
+            capfssave();
+            return ok();
+          }
+          if (method === 'rmdir') {
+            delete fsx[k];
+            capfssave();
+            return ok();
+          }
+          if (method === 'stat') {
+            if (!fsx[k]) return errv('File does not exist');
+            return ok({ size: (fsx[k].data || '').length, type: fsx[k].type, mtime: fsx[k].mtime, ctime: fsx[k].mtime, uri: 'capfs://' + k });
+          }
+          if (method === 'readdir') {
+            var prefix = k === (fkey(o.directory, '')) ? (o.directory || 'DATA') + ':' : k + '/';
+            var files = [];
+            var seen2 = {};
+            for (var fk in fsx) {
+              if (fk.indexOf(prefix) !== 0) continue;
+              var rest2 = fk.slice(prefix.length);
+              var first2 = rest2.split('/')[0];
+              if (!first2 || seen2[first2]) continue;
+              seen2[first2] = true;
+              var childK = prefix + first2;
+              var isdir = rest2.indexOf('/') >= 0 || (fsx[childK] && fsx[childK].type === 'directory');
+              files.push({ name: first2, type: isdir ? 'directory' : 'file', size: 0, mtime: 0, uri: 'capfs://' + childK });
+            }
+            return ok({ files: files });
+          }
+          if (method === 'getUri') return ok({ uri: 'capfs://' + k });
+          if (method === 'copy' || method === 'rename') {
+            var from = fkey(o.directory, o.from || o.path);
+            var to = fkey(o.directory, o.to || o.newName || '');
+            if (!fsx[from]) return errv('File does not exist');
+            fsx[to] = fsx[from];
+            if (method === 'rename' || !o.keepBoth) delete fsx[from];
+            capfssave();
+            return ok({ uri: 'capfs://' + to });
+          }
+          return ok();
+        }
+        if (plugin === 'CapacitorCookies' || plugin === 'CapacitorHttp') {
+          return ok();
+        }
+        return ok();
+      } catch (e) {
+        return errv(e && e.message ? e.message : 'exception');
+      }
+    };
     window.__gaplog = [];
     var __cordovaReadyCheck = setInterval(function() {
       try {

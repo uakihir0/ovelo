@@ -87099,3 +87099,11 @@ established along the way: raw coordinate clicks DO reach the WKWebView
 overlay (earlier failures were window-activation first-click consumption —
 the first click only makes the window key), and real keyboard typing reaches
 web text fields once they are properly click-focused. COUNTED 2141.
+
+### z129 — Capacitor androidBridge: the second WebView family unlock
+
+After z128 (cordova prompt bridge) the Capacitor family (prayerbook, huallet, …) was still blank. Capacitor uses a different native contract: `native-bridge.js` detects the platform by the mere presence of `window.androidBridge` (the addJavascriptInterface object on Android) and posts every plugin call as JSON `{callbackId, pluginId, methodName, options}` through `androidBridge.postMessage`; results return through `androidBridge.onmessage({data: json})` with `{callbackId, success, data|error}`.
+
+Since we control the JS environment, the entire native side is implemented in-page in the injected shim: `window.androidBridge` with a postMessage dispatching to `__capDispatch`, which implements the documented @capacitor plugin contracts backed by localStorage persistence — Preferences (get/set/remove/clear/keys), Filesystem (readFile/writeFile/appendFile/deleteFile/mkdir/rmdir/readdir/stat/copy/rename/getUri, directory-namespaced keys in one flat VFS), Device (getInfo/getId/getBatteryInfo/language), App (getInfo/getState/listeners), plus null-success cosmetic plugins (SplashScreen/Haptics/Share/StatusBar/Keyboard/Network). Delivery is setTimeout(0)-deferred so the caller's callback registration is always in place, with a 50ms flush interval covering calls posted before onmessage is assigned.
+
+Result: prayerbook boots to full UI (was blank), three-level navigation chain verified (menu → Rosary → Joyful Mysteries → complete prayer content), bookmark state toggle live. Counted #2142. The scan of the install store found 75 cordova/capacitor-signature apps — this is a wide harvest lane.
