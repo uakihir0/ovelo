@@ -85366,3 +85366,20 @@ on the SpielfeldView itself: the fragment must assign it after
 constructing the game logic from navigation arguments. Remaining
 question: does SpielFragment's onViewCreated run with a non-null
 arguments bundle, and where does the logic construction die.
+
+### z111 addendum 33 — root cause fully traced: navigation arguments never arrive
+
+THROWDBG smoking gun: the game-logic construction chain
+(SpielLogik init <- l2/d.n) dies in Random.nextInt with
+"bound must be positive" — the field-size/player-count values it
+consumes are ZERO. The fragment initialization now runs (onViewCreated
+retry machinery fires); the data never arrives. Two candidate failure
+points: (a) the click handler reads zero-valued UI state (slider/
+picker pseudo-state never seeded), so navigate() itself receives a
+zero argument bundle; (b) the arguments bundle never reaches the
+fragment — NavController's factory-instantiate setArguments is dex
+work that may silently miss on the broken-chain lane. NEXT: trace the
+navigate call's argument bundle construction in the click handler
+(methdbg the action class) vs the fragment's requireArguments reads.
+If (a): seed picker/slider state. If (b): wire setArguments through
+the destination-instantiation path.
