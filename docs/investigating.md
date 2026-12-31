@@ -84415,3 +84415,48 @@ static; (c) trace the shape/vector drawable fill path for alpha-loss
 paralleling the vector.rs "dark boxes" fix (alpha ignored →
 full-strength dark boxes); (d) compare against a legacy EditText without
 TextInputLayout to isolate the material layer.
+
+### z108 — R8-renamed androidx navigation: shape-based fragment machinery (virtuosity, in progress)
+
+**Discovery path**: virtuosity's routine list never rendered even though
+the database proved saves work (Sample Routine preloaded + MyRoutine
+persisted). Root-caused to `MainActivity.onCreate` crashing with
+"does not have a NavController set" — the activity-variant
+findNavController lane, dead on aggressively obfuscated apps.
+
+**Oracle facts** (dex byte inspection of the apk):
+- `Landroidx/fragment/app/Fragment;` ABSENT — R8 renames even the
+  fragment base class; `Landroidx/navigation/fragment/NavHostFragment;`
+  survives (XML-referenced classes carry keep rules) but
+  `Landroidx/navigation/Navigation;`, `setViewNavController`,
+  `getNavController`, `mNavController` are ALL renamed away.
+- Resource names survive R8 — `nav_controller_view_tag` is present in
+  resources.arsc even when every class/member name is gone.
+
+**Fixes (three layers, all shape/behavior-based replacing name-keyed)**:
+1. The fdesc base-fragment resolution scanned only the concrete
+   manager's DECLARED virtuals — dex class_data never lists inherited
+   methods, so findFragmentById's `(I)->Fragment` signature was
+   invisible and the scan read every fragment as assignable=false.
+   Now walks the super chain (mirroring is_fragment_manager_class).
+2. The FCV post-constructor seeding loop broke out at pass 0 whenever
+   the name-keyed execPendingActions missed — always, on renamed
+   managers — skipping the seeding entirely. The break is removed;
+   the dex chain commits synchronously in the constructor anyway.
+3. The fragment enumeration inside the seeding loop was name-keyed
+   (getFragments/size/get) — replaced with the instance-refs shape
+   scan as fallback. The nav-controller tag seeding gained an
+   obfuscated lane: the controller is found by class-chain shape
+   (NavController base name survives cross-dex) and the tag is written
+   directly with the key resolved BY NAME from the arsc
+   (`typed_id_named("nav_controller_view_tag", "id")`).
+
+**Result**: virtuosity onCreate crash eliminated (0 thrown lines), scan
+discovers RoutineListFragment with assignable=true. Gates
+tremotesf/k9/LibreSudoku/mafia all 0 crashes, 3762 tests green.
+
+**Remaining layer**: the routines list body still renders empty despite
+the fragment being discovered and the crash gone — the destination
+fragment's content (RecyclerView rows) never materializes. Next: trace
+whether RoutineListFragment's onCreateView/onViewCreated runs and
+whether its view attaches to the nav host container.

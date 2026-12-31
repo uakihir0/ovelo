@@ -18009,9 +18009,12 @@ fn construct_fcv_with_manager(vm: &mut Vm, ctx: V, attrs: V) -> Option<u32> {
                 let r = vm.call_virtual(manager, "execPendingActions", &[V::I32(1)]);
                 if r.is_err() || matches!(r, Ok(None)) {
                     let r2 = vm.call_virtual(manager, "execPendingActions", &[]);
-                    if r2.is_err() || matches!(r2, Ok(None)) {
-                        break;
-                    }
+                    // z108: do NOT break when both miss — on R8-renamed
+                    // managers the name-keyed call always misses, and
+                    // breaking here skipped the seeding pass entirely
+                    // (the dex chain itself commits synchronously in the
+                    // constructor, so the exec is belt-and-braces anyway).
+                    let _ = r2;
                 }
                 if crate::hotflags().fragdbg {
                     eprintln!("[fragdbg] FCV sync-exec mgr=h{manager} pass={pass} done");
@@ -18025,6 +18028,13 @@ fn construct_fcv_with_manager(vm: &mut Vm, ctx: V, attrs: V) -> Option<u32> {
                 // stepping deferred mid-chain (z99b: tag never written).
                 // moveToState(Fragment) re-runs the real stepping toward the
                 // manager's current state — the genuine androidx entry point.
+                // z108: shape-based fragment discovery — the name-keyed
+                // getFragments/size/get chain is dead on R8-renamed
+                // managers (virtuosity), so scan the manager's instance
+                // refs for nested lists of fragment objects exactly like
+                // the dynscan lane does. Name-keyed results are preferred
+                // when they exist; the shape scan is the fallback union.
+                let mut frag_handles: Vec<u32> = Vec::new();
                 if let Ok(Some(V::Ref(list))) = vm.call_virtual(manager, "getFragments", &[]) {
                     let size = vm
                         .call_virtual(list, "size", &[])
@@ -18034,10 +18044,27 @@ fn construct_fcv_with_manager(vm: &mut Vm, ctx: V, attrs: V) -> Option<u32> {
                         .unwrap_or(0)
                         .min(8);
                     for i in 0..size {
-                        let frag = match vm.call_virtual(list, "get", &[V::I32(i)]) {
-                            Ok(Some(V::Ref(f))) if f != 0 => f,
-                            _ => continue,
-                        };
+                        if let Ok(Some(V::Ref(f))) = vm.call_virtual(list, "get", &[V::I32(i)]) {
+                            if f != 0 { frag_handles.push(f); }
+                        }
+                    }
+                }
+                if frag_handles.is_empty() {
+                    for store in instance_refs(vm, manager) {
+                        for list in instance_refs(vm, store) {
+                            if let Some(entries) = list_ref(vm, list) {
+                                for e in entries.iter().take(8) {
+                                    if let V::Ref(f) = e {
+                                        if *f != 0 && !frag_handles.contains(f) { frag_handles.push(*f); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                {
+                    for frag in frag_handles.iter().copied() {
+                        let frag = frag;
                         // z99b: during activity onCreate the manager is only
                         // at CREATED, so the transaction's capped stepping
                         // never reaches VIEW_CREATED — the nav tag lands too
@@ -18069,6 +18096,20 @@ fn construct_fcv_with_manager(vm: &mut Vm, ctx: V, attrs: V) -> Option<u32> {
                             .flatten()
                             .or_else(|| {
                                 get_named_field_any(vm, frag, "mNavController", "Landroidx/")
+                            })
+                            .or_else(|| {
+                                // z108 obfuscated lane: R8 renames the
+                                // Navigation class, its methods, and the
+                                // fragment's fields — every name-keyed
+                                // lookup above is dead. The controller is
+                                // still shape-identifiable: the fragment
+                                // instance ref whose class chain contains
+                                // NavController (that base class name
+                                // survives because the navigation runtime
+                                // references it across dex boundaries).
+                                instance_refs(vm, frag).into_iter().find(|r| {
+                                    *r != 0 && vm.extends_named(&class_of(vm, V::Ref(*r)), "NavController")
+                                }).map(V::Ref)
                             });
                         if let Some(V::Ref(ctrl)) = controller {
                             if ctrl != 0 {
@@ -18082,6 +18123,24 @@ fn construct_fcv_with_manager(vm: &mut Vm, ctx: V, attrs: V) -> Option<u32> {
                                         "[fragdbg] FCV nav-tag seed ctrl=h{ctrl} -> {:?}",
                                         r.is_ok()
                                     );
+                                }
+                                // z108: the name-keyed static call is dead
+                                // when Navigation itself is R8-renamed —
+                                // write the keyed tag directly with the
+                                // resource-id resolved by NAME from the
+                                // arsc (resource names survive R8; only
+                                // class/member names are obfuscated). The
+                                // app's own dex findNavController reads
+                                // the same key, so the contract holds.
+                                if r.is_err() || matches!(r, Ok(None)) {
+                                    if let Some(res) = vm.apk_res.as_ref() {
+                                        if let Some(tag) = res.typed_id_named("nav_controller_view_tag", "id") {
+                                            pseudo_set(vm, h, tag_key(tag as i32), V::Ref(ctrl));
+                                            if crate::hotflags().fragdbg {
+                                                eprintln!("[fragdbg] FCV nav-tag direct-seed key={tag:#x} ctrl=h{ctrl}");
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -21092,26 +21151,44 @@ pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
     // signature `(I)->R`, the one anchor R8 cannot erase.
     let mut fdesc = "Landroidx/fragment/app/Fragment;".to_string();
     if vm.type_index_of(&fdesc).is_none() {
-        let cd = class_of(vm, V::Ref(manager));
-        if let Some(ty) = vm.type_index_of(&cd) {
-            if let Some((cg, _)) = vm.def_loc_of(ty) {
-                if let Ok(Some(cdd)) = vm.class_data_of(cg) {
-                    for mth in &cdd.virtual_methods {
-                        let g = crate::gx(crate::gd(cg), mth.method_idx);
-                        let ps = vm.method_param_descs(g);
-                        if ps.len() == 1 && ps[0] == "I" {
-                            if let Some(ret) = vm.method_return_desc(g) {
-                                if ret.starts_with('L')
-                                    && declares_interface(vm, &ret, "Landroid/content/ComponentCallbacks;")
-                                {
-                                    fdesc = ret;
-                                    break;
+        // R8-renamed-fragment lane: the concrete manager class typically
+        // INHERITS findFragmentById from the abstract FragmentManager
+        // base — dex class_data lists only declared virtuals, so the
+        // scan must walk the super chain exactly like
+        // is_fragment_manager_class does, or the base fragment
+        // descriptor never resolves and every fragment in the added
+        // list reads assignable=false (virtuosity z108).
+        let mut cd = class_of(vm, V::Ref(manager));
+        for _ in 0..16 {
+            if cd.is_empty() || cd == "Ljava/lang/Object;" {
+                break;
+            }
+            let mut hit = None;
+            if let Some(ty) = vm.type_index_of(&cd) {
+                if let Some((cg, _)) = vm.def_loc_of(ty) {
+                    if let Ok(Some(cdd)) = vm.class_data_of(cg) {
+                        for mth in &cdd.virtual_methods {
+                            let g = crate::gx(crate::gd(cg), mth.method_idx);
+                            let ps = vm.method_param_descs(g);
+                            if ps.len() == 1 && ps[0] == "I" {
+                                if let Some(ret) = vm.method_return_desc(g) {
+                                    if ret.starts_with('L')
+                                        && declares_interface(vm, &ret, "Landroid/content/ComponentCallbacks;")
+                                    {
+                                        hit = Some(ret);
+                                        break;
+                                    }
                                 }
                             }
                         }
                     }
                 }
             }
+            if let Some(ret) = hit {
+                fdesc = ret;
+                break;
+            }
+            cd = vm.super_desc(&cd).unwrap_or_default();
         }
     }
     let fdesc = fdesc.as_str();
