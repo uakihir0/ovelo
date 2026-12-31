@@ -86928,3 +86928,15 @@ shape keeps deliberate control-flow casts (String -> Map et al.) out.
 Verified: ordunte CaseInsensitiveString CCEs eliminated (its remaining
 failures are downstream JSON/network lanes); mnemosyne still zero CCE;
 kaesekaestchen 64641 / virtuosity 27448 byte-exact; suite 3768+1 green.
+
+### z124 — fill-array-data narrow-width sign extension
+
+fill_array zero-extended width-1/width-2 payloads into i32: a byte
+element 0xFF materialized as 255 instead of -1. ROM/data tables built
+from byte/short arrays (pmk's MCU microcode family) silently decoded
+wrong positive values for every negative entry. Fixed to sign-extend
+two's-complement element types (byte/short) while keeping char
+unsigned. Suite 3768+1 green. The pmk MCU blank-display lane may or
+may not depend on this — the microcode ROMs are int[] (width 4,
+already correct), so this is a correctness fix with the MCU lane
+still open.

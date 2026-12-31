@@ -25748,9 +25748,21 @@ impl Vm {
                 let byte = ((raw.get(idx).copied().unwrap_or(0) >> shift) & 0xff) as u64;
                 val |= byte << (b * 8);
             }
-            vals.push(match width {
-                8 => V::I64(val as i64),
-                _ => V::I32(val as i32),
+            // Narrow payloads keep the element type's representation:
+            // byte/short are two's-complement (a width-1 0xFF is -1, not
+            // 255 — ROM/data tables such as pmk's MCU microcode silently
+            // decoded wrong positive values before), char is unsigned.
+            let signed = match self.heap.get(h) {
+                Some(Obj::Array { elem, .. }) => elem.as_str() != "C",
+                _ => true,
+            };
+            vals.push(match (width, signed) {
+                (8, _) => V::I64(val as i64),
+                (4, _) => V::I32(val as u32 as i32),
+                (2, true) => V::I32(val as u16 as i16 as i32),
+                (2, false) => V::I32(val as u16 as i32),
+                (1, true) => V::I32(val as u8 as i8 as i32),
+                _ => V::I32(val as u8 as i32),
             });
         }
         match self.heap.get_mut(h) {
