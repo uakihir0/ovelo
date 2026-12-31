@@ -43756,6 +43756,31 @@ mod tests {
 
 
     #[test]
+    fn fallback_layout_preserves_layout_requested_for_unmeasured_view() {
+        // z111 regression: the host fallback layout branch must not
+        // consume P_LAYOUT_REQ — androidx ConstraintLayout gates its
+        // resolution pass on children still reporting layout-requested,
+        // and the inverted host traversal used to erase the flag first
+        // (kaesekaestchen start screen piled at margins).
+        let mut vm = test_vm();
+        let vg = vm.alloc_host("Landroid/widget/FrameLayout;", HostState::Empty);
+        pseudo_set(&mut vm, vg, P_IS_VIEW, V::I32(1));
+        pseudo_set(&mut vm, vg, P_LAYOUT_REQ, V::I32(1));
+        let _ = crate::jdk::call(
+            &mut vm,
+            "Landroid/view/View;",
+            "layout",
+            "(IIII)V",
+            &[V::Ref(vg), V::I32(0), V::I32(0), V::I32(100), V::I32(100)],
+        );
+        assert_ne!(
+            pint(&vm, vg, P_LAYOUT_REQ),
+            0,
+            "fallback layout must not consume layout-requested for a never-measured view"
+        );
+    }
+
+    #[test]
     fn set_visibility_idempotent_writes_do_not_invalidate() {
         let mut vm = test_vm();
         let h = bare_view(&mut vm);
