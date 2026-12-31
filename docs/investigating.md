@@ -86539,3 +86539,35 @@ interacting with the navigation transaction; needs a稳定性 pass before
 the lane is trustworthy. The drawer NavigationMenuView materializes 10
 rows with icons/text — RecyclerView row materialization machinery itself
 is sound when data is present.
+
+### z119h/i/j — progressive driving, mView wiring, and the open tension
+
+Follow-ups to the direct-drive breakthrough:
+
+- z119h: re-drive state machines at the post-y0 lifecycle point, found by
+  heap scan (they live inside the store's host-emulated HashMap, so field
+  walking cannot reach them — the first ref-walk scan found nothing).
+  Verified firing; the real sm re-drives to final=5.
+- z119i: the insertion-time drive is capped at CREATED(1) — platform
+  advances fragments WITH the activity, never to RESUMED inside layout
+  inflation.
+- EMPIRICAL TENSION (consistent, not variance): driving the NavHost
+  state machine past CREATED systematically orphans the destination
+  fragment's content — container nc=0 in every z119g-era probe vs nc=1
+  (RecyclerView present) when the machine stays capped at CREATED.
+- z119j hypothesis: the fragment's mView is never wired to the static-
+  inflation container, so the machine's CREATED->VIEW_CREATED transition
+  performCreateView inflates a DETACHED replacement container while the
+  dex navigation populated the real one. Wired mView=container in the
+  ctorwrite family (oracle: static inflation makes the FragmentContainerView
+  the fragment's own view, and the machine skips view creation when mView
+  is non-null). The write lands (-> true) but nc=0 persists — the tension
+  has another layer. The full drive is currently opt-in
+  (OVELO_FULL_FRAGDRIVE) pending resolution.
+- Mass-sweep lane abandoned AGAIN: negative control (keysh, a counted
+  app) produced NOSHOT under 4-way load — the harness is unsound at
+  parallelism, confirming z116 addendum 3. Parallel probing itself IS
+  fine (both pins reproduce in 2-way) — the failure is boot-time
+  starvation under load. Do not retry mass sweeps without a quiet machine.
+
+Regression: both pins byte-identical; 3767 tests green; clippy clean.

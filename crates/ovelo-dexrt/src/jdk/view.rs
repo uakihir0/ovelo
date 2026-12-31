@@ -18715,6 +18715,66 @@ fn method_name_at(vm: &Vm, g: crate::GIdx) -> Option<String> {
 /// State type is an enum (own-type static constants) with an instance
 /// method (State)Z — isAtLeast. Writes the RESUMED constant (enum
 /// constant names survive R8 via name()/toString()).
+/// z119h: drive a fragment state manager directly — resolve q(int)V and
+/// c()I by proto shape on the sm's class, set the target, then iterate
+/// the compute until the fragment stops advancing. Returns the fragment's
+/// final mState int when readable.
+fn drive_state_machine_direct(vm: &mut Vm, sm: u32, frag: u32, target: i32) -> i32 {
+    let smcls = class_of(vm, V::Ref(sm));
+    let mut cd2 = smcls.clone();
+    let mut final_state = -99i32;
+    for _ in 0..6 {
+        if cd2.is_empty() || cd2 == "Ljava/lang/Object;" {
+            break;
+        }
+        if let Some(ty2) = vm.type_index_of(&cd2) {
+            if let Some((cg2, _)) = vm.def_loc_of(ty2) {
+                if let Ok(Some(cd)) = vm.class_data_of(cg2) {
+                    let mut qname = None;
+                    let mut cname = None;
+                    for m in cd.virtual_methods.iter() {
+                        let g = crate::gx(crate::gd(cg2), m.method_idx);
+                        let ps = vm.method_param_descs(g);
+                        let ret = vm.method_return_desc(g).unwrap_or_default();
+                        if let Some(d) = vm.dex_of(g) {
+                            if let Ok(mid) = d.method(crate::gl(g)) {
+                                if let Ok(nm) = d.string_rc(mid.name_idx) {
+                                    if ps.len() == 1 && ps[0] == "I" && ret == "V" && qname.is_none() {
+                                        qname = Some(nm.to_string());
+                                    }
+                                    if ps.is_empty() && ret == "I" && cname.is_none() {
+                                        cname = Some(nm.to_string());
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if let (Some(qn), Some(cn)) = (qname, cname) {
+                        let _ = vm.call_virtual(sm, &qn, &[V::I32(target)]);
+                        let mut last = -99i32;
+                        for _ in 0..6 {
+                            let rc = vm.call_virtual(sm, &cn, &[]);
+                            let fb = vm.get_object_field(frag, "Landroidx/fragment/app/Fragment;", "b");
+                            let cur = match fb { Some(V::I32(i)) => i, _ => -1 };
+                            if crate::hotflags().fragdbg {
+                                eprintln!("[fragdbg] z119f direct sm-drive h{sm} c() -> {rc:?} frag mState={fb:?}");
+                            }
+                            final_state = cur;
+                            if cur == last || cur >= target {
+                                break;
+                            }
+                            last = cur;
+                        }
+                        return final_state;
+                    }
+                }
+            }
+        }
+        cd2 = vm.super_desc(&cd2).unwrap_or_default();
+    }
+    final_state
+}
+
 /// z119g structural mAdded resolution: scan the store class's void
 /// single-Fragment-param methods for an `iput-boolean` whose value
 /// register was just constant-loaded with 1 — that is addFragment's
@@ -19097,69 +19157,14 @@ fn make_fragment_active_structural(vm: &mut Vm, manager: u32, store: u32, frag: 
                     }
                 }
             }
-            // z119f decisive experiment: drive the state manager
-            // DIRECTLY — q(int) sets the target state, c() computes and
-            // executes the transition. If this advances mState where the
-            // manager-level drives do not, the broken layer is the
-            // manager dispatch, not the state machine. Resolve both
-            // methods by proto shape on the sm's class.
-            {
-                let smcls = class_of(vm, V::Ref(after));
-                let mut cd2 = smcls.clone();
-                'smscan: for _ in 0..6 {
-                    if cd2.is_empty() || cd2 == "Ljava/lang/Object;" {
-                        break;
-                    }
-                    if let Some(ty2) = vm.type_index_of(&cd2) {
-                        if let Some((cg2, _)) = vm.def_loc_of(ty2) {
-                            if let Ok(Some(cd)) = vm.class_data_of(cg2) {
-                                let mut qname = None;
-                                let mut cname = None;
-                                for m in cd.virtual_methods.iter() {
-                                    let g = crate::gx(crate::gd(cg2), m.method_idx);
-                                    let ps = vm.method_param_descs(g);
-                                    let ret = vm.method_return_desc(g).unwrap_or_default();
-                                    if let Some(d) = vm.dex_of(g) {
-                                        if let Ok(mid) = d.method(crate::gl(g)) {
-                                            if let Ok(nm) = d.string_rc(mid.name_idx) {
-                                                if ps.len() == 1 && ps[0] == "I" && ret == "V" && qname.is_none() {
-                                                    qname = Some(nm.to_string());
-                                                }
-                                                if ps.is_empty() && ret == "I" && cname.is_none() {
-                                                    cname = Some(nm.to_string());
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                                if qname.is_some() && cname.is_some() {
-                                    let _ = vm.call_virtual(after, &qname.unwrap(), &[V::I32(5)]);
-                                    // Iterate the compute: a single c() call can stop at an
-                                    // intermediate state when the next step needs machinery
-                                    // the first pass just installed (view creation, dispatcher
-                                    // events). Platform moveToState re-enters similarly.
-                                    let cn = cname.unwrap();
-                                    let mut last = -99i32;
-                                    for _ in 0..6 {
-                                        let rc = vm.call_virtual(after, &cn, &[]);
-                                        let fb = vm.get_object_field(frag, "Landroidx/fragment/app/Fragment;", "b");
-                                        let cur = match fb { Some(V::I32(i)) => i, _ => -1 };
-                                        if crate::hotflags().fragdbg {
-                                            eprintln!("[fragdbg] z119f direct sm-drive h{after} c() -> {rc:?} frag mState={fb:?}");
-                                        }
-                                        if cur == last || cur >= 5 {
-                                            break;
-                                        }
-                                        last = cur;
-                                    }
-                                    break 'smscan;
-                                }
-                            }
-                        }
-                    }
-                    cd2 = vm.super_desc(&cd2).unwrap_or_default();
-                }
-            }
+            // z119f: drive the state manager DIRECTLY — the manager-level
+            // dispatch is silently broken in this family; q/c by proto shape.
+            // z119i: cap the inflation-time drive at CREATED(1) — driving to
+            // RESUMED synchronously inside layout inflation runs view creation
+            // before the container joins the hierarchy, and the transaction
+            // ordering inverts vs platform (which advances fragments with the
+            // activity). Later re-drives (z119h) raise the state progressively.
+            drive_state_machine_direct(vm, after, frag, 1);
             repair_null_lifecycle_state_field(vm, frag);
             return true;
         }
@@ -21061,6 +21066,25 @@ fn inflate_static_fragment(
         }
     }
 
+    // z119j: in static inflation the FragmentContainerView IS the
+    // fragment's own view (oracle: the inflation wires fragment.mView to
+    // the container). Without it the state machine believes the fragment
+    // is viewless and performCreateView inflates a DETACHED replacement
+    // container on the CREATED->VIEW_CREATED transition — the dex
+    // navigation meanwhile populated the real in-hierarchy container,
+    // so driving the machine past CREATED systematically orphans the
+    // destination content (container nc=0 across z119g-era probes vs
+    // nc=1 before). Wire mView so the machine skips view creation.
+    if container != 0 {
+        let cur = vm.get_object_field(frag, fdesc, "mView");
+        if matches!(cur, None | Some(V::Ref(0)) | Some(V::I32(0))) {
+            let ok = set_instance_field_typed_named(vm, frag, container, "mView");
+            if crate::hotflags().fragdbg {
+                eprintln!("[fragdbg] ctorwrite mView frag=h{frag} container=h{container} -> {ok}");
+            }
+        }
+    }
+
     if let Some(V::Ref(child_mgr)) = vm.get_object_field(frag, fdesc, "mChildFragmentManager") {
         // cont.10549z97 addendum 15b: these writes ARE the already-attached
         // root cause on intact-chain families — pre-seeding the child
@@ -21558,15 +21582,38 @@ fn inflate_static_fragment(
                                                     eprintln!("[fragdbg] z119d frag h{frag} field {fn_} = {fv:?}");
                                                 }
                                             }
-                                            // z119e: ordering experiment — the per-fragment A0 drive
-                                            // runs BEFORE this manager drive, when m.n is still -1,
-                                            // so r.q(m.n) targets -1 and no transition fires. Re-drive
-                                            // the fragment now that y0 has advanced the manager state.
-                                            if let Some(mname2) = resolve_move_to_state_shape(vm, manager, frag) {
-                                                let r3 = vm.call_virtual(manager, &mname2, &[V::Ref(frag), V::I32(5)]);
-                                                if crate::hotflags().fragdbg {
-                                                    let fb = vm.get_object_field(frag, "Landroidx/fragment/app/Fragment;", "b");
-                                                    eprintln!("[fragdbg] z119e post-y0 re-drive frag h{frag} -> {r3:?} mState={fb:?}");
+                                            // z119h: re-drive every state manager referencing this
+                                            // fragment directly — the manager-level dispatch is
+                                            // silently broken, and the boot-lifecycle progression
+                                            // (activity resume, view attach) enables transitions the
+                                            // inflation-time drive could not perform. State managers
+                            // are found structurally: manager-reachable objects with a
+                                            // reference field pointing at this fragment plus the
+                                            // q(int)V / c()I method shape.
+                                            {
+                                                // heap scan: state managers live inside the store's
+                                                // host-emulated HashMap, unreachable by field walking.
+                                                let mut sms: Vec<u32> = Vec::new();
+                                                for x in vm.heap.live_handles() {
+                                                    if let Some(crate::value::Obj::Instance { fields, .. })
+                                                    | Some(crate::value::Obj::Host { fields, .. }) = vm.heap.get(x)
+                                                    {
+                                                        if fields.values().any(|v| matches!(v, V::Ref(r) if *r == frag)) {
+                                                            let cd = class_of(vm, V::Ref(x));
+                                                            if !cd.starts_with("Landroid/") && !cd.starts_with("Ljava/") {
+                                                                sms.push(x);
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                                for sm in sms {
+                                                    if std::env::var("OVELO_FULL_FRAGDRIVE").is_err() {
+                                                        break;
+                                                    }
+                                                    let fin = drive_state_machine_direct(vm, sm, frag, 5);
+                                                    if crate::hotflags().fragdbg {
+                                                        eprintln!("[fragdbg] z119h post-y0 direct re-drive sm h{sm} frag h{frag} final={fin}");
+                                                    }
                                                 }
                                             }
                                             // z111: cascade into the child
