@@ -86220,3 +86220,30 @@ apps' content lanes are NOT primarily lifecycle-gated LiveData — their
 breakdown is downstream (adapter materialization / data sources).
 Next lanes unchanged: birthdaydroid RecyclerView nc=0, glosso skeleton
 data-loading, store-level remove op.
+
+### z114 — mnemosyne content lane statically mapped (probe pending gates)
+
+Upstream source (github.com/aptaabye/Mnemosyne) resolves the lane:
+the main screen content is NOT a RecyclerView — it is a plain
+LinearLayout (lin_main) populated PROGRAMMATICALLY from a LiveData
+observer:
+    viewModel.retrieveItems().observe(this, listObserver)   // MainActivity.kt:555
+where retrieveItems() is a Room-backed LiveData query and `this` is
+the ACTIVITY as LifecycleOwner. Chain: Room database open → async
+query on Room's executor → LiveData emission → activity-lifecycle
+-gated delivery → observer populates rows via addView.
+
+Breakdown candidates in order:
+(a) activity lifecycle registry never reaching STARTED — the same
+    LifecycleBoundObserver gating as z113 but ACTIVITY-scoped: the
+    activity train must fire ON_START/ON_RESUME structurally, not just
+    the ON_CREATE that pre_drive fires for the savedstate chain. Check
+    whether advance_activity_lifecycle actually delivers the full
+    train (driver_stage gating) in a booted app.
+(b) Room database open failure — the entire query never starts.
+(c) Room's async executor lane — ArchTaskExecutor/threadpool.
+mnemosyne is NOT full-mode R8 (androidx descriptors survive), so the
+literal lifecycle lanes should resolve — making (a)'s stage-gating or
+(b)/(c) the prime suspects rather than structural blindness.
+NEXT (post-gates): probe with FRAGDBG+LIFECYCLE evidence for the
+activity registry state, plus TRACE_THROW around Room open.
