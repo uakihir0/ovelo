@@ -84872,3 +84872,33 @@ onCreate/onStart/onResume bodies for the dispatch invoke chain and
 check whether a host-emulated method in the path no-ops (candidate:
 the FragmentHostCallback/handler machinery or a lifecycle-registry
 dispatch that the host swallows).
+
+### z111 addendum 11 — SMOKING GUN: NPE inside the navigation instantiate path
+
+THROWDBG boot trace (12 throw records):
+```
+vm-throw NPE: iget Landroidx/fragment/app/z;.f @0004
+  in Landroidx/fragment/app/c0$e;.a(Ljava/lang/ClassLoader;...)
+propagate -> androidx/navigation/fragment/a.b (FragmentNavigator.navigate)
+propagate -> androidx/navigation/n.b
+propagate -> NavController.e
+propagate -> NavController.h(I;Bundle)V  [= navigate(id, args)]
+propagate -> NavHostFragment.K(Bundle)V   [= obfuscated onCreate]
+```
+`c0$e.a(ClassLoader, String)` matches FragmentFactory.instantiate's
+signature exactly. Inside it, an iget of field `z.f` hits a NULL
+receiver — some fragment-factory/store object or its field is null
+at navigation time. This NPE propagates through the whole navigate
+chain inside NavHostFragment.onCreate — the initial navigation DIES
+mid-flight, which is exactly consistent with: fragment sometimes
+instantiates (retry or partial op execution) but the manager never
+advances (the exception aborts the chain before dispatch ordering
+establishes) — and with the performCreate walk aborting before
+VIEW_CREATED. OPEN QUESTIONS: (a) does the NPE escape onCreate or
+get caught inside nav — determine by checking whether K rethrows;
+(b) what is z.f — z is likely the obfuscated FragmentStore or
+factory-holder; the null receiver means the manager's store/factory
+field was never written — consistent with attachController or the
+manager constructor chain being partially host-emulated. NOTE: the
+FitWindowsLinearLayout NoSuchMethodException above it is normal
+appcompat control flow (reflection probe, caught) — red herring.
