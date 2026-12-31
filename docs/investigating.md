@@ -85840,3 +85840,20 @@ pass), or make the dirty-gate state independent of traversal order by
 not clearing layout-requested until the DEX measure consumed it.
 Verify first: whether children carry P_MEAS_SETDIM without any msrdbg
 dex-measure entry — print in the fallback measure path.
+
+### z111 addendum 61 — ROOT CAUSE FIXED: fallback layout must not consume layout-requested
+
+THE FIX: the host fallback layout branch no longer clears P_LAYOUT_REQ.
+Decisive evidence chain: (1) forcing isLayoutRequested=1 unconditionally
+(OVELO_FORCE_LAYOUTREQ) produced a FULLY LAID-OUT start screen —
+tabs/slider/PLAY correctly positioned, shot 10612→17610 bytes; (2) the
+first force attempt was self-defeating because view_measured is true for
+host-fallback-measured children; (3) removing the fallback-branch clear
+reproduces the correct rendering with NO force flag — confirmed 17610.
+The inversion: host fallback measure+layout of fragment subtrees runs
+before the dex ConstraintLayout pass, and the clear consumed the dirty
+state the dex resolution is gated on — AOSP never has this ordering
+because real traversals measure-then-layout inside one pass. Also in
+this lane: 3-arg addViewInLayout layout-request fix, fresh-attach
+marking in attach_at. Remaining minor: the game preview thumbnail at
+top center still renders shrunken — separate smaller lane.

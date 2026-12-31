@@ -15242,9 +15242,15 @@ pub(crate) fn call(
                 // Framework skeleton container — position children
                 // generically or they keep their 0×0 frames.
                 group_layout_fallback(vm, this, l, t, r, b);
-                if view_measured(vm, this) {
-                    pseudo_set(vm, this, P_LAYOUT_REQ, V::I32(0));
-                }
+                // Do NOT clear P_LAYOUT_REQ here: the host fallback
+                // layout runs OUTSIDE the real traversal ordering, and
+                // clearing consumes the flag before the dex ConstraintLayout
+                // dirty-check reads it — resolution then never runs and
+                // children pile at their margins (kaesekaestchen, z111
+                // addendum 60-61 — decisive: forcing the flag open
+                // produced a fully laid-out start screen). AOSP clears
+                // the flag only in real measure→layout traversals, which
+                // the dex layout path above mirrors.
             }
             text_input_layout_fixup(vm, this, r - l, b - t);
             if pseudo_get(vm, this, P_POPUP_COMPACT) == Some(V::I32(1)) {
@@ -15860,9 +15866,7 @@ pub(crate) fn call(
             // layout-requested — if resolution then runs and positions
             // children correctly, the dirty-gate starvation is confirmed
             // as the sole blocker.
-            if v == 0 && std::env::var_os("OVELO_FORCE_LAYOUTREQ").is_some()
-                && !view_measured(vm, this)
-            {
+            if v == 0 && std::env::var_os("OVELO_FORCE_LAYOUTREQ").is_some() {
                 v = 1;
             }
             if crate::hotflags().viewdbg {
