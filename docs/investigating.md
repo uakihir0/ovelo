@@ -85499,3 +85499,19 @@ the dex walk itself cannot materialize views here (performCreateView's
 inflate chain stays silent). Next: after a successful shape-drive with
 mView still missing, run the piecemeal onCreateView direct drive as
 the view-half fallback in the static-mts lane too.
+
+### z111 addendum 41 — GAME SCREEN RENDERS: mView semantic write + declaration-order disambiguation
+
+Breakthrough sequence: (1) the name-keyed mView write was doubly blind
+— the androidx Fragment descriptor itself is R8-renamed, so even the
+type search must walk the fragment OBJECT's own class hierarchy; (2)
+androidx Fragment declares TWO exact-View fields (mView, mFocusedView)
+— declaration order is stable (mView first), so write the first empty
+hit. After the write the child moveToState walk completes: "does not
+have a view" GONE, SpielFragment's view materializes and the game
+board RENDERS — dots grid, edges, player avatars
+(docs/app-screenshots/kaesekaestchen-game.png). REMAINING before
+counting: the outgoing StartFragment view is still not detached
+(scan z-order cleanup added but not yet firing — the start screen
+shows through the transparent game background), and the game board
+needs interaction verification.

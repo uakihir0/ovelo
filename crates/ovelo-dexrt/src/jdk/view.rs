@@ -18464,14 +18464,51 @@ fn write_fragment_mview_semantic(vm: &mut Vm, frag: u32, fv: u32) {
     if fv == 0 {
         return;
     }
-    let fdesc = "Landroidx/fragment/app/Fragment;";
-    let hits = vm.find_fields_by_type(fdesc, "Landroid/view/View;", true);
-    if hits.len() == 1 {
-        let already = vm.get_object_field_gidx(frag, hits[0]);
-        if !matches!(already, Some(V::Ref(h)) if h != 0) {
-            vm.write_instance_field(frag, hits[0], V::Ref(fv));
-            if crate::hotflags().fragdbg {
-                eprintln!("[fragdbg] frag h{frag} mview semantic-write -> h{fv}");
+    // The androidx Fragment descriptor itself is R8-renamed in obfuscated
+    // apps — searching it finds nothing. Walk the fragment OBJECT's own
+    // class hierarchy instead; obfuscation cannot rename the field TYPE.
+    let mut hits: Vec<u64> = Vec::new();
+    let mut cd = class_of(vm, V::Ref(frag));
+    for _ in 0..10 {
+        if cd.is_empty() || cd == "Ljava/lang/Object;" {
+            break;
+        }
+        if let Some(ty) = vm.type_index_of(&cd) {
+            if let Some((cg, _)) = vm.def_loc_of(ty) {
+                if let Ok(Some(cdat)) = vm.class_data_of(cg) {
+                    for f in cdat.instance_fields.iter() {
+                        let g = crate::gx(crate::gd(cg), f.field_idx);
+                        if let Some(desc) = vm.field_type_desc(g) {
+                            if desc == "Landroid/view/View;" {
+                                hits.push(g);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        cd = vm.super_desc(&cd).unwrap_or_default();
+    }
+    hits.sort_unstable();
+    hits.dedup();
+    if crate::hotflags().fragdbg {
+        eprintln!("[fragdbg] frag h{frag} mview semantic-scan hits={} fv=h{fv}", hits.len());
+    }
+    if !hits.is_empty() {
+        // androidx Fragment declares BOTH mView and mFocusedView typed
+        // exactly View — the hits.len()==1 ambiguity guard never fires.
+        // Declaration order is stable across androidx versions: mView
+        // precedes mFocusedView, and gidx ordering preserves the dex
+        // field-index order within a class. Write the first hit whose
+        // slot is still empty.
+        for g in hits.iter() {
+            let already = vm.get_object_field_gidx(frag, *g);
+            if !matches!(already, Some(V::Ref(h)) if h != 0) {
+                vm.write_instance_field(frag, *g, V::Ref(fv));
+                if crate::hotflags().fragdbg {
+                    eprintln!("[fragdbg] frag h{frag} mview semantic-write -> h{fv}");
+                }
+                break;
             }
         }
     }
@@ -21757,6 +21794,57 @@ pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
                     _ => false,
                 }
             };
+            // z111: navigation replace() never detaches the outgoing
+            // fragment's view on the broken-chain lane — the dex remove
+            // op ran before the outgoing view was ever host-attached, so
+            // nothing ever removes it (kaesekaestchen: the start screen
+            // shows through the game). The scan only sees fragments still
+            // in a store — a removed fragment is never scanned, so the
+            // CURRENT fragment is definitionally newer than any sibling
+            // whose fragment is gone. Detach marked fragment-root
+            // siblings that precede this fragment's view in z-order.
+            if view_ok {
+                let mut fv_h = 0u32;
+                for r in instance_refs(vm, frag) {
+                    if r != 0
+                        && vm.assignable_desc(&class_of(vm, V::Ref(r)), "Landroid/view/View;")
+                        && pseudo_get(vm, r, P_PARENT).is_some()
+                    {
+                        fv_h = r;
+                        break;
+                    }
+                }
+                if fv_h != 0 {
+                    // Mark every scanned fragment root so the z-order
+                    // cleanup can recognize it later — the piecemeal
+                    // lane's own marking only covers host-attached views.
+                    crate::jdk::pseudo_set(vm, fv_h, P_FRAG_ROOT_VIEW, V::I32(1));
+                    if let Some(V::Ref(par)) = pseudo_get(vm, fv_h, P_PARENT) {
+                        if par != 0 {
+                            let kids = children(vm, par);
+                            let mut prior: Vec<V> = Vec::new();
+                            for k in kids.iter() {
+                                if matches!(k, V::Ref(h) if *h == fv_h) {
+                                    break;
+                                }
+                                if let V::Ref(kh) = k {
+                                    if *kh != 0
+                                        && crate::jdk::pseudo_get(vm, *kh, P_FRAG_ROOT_VIEW).is_some()
+                                    {
+                                        prior.push(*k);
+                                    }
+                                }
+                            }
+                            for c in prior {
+                                if crate::hotflags().fragdbg {
+                                    eprintln!("[fragdbg] detach replaced fragment child {c:?} of container h{par} (scan z-order)");
+                                }
+                                detach(vm, par, c, false);
+                            }
+                        }
+                    }
+                }
+            }
             let needs_create = state < 1;
             if crate::hotflags().fragdbg {
                 let cid = vm.get_object_field(frag, fdesc, "mContainerId");
