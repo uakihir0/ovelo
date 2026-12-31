@@ -84754,3 +84754,23 @@ newly-added child. Next probe: METHDBG on the child manager class
 for dispatch-shaped methods, or verify whether the nav host itself
 reaches CREATED (its own container view does appear in the
 scaffolding — the host advances, children don't).
+
+### z111 addendum 6 — oracle: child cascade mechanism (line 2204)
+
+FragmentManager.executeOps tail (line 2204): after ops execute, the
+manager runs `moveToState(mCurState, true)` moving ALL fragments to
+the manager's current state. The child manager's mCurState is set by
+the parent's dispatch cascade (Fragment.onCreate → dispatchCreate at
+Fragment.java:1951-1952; later steps cascade performStart/Resume
+similarly). Theory of the chain on a healthy device: parent walk
+reaches RESUMED → cascade advanced child mCurState → posted exec
+later instantiates children → line-2204 moveToState pulls each child
+through create+view in one sweep. Since children instantiate but
+never reach onCreateView here, the prime suspect is now the PARENT's
+own walk silently stalling before RESUMED: T returns Ok even when
+computeExpectedState caps early (no exception), so the drive's Ok
+proves nothing about the final state. Next probe: small-ints census
+on the nav host after the drive — int fields in -1..=7 reveal the
+true final mState; if < 5 the stall location inside the walk is the
+target (mCalled/SuperNotCalled is silently absorbed by dex catch
+blocks, lifecycle-registry observer add is another candidate).
