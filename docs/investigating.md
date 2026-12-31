@@ -84801,3 +84801,31 @@ virtuosity reaching RESUMED(7) with the same machinery is the key
 comparison — its fragments are dynamically added (not layout
 fragments), so mFromLayout=false and no freeze — consistent with
 this theory.
+
+### z111 addendum 8 — oracle truth: container-view path and the real cap
+
+FragmentContainerView.kt oracle (fragment-1.9.2 sources): the
+constructor writes mFragmentManager/mHost directly, calls onInflate,
+then **commitNowAllowingStateLoss()** — SYNCHRONOUS, not async — and
+never sets mFromLayout/mInLayout. The mFromLayout-freeze theory
+(addendum 7) therefore does NOT apply to container-view fragments:
+branch (b) resolved. Re-reading computeExpectedState with this:
+`int maxState = mFragmentManagerState` — the state manager's
+manager-state is the universal starting cap, updated only via
+setFragmentManagerState as the FragmentManager itself advances
+(FragmentStore.moveToExpectedState at FragmentManager.java:1668,
+driven by the activity lifecycle dispatch chain). The CREATED stall
+is therefore consistent with the activity manager never advancing
+the nav host's state manager past 1 — either because the manager's
+own lifecycle dispatch never runs far enough in ovelo, or because
+the FragmentStore iteration misses the fragment (the addendum-3
+`who` registration question). virtuosity reaching RESUMED proves the
+advancement machinery works for dynamically-added fragments in some
+apps — the delta for kaesekaestchen is either timing (state manager
+constructed during onCreate before the first advancement sweep) or
+store registration. NEXT PROBE (cheap, decisive): census the
+activity manager's own state field after boot — if the manager never
+exceeds CREATED, the lifecycle dispatch chain (FragmentController/
+FragmentActivity host callbacks) is the broken layer and every
+nav-host app benefits from fixing it; if the manager IS at RESUMED,
+the store iteration/registration is the defect.
