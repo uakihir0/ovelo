@@ -86781,3 +86781,21 @@ docs/app-screenshots/birthdaydroid-list.png. Pins byte-identical
 (65018/28259). Remaining fidelity gaps before counting: the turning-age
 badges render as mispositioned "↑N" text overlapping the avatar, the FAB
 icon is blank, toolbar shows a duplicated nav artifact.
+
+### z120 addendum 6 — birthdaydroid interaction census + oracle
+
+Oracle acquired (tmendes.gitlab.io — note: 8-year-old screenshots of the
+pre-rewrite design; the current APK's row layout is the app's own redesign
+and its strings/layout are self-consistent). Verified interactions:
+(1) search icon expands the SearchView in the toolbar (byte-changing
+surface transition); (2) the hamburger opens the navigation drawer —
+header + sort menu items (Birthday/Age/Zodiac/Weekday/Month/Settings/
+About) matching the documented order-by feature. Row taps resolve to
+`startActivity` for the system contacts app (the app DELEGATES contact
+viewing externally by design) — ActivityNotFoundException in ovelo is the
+correct no-contacts-app outcome, not a defect. Count-blocking fidelity
+gaps, in order of visibility: drawer item text clipped at the left edge
+with menu icons missing; FAB icon blank (vector srcCompat lane suspect —
+same missing-icon family as the drawer items); turning-age badge renders
+as mispositioned "↑N"; duplicated nav icon artifact in the toolbar;
+SearchView text overlaps the title when expanded.
