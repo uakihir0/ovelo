@@ -84721,3 +84721,19 @@ lane registers fragments into host structures, not the dex store — the
 `j0.h(who)` lookup at the top of `T` returns null for them, which is the
 most probable immediate failure: verify the dex FragmentStore contains
 the nav host's `who`).
+
+### z111 addendum 4 — instantiation confirmed; defect moved downstream
+
+Decisive probe (METHDBG=StartFragment): the destination fragment
+**does instantiate** — `StartFragment.<init>` fires plus inner
+classes `$b`/`$c` (37 hits total). The nav chain therefore works far
+deeper than the "zero instantiation" picture: dex navigation commits,
+ops execute, FragmentFactory.instantiate runs. The remaining failure
+is strictly downstream of instantiation: onCreateView / view
+attachment / layout of the fragment content (window stays at 82
+colors with only the title bar + drawer scaffolding drawn). Next
+question: does `performCreateView`/`onCreateView` fire for h1840 and
+does the returned view attach with nonzero frame? Also note the two
+platform FragmentTransaction host interceptions (`Landroid/app/…` add
++ commit ×2) come from app-level legacy code, unrelated to the nav
+chain (androidx nav is pure dex and leaves no host trace).
