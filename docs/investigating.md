@@ -85886,3 +85886,18 @@ pixel-plausible and interactive (red edge = live game logic), but the
 start-screen preview thumbnail still renders shrunken — visible
 fidelity defect; kaesekaestchen NOT yet counted per the pixel-perfect
 standard. Next lanes: preview-thumbnail sizing, store-level removal.
+
+### z111 addendum 64 — post-fix pool sweep: impact concentrated in nav family
+
+Full 84-app noshot-pool resweep after the layout-request fix: 76 apps
+remain zero-render — their blocking defects are other lanes (network,
+database, crash chains). New substantial renders: keysh (already
+counted 2121) and glosso (27450 bytes — main structure renders with
+correct layout: header/cards/bottom-nav, but lesson content is skeleton
+placeholders — data-loading lane, not layout). nfcmessageboard/comaphone
+remain toolbar-only. Conclusion: the constraintlayout resolution fix is
+structurally important (correctness runtime-wide) but the noshot pool's
+dominant blockers lie elsewhere. glosso's skeleton lane (data loading)
+is a candidate next investigation; the layout regression test
+(fallback_layout_preserves_layout_requested_for_unmeasured_view) is
+landed, suite 3767+.
