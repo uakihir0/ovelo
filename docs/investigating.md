@@ -86819,3 +86819,15 @@ state artifact, same family as birthdaydroid's duplicated nav icon) —
 tracked as an open nav-fidelity lane, not caused by z121's render-only
 scan (render lanes cannot create a nav icon logic never set; the icon was
 already set and its extraction/render path is the delta). 3768 tests green.
+
+### z122 — BirthDayDroid counted 🟡 #2132
+
+Compat row landed: full contact-list pipeline (seeded provider -> nav
+destination -> RecyclerView data rows) plus two verified interactions
+(drawer open, search expand). Documented defects carried honestly in the
+compat row: turning-age badge position/style, zodiac icon scaling, FAB
+blank, toolbar nav-icon duplication. The count verdict follows the
+precedent bar (NewPipe/Attendance Tracker 🟡 rows carry comparable
+documented artifacts) — real data, correct structure, verified
+interaction. Count integrity: pkgcheck CLEAN, zero prior tmendes rows,
+dense sequence verified 2130/2131/2132 in order.
