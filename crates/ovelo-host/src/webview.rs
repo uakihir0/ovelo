@@ -342,6 +342,240 @@ mod macos {
   // intended — no approximation: same entry point, same event.
   try {
     window._nativeReady = true;
+    // cordova-plugin-file native-side contract, implemented in-page against a
+    // localStorage-backed virtual filesystem. The real plugin answers exec()
+    // through the same length-prefixed message batch; URLs use the plugin's
+    // own cdvfile-internal spelling so both ends of the contract are the
+    // documented ones. Persistence falls out of WKWebView localStorage for
+    // the deterministic loopback origin (habsgleich's backup/restore chain
+    // gates the entire UI reveal on exactly this plugin family).
+    window.__ovfile = function(action, args) {
+      function enc(v) {
+        if (v === null || v === undefined) return 'N';
+        if (typeof v === 'string') return 's' + v;
+        if (typeof v === 'number') return 'n' + v;
+        if (typeof v === 'boolean') return v ? 't' : 'f';
+        return JSON.stringify(v);
+      }
+      function load() {
+        if (!window.__ovfs) {
+          try { window.__ovfs = JSON.parse(window.localStorage.getItem('__ovelo_vfs') || '{}'); } catch (_) { window.__ovfs = {}; }
+        }
+        return window.__ovfs;
+      }
+      function save() {
+        try { window.localStorage.setItem('__ovelo_vfs', JSON.stringify(load())); } catch (_) {}
+      }
+      // cordova.file.dataDirectory must survive the plugin's own sanity
+      // check in resolveLocalFileSystemURL (uri.split(':').length > 2 fails
+      // the resolve before any exec). An http-origin spelling carries two
+      // colons (scheme + port); the canonical cdvfile spelling carries one.
+      function rootURL() { return 'cdvfile://localhost/persistent/'; }
+      function vpath(url) {
+        if (!url || typeof url !== 'string') return null;
+        var marker = '__cdvfile_persistent__';
+        var i = url.indexOf(marker);
+        var p = null;
+        if (i >= 0) {
+          p = url.slice(i + marker.length);
+        } else if (url.indexOf('cdvfile://localhost/persistent') === 0) {
+          p = url.slice('cdvfile://localhost/persistent'.length);
+        } else {
+          return null;
+        }
+        try { p = decodeURIComponent(p); } catch (_) {}
+        if (p.charAt(0) !== '/') p = '/' + p;
+        while (p.length > 1 && p.charAt(p.length - 1) === '/') p = p.slice(0, -1);
+        return p || '/';
+      }
+      function normjoin(base, rel) {
+        if (!rel) return base;
+        if (rel.charAt(0) === '/') rel = rel.slice(1);
+        var parts = (base + '/' + rel).split('/');
+        var out = [];
+        for (var k = 0; k < parts.length; k++) {
+          var seg = parts[k];
+          if (seg === '' || seg === '.') continue;
+          if (seg === '..') { out.pop(); continue; }
+          out.push(seg);
+        }
+        return '/' + out.join('/');
+      }
+      function entryFor(path, isDir) {
+        var segs = path.split('/').filter(function (s) { return s.length > 0; });
+        var name = (path === '/') ? '' : (segs.length ? segs[segs.length - 1] : '');
+        return {
+          isDirectory: !!isDir,
+          isFile: !isDir,
+          name: name,
+          fullPath: path,
+          filesystemName: 'persistent',
+          nativeURL: rootURL().slice(0, -1) + encodeURI(path).replace(/#/g, '%23')
+        };
+      }
+      function isDirPath(p) {
+        if (p === '/') return true;
+        var fs = load();
+        if (fs['@@d'] && fs['@@d'].indexOf(p) >= 0) return true;
+        var pre = p + '/';
+        for (var k in fs) {
+          if (k !== '@@d' && k.indexOf(pre) === 0) return true;
+        }
+        return false;
+      }
+      function ok(v) { return { ok: true, p: enc(v) }; }
+      function err(code) { return { ok: false, p: enc(code) }; }
+      var fs = load();
+      var p, f, key;
+      if (action === 'requestAllPaths') {
+        var r = rootURL();
+        return ok({
+          applicationDirectory: window.location.origin + '/',
+          dataDirectory: r,
+          cacheDirectory: r + 'cache/',
+          externalApplicationStorageDirectory: r,
+          externalDataDirectory: r + 'ext/',
+          externalCacheDirectory: r + 'extcache/',
+          externalRootDirectory: r + 'extroot/',
+          tempDirectory: r + 'tmp/',
+          syncedDataDirectory: r,
+          documentsDirectory: r + 'docs/',
+          sharedDirectory: r + 'shared/'
+        });
+      }
+      if (action === 'requestAllFileSystems') {
+        return ok([{ filesystemName: 'persistent', name: '', fullPath: '/', nativeURL: rootURL() }]);
+      }
+      if (action === 'resolveLocalFileSystemURI') {
+        p = vpath(args[0]);
+        if (p === null) return err(5);
+        if (isDirPath(p)) return ok(entryFor(p, true));
+        if (fs[p]) return ok(entryFor(p, false));
+        return err(1);
+      }
+      if (action === 'getFile' || action === 'getDirectory') {
+        var base = vpath(args[0]);
+        if (base === null) return err(5);
+        var wantDir = action === 'getDirectory';
+        var full = normjoin(base, args[1]);
+        var opts = args[2] || {};
+        if (wantDir) {
+          if (isDirPath(full)) {
+            if (opts.create && opts.exclusive) return err(12);
+            return ok(entryFor(full, true));
+          }
+          if (fs[full]) return err(11);
+          if (opts.create) {
+            if (!fs['@@d']) fs['@@d'] = [];
+            fs['@@d'].push(full);
+            save();
+            return ok(entryFor(full, true));
+          }
+          return err(1);
+        }
+        if (fs[full]) {
+          if (opts.create && opts.exclusive) return err(12);
+          return ok(entryFor(full, false));
+        }
+        if (isDirPath(full) && full !== '/') return err(11);
+        if (opts.create) {
+          fs[full] = { c: '', m: Date.now() };
+          save();
+          return ok(entryFor(full, false));
+        }
+        return err(1);
+      }
+      if (action === 'getFileMetadata') {
+        p = vpath(args[0]);
+        if (p === null) return err(5);
+        f = fs[p];
+        if (!f) return err(1);
+        var segs2 = p.split('/').filter(function (s) { return s.length > 0; });
+        return ok({
+          size: (f.c || '').length,
+          type: '',
+          name: segs2.length ? segs2[segs2.length - 1] : '',
+          fullPath: p,
+          lastModifiedDate: f.m || 0
+        });
+      }
+      if (action === 'readAsText') {
+        p = vpath(args[0]);
+        if (p === null) return err(5);
+        f = fs[p];
+        if (!f) return err(1);
+        var start, end;
+        if (args.length === 4) { start = args[2]; end = args[3]; }
+        else { start = args[1]; end = args[2]; }
+        return ok((f.c || '').slice(start, end));
+      }
+      if (action === 'write') {
+        p = vpath(args[0]);
+        if (p === null) return err(5);
+        var data = args[1];
+        if (typeof data !== 'string') data = String(data || '');
+        var pos = args[2] || 0;
+        f = fs[p];
+        if (!f) { f = { c: '', m: 0 }; fs[p] = f; }
+        var cur = f.c || '';
+        while (cur.length < pos) cur += ' ';
+        f.c = cur.slice(0, pos) + data + cur.slice(pos + data.length);
+        f.m = Date.now();
+        save();
+        return ok(data.length);
+      }
+      if (action === 'truncate') {
+        p = vpath(args[0]);
+        if (p === null) return err(5);
+        f = fs[p];
+        if (!f) return err(1);
+        var size = args[1] || 0;
+        f.c = (f.c || '').slice(0, size);
+        f.m = Date.now();
+        save();
+        return ok(size);
+      }
+      if (action === 'remove') {
+        p = vpath(args[0]);
+        if (p === null) return err(5);
+        if (!fs[p]) return err(1);
+        delete fs[p];
+        save();
+        return ok(null);
+      }
+      if (action === 'readEntries') {
+        p = vpath(args[0]);
+        if (p === null) return err(5);
+        if (!isDirPath(p)) return err(1);
+        var prefix = (p === '/' ? '/' : p + '/');
+        var seen = {};
+        var entries = [];
+        for (key in fs) {
+          if (key === '@@d') continue;
+          if (key.indexOf(prefix) !== 0) continue;
+          var rest = key.slice(prefix.length);
+          var first = rest.split('/')[0];
+          if (!first || seen[first]) continue;
+          seen[first] = true;
+          var childPath = prefix + first;
+          var childIsDir = rest.indexOf('/') >= 0 || isDirPath(childPath);
+          entries.push(entryFor(childPath, childIsDir));
+        }
+        if (fs['@@d']) {
+          for (var di = 0; di < fs['@@d'].length; di++) {
+            var dp = fs['@@d'][di];
+            if (dp.indexOf(prefix) !== 0) continue;
+            var drest = dp.slice(prefix.length);
+            if (drest.indexOf('/') >= 0) continue;
+            if (seen[drest]) continue;
+            seen[drest] = true;
+            entries.push(entryFor(dp, true));
+          }
+        }
+        return ok(entries);
+      }
+      return null;
+    };
     window.prompt = function(m, d) {
       try {
         var sig = (typeof d === 'string') ? d : (typeof m === 'string' ? m : '');
@@ -361,6 +595,18 @@ mod macos {
             // properties; cosmetic/no-op plugins answer success like the
             // real implementations do on a conforming device.
             var payload = null;
+            if (service === 'File') {
+              try {
+                var fargs = [];
+                try { fargs = JSON.parse((typeof m === 'string' && m) ? m : '[]'); } catch (_) {}
+                var fr = window.__ovfile(action, fargs);
+                if (fr) {
+                  var fm = (fr.ok ? 'S01 ' : 'F09 ') + cid + ' ' + fr.p;
+                  return String(fm.length) + ' ' + fm;
+                }
+              } catch (_) {}
+              return '';
+            }
             if (service === 'CoreAndroid' && action === 'messageChannel') {
               // Persistent plugin-event channel: real contract is
               // NO_RESULT with keepCallback=1 — the callback stays
@@ -535,7 +781,10 @@ mod macos {
                          setTimeout(function(){ \
                            var g = document.createElement('div'); \
                            g.style.cssText = 'position:fixed;left:0;top:200px;background:magenta;color:white;font-size:9px;z-index:999999;max-width:400px'; \
-                           g.textContent = 'GAP:' + (window.__gaplog||[]).slice(0,30).join(','); \
+                           var chst = (function(){ try { var c = cordova.require('cordova/channel'); var r=[]; ['onNativeReady','onPluginsReady','onCordovaReady','onDOMContentLoaded','onDeviceReady','onFileSystemPathsReady'].forEach(function(k){ r.push(k.replace('on','')+':'+c[k].state); }); return r.join(' '); } catch(e) { return 'CHERR'; } })(); \
+                           var ft = (function(){ try { var r = window.__ovfile('requestAllPaths', []); return 'FT:' + (r ? r.p.slice(0, 60) : 'NULL'); } catch(e) { return 'FTERR:' + (e && e.message || e); } })(); \
+                           var dd = (function(){ try { return 'DD:' + String(cordova.file && cordova.file.dataDirectory).slice(0, 50); } catch(e) { return 'DDERR'; } })(); \
+                           g.textContent = 'GAP:' + (window.__gaplog||[]).slice(0,30).join(',') + ' | ' + chst + ' | ' + ft + ' | ' + dd; \
                            document.documentElement.appendChild(g); \
                          }, 6000); \
                          document.addEventListener('deviceready', function(){ \

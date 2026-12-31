@@ -87068,3 +87068,34 @@ The overlap fix must attack the duplication/materialization upstream, not the
 removal downstream. Control pin procedure note: shot timing must be ≥10s on
 a loaded machine; 7s shots can capture pre-inflation boot and mimic blank
 regressions.
+
+### z128 — cordova-plugin-file in-page service: the cdvfile two-colon trap
+
+Habsgleich (Cordova) hung on its hourglass splash forever despite the existing
+gap: prompt shim. Layer-by-layer: (1) the hourglass is NOT backup()'s progress
+indicator — it is the static html-element CSS background, so it carries zero
+progress information; (2) the OVELO_WEBVIEW_CLICKDBG channel overlay showed
+every readiness channel including DeviceReady already at state 2 — the stall
+was downstream of deviceready entirely; (3) the gap log showed
+File.requestAllPaths as the LAST exec — nothing after. Root cause: the shim
+answered requestAllPaths with dataDirectory in http-origin spelling
+(`http://127.0.0.1:PORT/__cdvfile_persistent__/`), which carries TWO colons —
+and cordova-plugin-file's own resolveLocalFileSystemURL sanity check
+(`uri.split(':').length > 2` → ENCODING_ERR) rejects such URIs inside the
+plugin JS before any exec is ever issued, silently failing the entire
+backup/restore chain that gates the UI reveal (body opacity stays 0).
+Canonical fix: answer with the cdvfile spelling
+(`cdvfile://localhost/persistent/`) exactly as Android's own native side does;
+the shim's virtual filesystem (localStorage-backed, persistent across cold
+relaunches on the deterministic loopback origin) implements the documented
+native contract — requestAllPaths, requestAllFileSystems,
+resolveLocalFileSystemURI, getFile/getDirectory with create/exclusive
+semantics, getFileMetadata, readAsText slicing, write/truncate with position
+semantics, remove, readEntries — in the plugin's own length-prefixed
+NativeToJsMessageQueue encoding. Verification: full interaction loop in
+habsgleich — gate cleared, diary text entry, save, Summary counter increment,
+new-adventure re-entry, cold-relaunch persistence. Two input-layer facts
+established along the way: raw coordinate clicks DO reach the WKWebView
+overlay (earlier failures were window-activation first-click consumption —
+the first click only makes the window key), and real keyboard typing reaches
+web text fields once they are properly click-focused. COUNTED 2141.
