@@ -18916,6 +18916,10 @@ fn field_ref(vm: &Vm, h: u32, g: GIdx) -> u32 {
 /// the manager's class family that declares an (I)->Fragment lookup,
 /// then drive attachController by the same proto-shape rule the
 /// activity-level lane uses: (host, container, parent-fragment).
+pub(crate) fn attach_child_manager_shape_pub(vm: &mut Vm, frag: u32, manager: u32, host: u32) {
+    attach_child_manager_shape(vm, frag, manager, host)
+}
+
 fn attach_child_manager_shape(vm: &mut Vm, frag: u32, manager: u32, host: u32) {
     // cont.10549z97 addendum 14c: on intact-chain families this drive IS
     // the double-attach — it calls the real attachController (or writes
@@ -20091,7 +20095,15 @@ fn inflate_static_fragment(
             eprintln!("[fragdbg] savedstate frag={frag} restored={restored}");
         }
         if host != 0 {
-            attach_child_manager_shape(vm, frag, manager, host);
+            // Defer the host fallback drive past the dex chain's own
+            // transaction execution: execPendingActions always runs in a
+            // posted runnable after registration, so firing the fallback
+            // synchronously here double-attaches every intact chain
+            // (kaesekaestchen z111 — the performAttach name-resolution
+            // suppression is blind on R8-renamed androidx). The lane's
+            // own already-attached guard makes the deferred fire a no-op
+            // when the dex chain won the race.
+            vm.pending_child_mgr_attach.push((frag, manager, host));
         }
         // Structural completion (cont.1705): the activity-level manager's
         // own attachController never runs in the host-driven activity

@@ -34006,6 +34006,17 @@ fn fragment_attach(vm: &mut Vm, fm: u32, frag: u32, container_id: i32, tag: V) {
 /// owner's ON_CREATE from it, which is the only ON_CREATE source on
 /// pre-2.2 androidx (no ALC registration in those versions).
 pub fn flush_fragment_lifecycle(vm: &mut Vm) {
+    // Deferred child-manager attach fallback first: the dex chain's
+    // posted transaction runnable has had its chance by the time the
+    // frame loop runs, so intact chains already hold mHost and the
+    // lane's own guard no-ops; broken chains still get the drive.
+    let cmattach: Vec<(u32, u32, u32)> = std::mem::take(&mut vm.pending_child_mgr_attach);
+    for (frag, manager, host) in cmattach {
+        if vm.heap.get(frag).is_none() {
+            continue;
+        }
+        view::attach_child_manager_shape_pub(vm, frag, manager, host);
+    }
     let pending: Vec<u32> = std::mem::take(&mut vm.pending_frag_lifecycle);
     for frag in pending {
         // Fragments detached in the meantime skip the tail entirely —

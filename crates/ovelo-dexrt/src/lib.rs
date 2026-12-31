@@ -5188,6 +5188,11 @@ pub nav_bar_color: Option<u32>,
     /// (onActivityCreated/onStart/onResume) must fire after the current
     /// activity callback completes — see flush_fragment_lifecycle.
     pub pending_frag_lifecycle: Vec<u32>,
+    /// Deferred child-FragmentManager attach drives (frag, manager, host):
+    /// the dex chain's own attachController runs in a posted transaction
+    /// runnable after registration, so the host fallback must fire strictly
+    /// later or intact chains double-attach (kaesekaestchen z111).
+    pub pending_child_mgr_attach: Vec<(u32, u32, u32)>,
     /// AsyncTaskLoader instances owed a background-load pass on the next
     /// drain. Loading inline inside `initLoader` reverses AOSP ordering:
     /// results can arrive before the activity's own onCreate finishes.
@@ -6405,6 +6410,7 @@ impl Vm {
             pending_recreate: Vec::new(),
             pending_frag_tx: Vec::new(),
             pending_frag_lifecycle: Vec::new(),
+            pending_child_mgr_attach: Vec::new(),
             pending_loaders: std::collections::VecDeque::new(),
             recreate_counts: HashMap::new(),
             view_posts_after_layout: Vec::new(),

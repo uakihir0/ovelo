@@ -84631,3 +84631,37 @@ part of the host manager introspection, so (a)-family residue is the prime
 suspect. Parked: attributing the first attach requires per-op fragment
 handle logging inside `c0.E`, which is dex-internal — needs targeted
 TRACE_CALL argument capture rather than another instrumentation round.
+
+### z112 — host child-manager attach must defer past the dex transaction: the z97 retry-loop's final shape (kaesekaestchen)
+
+**Root cause chain (oracle-proven).** androidx `Fragment.performAttach`
+runs `mChildFragmentManager.attachController(...)` FIRST and writes
+`mState = ATTACHED` only after it returns. `attachController` throws
+"Already attached" when `mHost` is already set. In kaesekaestchen the
+**host fallback lane fired first**: `attach_child_manager_shape` ran
+synchronously at fragment registration, attaching the child manager
+before the dex chain's posted transaction runnable ever executed. When
+the intact dex chain then reached performAttach, attachController hit
+the guard — and because the throw happens before the `mState` write,
+the state machine retried attach forever (the z97 "invisible failure"
+of addenda 15-18: not invisible at all, just mis-ordered host
+compensation). The existing suppression keyed on resolving
+`performAttach` BY NAME — blind on R8-renamed androidx, so intact-chain
+obfuscated apps got the poison meant for broken-chain ones.
+
+**Fix.** Defer the host fallback drive to the frame loop
+(`pending_child_mgr_attach`, processed in `flush_fragment_lifecycle`).
+The dex transaction always executes in a posted runnable between
+registration and the first frame flush, so intact chains win the race
+naturally and the lane's own already-attached guard turns the deferred
+drive into a no-op; broken-chain families still get the drive, one
+frame later. No chain-intactness detection needed at all — the ordering
+itself is the discriminator.
+
+**Verification.** kaesekaestchen boots with zero crashes and zero
+Already-attached throws (previously 2 per boot plus 18+ swallowed
+retries); DrawerLayout/NavigationView/FragmentContainerView all
+materialize. Gates k9/LibreSudoku/tremotesf/mafia all crash-free; test
+suite 3762+1 green. Remaining: the start destination fragment's view
+does not materialize inside the nav host (nc=0) — the R8 nav-lane
+content problem of z108, separate from the attach poisoning.
