@@ -18993,6 +18993,18 @@ fn attach_child_manager_shape(vm: &mut Vm, frag: u32, manager: u32, host: u32) {
         if fdbg {
             eprintln!("[fragdbg] child-mgr h{child} already attached");
         }
+        // The dex chain won the attach, but nothing ever flushes the
+        // child manager's queue on host-piecemeal lanes: the platform
+        // flushes from the manager's state dispatch, which the static-
+        // inflate lane never performs. The initial-navigation
+        // transaction sits in the queue forever (kaesekaestchen's
+        // blank nav host). execPendingActions on an empty/current
+        // queue is the platform's own repeated call — idempotent.
+        let e1 = vm.call_virtual(child, "execPendingActions", &[V::I32(1)]);
+        let e2 = vm.call_virtual(child, "execPendingActions", &[]);
+        if fdbg {
+            eprintln!("[fragdbg] child-mgr attached-exec h{child} -> {:?}/{:?}", e1.is_ok(), e2.is_ok());
+        }
         return;
     }
     // attachController shape: exactly three L params, assignable from
