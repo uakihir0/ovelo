@@ -84829,3 +84829,22 @@ exceeds CREATED, the lifecycle dispatch chain (FragmentController/
 FragmentActivity host callbacks) is the broken layer and every
 nav-host app benefits from fixing it; if the manager IS at RESUMED,
 the store iteration/registration is the defect.
+
+### z111 addendum 9 — lifecycle probe (inconclusive, measurement blind)
+
+METHDBG probe: onResume fires 4× but dispatchResume/dispatchStart/
+moveToState show zero hits. CAVEAT: those are androidx-internal
+methods renamed by R8 — the filter cannot match them, so zero is a
+measurement artifact, not proof the dispatch chain never runs (same
+trap as name-keyed mState). What the probe DOES establish: the
+activity itself resumes fine, so any manager stall is internal to
+the androidx dispatch cascade, not the host activity lifecycle
+driving. Refined suspect ranking: (1) the manager never advances its
+own mCurState because the dex dispatch cascade stalls — internally
+consistent with the CREATED cap; (2) the store iteration misses the
+nav host at advancement time. Decisive next step requires census of
+the manager object's own small-int fields (mCurState semantic range)
+— if the manager itself never exceeds 1, the cascade is broken
+inside dex and the fix is at the FragmentController/activity-dispatch
+seam; if it reaches 5, the per-fragment state-manager updates are
+the broken link.
