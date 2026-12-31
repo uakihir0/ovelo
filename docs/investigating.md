@@ -85295,3 +85295,15 @@ viewdump verifies pixel-plausible layout. REMAINING for counting:
 PLAY-tap navigation to SpielFragment — tap at the button's logical
 center produced no click evidence; investigate hit-testing/listener
 delivery for nav-family fragment views next.
+
+### z111 addendum 28 — tap delivery reaches the button but no click fires
+
+tapview resolves PLAY -> (205,803) on the MaterialButton h3671 and both
+actions fire; the screen never navigates. DataBinding init runs (its
+lifecycle-owner warnings print), so the binding layer executed. The
+defect is therefore inside touch dispatch to host-materialized nav
+fragment views or in click-listener invocation on them — NOT in
+hit-target resolution. NEXT: instrument ViewGroup.dispatchTouchEvent
+host path for the fragment subtree; verify the button's listener
+pseudo/field state (mOnClickListener or the kotlin synthetic) exists;
+check ACTION_DOWN/UP sequencing reaches the dex onClick.
