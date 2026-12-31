@@ -86697,3 +86697,26 @@ This is the last gate for etar's event-creation flow; the week view
 itself is oracle-faithful and FAB navigation is verified. Parked state:
 probe `OVELO_VISDBG=1` + `OVELO_CONTENTDBG=1` together and diff the
 post-query exception/callback window.
+
+### z119 addendum o — platform-truth correction to z119n's static-inflation model
+
+z119n's suppression of performCreateView for statically-inflated
+fragments is semantically WRONG for `<fragment>`-tag inflation — the
+platform truth is more precise:
+
+1. `<fragment>` tags have no XML view of their own — the fragment's view
+   comes ENTIRELY from onCreateView, which the inflater runs ONCE during
+   inflation; the returned view is inserted at the tag position.
+2. The fragment manager then never re-runs performCreateView for that
+   fragment.
+
+So for NavHostFragment the correct lane is not suppression but
+REPLACEMENT: when performCreateView produces the programmatic
+FragmentContainerView, it must be swapped into the placeholder's
+position in the visible hierarchy — then navigation destinations attach
+inside the visible tree and the z119m orphaning mechanism disappears
+entirely. z119n's blanket suppression instead leaves NavHostFragment
+viewless, which regressed birthdaydroid's shell in probes. The correct
+implementation: keep performCreateView for static fragments, and at
+completion graft the produced view into the placeholder container's
+hierarchy position (parent + index recorded at static-inflation time).
