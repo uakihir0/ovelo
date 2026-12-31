@@ -86831,3 +86831,27 @@ precedent bar (NewPipe/Attendance Tracker 🟡 rows carry comparable
 documented artifacts) — real data, correct structure, verified
 interaction. Count integrity: pkgcheck CLEAN, zero prior tmendes rows,
 dense sequence verified 2130/2131/2132 in order.
+
+### z123 — mnemosyne coroutine-lane analysis (open, precisely mapped)
+
+mnemosyne's content failure root is NOT inflation — the whole scaffold
+inflates correctly (DrawerLayout, toolbar, nav menu rows, main-content
+ScrollView h2141 with real frames). The empty content is the Room+Flow
+data lane dying on:
+`ClassCastException: check-cast Ljava/util/ArrayList -> Lkotlinx/coroutines/channels/ChannelResult`
+inside `AbstractChannel$receiveCatching$1.invokeSuspend`, propagating
+through `FlowKt__ChannelsKt.emitAllImpl` — the channel-backed flow
+collection (Room invalidation / data flow) dies on resumption type
+confusion. Bytecode of the throwing frame extracted from the APK:
+receiveCatching-JP2dKIU is the inline-class-mangled implementation
+returning erased Object; the caller re-boxes via ChannelResult.box-impl.
+Two live theories: (a) the resumption machinery delivers the raw emitted
+element (the data ArrayList) instead of the ChannelResult box — a host
+participation bug in the suspend/resume protocol; (b) check-cast type
+operand resolution across multi-dex is mis-indexed (the bytecode's own
+check-cast is in the continuation prologue and should target the channel,
+not ChannelResult — a runtime type-id resolution bug would throw exactly
+this spurious CCE). Discriminator probe (needs quiet machine): instrument
+the check-cast slow path to print the resolved type descriptor vs the
+operand index, then compare with the dex file's actual type at that index.
+This lane gates every Room/Flow modern app — high runtime-wide value.
