@@ -84473,6 +84473,15 @@ lifecycle method names are R8-renamed in this apk (performCreate,
 onViewCreated, execPendingActions, getFragments ABSENT; mState/mView
 fields survive) — every name-keyed host drive is dead, only the genuine
 dex chain can advance fragments, making correct looper/handler pumping
-the critical path. Next experiment: instrument whether the manager's
-exec chain runs at all after commit (e.g. trace the stepping entry or
-the fragment's field writes).
+the critical path. CORRECTION (same session): the stepping-stall theory is DEAD. The scan's
+small-ints dump (bounded -1..=7 field census) shows a 7 (= RESUMED) in
+RoutineListFragment's fields — the dex machinery advanced the fragment
+all the way to RESUMED. The state=-1 reading was a measurement artifact
+of the name-keyed mState read on obfuscated field ownership (the code
+itself warns about exactly this in cont.10549z24). view_ok=true is also
+REAL: the fragment's view exists and has a parent. So the entire
+fragment/lifecycle/looper-pump chain is HEALTHY in virtuosity — the
+invisible list is a downstream lane: either the RecyclerView row
+materialization or the Room/LiveData data emission into the adapter.
+This reframes the remaining work completely away from lifecycle
+plumbing.
