@@ -328,6 +328,23 @@ mod macos {
   if (window.__oveloTouchInput) return;
   window.__oveloTouchInput = true;
   try { Object.defineProperty(navigator, 'maxTouchPoints', {get: function() { return 1; }}); } catch (_) {}
+  // Universal console/error capture: every WebView app boot failure so far
+  // was invisible without this. Errors land in window.__oveloerr and the
+  // CLICKDBG overlay renders them in full.
+  window.__oveloerr = [];
+  try {
+    window.addEventListener('error', function(ev) {
+      try { window.__oveloerr.push('ERR ' + (ev.message||'') + ' @' + (ev.filename||'') + ':' + (ev.lineno||0)); } catch (_) {}
+    });
+    window.addEventListener('unhandledrejection', function(ev) {
+      try { window.__oveloerr.push('REJ ' + (ev.reason && (ev.reason.stack || ev.reason.message) || ev.reason)); } catch (_) {}
+    });
+    var __oce = console.error.bind(console);
+    console.error = function() {
+      try { window.__oveloerr.push('CE ' + Array.prototype.map.call(arguments, String).join(' ').slice(0, 300)); } catch (_) {}
+      __oce.apply(null, arguments);
+    };
+  } catch (_) {}
   // Cordova bridge bootstrap: with no native side present, two things in
   // cordova-android's bootstrap need standing in for. exec.init() reads
   // the bridge secret through a native 'gap_init:' prompt (WKWebView
@@ -956,6 +973,8 @@ mod macos {
                            var ft = (function(){ try { var r = window.__ovfile('requestAllPaths', []); return 'FT:' + (r ? r.p.slice(0, 60) : 'NULL'); } catch(e) { return 'FTERR:' + (e && e.message || e); } })(); \
                            var dd = (function(){ try { return 'DD:' + String(cordova.file && cordova.file.dataDirectory).slice(0, 50); } catch(e) { return 'DDERR'; } })(); \
                            g.textContent = 'GAP:' + (window.__gaplog||[]).slice(0,30).join(',') + ' | ' + chst + ' | ' + ft + ' | ' + dd; \
+                           var errs = (window.__oveloerr||[]).slice(0, 4); \
+                           errs.forEach(function(msg, i) { var ed = document.createElement('div'); ed.style.cssText = 'position:fixed;left:0;top:' + (300 + i*60) + 'px;background:black;color:red;font-size:10px;z-index:999999;max-width:400px;white-space:pre-wrap'; ed.textContent = msg; document.documentElement.appendChild(ed); }); \
                            document.documentElement.appendChild(g); \
                          }, 6000); \
                          document.addEventListener('deviceready', function(){ \
