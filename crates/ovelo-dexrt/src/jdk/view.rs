@@ -21880,7 +21880,14 @@ pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
                 }
                 shape_drove = rshape.is_ok() && !matches!(rshape, Ok(None));
             }
-            if !shape_drove {
+            // The shape walk initializes attach/create state properly but
+            // does NOT materialize views here — dex-side performCreateView
+            // depends on container/inflate chain pieces that stay silent in
+            // this environment (verified z111: shape-only drive left
+            // view_ok=false while piecemeal had materialized the view).
+            // Both halves are needed: walk for init, piecemeal for view.
+            let _ = shape_drove;
+            if state < 2 || !view_ok {
                 drive_fragment_lifecycle(vm, frag, V::Ref(activity), needs_create);
             }
         }

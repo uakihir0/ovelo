@@ -85351,3 +85351,18 @@ the script clock to reach 10s; tapview PLAY resolution is boot-timing
 sensitive — negative tap evidence requires INPUTDBG confirmation.
 NEXT: verify whether the shape-walk's onCreate carries the navigation
 arguments into SpielFragment and the lateinit initializes.
+
+### z111 addendum 32 — both-halves drive: walk for init, piecemeal for view
+
+Shape-only drive regressed view materialization (the walk's dex-side
+performCreateView depends on container/inflate pieces that stay silent
+here) — verified: view_ok stayed false and tapview PLAY missed two
+boots running. The scan lane now runs BOTH: moveToState shape-walk for
+initialization ordering/arguments, then the piecemeal drive for view
+materialization. Start screen renders again (tapview resolves). The
+spielLogik lateinit crash persists but dropped from every-frame to
+sporadic — initialization is PARTIALLY completing. The lateinit lives
+on the SpielfeldView itself: the fragment must assign it after
+constructing the game logic from navigation arguments. Remaining
+question: does SpielFragment's onViewCreated run with a non-null
+arguments bundle, and where does the logic construction die.
