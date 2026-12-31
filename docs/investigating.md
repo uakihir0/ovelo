@@ -85715,3 +85715,22 @@ consistent with ALL children uniformly zero while the container itself
 measures fine. Next: inspect how the solver stores widget references
 (HashMap keyed by view identity?) and probe the host map identity hash
 path for these objects.
+
+### z111 addendum 54 — solver may be broken GLOBALLY, not instance-specific
+
+DECISIVE REFINEMENT: every "correctly solver-positioned" child is a
+trivial full-size fill (h1096/h2516/h3471 all exactly 0,0,411,787 —
+match-parent chains even a degenerate solver resolves). There is NO
+evidence the dex constraint solver EVER positions a child non-trivially
+in ANY app. The old correct boot rendering came from host fallback
+layout in the mis-parented hierarchy, never from the solver. Rephrased
+defect: androidx constraint RESOLUTION (anchor population → widget
+chain solving) is broken runtime-wide — measure produces correct
+container sizes (solvable from specs alone) but child positions/sizes
+stay zero. This is the shared root of the z97-family nav rendering
+collapse and potentially many noshot-pool apps. Investigation pivot:
+verify with any trivial two-child horizontal-chain layout — construct
+a regression probe that inflates a minimal constraintlayout XML with
+one explicit constraint and checks whether the child lands at the
+solved position. If zero, the defect is reproducible in isolation and
+the solver execution can be traced instruction-level.
