@@ -85198,3 +85198,25 @@ manager post-settling rather than at registration time; (b) whether
 the host activity-lifecycle drive covers onStart at all for this
 activity (the 4× onResume hits may be a different object); (c) if
 the dispatch does run, whether it throws internally and is swallowed.
+
+### z111 addendum 23 — manager drive landed; child cascade still incomplete
+
+The mgr moveToState(5,true) shape drive (S method) succeeds — the
+activity manager now advances. Gates 0 crashes. Yet StartFragment
+still instantiates without onCreateView: the child cascade — the nav
+host's own advancement inside the sweep cascading into the child
+manager — still doesn't complete. The remaining suspects narrow to:
+(a) the initial-navigation transaction's exec runs BEFORE the
+manager drive (posted during the constructor commit) — its
+moveToState(mCurState) ran when child mCurState was still low, and
+nothing re-drives the child afterwards — the platform relies on the
+exec happening AFTER the manager reaches its steady state, an
+ordering the constructor-time commitNow in ovelo may invert;
+(b) the child manager's own moveToState never runs at all because
+the parent nav host's walk doesn't cascade (its mChildFragmentManager
+dispatch calls are dex-internal but perhaps hit host-emulated seams).
+NEXT: check whether the child manager state advances post-drive
+(census h1413 small-ints post-settle), and whether a re-exec of the
+child manager's pending ops after the manager drive completes the
+chain — cheap experiment: drive execPendingActions on the child
+after the mgr-mts drive.
