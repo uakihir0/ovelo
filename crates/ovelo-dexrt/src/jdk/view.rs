@@ -11051,6 +11051,9 @@ pub(crate) fn call(
                 if (name == "addView" || name == "addViewInLayout") && !prevent {
                     if let V::Ref(ch) = child {
                         if ch != 0 {
+                            if crate::hotflags().viewdbg {
+                                eprintln!("[viewdbg] addmark h{ch} <- h{this} {} {name}", class_of(vm, V::Ref(this)));
+                            }
                             mark_layout_requested(vm, ch);
                         }
                     }

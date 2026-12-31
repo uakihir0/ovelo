@@ -85801,3 +85801,21 @@ fail independently. Next probes, in order: (1) eprintln in the addView
 host arm printing child handle + parent class during inflation —
 confirms/denies the host arm is ever reached for h3471's children;
 (2) if not reached, trace where dex ConstraintLayout.addView chains.
+
+### z111 addendum 59 — host addView arm NEVER reached for fragment children
+
+addmark instrumentation decisive: the host ViewGroup.addView interception
+fires exactly 7 times in a boot — ALL for activity-decor containers
+(FitWindowsLinearLayout/CoordinatorLayout/AppBarLayout) — and NEVER for
+h3471's children. Since framework ViewGroup is not in the APK, a dex
+super-chain must reach the host arm — its complete absence means the
+fragment's inflation does not go through ViewGroup.addView AT ALL:
+either the fragment layout inflates through a lane where children link
+purely dex-side (direct field/array manipulation in androidx's own
+inflater path or the host fallback attach_at being the ONLY link — and
+even that marking somehow not sticking), or the children are linked
+before measurement with a mechanism outside both paths. The
+view_or_descendant fallback in build_tree (attach_at when dex addView
+declines) is the prime suspect for the actual link path — and the
+attach_at mark either not firing (noop-reattach misdetect?) or being
+cleared. Next: print inside attach_at for these handles directly.
