@@ -86052,3 +86052,23 @@ correct (52,330) yet the host widget placement is wrong. Also notable:
 Button image paint caps scale at min(1.0) (never upscale) — even
 correctly positioned, the 24px icon would not fill the 128px frame as
 fitCenter requires (oracle: icons fill most of the region).
+
+### z113 addendum 3 — frame-freeze root cause confirmed; gen bump insufficient alone
+
+Definitive evidence chain: (1) at materialize the person buttons'
+frames are (0,0,128,128) — valid-sized but wrong-positioned, passing
+the `r > l && b > t` test, so they freeze into AbsView at the parent
+origin; (2) the dex ConstraintLayout resolution later writes correct
+positions (dumpview at 10s: 52,330/231,330); (3) the parent sync walk
+runs EXACTLY ONCE (viewdbg frame count=1) — the late frames never
+re-wrap. Landed: gen_bump on frame_set-changed in the layout arm
+(steady-state-free since unchanged frames skip). INSUFFICIENT alone:
+the re-walk trigger for fragment content does not fire on the bump —
+the walk trigger chain is the next investigation target (suspects:
+the walk is structure-driven not gen-driven for fragment subtrees, or
+the periodic pass does not re-wrap). virtuosity byte-identical
+(28259) after the change — no regression. Correct fixes landed this
+lane so far: R8-blind Button kind gate, materialize image seeding,
+frame-changed gen bump. REMAINING for kaesekaestchen count: re-walk
+trigger, Button image fitCenter upscale cap (min(1.0) — oracle shows
+icons fill the frame), final interaction verification.

@@ -15043,6 +15043,19 @@ pub(crate) fn call(
             // host scheduler treat the failed pass as final.
             let changed = frame_set(vm, this, l, t, r, b);
             pseudo_set(vm, this, P_LAYOUT_DONE, V::I32(1));
+            if changed {
+                // A frame assignment IS a view-tree mutation for the host
+                // sync: children bridged into host groups freeze their
+                // AbsView rect at attach time, and only a generation
+                // bump re-walks the parent into re-wrapping them at the
+                // corrected position. Without this, views laid out after
+                // their first materialize (fragment ConstraintLayout
+                // children resolving late) stay pinned at the parent
+                // origin forever — kaesekaestchen's person-mode buttons
+                // painted at (0,80) instead of (52,330). Steady state is
+                // bump-free because unchanged frames skip this entirely.
+                gen_bump(vm, 10);
+            }
             let cl_simple_layout = crate::hotflags().cl_simple
                 && vm.extends_named(&class_of(vm, V::Ref(this)), "ConstraintLayout");
             if !cl_simple_layout && vm.has_dex_virtual(this, "onLayout", &["Z", "I", "I", "I", "I"]) {
