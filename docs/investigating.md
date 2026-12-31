@@ -84704,3 +84704,20 @@ candidate but the call failed, and the experiment was reverted rather
 than risk false-positive proto matches — the correct discriminator
 needs the moveToState body's opcode shape (writes mState, loops on
 computeExpectedState), not just the prototype. Open.
+
+**z111 addendum 3 — shape resolution CONFIRMED correct, dex-internal
+failure remains.** methdump of the shape-resolved candidate `c0.T` shows
+the real moveToState body: FragmentStore (`c0.c:j0`) lookup, lazy
+FragmentStateManager creation (`i0.<init>(b0,j0,n)`), computeExpectedState
+clamp (`i0.d()` + Math.max/min), mState reads (`n.e:I`). The proto-shape
+discriminator is therefore validated — but driving it from the host lane
+still fails inside the dex body (the state machinery hits some host
+emulation gap and throws). Next evidence needed: the exact throw inside
+`T` when host-driven — run with THROWDBG+FRAGDBG and correlate the
+first vm-throw after the drive. If the failure is the same machinery the
+piecemeal lane bypasses, the correct fix may instead be driving `T` with
+the fragment ALREADY registered in the FragmentStore (the static-inflate
+lane registers fragments into host structures, not the dex store — the
+`j0.h(who)` lookup at the top of `T` returns null for them, which is the
+most probable immediate failure: verify the dex FragmentStore contains
+the nav host's `who`).
