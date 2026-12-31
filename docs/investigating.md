@@ -86940,3 +86940,19 @@ unsigned. Suite 3768+1 green. The pmk MCU blank-display lane may or
 may not depend on this — the microcode ROMs are int[] (width 4,
 already correct), so this is a correctness fix with the MCU lane
 still open.
+
+### z123 addendum 4 — wild validation: MHWorldDatabase data lane alive
+
+First post-fix evidence that the Room/Flow lane works end to end in a
+real app: mhworlddatabase now renders its monster list with real data
+(Acidic Glavenus/Brute Wyvern … Barroth) where the boot was an empty
+tab scaffold before. Row tap navigates to the detail screen which ALSO
+loads real data (Rotten Vale description text, star ratings, ailments
+section). Two documented defects keep it uncountable: monster icons
+render as black squares (image decode lane), and the detail fragment
+coexists with the list instead of replacing it — the detail content
+materializes as floating orphan roots (view_roots shows many sibling
+roots) rather than inside the nav container, so the z111/z120
+container-detach/regraft lanes never fire for it. The remove-op family
+is now the precise blocker for this app's count, same as kaesekaestchen
+fidelity: fragment replace navigation leaves both generations visible.
