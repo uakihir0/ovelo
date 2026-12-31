@@ -1377,6 +1377,16 @@ pub(crate) fn calendar_cursor(vm: &mut Vm, uri: &str, projection: &[String]) -> 
         "calendar_timezone",
         "maxReminders",
         "allowedReminders",
+        // Full CalendarContract.Calendars surface — apps read these
+        // positionally through getColumnIndexOrThrow and a missing
+        // column throws the whole model-load chain away.
+        "isPrimary",
+        "canOrganizerRespond",
+        "canModifyTimeZone",
+        "canPartiallyUpdate",
+        "calendar_timeZone",
+        "events_can_delete",
+        "calendar_color_index",
     ];
     const EV_COLS: &[&str] = &[
         "_id",
@@ -1426,9 +1436,12 @@ pub(crate) fn calendar_cursor(vm: &mut Vm, uri: &str, projection: &[String]) -> 
                     // 700 = CAL_ACCESS_OWNER
                     "calendar_access_level" => V::I32(700),
                     "visible" | "sync_events" => V::I32(1),
-                    "calendar_timezone" => jstr(vm, "UTC"),
+                    "calendar_timezone" | "calendar_timeZone" => jstr(vm, "UTC"),
                     "maxReminders" => V::I32(5),
                     "allowedReminders" => jstr(vm, "0,1,2"),
+                    "isPrimary" | "canOrganizerRespond" | "canModifyTimeZone"
+                    | "canPartiallyUpdate" | "events_can_delete" => V::I32(1),
+                    "calendar_color_index" => jstr(vm, "1"),
                     _ => V::Ref(0),
                 });
             }
