@@ -84955,3 +84955,31 @@ container objects discovered by scanning the activity/controller
 ref graph. virtuosity comparison probe also queued: its manager IS
 attached — identify which path attached it (dex self-execution vs
 host fallback) to know what kaesekaestchen misses.
+
+### z111 addendum 14 — virtuosity contrast: zero NPE, manager attached
+
+Virtuosity boot with THROWDBG: ZERO occurrences of the
+`fragment/app/z;.f` NPE — its activity manager IS attached before
+navigation runs. The defect is specific to kaesekaestchen's path
+(static nav host inflation), not universal. FIX SPEC (implementation
+queued): the activity manager must be attached before the app's
+onCreate body inflates the nav host. Implementation sketch:
+(1) discover the manager by scanning activity instance refs for an
+object whose class declares the moveToState shape (or the
+findFragmentById (I)Lfragment; signature already used elsewhere);
+(2) discover the host object by scanning the controller/manager ref
+neighborhood for an object assignable to attachController param 0
+(FragmentHostCallback family — semantic: class declaring a
+context-typed field + handler-shaped methods);
+(3) drive attachController by proto shape (3 L-params, third
+fragment-assignable, first two non-fragment) only when the
+semantic mHost check (host-assignable ref scan) fails. Hook point:
+before the static-inflate navigation can run — ideally at activity
+onCreate drive time in the launch path, NOT in the fragment
+registration lane (too late — navigation inside onCreate precedes
+it). Virtuosity diff note: its manager attaches through the pure dex
+context-available chain — proving that chain CAN run in ovelo — so
+an alternative cheaper fix may be correcting whatever ordering or
+interception difference suppresses it for kaesekaestchen; diff the
+two boots' methdbg streams for the ComponentActivity onCreate body
+execution before implementing the host compensation.
