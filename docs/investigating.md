@@ -87017,3 +87017,18 @@ requiring the dex interception callback chain. OpenChordBook then renders
 its complete home/editor/chart pipeline and persists a user-created chart
 across cold relaunch; counted as 2138. The same fix is expected to unlock
 other local WebView applications previously misclassified as blank.
+
+### z126 addendum 1 — legacy file asset pages need loopback too
+
+The version-path fix did not explain Karui's blank page: it used the
+legacy `file:///android_asset/index.html` spelling, loaded the document,
+and fired both navigation callbacks. Inspection of the shipped page showed
+a `type="module"` petite-vue bootstrap; WKWebView `file:` documents do not
+run module scripts, so the static shell stayed cloaked forever. Android
+asset pages are the app's expected secure/local browser environment, and
+the host overlay already had a deterministic-port loopback asset server
+for WebViewAssetLoader URLs. The legacy `file:///android_asset` mapping
+now uses that same loopback server rather than `loadFileURL`. Karui
+immediately renders its full UI, accepts native input, creates notes, and
+persists them across a cold relaunch; counted as 2139. This is a second
+runtime-wide local-WebView unlock in the same family.

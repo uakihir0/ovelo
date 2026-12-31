@@ -2467,11 +2467,16 @@ fn webview_file_request(
     }
     let root = extract_webview_assets(vm, data_dir)?;
     let asset = resolve_webview_asset(&root, asset);
-    Some(ovelo_host::WebViewRequest::LoadFile {
-        key: url.to_string(),
-        index: root.join(asset),
-        root,
-    })
+    // Serve even the legacy file:///android_asset spelling over loopback.
+    // WKWebView file: pages do not run module scripts and lack several
+    // secure-web capabilities that Android WebView asset pages use in
+    // practice (Karui's petite-vue module bootstrap is the canonical blank
+    // page). The deterministic loopback port keeps storage stable across
+    // launches while preserving relative subresource imports.
+    let port = webview_asset_server(&root)?;
+    Some(ovelo_host::WebViewRequest::LoadUrl(format!(
+        "http://127.0.0.1:{port}/{asset}"
+    )))
 }
 
 fn webview_html_request(
