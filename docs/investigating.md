@@ -85607,3 +85607,18 @@ fragment was mis-parented — measure-spec inputs differ between the two
 hierarchies in a way that decides solver health. Next: capture the
 solver widget positions inside the dex onLayout (dlog the
 ConstraintWidget mLeft/mTop reads) in both hierarchies.
+
+### z111 addendum 47 — measure-spec degradation chain hypothesis
+
+h3471 receives AT_MOST(411/787) despite match_parent lp — the
+EXACTLY-ness degrades somewhere up the measure chain. The host
+FrameLayout-family re-measure (match_remeasure_ok, group_measure_fallback)
+exists and extends_named resolves through obfuscated hierarchies
+(framework FrameLayout keeps its name), so the correction machinery is
+present. Open questions for the next probe: (a) what specs h2516/h1096
+themselves receive from the dex activity-root ConstraintLayout measure,
+(b) whether the re-measure fires but measdbg only captures the first
+pass, (c) whether the solver positions are actually correct and the
+residual defect is only in the spec-degraded first pass cached in
+P_MEAS_*. Cheapest decisive experiment: dlog the spec sequence h1096
+receives across repeated passes.
