@@ -86094,3 +86094,50 @@ with fade-in chrome. This also recontextualizes the frame freeze:
 positions DID correct in the walk, so gen_bump+re-walk work; the
 remaining paint-position correctness needs re-verification once
 visible.
+
+### z113 addendum 5 — ROOT CAUSE SOLVED: not animation — data-bound LiveData alpha
+
+The upstream source (StefanOltmann/dots-and-boxes, tag v0.7.7 =
+versionCode 19, the exact store APK) resolves the mystery completely:
+
+fragment_start.xml binds `android:alpha` through DATA BINDING:
+    android:alpha="@{viewModel.einzelspielerImageButtonAlpha}"
+and StartViewModel.kt computes it:
+    Transformations.map(spielModus) { if EINZELSPIELER then 1.0f else 0.1f }
+(AUSGEWAEHLT_ALPHA=1.0f, AUSGEGRAUT_ALPHA=0.1f — the oracle's dark
+single-player vs greyed multi-player icons are EXACTLY this).
+
+There is NO animation. The sequence in the real app: data-binding
+executes the binding once with the LiveData's unset value (unboxing
+null Float → default 0.0 — the observed setAlpha(0) writes!), then the
+LiveData chain emits: spielModus's initial value EINZELSPIELER flows
+through Transformations.map into the mediator, the binding's observer
+fires, and the buttons get 1.0/0.1. In ovelo the second half NEVER
+happens — the LiveData/Transformations emission chain never reaches
+the data-binding observer, so the buttons stay at the initial alpha 0.
+
+The lane is therefore androidx.lifecycle LiveData/MediatorLiveData
+dispatch inside pure-dex library code — NOT the property-animation
+system (the animator instrumentation shows zero animate() calls in the
+whole boot, ruling animation out definitively). Handler.post IS routed
+to the VM runnable pump in ovelo, so ArchTaskExecutor posts should in
+principle drain; the break is upstream of that — candidates in order:
+(a) LiveData.observe() registration or the active-count/onActive
+transition never firing in dex execution, (b) ArchTaskExecutor
+isMainThread() misreporting so emissions are posted to a lane that
+never drains, (c) the generated data-binding observer callback object
+failing to invoke. NEXT: probe with methdbg filtered on
+androidx/lifecycle classes (LiveData.observe/dispatchingValue/setValue,
+MediatorLiveData) plus the generated binding's executeBindings to see
+where the chain goes silent. RUNTIME-WIDE significance: LiveData +
+Transformations + data-binding is THE standard MVVM stack of modern
+Android apps — this lane being broken explains content-invisibility
+defects across many navigation-family apps (mnemosyne, birthdaydroid
+data lanes are prime re-test candidates once fixed).
+
+Evidence anchors: /tmp/dab clone of upstream; probe logs
+/tmp/kaeal2.log (alphadbg instrumentation: zero animate()/animator
+hits; two setAlpha(0) writes at binding time; alpha stuck 0 forever,
+even 19s into boot). The ALPHA1 experiment screenshot confirmed every
+other layer (positioning, scaling, vector extraction, widget binding)
+is correct — alpha is the SOLE remaining defect on this screen.
