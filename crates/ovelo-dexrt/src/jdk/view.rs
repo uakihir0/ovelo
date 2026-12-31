@@ -137,6 +137,10 @@ const P_FRAG_VIEW_READY: u32 = u32::MAX - 5015;
 /// dex state machine priority without any static aliveness test).
 const P_FRAG_SCAN_DEFER: u32 = u32::MAX - 5165;
 const P_FRAG_CHAIN_INTACT: u32 = u32::MAX - 5181;
+// z111: process-global cache of the fragment manager the static-inflate
+// lane resolved — every discovery lane must agree on one instance or the
+// scan machinery walks a phantom manager the dex chain never uses.
+static RESOLVED_FM_GLOBAL: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 /// Set on a FragmentContainerView constructed through the genuine androidx
 /// internal (Context, AttributeSet, FragmentManager) ctor — the constructor
 /// itself inflated the named fragment and committed the transaction, so the
@@ -20664,6 +20668,9 @@ fn inflate_static_fragment(
     // post-inflation onCreate code (tremotesf queries the NavController
     // by type-casting the fragment) only works because the chain already
     // completed. ovelo's execution is posted, so every direct query hit
+    if manager != 0 {
+        RESOLVED_FM_GLOBAL.store(manager, std::sync::atomic::Ordering::Relaxed);
+    }
     // an unattached fragment. Drive the manager's pending ops once at
     // inflation time; on intact-chain families this is exactly the
     // platform ordering, and on broken chains it is a harmless no-op
@@ -21457,13 +21464,38 @@ pub fn drain_pending_static_frags(vm: &mut Vm) {
 /// compensation keyed on the virtual call silently never fires on
 /// current-generation apps (tremotesf mNonConfig lane, cont.10549z96).
 pub(crate) fn discover_fragment_manager(vm: &mut Vm, activity: u32) -> u32 {
+    // z111: every fallback lane resolves managers differently on renamed
+    // androidx (getSupportFragmentManager is R8-removed entirely, field
+    // names are gone) — the heap scan then grabs whichever instance is
+    // first in handle order, a phantom the dex chain never uses, while
+    // the static-inflate lane's structural resolution finds the real one.
+    // The inflate lane caches its resolution on the activity; prefer it.
+    let _ = activity;
+    {
+        use std::sync::atomic::Ordering;
+        let g = RESOLVED_FM_GLOBAL.load(Ordering::Relaxed);
+        if g != 0 {
+            if let Some(crate::value::Obj::Instance { .. } | crate::value::Obj::Host { .. }) = vm.heap.get(g) {
+                return g;
+            }
+        }
+    }
     if let Ok(Some(V::Ref(x))) = vm.call_virtual(activity, "getSupportFragmentManager", &[]) {
         if x != 0 {
+            if crate::hotflags().fragdbg {
+                eprintln!("[fragdbg] discover fm: getSupportFragmentManager -> h{x}");
+            }
             return x;
         }
     }
+    if crate::hotflags().fragdbg {
+        eprintln!("[fragdbg] discover fm: getSupportFragmentManager missed");
+    }
     if let Some(x) = find_named_object(vm, activity, "FragmentManagerImpl") {
         if x != 0 {
+            if crate::hotflags().fragdbg {
+                eprintln!("[fragdbg] discover fm: named-object -> h{x}");
+            }
             return x;
         }
     }
@@ -21479,6 +21511,9 @@ pub(crate) fn discover_fragment_manager(vm: &mut Vm, activity: u32) -> u32 {
         if vm.assignable_desc(&cd, "Landroidx/fragment/app/FragmentManagerImpl;")
             || is_fragment_manager_class(vm, &cd)
         {
+            if crate::hotflags().fragdbg {
+                eprintln!("[fragdbg] discover fm: heap-scan -> h{h} class={cd}");
+            }
             return h;
         }
     }

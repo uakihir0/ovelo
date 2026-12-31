@@ -85260,3 +85260,25 @@ layer is the navigation transaction's execution against the child
 manager: investigate whether the commit ever reaches h1413's queue
 and whether execPendingActions on it actually processes ops (the
 redrive returns Ok but may early-out on empty/current queues).
+
+### z111 addendum 26 — manager-resolution unification: scan now sees the real chain
+
+DECISIVE resolution evidence: `getSupportFragmentManager` is R8-removed
+entirely (62/62 misses) and field names are gone, so every fallback lane
+resolved differently — dynscan rooted at heap-scan-first-hit h107 (a
+phantom) while the inflate lane's structural resolution found h405 (the
+instance the navigation chain actually uses). Unified via a process-global
+cache: the inflate lane publishes its resolution, discovery prefers it.
+Result: dynscan now scans h405/h1413/h1744 — and **StartFragment h1741
+is discoverable in the store** (the navigation ops DID execute — the
+z111 chain is far deeper than believed). Remaining layer: StartFragment
+sits in the store at mState=-1 forever — in-store but never attached.
+The child-manager moveToState redrive returns Ok yet never advances it.
+Suspects: (a) the redrive sweeps but computeExpectedState caps fragments
+whose own mFragmentManager field is null — oracle: FragmentStateManager
+constructor reads f.mFragmentManager hmm verify; (b) the fragment was
+added to the store but its FragmentStateManager was never created —
+moveToState sweeps state managers, not raw fragments — the add op
+execution may have been partial. NEXT: read whether a state-manager
+exists for h1743/1741 — scan the child manager's store for the
+state-manager map entry.
