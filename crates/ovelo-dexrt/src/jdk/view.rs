@@ -19016,6 +19016,56 @@ fn make_fragment_active_structural(vm: &mut Vm, manager: u32, store: u32, frag: 
             if dbg {
                 eprintln!("[fragdbg] makeactive: frag h{frag} ACTIVE via store.{mn} (sm h{after})");
             }
+            // z119f decisive experiment: drive the state manager
+            // DIRECTLY — q(int) sets the target state, c() computes and
+            // executes the transition. If this advances mState where the
+            // manager-level drives do not, the broken layer is the
+            // manager dispatch, not the state machine. Resolve both
+            // methods by proto shape on the sm's class.
+            {
+                let smcls = class_of(vm, V::Ref(after));
+                let mut cd2 = smcls.clone();
+                'smscan: for _ in 0..6 {
+                    if cd2.is_empty() || cd2 == "Ljava/lang/Object;" {
+                        break;
+                    }
+                    if let Some(ty2) = vm.type_index_of(&cd2) {
+                        if let Some((cg2, _)) = vm.def_loc_of(ty2) {
+                            if let Ok(Some(cd)) = vm.class_data_of(cg2) {
+                                let mut qname = None;
+                                let mut cname = None;
+                                for m in cd.virtual_methods.iter() {
+                                    let g = crate::gx(crate::gd(cg2), m.method_idx);
+                                    let ps = vm.method_param_descs(g);
+                                    let ret = vm.method_return_desc(g).unwrap_or_default();
+                                    if let Some(d) = vm.dex_of(g) {
+                                        if let Ok(mid) = d.method(crate::gl(g)) {
+                                            if let Ok(nm) = d.string_rc(mid.name_idx) {
+                                                if ps.len() == 1 && ps[0] == "I" && ret == "V" && qname.is_none() {
+                                                    qname = Some(nm.to_string());
+                                                }
+                                                if ps.is_empty() && ret == "I" && cname.is_none() {
+                                                    cname = Some(nm.to_string());
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                if qname.is_some() && cname.is_some() {
+                                    let _ = vm.call_virtual(after, &qname.unwrap(), &[V::I32(5)]);
+                                    let rc = vm.call_virtual(after, &cname.unwrap(), &[]);
+                                    let fb = vm.get_object_field(frag, "Landroidx/fragment/app/Fragment;", "b");
+                                    if crate::hotflags().fragdbg {
+                                        eprintln!("[fragdbg] z119f direct sm-drive h{after} c() -> {rc:?} frag mState={fb:?}");
+                                    }
+                                    break 'smscan;
+                                }
+                            }
+                        }
+                    }
+                    cd2 = vm.super_desc(&cd2).unwrap_or_default();
+                }
+            }
             repair_null_lifecycle_state_field(vm, frag);
             return true;
         }
@@ -21262,7 +21312,7 @@ fn inflate_static_fragment(
         // NPEs on the null mHost (kaesekaestchen boot). When the real
         // moveToState shape resolves, the walk below drives attach BEFORE
         // create in the platform's own order — the backstop must yield.
-        let shape_name = if manager != 0 {
+        let shape_name = if manager != 0 && std::env::var("OVELO_FORCE_BACKSTOP").is_err() {
             resolve_move_to_state_shape(vm, manager, frag)
         } else {
             None
@@ -21407,6 +21457,23 @@ fn inflate_static_fragment(
                                             );
                                             if crate::hotflags().fragdbg {
                                                 eprintln!("[fragdbg] mgr-mts shape-drive {mname}(5,true) mgr=h{manager} -> {r:?}");
+                                            }
+                                            if crate::hotflags().fragdbg {
+                                                for (fd, fn_) in [("Landroidx/fragment/app/Fragment;", "b"), ("Landroidx/fragment/app/Fragment;", "Q"), ("Landroidx/fragment/app/Fragment;", "l")] {
+                                                    let fv = vm.get_object_field(frag, fd, fn_);
+                                                    eprintln!("[fragdbg] z119d frag h{frag} field {fn_} = {fv:?}");
+                                                }
+                                            }
+                                            // z119e: ordering experiment — the per-fragment A0 drive
+                                            // runs BEFORE this manager drive, when m.n is still -1,
+                                            // so r.q(m.n) targets -1 and no transition fires. Re-drive
+                                            // the fragment now that y0 has advanced the manager state.
+                                            if let Some(mname2) = resolve_move_to_state_shape(vm, manager, frag) {
+                                                let r3 = vm.call_virtual(manager, &mname2, &[V::Ref(frag), V::I32(5)]);
+                                                if crate::hotflags().fragdbg {
+                                                    let fb = vm.get_object_field(frag, "Landroidx/fragment/app/Fragment;", "b");
+                                                    eprintln!("[fragdbg] z119e post-y0 re-drive frag h{frag} -> {r3:?} mState={fb:?}");
+                                                }
                                             }
                                             // z111: cascade into the child
                                             // manager — the parent's own

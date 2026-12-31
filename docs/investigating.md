@@ -86481,3 +86481,37 @@ no-longer-throwing transaction now dies differently downstream (dex
 NavController machinery, dynamic-fragment moveToState shape-drive errors
 with DexUnsupported). The nav-container FragmentContainerView is present
 and correctly framed but empty. Next link in the chain.
+
+### z119 addendum — direct state-manager drive breaks the nav-family deadlock
+
+After z119c seeded the child manager's attach fields, every boot-time
+exception in birthdaydroid disappeared — yet the NavHostFragment still
+sat at mState=-1 (INITIALIZING) and findNavController crashed the
+activity onCreate. Layer-by-layer findings:
+
+- The manager-level drives (per-fragment A0 and manager y0) complete Ok
+  but never advance fragment state — even re-driven after y0 (z119e
+  experiment, ordering hypothesis REFUTED). The manager dispatch layer
+  itself is broken in a way invisible from outside.
+- Driving the FragmentStateManager DIRECTLY — resolve q(int)V and c()I
+  by proto shape on the sm class, call q(5) then c() right after the
+  makeactive insertion — DOES advance the machine: c() returned 1 and
+  the fragment's mState int moved -1 → 1 (CREATED). The state machine is
+  sound; only the dispatch above it is broken (z119f).
+- Consequences verified end-to-end: zero uncaught exceptions in the whole
+  boot, the NavController is instantiated, findNavController inside the
+  activity onCreate succeeds, the destination fragment inflates its view
+  hierarchy — RecyclerView present with correct frame 0,0,411,787 inside
+  the FragmentContainerView (nc=1 on the container). Visual evidence:
+  toolbar with title/hamburger/search, drawer scaffold, FAB — the app
+  renders its real shell for the first time.
+- Fragment.Q (mMaxState) is NOT null — the constructor assignment works
+  (Ref(22) observed). The z119b repair lane is a dead hypothesis and
+  never fires; left in place harmlessly, candidate for removal.
+- Residual lane: RecyclerView nc=0 — adapter row materialization (the
+  contacts data chain itself is verified since z117/z118). Also the
+  direct drive stops at CREATED — deeper states need the view-creation
+  step iterated or the machine re-driven.
+
+Regression evidence: kaesekaestchen 65018 bytes, virtuosity 28259 bytes
+— both byte-identical. 3767 tests green.
