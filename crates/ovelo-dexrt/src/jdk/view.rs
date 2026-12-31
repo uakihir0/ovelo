@@ -18715,6 +18715,72 @@ fn method_name_at(vm: &Vm, g: crate::GIdx) -> Option<String> {
 /// State type is an enum (own-type static constants) with an instance
 /// method (State)Z — isAtLeast. Writes the RESUMED constant (enum
 /// constant names survive R8 via name()/toString()).
+/// z119g structural mAdded resolution: scan the store class's void
+/// single-Fragment-param methods for an `iput-boolean` whose value
+/// register was just constant-loaded with 1 — that is addFragment's
+/// `f.mAdded = true` write, and the field it targets is the fragment's
+/// mAdded boolean, under any R8 renaming.
+fn find_madded_field_gidx(vm: &mut Vm, store: u32) -> Option<crate::GIdx> {
+    let mut cdesc = class_of(vm, V::Ref(store));
+    for _ in 0..6 {
+        if cdesc.is_empty() || cdesc == "Ljava/lang/Object;" {
+            return None;
+        }
+        if let Some(ty) = vm.type_index_of(&cdesc) {
+            if let Some((cg, _)) = vm.def_loc_of(ty) {
+                if let Ok(Some(cd)) = vm.class_data_of(cg) {
+                    for m in cd.virtual_methods.iter() {
+                        let g = crate::gx(crate::gd(cg), m.method_idx);
+                        let ps = vm.method_param_descs(g);
+                        if ps.len() != 1 || !ps[0].starts_with('L') {
+                            continue;
+                        }
+                        let ret = vm.method_return_desc(g).unwrap_or_default();
+                        if ret != "V" {
+                            continue;
+                        }
+                        let Some(d) = vm.dex_of(g) else {
+                            continue;
+                        };
+                        let Ok(Some(code)) = d.code_item(m.code_off) else {
+                            continue;
+                        };
+                        let Ok(insns) = ovelo_dex::decode_all(&code.insns) else {
+                            continue;
+                        };
+                        let mut consts: std::collections::HashMap<u16, i64> =
+                            std::collections::HashMap::new();
+                        for ins in &insns {
+                            match ins.opcode {
+                                // const/4, const/16, const, const/high16
+                                0x12 | 0x13 | 0x14 | 0x15 => {
+                                    if let (Some(r), Some(v)) = (ins.regs.first(), ins.lit) {
+                                        consts.insert(*r, v);
+                                    }
+                                }
+                                // iput-boolean: regs=[value, object]
+                                0x5c => {
+                                    let vreg = ins.regs.first().copied().unwrap_or(0);
+                                    if consts.get(&vreg) == Some(&1) {
+                                        if let Some(fidx) = ins.idx {
+                                            return Some(
+                                                vm.canon_field(crate::gx(crate::gd(g), fidx)),
+                                            );
+                                        }
+                                    }
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        cdesc = vm.super_desc(&cdesc).unwrap_or_default();
+    }
+    None
+}
+
 fn repair_null_lifecycle_state_field(vm: &mut Vm, frag: u32) -> bool {
     let dbg = crate::hotflags().fragdbg;
     // phase 1 (immutable): locate (state-field, RESUMED-static) pair.
@@ -19016,6 +19082,21 @@ fn make_fragment_active_structural(vm: &mut Vm, manager: u32, store: u32, frag: 
             if dbg {
                 eprintln!("[fragdbg] makeactive: frag h{frag} ACTIVE via store.{mn} (sm h{after})");
             }
+            // z119g: the state machine caps the target at CREATED when
+            // the fragment's mAdded boolean is false (r.c reads it as the
+            // first adjustment). Static inflation never flips it. Literal-
+            // name probe first — structural generalization once verified.
+            vm.set_object_field(frag, "Landroidx/fragment/app/Fragment;", "l", V::I32(1));
+            if let Some(fg) = find_madded_field_gidx(vm, store) {
+                if let Some(crate::value::Obj::Instance { fields, .. }
+                | crate::value::Obj::Host { fields, .. }) = vm.heap.get_mut(frag)
+                {
+                    fields.insert(fg, V::I32(1));
+                    if crate::hotflags().fragdbg {
+                        eprintln!("[fragdbg] z119g structural mAdded set on frag h{frag}");
+                    }
+                }
+            }
             // z119f decisive experiment: drive the state manager
             // DIRECTLY — q(int) sets the target state, c() computes and
             // executes the transition. If this advances mState where the
@@ -19053,10 +19134,23 @@ fn make_fragment_active_structural(vm: &mut Vm, manager: u32, store: u32, frag: 
                                 }
                                 if qname.is_some() && cname.is_some() {
                                     let _ = vm.call_virtual(after, &qname.unwrap(), &[V::I32(5)]);
-                                    let rc = vm.call_virtual(after, &cname.unwrap(), &[]);
-                                    let fb = vm.get_object_field(frag, "Landroidx/fragment/app/Fragment;", "b");
-                                    if crate::hotflags().fragdbg {
-                                        eprintln!("[fragdbg] z119f direct sm-drive h{after} c() -> {rc:?} frag mState={fb:?}");
+                                    // Iterate the compute: a single c() call can stop at an
+                                    // intermediate state when the next step needs machinery
+                                    // the first pass just installed (view creation, dispatcher
+                                    // events). Platform moveToState re-enters similarly.
+                                    let cn = cname.unwrap();
+                                    let mut last = -99i32;
+                                    for _ in 0..6 {
+                                        let rc = vm.call_virtual(after, &cn, &[]);
+                                        let fb = vm.get_object_field(frag, "Landroidx/fragment/app/Fragment;", "b");
+                                        let cur = match fb { Some(V::I32(i)) => i, _ => -1 };
+                                        if crate::hotflags().fragdbg {
+                                            eprintln!("[fragdbg] z119f direct sm-drive h{after} c() -> {rc:?} frag mState={fb:?}");
+                                        }
+                                        if cur == last || cur >= 5 {
+                                            break;
+                                        }
+                                        last = cur;
                                     }
                                     break 'smscan;
                                 }

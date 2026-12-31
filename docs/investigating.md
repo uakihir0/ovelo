@@ -86515,3 +86515,27 @@ activity onCreate. Layer-by-layer findings:
 
 Regression evidence: kaesekaestchen 65018 bytes, virtuosity 28259 bytes
 — both byte-identical. 3767 tests green.
+
+### z119g — mAdded is the state machine's cap; structural resolution
+
+r.c()'s first target adjustment reads the fragment's mAdded boolean and
+caps the target at CREATED(1) when false — the reason the direct drive
+stopped exactly at 1. Static inflation never flips mAdded (the store's
+mAdded LIST was populated, but the fragment's own boolean was not).
+Setting it uncaps the machine immediately: c() returns 5 and the
+fragment's mState reaches 5 in the post-y0 re-drive.
+
+Generalization: the field is renamed per-dex, so resolve it
+structurally — scan the store class's void single-Fragment-param methods
+for an `iput-boolean` whose value register was const-loaded with 1
+(addFragment's `f.mAdded = true` under any renaming), extract the field
+index from the instruction, write it on the fragment. Probe-verified on
+birthdaydroid: "structural mAdded set" fires and the machine reaches
+state 5. Regression bytes identical both pins; 3767 tests green.
+
+Open volatility: one probe showed the destination fragment's view missing
+again (container nc=0) — boot variance or premature full-state driving
+interacting with the navigation transaction; needs a稳定性 pass before
+the lane is trustworthy. The drawer NavigationMenuView materializes 10
+rows with icons/text — RecyclerView row materialization machinery itself
+is sound when data is present.
