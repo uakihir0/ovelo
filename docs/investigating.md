@@ -84193,3 +84193,24 @@ SavedStateRegistry double-attach crash — the listener lane is
 unreachable until that lands. The z-order/interactivity correction is
 AOSP-faithful independent of that blocker. Gates k9/tremotesf 0
 crashes; suite unaffected (host-only reorder).
+
+### z103 — compound padding ignores compound drawable extents
+
+**Defect**: `getCompoundPadding*` returned bare view padding — the
+compound drawable widths material installs (invisible dummy spacers
+that inset text away from start/end icons in TextInputLayout) never
+reached any reader: text in material fields could render underneath
+the icons, and dex layout math (placeholder positioning, collapsing
+hint bounds) computed wrong insets.
+
+**Fix** (view.rs): resolve compound drawable extents at
+setCompoundDrawables time per the AOSP contract — plain variants use
+each drawable's current bounds (material's dummy spacer setBounds
+width), WithIntrinsicBounds variants use intrinsic sizes — store w/h
+pairs in P_COMPOUND_DIMS, and compose `compound_padding` = padding +
+extent + drawablePadding in the getters.
+
+**Verification**: gates k9/tremotesf/libresudoku 0 crashes. The mafia
+end-icon dummy install was confirmed dex-side (cddbg nz=1); visual
+inset only manifests with near-full-width input — correct by
+construction against the AOSP contract.

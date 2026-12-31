@@ -7376,6 +7376,7 @@ const P_MENU_ALPHA_SHORTCUT: u32 = u32::MAX - 843;
 const P_MENU_NUMERIC_SHORTCUT: u32 = u32::MAX - 844;
 const P_ADAPTERVIEW_FOOTERS: u32 = u32::MAX - 845;
 const P_COMPOUND_TINT_LIST: u32 = u32::MAX - 846;
+const P_COMPOUND_DIMS: u32 = u32::MAX - 5150;
 const P_COMPOUND_TINT_MODE: u32 = u32::MAX - 847;
 const P_BG_TINT_LIST: u32 = u32::MAX - 848;
 const P_BG_TINT_MODE: u32 = u32::MAX - 849;
@@ -15666,10 +15667,10 @@ pub(crate) fn call(
         // the compound padding is the view padding. Material's
         // TextInputLayout copies these values straight back through
         // setPadding during measurement, so returning 0 erases padding.
-        "getCompoundPaddingLeft" => Some(Some(V::I32(view_padding(vm, this).0))),
-        "getCompoundPaddingTop" => Some(Some(V::I32(view_padding(vm, this).1))),
-        "getCompoundPaddingRight" => Some(Some(V::I32(view_padding(vm, this).2))),
-        "getCompoundPaddingBottom" => Some(Some(V::I32(view_padding(vm, this).3))),
+        "getCompoundPaddingLeft" => Some(Some(V::I32(compound_padding(vm, this, 0)))),
+        "getCompoundPaddingTop" => Some(Some(V::I32(compound_padding(vm, this, 1)))),
+        "getCompoundPaddingRight" => Some(Some(V::I32(compound_padding(vm, this, 2)))),
+        "getCompoundPaddingBottom" => Some(Some(V::I32(compound_padding(vm, this, 3)))),
         // AOSP getExtendedPaddingTop/Bottom equal the compound padding
         // unless the view is line-clipped and scrolled past its edges;
         // compound padding is the unclipped answer.
@@ -16163,9 +16164,42 @@ pub(crate) fn call(
         | "setCompoundDrawablesRelative"
         | "setCompoundDrawablesWithIntrinsicBounds"
         | "setCompoundDrawablesRelativeWithIntrinsicBounds" => {
+            let intrinsic_variant = name.contains("WithIntrinsicBounds");
             let vals: Vec<V> = (1..=4)
                 .map(|i| args.get(i).copied().unwrap_or(V::Ref(0)))
                 .collect();
+            // AOSP resolves the compound drawable extents here and keeps
+            // them on the Drawables bundle: the plain variants use each
+            // drawable's CURRENT bounds (callers are contractually
+            // required to set them — material's end-icon dummy spacer
+            // does exactly that), the WithIntrinsicBounds variants use
+            // the intrinsic size. getCompoundPadding* then adds these
+            // widths to the raw padding. Without the resolution, text in
+            // material fields renders underneath the end icons and the
+            // dex layout math reading compound padding sees zero.
+            let mut dims: Vec<V> = Vec::with_capacity(8);
+            for v in vals.iter() {
+                let (mut w, mut hgt) = (0i32, 0i32);
+                if let V::Ref(d) = v {
+                    if *d != 0 {
+                        if intrinsic_variant {
+                            w = vm.call_virtual(*d, "getIntrinsicWidth", &[]).ok().flatten().map(i32v).unwrap_or(0);
+                            hgt = vm.call_virtual(*d, "getIntrinsicHeight", &[]).ok().flatten().map(i32v).unwrap_or(0);
+                        } else if let Ok(Some(V::Ref(rh))) = vm.call_virtual(*d, "getBounds", &[]) {
+                            if rh != 0 {
+                                w = pseudo_get(vm, rh, P_RECT_R).map(i32v).unwrap_or(0)
+                                    - pseudo_get(vm, rh, P_RECT_L).map(i32v).unwrap_or(0);
+                                hgt = pseudo_get(vm, rh, P_RECT_B).map(i32v).unwrap_or(0)
+                                    - pseudo_get(vm, rh, P_RECT_T).map(i32v).unwrap_or(0);
+                            }
+                        }
+                    }
+                }
+                dims.push(V::I32(w.max(0)));
+                dims.push(V::I32(hgt.max(0)));
+            }
+            let dims_a = arr(vm, "I", dims);
+            pseudo_set(vm, this, P_COMPOUND_DIMS, dims_a);
             let a = arr(vm, "Landroid/graphics/drawable/Drawable;", vals);
             pseudo_set(vm, this, P_COMPOUND_DRAWABLES, a);
             if crate::hotflags().cddbg {
@@ -24661,6 +24695,48 @@ fn styled_padding(vm: &Vm, h: u32, desc: &str, attr_ids: &[u32]) -> Option<i32> 
         }
     }
     None
+}
+
+
+/// AOSP compound padding: raw padding plus the compound drawable's
+/// resolved extent (and drawablePadding) for slots that carry one.
+/// slot: 0 left/start, 1 top, 2 right/end, 3 bottom. The dims array is
+/// resolved at setCompoundDrawables time (P_COMPOUND_DIMS, w/h pairs).
+pub(crate) fn compound_padding(vm: &Vm, h: u32, slot: usize) -> i32 {
+    let pad = view_padding(vm, h);
+    let base = match slot {
+        0 => pad.0,
+        1 => pad.1,
+        2 => pad.2,
+        _ => pad.3,
+    };
+    let horizontal = slot == 0 || slot == 2;
+    let drawables = match pseudo_get(vm, h, P_COMPOUND_DRAWABLES) {
+        Some(V::Ref(a)) => match vm.heap.get(a) {
+            Some(Obj::Array { data, .. }) => data.clone(),
+            _ => Vec::new(),
+        },
+        _ => Vec::new(),
+    };
+    let has = matches!(drawables.get(slot), Some(V::Ref(d)) if *d != 0);
+    if !has {
+        return base;
+    }
+    let extent = match pseudo_get(vm, h, P_COMPOUND_DIMS) {
+        Some(V::Ref(a)) => match vm.heap.get(a) {
+            Some(Obj::Array { data, .. }) => {
+                let idx = slot * 2 + if horizontal { 0 } else { 1 };
+                data.get(idx).map(|v| i32v(*v)).unwrap_or(0)
+            }
+            _ => 0,
+        },
+        _ => 0,
+    };
+    let dpad = pseudo_get(vm, h, P_DRAWABLE_PADDING)
+        .map(i32v)
+        .or_else(|| attr_find(vm, h, "drawablePadding").and_then(|v| lp_px(vm, v)))
+        .unwrap_or(0);
+    base + extent + if extent > 0 { dpad } else { 0 }
 }
 
 pub(crate) fn view_padding(vm: &Vm, h: u32) -> (i32, i32, i32, i32) {
