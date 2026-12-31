@@ -42989,6 +42989,41 @@ mod tests {
         );
     }
 
+    // z111 phantom-instance regression: multiple FragmentManager-shaped
+    // objects exist on renamed androidx (the dex chain's real one plus
+    // phantoms materialized early). Resolution must prefer the instance
+    // the inflate lane published — the heap scan otherwise grabs
+    // whichever handle comes first and the scan machinery walks a
+    // manager the dex chain never uses (kaesekaestchen z111 addendum 26).
+    #[test]
+    fn discover_fragment_manager_prefers_published_resolution() {
+        let mut vm = test_vm();
+        let phantom = vm.alloc_host("Landroidx/fragment/app/d0;", HostState::Empty);
+        let real = vm.alloc_host("Landroidx/fragment/app/d0;", HostState::Empty);
+        assert_ne!(phantom, real);
+        let act = vm.alloc_host("Landroidx/appcompat/app/AppCompatActivity;", HostState::Empty);
+        super::RESOLVED_FM_GLOBAL.store(real, std::sync::atomic::Ordering::Relaxed);
+        let got = super::discover_fragment_manager(&mut vm, act);
+        assert_eq!(
+            got, real,
+            "discovery must return the published manager, not heap-scan first-hit h{phantom}"
+        );
+        super::RESOLVED_FM_GLOBAL.store(0, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    // z111: a stale handle in the published slot (object collected) must
+    // fall through to the live resolution chain rather than poisoning
+    // every consumer with a dead reference.
+    #[test]
+    fn discover_fragment_manager_ignores_stale_published_handle() {
+        let mut vm = test_vm();
+        let act = vm.alloc_host("Landroidx/appcompat/app/AppCompatActivity;", HostState::Empty);
+        super::RESOLVED_FM_GLOBAL.store(999999, std::sync::atomic::Ordering::Relaxed);
+        let got = super::discover_fragment_manager(&mut vm, act);
+        assert_ne!(got, 999999, "stale published handle must not be returned");
+        super::RESOLVED_FM_GLOBAL.store(0, std::sync::atomic::Ordering::Relaxed);
+    }
+
     fn test_vm() -> Vm {
         let (bytes, _ix) = build(&[C {
             ext: false,
