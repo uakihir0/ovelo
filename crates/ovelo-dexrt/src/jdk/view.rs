@@ -138,6 +138,7 @@ const P_FRAG_VIEW_READY: u32 = u32::MAX - 5015;
 const P_FRAG_SCAN_DEFER: u32 = u32::MAX - 5165;
 const P_FRAG_CHAIN_INTACT: u32 = u32::MAX - 5181;
 const P_FRAG_ROOT_VIEW: u32 = u32::MAX - 5183;
+const P_FRAG_REPLACED_VIEW: u32 = u32::MAX - 5184;
 // z111: process-global cache of the fragment manager the static-inflate
 // lane resolved — every discovery lane must agree on one instance or the
 // scan machinery walks a phantom manager the dex chain never uses.
@@ -18460,13 +18461,10 @@ fn get_named_field_any(vm: &Vm, h: u32, name: &str, ty: &str) -> Option<V> {
 /// version — write it directly by exact-type match. Skip when the
 /// fragment carries MULTIPLE exact-View fields (custom subclasses
 /// could declare their own) rather than guess.
-fn write_fragment_mview_semantic(vm: &mut Vm, frag: u32, fv: u32) {
-    if fv == 0 {
-        return;
-    }
-    // The androidx Fragment descriptor itself is R8-renamed in obfuscated
-    // apps — searching it finds nothing. Walk the fragment OBJECT's own
-    // class hierarchy instead; obfuscation cannot rename the field TYPE.
+/// Exact-View-typed instance fields of a fragment object's own class
+/// hierarchy, in declaration order. Shared by the mView write and the
+/// scan lane's precise root-view resolution.
+fn fragment_view_fields(vm: &mut Vm, frag: u32) -> Vec<u64> {
     let mut hits: Vec<u64> = Vec::new();
     let mut cd = class_of(vm, V::Ref(frag));
     for _ in 0..10 {
@@ -18491,6 +18489,17 @@ fn write_fragment_mview_semantic(vm: &mut Vm, frag: u32, fv: u32) {
     }
     hits.sort_unstable();
     hits.dedup();
+    hits
+}
+
+fn write_fragment_mview_semantic(vm: &mut Vm, frag: u32, fv: u32) {
+    if fv == 0 {
+        return;
+    }
+    // The androidx Fragment descriptor itself is R8-renamed in obfuscated
+    // apps — searching it finds nothing. Walk the fragment OBJECT's own
+    // class hierarchy instead; obfuscation cannot rename the field TYPE.
+    let hits = fragment_view_fields(vm, frag);
     if crate::hotflags().fragdbg {
         eprintln!("[fragdbg] frag h{frag} mview semantic-scan hits={} fv=h{fv}", hits.len());
     }
@@ -21754,8 +21763,144 @@ pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
                     }
                 }
             }
+            // z111: navigation replace() never detaches the outgoing
+            // fragment's view on the broken-chain lane — the dex remove
+            // op ran before the outgoing view was ever host-attached, so
+            // nothing ever removes it (kaesekaestchen: the start screen
+            // shows through the game). The scan only sees fragments still
+            // in a store — a removed fragment is never scanned, so the
+            // CURRENT fragment is definitionally newer than any sibling
+            // whose fragment is gone. Detach marked fragment-root
+            // siblings that precede this fragment's view in z-order.
+            if crate::dbg_flag("OVELO_FRAG_ZSWEEP") {
+                // The fragment ROOT is the mView field specifically — a
+                // random View-typed instance ref can be an INNER view of
+                // the fragment hierarchy, whose parent chain never holds
+                // fragment-root siblings (the detach never fired).
+                let mut fv_h = 0u32;
+                for g in fragment_view_fields(vm, frag) {
+                    if let Some(V::Ref(r)) = vm.get_object_field_gidx(frag, g) {
+                        if r != 0 && pseudo_get(vm, r, P_PARENT).is_some() {
+                            fv_h = r;
+                            break;
+                        }
+                    }
+                }
+                if fv_h == 0 {
+                    for r in instance_refs(vm, frag) {
+                        if r != 0
+                            && vm.assignable_desc(&class_of(vm, V::Ref(r)), "Landroid/view/View;")
+                            && pseudo_get(vm, r, P_PARENT).is_some()
+                        {
+                            fv_h = r;
+                            break;
+                        }
+                    }
+                }
+                if fv_h != 0 {
+                    // Mark every scanned fragment root so the z-order
+                    // cleanup can recognize it later — the piecemeal
+                    // lane's own marking only covers host-attached views.
+                    crate::jdk::pseudo_set(vm, fv_h, P_FRAG_ROOT_VIEW, V::I32(1));
+                    if let Some(V::Ref(par)) = pseudo_get(vm, fv_h, P_PARENT) {
+                        if par != 0 {
+                            let kids = children(vm, par);
+                            // Only the LAST attached fragment root may
+                            // detach its predecessors — without this
+                            // asymmetry the replace-dead fragment's own
+                            // scan detaches the LIVE root whenever array
+                            // order fluctuates, ping-ponging the graph.
+                            let mut after_marked = false;
+                            let mut seen_self = false;
+                            for k in kids.iter() {
+                                if matches!(k, V::Ref(h) if *h == fv_h) {
+                                    seen_self = true;
+                                    continue;
+                                }
+                                if seen_self {
+                                    if let V::Ref(kh) = k {
+                                        if crate::jdk::pseudo_get(vm, *kh, P_FRAG_ROOT_VIEW).is_some() {
+                                            after_marked = true;
+                                            break;
+                                        }
+                                    }
+                                }
+                            }
+                            let mut prior: Vec<V> = Vec::new();
+                            for k in kids.iter() {
+                                if matches!(k, V::Ref(h) if *h == fv_h) {
+                                    break;
+                                }
+                                if let V::Ref(kh) = k {
+                                    if *kh != 0
+                                        && crate::jdk::pseudo_get(vm, *kh, P_FRAG_ROOT_VIEW).is_some()
+                                    {
+                                        // Never detach a root that is an
+                                        // ANCESTOR of the live fragment's
+                                        // view — the NavHostFragment's own
+                                        // container view is a marked
+                                        // fragment root hosting every
+                                        // navigation destination; killing
+                                        // it collapses the whole graph.
+                                        let mut anc = false;
+                                        let mut cur = fv_h;
+                                        for _ in 0..12 {
+                                            if cur == *kh {
+                                                anc = true;
+                                                break;
+                                            }
+                                            match pseudo_get(vm, cur, P_PARENT) {
+                                                Some(V::Ref(p)) if p != 0 => cur = p,
+                                                _ => break,
+                                            }
+                                        }
+                                        if !anc {
+                                            prior.push(*k);
+                                        }
+                                    }
+                                }
+                            }
+                            if after_marked {
+                                prior.clear();
+                            }
+                            for c in prior {
+                                if crate::hotflags().fragdbg {
+                                    eprintln!("[fragdbg] detach replaced fragment child {c:?} of container h{par} (scan z-order)");
+                                }
+                                // Mark the detached root: the broken-chain
+                                // remove op never drops the outgoing fragment
+                                // from the manager store, so its scan entry
+                                // survives — without the mark the drive
+                                // re-attaches the dead view and ping-pongs.
+                                if let V::Ref(ch) = c {
+                                    crate::jdk::pseudo_set(vm, ch, P_FRAG_REPLACED_VIEW, V::I32(1));
+                                }
+                                detach(vm, par, c, false);
+                            }
+                        }
+                    }
+                }
+            }
             if pseudo_get(vm, frag, P_FRAG_HOST_DRIVEN).is_some() {
                 continue;
+            }
+            // z111: a fragment whose root the z-order cleanup detached is
+            // REPLACE-DEAD — the broken-chain remove op left it in the
+            // store, but driving it again re-attaches the dead view
+            // without layout and ping-pongs with the live fragment.
+            {
+                let mut replaced = false;
+                for g in fragment_view_fields(vm, frag) {
+                    if let Some(V::Ref(r)) = vm.get_object_field_gidx(frag, g) {
+                        if r != 0 && crate::jdk::pseudo_get(vm, r, P_FRAG_REPLACED_VIEW).is_some() {
+                            replaced = true;
+                            break;
+                        }
+                    }
+                }
+                if replaced {
+                    continue;
+                }
             }
             // mState: INITIALIZING(-1)/ATTACHED(0) mean the state machine
             // never reached CREATED(1) — the lifecycle dispatch is the
@@ -21794,57 +21939,6 @@ pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
                     _ => false,
                 }
             };
-            // z111: navigation replace() never detaches the outgoing
-            // fragment's view on the broken-chain lane — the dex remove
-            // op ran before the outgoing view was ever host-attached, so
-            // nothing ever removes it (kaesekaestchen: the start screen
-            // shows through the game). The scan only sees fragments still
-            // in a store — a removed fragment is never scanned, so the
-            // CURRENT fragment is definitionally newer than any sibling
-            // whose fragment is gone. Detach marked fragment-root
-            // siblings that precede this fragment's view in z-order.
-            if view_ok {
-                let mut fv_h = 0u32;
-                for r in instance_refs(vm, frag) {
-                    if r != 0
-                        && vm.assignable_desc(&class_of(vm, V::Ref(r)), "Landroid/view/View;")
-                        && pseudo_get(vm, r, P_PARENT).is_some()
-                    {
-                        fv_h = r;
-                        break;
-                    }
-                }
-                if fv_h != 0 {
-                    // Mark every scanned fragment root so the z-order
-                    // cleanup can recognize it later — the piecemeal
-                    // lane's own marking only covers host-attached views.
-                    crate::jdk::pseudo_set(vm, fv_h, P_FRAG_ROOT_VIEW, V::I32(1));
-                    if let Some(V::Ref(par)) = pseudo_get(vm, fv_h, P_PARENT) {
-                        if par != 0 {
-                            let kids = children(vm, par);
-                            let mut prior: Vec<V> = Vec::new();
-                            for k in kids.iter() {
-                                if matches!(k, V::Ref(h) if *h == fv_h) {
-                                    break;
-                                }
-                                if let V::Ref(kh) = k {
-                                    if *kh != 0
-                                        && crate::jdk::pseudo_get(vm, *kh, P_FRAG_ROOT_VIEW).is_some()
-                                    {
-                                        prior.push(*k);
-                                    }
-                                }
-                            }
-                            for c in prior {
-                                if crate::hotflags().fragdbg {
-                                    eprintln!("[fragdbg] detach replaced fragment child {c:?} of container h{par} (scan z-order)");
-                                }
-                                detach(vm, par, c, false);
-                            }
-                        }
-                    }
-                }
-            }
             let needs_create = state < 1;
             if crate::hotflags().fragdbg {
                 let cid = vm.get_object_field(frag, fdesc, "mContainerId");

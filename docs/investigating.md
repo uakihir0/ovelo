@@ -85515,3 +85515,19 @@ counting: the outgoing StartFragment view is still not detached
 (scan z-order cleanup added but not yet firing — the start screen
 shows through the transparent game background), and the game board
 needs interaction verification.
+
+### z111 addendum 42 — z-order cleanup emulation unstable; parked behind flag
+
+The scan z-order cleanup (detaching replaced fragment roots) ping-pongs:
+the replace-dead fragment stays in the manager store (the broken-chain
+remove op never drops it), its view gets re-driven through subsidiary
+lanes, array order fluctuates, and the LIVE game root ends up detached
+— the end state inverted to start-only with collapsed zero frames.
+Tried asymmetry (only last-attached may sweep) — insufficient because
+re-attachment reorders. The correct fix is the dex remove op actually
+dropping the fragment from the store (or honoring mRemoving), not view
+sweeping. Parked behind OVELO_FRAG_ZSWEEP for future study; default
+behavior reverts to the mixed-render state where the game board DOES
+render (25835-byte capture, dark-pixel verified) but the transparent
+game background lets the start screen show through. kaesekaestchen
+counting remains blocked on this one lane.
