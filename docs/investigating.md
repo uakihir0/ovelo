@@ -84692,3 +84692,15 @@ successfully and no fragment ever instantiates, the prime suspect is the
 transaction-commit or fragment-instantiate lane inside the obfuscated
 dex — next evidence needed is whether FragmentNavigator's transaction
 methods (beginTransaction/add/commit equivalents) execute at all.
+
+**z111 addendum 2 — piecemeal name-keyed driving is blind (evidence).**
+FRAGDBG shows the nav host's host-driven lifecycle calls resolving to
+`Ok(None)` — the dex methods don't exist under those names — with
+`mState=-1` permanent and `inflation-create suppressed`. The real
+FragmentStateManager chain never advances the fragment even though
+the navigation logic itself executes (methdbg census). A shape-resolved
+`(Fragment;I)V` manager drive was prototyped: resolution found a
+candidate but the call failed, and the experiment was reverted rather
+than risk false-positive proto matches — the correct discriminator
+needs the moveToState body's opcode shape (writes mState, loops on
+computeExpectedState), not just the prototype. Open.
