@@ -19979,7 +19979,11 @@ fn inflate_static_fragment(
         // it poisoned the real dex attachController ("Already attached" guard
         // trips before the nonconfig is created). The real chain wires mHost.
         backfill_manager_nonconfig(vm, manager);
-        let pushed = register_static_fragment(vm, manager, frag);
+        let pushed = if std::env::var_os("OVELO_NO_FRAGREG").is_some() {
+            false
+        } else {
+            register_static_fragment(vm, manager, frag)
+        };
         if crate::hotflags().fragdbg {
             eprintln!("[fragdbg] register static mgr={} frag={} pushed={}", manager, frag, pushed);
         }
