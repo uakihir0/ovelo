@@ -84608,3 +84608,26 @@ retained.
 exceptions (previously two per boot) and renders its carousel pages.
 Gates: k9 / LibreSudoku / tremotesf / mafia all boot crash-free; test suite
 3762 passed + 1 integration.
+
+### z111 — kaesekaestchen Already-attached variant: intra-dex throw inside execPendingActions (evidence note)
+
+**Evidence.** With FRAGDBG+THROWDBG, the `Already attached` throw fires
+INSIDE the real androidx dex chain: `c0$g.run() → c0.C(Z)Z (execPending)
+→ c0.Y (executeOps) → c0.E (range loop) → i0.k() → i0.c() → c0.b(z,v,n)`.
+The receiver of the throwing `c0.b` (h1413) is itself a c0-typed manager
+instance discovered by the host `savedstate fieldwalk` as a field of the
+nav host fragment. Same crash recurs in `q.onStart`/`onPostResume`
+(e/f subclasses = obfuscated FragmentActivity lanes).
+
+**Assessment.** Unlike the mafia z97 lane — where host machinery attached
+fragments that never entered the dex chain — kaesekaestchen's dex chain
+executes transactions itself, and the first attach of the double-attached
+fragment must be attributed: either (a) host savedstate-driven restoration
+attaches a fragment instance that the dex chain then re-attaches (the k9
+pre-onCreate regression shape), or (b) the same instance appears in two ops
+of one transaction because host seeding polluted the manager's op list.
+The `field-found=false` in the backfill line shows obfuscation defeats
+part of the host manager introspection, so (a)-family residue is the prime
+suspect. Parked: attributing the first attach requires per-op fragment
+handle logging inside `c0.E`, which is dex-internal — needs targeted
+TRACE_CALL argument capture rather than another instrumentation round.
