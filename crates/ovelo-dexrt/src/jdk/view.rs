@@ -20789,6 +20789,30 @@ fn inflate_static_fragment(
                                             if crate::hotflags().fragdbg {
                                                 eprintln!("[fragdbg] mgr-mts shape-drive {mname}(5,true) mgr=h{manager} -> {r:?}");
                                             }
+                                            // z111: cascade into the child
+                                            // manager — the parent's own
+                                            // dispatch chain is part of the
+                                            // broken layer, so drive the
+                                            // child directly as well.
+                                            let mdesc0 = class_of(vm, V::Ref(manager));
+                                            for cr in instance_refs(vm, frag) {
+                                                if cr == 0 || cr == manager {
+                                                    continue;
+                                                }
+                                                let rd = class_of(vm, V::Ref(cr));
+                                                if vm.assignable_desc(&rd, &mdesc0)
+                                                    || rd == mdesc0
+                                                {
+                                                    let r2 = vm.call_virtual(
+                                                        cr,
+                                                        &mname,
+                                                        &[V::I32(5), V::I32(1)],
+                                                    );
+                                                    if crate::hotflags().fragdbg {
+                                                        eprintln!("[fragdbg] mgr-mts cascade-drive child h{cr} -> {r2:?}");
+                                                    }
+                                                }
+                                            }
                                             break 'scan;
                                         }
                                     }
