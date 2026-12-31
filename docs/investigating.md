@@ -86204,3 +86204,19 @@ RUNTIME-WIDE: the entire MVVM data-flow lane (LiveData + Transformations
 + data-binding, THE standard modern Android stack) was dead in
 full-mode-R8 apps before this — mnemosyne/birthdaydroid content lanes
 are immediate re-test candidates.
+
+### z113 addendum 8 — re-test outcomes on the navigation family
+
+Post-fix re-probes with the structural lifecycle train:
+- virtuosity 28259 byte-identical, suite 3766 green — no regression.
+- birthdaydroid: toolbar correct, content still blank (RecyclerView
+  nc=0 data lane — its content flows through contacts content-provider
+  reads, a different lane; a small FAB now appears bottom-right).
+- mnemosyne 5092 bytes blank — unchanged; content lane separate.
+- nfcmessageboard: toolbar correct (clipboard/title/menu), content
+  blank — unchanged.
+The MVVM-alpha lane was kaesekaestchen's specific blocker; the sibling
+apps' content lanes are NOT primarily lifecycle-gated LiveData — their
+breakdown is downstream (adapter materialization / data sources).
+Next lanes unchanged: birthdaydroid RecyclerView nc=0, glosso skeleton
+data-loading, store-level remove op.
