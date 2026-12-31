@@ -83,6 +83,23 @@ as pre-tap composition collapse in a 7/8-green gate run.
   valid silent input and `MediaRecorder` finalization writes silent output even
   when the host has audio hardware, so waveform or microphone-driven behavior
   is absent.
+- **Java serialization does not survive process restarts.** `ObjectOutputStream.writeObject`
+  writes a heap-handle replay token (12 bytes) rather than a true Java-serialized
+  stream, so state persisted through `writeObject`/`readObject` cannot be restored
+  in a later process — apps using it for persistence (pmk's `persist.pmk`) lose
+  their saved state across launches. `readObject` on an empty/truncated stream
+  does now throw `EOFException` per the JVM contract (z104), which correctly
+  signals "no saved state" to first-boot logic. True Java-serialization format
+  support is deferred — it requires classdescriptor/stream-correspondence
+  machinery beyond current scope.
+- **The androidx fragment chain runs genuinely in-dex for R8-renamed apps** since
+  z106: FragmentContainerView inflation uses the real internal constructor with
+  the discovered manager, so performAttach/attachController/savedstate ordering
+  is the dex chain's own. The older host compensation machinery (backfill
+  seeding, shape-invoke drives) remains as a fallback for broken-chain families
+  and is a known interference risk where it double-fires; the pre-onCreate
+  registry restore drive is gated behind `OVELO_PRE_ONCREATE_RESTORE` for that
+  reason.
 - **Idle CPU is still nonzero.** A settled Fossify Notes window was measured
   around 10–14% of one core; damage-driven frame scheduling is deliberately
   deferred because it interacts with timing-sensitive probes.
