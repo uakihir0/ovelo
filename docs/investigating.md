@@ -85383,3 +85383,19 @@ navigate call's argument bundle construction in the click handler
 (methdbg the action class) vs the fragment's requireArguments reads.
 If (a): seed picker/slider state. If (b): wire setArguments through
 the destination-instantiation path.
+
+### z111 addendum 34 — arguments-wiring suspect: pseudo vs dex field divergence
+
+setArguments/getArguments are host-intercepted (android.rs:34828) and
+store the bundle in pseudo P_FRAG_ARGUMENTS — the dex mArguments FIELD
+is never written. Kotlin safe-args reads tolerate null (arguments?.
+getInt ?: graph-default), so the zero-values crash means EITHER the
+bundle content itself carries zeros (click handler read unseeded
+slider/picker pseudo-state — theory a) OR the pseudo/dex divergence
+loses the bundle for readers that don't go through the host arm. The
+visual evidence (slider thumb at leftmost) can't distinguish XML
+default from zero-fallback. NEXT: (1) verify what the click handler
+actually reads — trace the navigate action construction; (2) check
+whether Slider/SeekBar XML default values seed pseudo-state at inflate
+(general widget defect family); (3) if wiring is the issue, write the
+dex mArguments field alongside the pseudo in the host arm.
