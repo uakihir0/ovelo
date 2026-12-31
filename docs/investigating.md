@@ -85064,3 +85064,26 @@ receiver-holding parent object handle), or scan h1413's fields for
 h403 post-boot: if h1413 holds h403 yet the NPE persists, navigation
 uses a different manager instance; if h1413 lacks h403, the
 performAttach child-attach invoke itself is broken.
+
+### z111 addendum 18 — paradox complete: both managers genuinely attached, NPE persists
+
+Identity instrumentation: child-mgr h1413 trigger=h403 **ident=true**
+— the scan-found child manager holds the EXACT correct host object.
+The activity manager 405 likewise (addendum 15). Yet the factory
+instantiate inside navigation still NPEs on manager.q == null.
+Elimination leaves exactly one theory: **the navigation runs on a
+THIRD manager instance** — not 405, not the scan-found h1413 — whose
+mHost is null. Candidates for the phantom instance: (a) the
+fragment's mChildFragmentManager field is reassigned after
+performAttach attached the original (Fragment.init() re-creates it —
+state-restore or re-init paths), so h1413 is the NEW unattached
+manager while performAttach attached the OLD one — or the inverse;
+(b) the navigation commit resolves its manager through a different
+lookup than the host scan. DECISIVE NEXT PROBE: heap-scan for ALL
+objects of the manager class family post-boot and identity-check
+each for h403 — count and attachment state of every instance. If
+exactly one manager-family instance exists per expected role and all
+hold h403, the theory dies and the NPE must be re-read (e.g. the
+null is not q but the factory's OWN b field chain — re-verify the
+methdump register flow with actual register contents via METHDBG on
+the instantiate invocation).

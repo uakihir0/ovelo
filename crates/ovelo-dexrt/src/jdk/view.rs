@@ -19026,7 +19026,18 @@ fn attach_child_manager_shape(vm: &mut Vm, frag: u32, manager: u32, host: u32) {
         .any(|r| *r != 0 && vm.assignable_desc(&class_of(vm, V::Ref(*r)), &hdesc));
     if attached {
         if fdbg {
-            eprintln!("[fragdbg] child-mgr h{child} already attached");
+            let mut trig = String::new();
+            for r in instance_refs(vm, child) {
+                if r != 0 && vm.assignable_desc(&class_of(vm, V::Ref(r)), &hdesc) {
+                    trig = format!(
+                        "trigger=h{r} class={} ident={} hostarg=h{host}",
+                        class_of(vm, V::Ref(r)),
+                        r == host
+                    );
+                    break;
+                }
+            }
+            eprintln!("[fragdbg] child-mgr h{child} already attached {trig}");
         }
         // The dex chain won the attach, but nothing ever flushes the
         // child manager's queue on host-piecemeal lanes: the platform
