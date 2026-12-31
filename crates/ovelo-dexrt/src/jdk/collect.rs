@@ -9128,6 +9128,9 @@ fn splittable_random_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Opti
                     (0, i32v(args[1]))
                 };
                 if bound <= origin {
+                    if crate::dbg_flag("OVELO_RANDDBG") {
+                        eprintln!("[randdbg] bound-positive throw: origin={origin} bound={bound} receiver=h{h} argc={}", args.len());
+                    }
                     return Err(vm.throw_builtin(
                         "Ljava/lang/IllegalArgumentException;",
                         "bound must be positive",
@@ -9317,7 +9320,38 @@ fn random_call(vm: &mut Vm, name: &str, args: &[V], secure: bool) -> Rt<Option<O
     let mut st = st0;
     let out = match name {
         "nextInt" => {
-            if args.len() > 1 {
+            if args.len() > 2 {
+                // Java 17 two-arg overload nextInt(origin, bound): uniform
+                // in [origin, bound). The single-bound lane below mistook
+                // origin for the bound and threw spuriously whenever a
+                // kotlin range-random (which compiles to exactly this
+                // overload) had origin 0 — every "bound must be positive"
+                // in kotlin apps with legitimate ranges (kaesekaestchen's
+                // game-field random selection) was this misread (z111).
+                let origin = i32v(args[1]);
+                let bound = i32v(args[2]);
+                if origin >= bound {
+                    return Err(vm.throw_builtin(
+                        "Ljava/lang/IllegalArgumentException;",
+                        "bound must be greater than origin",
+                    ));
+                }
+                let n = bound - origin;
+                if n & (n - 1) == 0 {
+                    // power-of-two fast path: mask and shift into range.
+                    let r = step(&mut st, 31) as i32;
+                    V::I32((r & (n - 1)).wrapping_add(origin))
+                } else {
+                    loop {
+                        let u = step(&mut st, 31) as i32;
+                        let r = u % n;
+                        // signed rejection check wraps exactly like java's.
+                        if (u - r).wrapping_add(n - 1) >= 0 {
+                            break V::I32(r.wrapping_add(origin));
+                        }
+                    }
+                }
+            } else if args.len() > 1 {
                 let bound = i32v(args[1]);
                 if bound <= 0 {
                     return Err(vm.throw_builtin(

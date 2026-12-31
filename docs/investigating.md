@@ -85452,3 +85452,25 @@ whose arraylength reads 0, everything downstream matches. NEXT probe:
 exercise array clone length in the test suite — synthetic dex array
 clone and arraylength verification; if broken, this is runtime-general
 and explains kaesekaestchen end to end.
+
+### z111 addendum 38 — ROOT CAUSE FIXED: host Random.nextInt misread the two-arg overload
+
+THE root cause of the entire "bound must be positive" chain: kotlin's
+range-random compiles to java.util.Random.nextInt(origin, bound) — the
+Java 17 two-arg overload — but ovelo's host implementation only knew
+the single-arg form and read ORIGIN as the bound. Every kotlin
+range-random with origin 0 threw spuriously. The game-logic
+constructor died inside Random, the fragment's assignment of
+spielLogik never ran, and SpielfeldView.onDraw crashed on the
+lateinit. NOT enum machinery, NOT navigation arguments — the data was
+always fine. Fixed per the JDK contract (power-of-two mask path,
+rejection loop, origin offset, inverted-range validation). Regression
+test probe_random_two_arg_origin_bound_oracle; suite 3764 → 3765.
+Post-fix verification: bound-positive throws GONE, SpielfeldView
+onDraw runs thousands of frames with only 2 warmup errors, the
+fragment view is in the container. RUNTIME-GENERAL: every kotlin app
+using Random.nextInt(range)/random() on ranges benefits.
+REMAINING for kaesekaestchen counting: the outgoing StartFragment view
+stays visible in front of/behind the game — the navigation remove op's
+view-detach half never executes (both fragment views coexist in the
+container); investigate removeOp view-detach next.

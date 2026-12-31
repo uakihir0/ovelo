@@ -9917,6 +9917,62 @@ mod eshut_probe_tests {
 #[cfg(test)]
 mod tlr_probe_tests {
 
+    /// z111 regression: the Java 17 two-arg overload nextInt(origin,
+    /// bound) must treat args as (origin, bound) and return values in
+    /// [origin, bound) — the single-bound lane previously misread
+    /// origin as the bound and threw "bound must be positive" for
+    /// every kotlin range-random call with origin 0 (kaesekaestchen's
+    /// game-logic construction died inside Random, cascading into the
+    /// lateinit spielLogik crash). Non-vacuous: zero must be a legal
+    /// origin and never throw.
+    #[test]
+    fn probe_random_two_arg_origin_bound_oracle() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const RND: &str = "Ljava/util/Random;";
+        let r0 = crate::jdk::host(&mut vm, RND, crate::value::HostState::Slot(V::I64(0)));
+        let c = crate::jdk::call(&mut vm, RND, "<init>", "()V", &[r0]);
+        assert!(c.is_ok(), "Random ctor");
+        let mut saw_nonzero = false;
+        for _ in 0..40 {
+            let n = crate::jdk::call(&mut vm, RND, "nextInt", "(II)I", &[r0, V::I32(0), V::I32(4)]);
+            match n {
+                Ok(Some(Some(v))) => {
+                    let x = crate::jdk::i32v(v);
+                    assert!((0..4).contains(&x), "two-arg [0,4): {x}");
+                    if x != 0 {
+                        saw_nonzero = true;
+                    }
+                }
+                other => panic!(
+                    "nextInt(origin,bound) must not throw for origin 0 — z111 spurious-throw regression: {}",
+                    other.is_err()
+                ),
+            }
+        }
+        assert!(saw_nonzero, "40 draws all zero — uniformity suspect");
+        // non-zero origin: values shift into [origin, bound)
+        let n = crate::jdk::call(&mut vm, RND, "nextInt", "(II)I", &[r0, V::I32(3), V::I32(9)]);
+        if let Ok(Some(Some(v))) = n {
+            let x = crate::jdk::i32v(v);
+            assert!((3..9).contains(&x), "two-arg [3,9): {x}");
+        } else {
+            panic!("non-zero-origin draw must resolve");
+        }
+        // inverted range must throw — the validation contract.
+        let bad = crate::jdk::call(&mut vm, RND, "nextInt", "(II)I", &[r0, V::I32(9), V::I32(3)]);
+        assert!(bad.is_err(), "origin >= bound must throw");
+    }
+
     /// ThreadLocalRandom oracle: current().nextInt(bound) returns
     /// values in [0,bound) — the thread-confined random contract.
     #[test]
