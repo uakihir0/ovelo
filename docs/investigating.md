@@ -85531,3 +85531,22 @@ behavior reverts to the mixed-render state where the game board DOES
 render (25835-byte capture, dark-pixel verified) but the transparent
 game background lets the start screen show through. kaesekaestchen
 counting remains blocked on this one lane.
+
+### z111 addendum 43 — destinations attach to the OUTER container, not the navhost view
+
+Structural mis-parenting identified: navigation destinations (h3471
+start root, h5757 game root) are direct children of h1096 — the
+activity-layout FragmentContainerView hosting the NavHostFragment —
+instead of h2516, the NavHostFragment's OWN container view, where the
+platform puts them. This explains why the z-order sweep inverted: the
+sweep operated on the wrong level of the hierarchy. The resolution
+chain in drive_fragment_lifecycle has the correct pieces (parent-frag-
+view path reads the navhost's mView; find_nav_host_container looks for
+the inner FCV) — suspect either (a) destinations are now attached by
+the revived dex chain using a mistargeted mContainerId, or (b) the
+host lanes resolved the container before the navhost mView was wired
+and fell back wrong. Next: trace which lane attaches destinations and
+what container id the dex ops carry. ALSO: post-Random-fix resweep of
+the 84-app noshot pool completed — no new countable renders (the two
+candidates are toolbar-only blank-content members of this same nav
+family).
