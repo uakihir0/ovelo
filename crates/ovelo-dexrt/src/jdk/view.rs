@@ -20590,6 +20590,28 @@ fn inflate_static_fragment(
     }
     if crate::hotflags().fragdbg {
         eprintln!("[fragdbg] {class_name} frag h{frag} attach={ra:?} create={rc:?} host{host} mgr{manager}");
+        if host != 0 {
+            let hcls = class_of(vm, V::Ref(host));
+            let mut held = 0u32;
+            let mut compat_null = 0usize;
+            let mut ltyped = 0usize;
+            if let Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) =
+                vm.heap.get(frag)
+            {
+                for v in fields.values() {
+                    match v {
+                        V::Ref(r) if *r == host => held = *r,
+                        V::Ref(0) => compat_null += 1,
+                        V::Ref(_) => {}
+                        _ => {}
+                    }
+                    if matches!(v, V::Ref(_)) {
+                        ltyped += 1;
+                    }
+                }
+            }
+            eprintln!("[fragdbg]   frag h{frag} host-scan held=h{held} hostcls={hcls} nullrefslots={compat_null} refslots={ltyped}");
+        }
         // nav-lane probe: after the create drive, read the obfuscated
         // NavHostFragment controller/graph fields when present.
         for (fdesc, fname) in [

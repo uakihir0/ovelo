@@ -85034,3 +85034,33 @@ NAV HOST fragment's fields for h403 — if absent, the direct writes
 never happened and the theory is confirmed; the fix is then to
 perform those writes host-side at registration (host object is
 available in the lane) rather than driving attachController.
+
+### z111 addendum 17 — timeline precise: NPE inside the walk, child-attach paradox
+
+Boot timeline (kae25):
+```
+158 savedstate suppressed
+166 inflation sync-exec mgr=h405
+168 host-scan held=h403   ← fragment HOLDS the host (constructor
+                            writes ran — addendum-16 theory REFUTED)
+172 NPE z.f               ← inside the T shape-drive window
+180 shape-drive T -> Ok
+354 child-mgr h1413 already attached
+```
+The fragment holds h403, so performAttach passes a non-null host to
+the child's attachController. The walk advances to CREATED(1) —
+which REQUIRES the attach step to have completed (mState=ATTACHED
+write happens after attachController, and a throw there would abort
+the walk at -1). Therefore the child's attachController invocation
+inside performAttach either (a) silently no-ops through a broken
+invoke resolution, or (b) executes on a DIFFERENT child-manager
+instance than the one navigation uses — the double-instance theory:
+`mChildFragmentManager` is re-initialized in Fragment.init()/state
+restore paths, so the manager navigation commits on may not be the
+one performAttach attached. NEXT DECISIVE PROBE: identity-check —
+print the manager handle inside the factory NPE path (instrument the
+iget null-receiver throw site in the interpreter to include the
+receiver-holding parent object handle), or scan h1413's fields for
+h403 post-boot: if h1413 holds h403 yet the NPE persists, navigation
+uses a different manager instance; if h1413 lacks h403, the
+performAttach child-attach invoke itself is broken.
