@@ -81,6 +81,40 @@ pub(crate) fn parser_for_elements(vm: &mut Vm, elements: Rc<Vec<Element>>) -> V 
     ))
 }
 
+/// Clone of a parser handle pinned at its current cursor position.
+/// Inflated views keep their constructor AttributeSet in P_ATTRS and the
+/// lazy LayoutParams creation (`layout_params`) re-reads it LONG after
+/// the shared parser advanced — RecyclerView row inflation reads the
+/// row root's lp attrs inside generateLayoutParams after the parser sits
+/// on a later element, so `layout_width`/`layout_height` miss and the lp
+/// dimensions materialize as 0: RecyclerView's getChildMeasureSpec then
+/// produces EXACTLY|0 for both axes and every card row collapses to a
+/// zero frame (virtuosity routine list, z108). The pinned clone keeps
+/// the exact per-element attribute window each view was inflated from —
+/// semantically the only view of the attrs any reader may legitimately
+/// see, since AOSP attrs are valid only at that parser position.
+pub(crate) fn pinned_clone(vm: &mut Vm, h: u32) -> Option<u32> {
+    let (elements, events, pos) = match vm.heap.get(h) {
+        Some(Obj::Host {
+            state: HostState::Xml { elements, events, pos },
+            ..
+        }) => Some((elements.clone(), events.clone(), *pos)),
+        _ => None,
+    }?;
+    let out = vm.alloc_host(
+        PARSER,
+        HostState::Xml {
+            elements,
+            events,
+            pos,
+        },
+    );
+    if crate::dbg_flag("OVELO_LPDBG") {
+        eprintln!("[lpdbg] pinned_clone h{h} -> h{out} pos={pos}");
+    }
+    Some(out)
+}
+
 fn code_of(e: XmlEvent) -> i32 {
     match e {
         XmlEvent::StartDocument => START_DOCUMENT,

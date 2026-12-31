@@ -6743,6 +6743,42 @@ pub(crate) fn ifield(vm: &Vm, h: u32, owner: &str, name: &str) -> Option<V> {
     {
         return Some(pseudo_get(vm, h, P_DATA).unwrap_or(V::Ref(0)));
     }
+    // LayoutParams geometry — framework LP classes (ViewGroup$LayoutParams,
+    // MarginLayoutParams, and every androidx/dex subclass) carry width/
+    // height/margins/gravity in host pseudos written by lp_ctor. Dex reads
+    // of the inherited fields (RecyclerView.LayoutManager.measureChild-
+    // WithMargins reads lp.width/lp.height) reference owners that have no
+    // dex declaration — no instance slot ever materializes, so the read
+    // fell through to the type default 0: a wrap-content child's dimension
+    // read 0 >= 0 and RecyclerView's getChildMeasureSpec produced
+    // EXACTLY|0 for both axes, collapsing every card row to a zero frame
+    // while the host mirror (which reads the pseudos) laid the content out
+    // correctly — virtuosity's routine list invisible with fully correct
+    // internal content. Serve the pseudo values for LP receivers.
+    if matches!(
+        name,
+        "width" | "height" | "gravity" | "leftMargin" | "topMargin" | "rightMargin" | "bottomMargin"
+    ) {
+        let cls = class_of(vm, V::Ref(h));
+        // Simple names keep their outer-class prefix in this VM
+        // (`ViewGroup$MarginLayoutParams`), so extends_named("Layout-
+        // Params") never matches — test the innermost segment instead.
+        let ext = vm.ancestor_set_of(&cls).iter().any(|a| {
+            a.rsplit(['/', '$']).next().unwrap_or("").trim_end_matches(';') == "LayoutParams"
+                || a.rsplit(['/', '$']).next().unwrap_or("").trim_end_matches(';') == "MarginLayoutParams"
+        });
+        if crate::dbg_flag("OVELO_LPIFDBG") {
+            eprintln!("[lpifdbg] ifield {owner}.{name} h{h} cls={cls} ext={ext}");
+        }
+        if ext {
+            if let Some(v) = view::lp_ifield_serve(vm, h, name) {
+                if crate::dbg_flag("OVELO_LPIFDBG") {
+                    eprintln!("[lpifdbg] serve h{h} {name} -> {v:?}");
+                }
+                return Some(v);
+            }
+        }
+    }
     // android.system.StructStat public final fields — the object carries
     // the AOSP field order in a HostState::List (minted by Os.stat/lstat).
     if owner == "Landroid/system/StructStat;" {

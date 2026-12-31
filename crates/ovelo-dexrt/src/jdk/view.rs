@@ -9858,7 +9858,8 @@ pub(crate) fn call(
                 let ctor_attrs = match args.get(2).copied() {
                     Some(V::Ref(a)) if a != 0 => {
                         if pseudo_get(vm, this, P_ATTRS).is_none() {
-                            pseudo_set(vm, this, P_ATTRS, V::Ref(a));
+                            let pinned = xml::pinned_clone(vm, a).unwrap_or(a);
+                            pseudo_set(vm, this, P_ATTRS, V::Ref(pinned));
                         }
                         a
                     }
@@ -15587,9 +15588,17 @@ pub(crate) fn call(
             bump_invalid_seq(vm, this);
             Some(None)
         }
-        "getWidth" => Some(Some(V::I32(
-            pint(vm, this, P_RIGHT).saturating_sub(pint(vm, this, P_LEFT)),
-        ))),
+        "getWidth" => {
+            let w = pint(vm, this, P_RIGHT).saturating_sub(pint(vm, this, P_LEFT));
+            if crate::hotflags().measdbg {
+                let c = class_of(vm, V::Ref(this));
+                if c.contains("RecyclerView") {
+                    let frames: Vec<String> = vm.describe_stack().into_iter().rev().take(3).collect();
+                    eprintln!("[measdbg] RV-getWidth h{this} -> {w} (P_RIGHT={} P_LEFT={}) {}", pint(vm, this, P_RIGHT), pint(vm, this, P_LEFT), frames.join(" <- "));
+                }
+            }
+            Some(Some(V::I32(w)))
+        }
         "getHeight" => {
             let hv = pint(vm, this, P_BOTTOM).saturating_sub(pint(vm, this, P_TOP));
             if crate::hotflags().msrdbg {
@@ -23639,7 +23648,8 @@ fn try_construct_view(vm: &mut Vm, desc: &str, ctx: V, attrs: V) -> Option<u32> 
                 if pseudo_get(vm, h, P_ATTRS).is_none() {
                     if let V::Ref(a) = attrs {
                         if a != 0 {
-                            pseudo_set(vm, h, P_ATTRS, V::Ref(a));
+                            let pinned = xml::pinned_clone(vm, a).unwrap_or(a);
+                            pseudo_set(vm, h, P_ATTRS, V::Ref(pinned));
                         }
                     }
                 }
@@ -24692,6 +24702,25 @@ fn lp_field_t(vm: &Vm, lp: u32, name: &str, ty: &str) -> Option<V> {
             };
             pseudo_get(vm, lp, key)
         })
+}
+
+/// Pseudo-backed LayoutParams field serve for the dex iget fallback
+/// (`jdk::ifield`): framework LP owners have no dex field declarations,
+/// so inherited width/height/margin/gravity reads never materialize an
+/// instance slot — the constructor writes live on the pseudo keys.
+pub(crate) fn lp_ifield_serve(vm: &Vm, lp: u32, name: &str) -> Option<V> {
+    let key = match name {
+        "width" => P_LP_WIDTH,
+        "height" => P_LP_HEIGHT,
+        "weight" => P_LP_WEIGHT,
+        "leftMargin" => P_LP_ML,
+        "topMargin" => P_LP_MT,
+        "rightMargin" => P_LP_MR,
+        "bottomMargin" => P_LP_MB,
+        "gravity" => P_LP_GRAVITY,
+        _ => return None,
+    };
+    pseudo_get(vm, lp, key)
 }
 
 fn lp_weight(vm: &Vm, v: V) -> f32 {
@@ -29023,7 +29052,7 @@ fn lp_ctor(vm: &mut Vm, class: &str, sig: &str, args: &[V]) {
             .last()
             .map(|m| vm.describe_method(*m).to_string())
             .unwrap_or_else(|| "host".into());
-        eprintln!("[lpdbg] lp_ctor-enter h{this} class={class} sig={sig} <- {caller}");
+        eprintln!("[lpdbg] lp_ctor-enter h{this} class={class} sig={sig} attrs={:?} <- {caller}", args.get(2).copied());
     }
     // Field keys are written under every owner the app's readers can
     // name — but only owners inside THIS object's own class hierarchy:
@@ -29095,7 +29124,14 @@ fn lp_ctor(vm: &mut Vm, class: &str, sig: &str, args: &[V]) {
         for (attr, fields) in LP_ATTRS {
             let Some(v) = attrset_value(vm, args.get(2).copied().unwrap_or(V::Ref(0)), attr) else {
                 if std::env::var_os("OVELO_LPDBG").is_some() && (*attr == "layout_width" || *attr == "layout_height") {
-                    eprintln!("[lpdbg] h{this} {attr} MISS");
+                    let kind = match args.get(2).copied() {
+                        Some(V::Ref(ah)) => match vm.heap.get(ah) {
+                            Some(crate::Obj::Host { state, .. }) => format!("{state:?}").chars().take(40).collect::<String>(),
+                            _ => "nonhost".into(),
+                        },
+                        _ => "none".into(),
+                    };
+                    eprintln!("[lpdbg] h{this} {attr} MISS kind={kind}");
                 }
                 continue;
             };
@@ -29130,6 +29166,25 @@ fn lp_ctor(vm: &mut Vm, class: &str, sig: &str, args: &[V]) {
             if let Some(px) = v {
                 pseudo_set(vm, this, key, V::I32(px));
             }
+        }
+        // Attr-less LP healing (z109): when the AttributeSet carries no
+        // layout_width/layout_height at all — ovelo hands the deferred
+        // generateLayoutParams lane whatever attrs object the view
+        // construction recorded, which for some dex-constructed rows is
+        // not the element's own set — the dimensions would otherwise
+        // materialize as the type default 0, and RecyclerView's
+        // getChildMeasureSpec reads childDimension 0 >= 0 and emits
+        // EXACTLY|0 on both axes, collapsing the row to a zero frame
+        // (virtuosity routine list). AOSP never reaches this state
+        // (inflation-time attrs always carry the dims, and a missing
+        // layout_width is a hard inflate error), so the conservative
+        // host-wide convention — WRAP_CONTENT, matching every ambient
+        // unwrap_or(-2) fallback — is the closest faithful default.
+        if !writes.iter().any(|(n, _, _)| n == "width") {
+            writes.push(("width".to_string(), "I".to_string(), V::I32(-2)));
+        }
+        if !writes.iter().any(|(n, _, _)| n == "height") {
+            writes.push(("height".to_string(), "I".to_string(), V::I32(-2)));
         }
         let _ = class;
     } else if sig == "(II)V" || sig == "(III)V" || sig == "(IIF)V" {

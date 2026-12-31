@@ -84504,3 +84504,68 @@ wrap-width card measure path. This lane is cross-cutting for every
 card-in-RecyclerView layout in modern apps. Next: trace the measure
 spec propagation for wrap-content cards — the child measure width spec
 should be AT_MOST(parent-available) not zero.
+
+### z109 — RecyclerView row measure-collapse: inherited LayoutParams fields read 0 through the dex iget fallback
+
+**Symptom.** virtuosity's routine list: every row's content (titles, exercise
+lines, Start buttons) fully materialized with correct text extents, yet every
+frame in the row subtree was `0,0,0,0` — nothing visible. Cross-cutting: any
+card-in-RecyclerView layout in any app.
+
+**Evidence chain.**
+
+1. measdbg: `measure hNNNN MaterialCardView spec=0x40000000,0x40000000` — the
+   child measure spec is **EXACTLY 0 on both axes** (0x40000000 = EXACTLY|0,
+   not AT_MOST — the mode bits are 1<<30 for EXACTLY), issued from the dex
+   LinearLayoutManager layout chunk, twenty-plus times, even after the
+   RecyclerView's own frame is correct.
+2. getWidth instrumentation: the RecyclerView frame is correct (411 wide)
+   before and during the dex layout passes — the zero spec is NOT a frame
+   publication ordering problem.
+3. androidx oracle (recyclerview-1.3.2 sources):
+   `measureChildWithMargins` computes the child spec through
+   `LayoutManager.getChildMeasureSpec(getWidth(), …, lp.width, …)`. EXACTLY|0
+   arises exactly when `childDimension >= 0` and equals 0 — i.e. when
+   `lp.width`/`lp.height` read **0 instead of MATCH/WRAP (-1/-2)**.
+4. The dex iget of the inherited fields never resolves:
+   `RecyclerView$LayoutParams` (R8-renamed `RecyclerView$n`) inherits width/
+   height/margins from framework `ViewGroup$LayoutParams`/`MarginLayoutParams`
+   — host-emulated classes with no dex field declarations. No instance slot
+   ever materializes; `builtin_ifield`/`jdk::ifield` had no LayoutParams arm,
+   so every read fell through to the type default **0**. The constructor
+   values were only ever written to the host pseudo keys (and to dex-keyed
+   slots that exist only when some dex class re-declares the field).
+5. Even after serving the pseudos, they were EMPTY on the row LPs: the
+   deferred `generateLayoutParams(attrs)` lane runs long after inflation, and
+   the attrs object it re-reads is (a) for dex-constructed rows often not the
+   element's own attribute set at all, and (b) when it is the live pull
+   parser, positioned on a later element — `layout_width`/`layout_height`
+   miss either way. In AOSP this state is unreachable: lp creation happens
+   mid-inflation while the parser is positioned, and a missing layout_width
+   is a hard inflate error.
+
+**Fix (three layers).**
+
+- `jdk::ifield` gained a LayoutParams arm: receivers whose hierarchy
+  includes a `*LayoutParams` class resolve inherited width/height/gravity/
+  margin reads from the host pseudo keys (`view::lp_ifield_serve`). The
+  simple-name test must strip the outer-class prefix — extends_named's
+  exact match never fires because inner-class simple names here keep the
+  `ViewGroup$` prefix.
+- `xml::pinned_clone` freezes a pull parser at its current cursor; the view
+  constructor lanes store the pinned clone in P_ATTRS so deferred lp reads
+  see the element's own attribute window. (Lanes verified not to cover every
+  dex-construction path — the deeper construction-lane unification remains
+  open.)
+- `lp_ctor` healing: when the AttributeSet carries no width/height at all,
+  fall back to WRAP_CONTENT for both, matching the host-wide unwrap_or(-2)
+  convention — documented as an approximation of an AOSP-unreachable state.
+
+**Verification.** virtuosity: rows now measure and lay out — the routine
+list renders fully: "MyRoutine" card with its exercise line and EDIT/START
+buttons, "Sample Routine" with all four exercises. Known fidelity gap: rows
+measure wrap-width (~150px) instead of match_parent full width when the
+healing path supplies the dims — the correct attrs never reach the deferred
+lane; narrowing that is the construction-lane work above. Regression gates
+(tremotesf/k9/LibreSudoku/mafia) all boot with zero uncaught exceptions;
+test suite 3762+1 green.
