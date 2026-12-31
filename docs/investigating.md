@@ -85641,3 +85641,19 @@ to constraint-resolution completion. Next: probe whether the LP edges
 are genuinely empty (read the ConstraintLayout.LayoutParams fields by
 INDEX not name on a child whose XML anchors are known) and whether
 mDirtyHierarchy re-resolution ever re-runs.
+
+### z111 addendum 49 — solver works for activity-root, writes zeros inside fragments
+
+Discriminator captured: the dex ConstraintLayout positions
+h1096/h2516 (children of the ACTIVITY-root ConstraintLayout) at
+correct full frames, but writes literal 0,0,0,0 for children of h3471
+(the FRAGMENT's ConstraintLayout). The solver machinery itself is
+healthy — the defect is instance-specific. Prime suspect: constraint
+attributes (layout_constraint* — library styleable attrs resolved
+through the app's own resource table) never land on the fragment
+layout's LayoutParams — the fragment inflation lane differs from the
+activity lane. virtuosity re-verified unaffected (28259-byte rich
+render) post-innermost-fix — the regression is confined to the
+kaesekaestchen boot lane, not systemic. Next: probe attr presence on a
+fragment-inflated child (index-keyed LP scan for constraint-anchor
+ints) vs an activity-inflated one.
