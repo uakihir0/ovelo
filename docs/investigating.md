@@ -87115,3 +87115,26 @@ Capacitor-lane harvest (75 cordova/capacitor-signature apps in the store): praye
 ### z130 — appassets origin-root asset serving (munzzyy family unlock)
 
 puzzlepress (and the munzzyy siblings) load `https://appassets.androidplatform.net/index.html` — no `/assets/` prefix — because their WebViewAssetLoader config addresses the asset tree at the origin root. The interception only matched the `/assets/` spelling, so the loopback rewrite never engaged and the page stayed blank. Treating any non-empty path on the appassets origin as an asset path unlocked the family: full game list render + Wordrow gameplay input verified. Counted #2145.
+
+### z131 — WebView harvest endgame: capacitor + appassets families counted, re-sweep of the uncounted pool
+
+The z126/z129/z130 chain (loopback asset serving, cordova bridge, capacitor
+androidBridge, appassets origin-root) bottomed out in a counting harvest:
+Prayer Book #2142, Huallet #2143, Nexus Command Center #2144, Puzzle Press
+#2145, liftmath #2146, Sepia #2147, Magpie #2148, Ham Study #2149,
+Auvae #2150, Starling #2151 — every one interaction-verified through the
+macOS accessibility bridge into the WKWebView overlay (steps-array act
+refs, never bare act). Starling is the lane's reference render: the demo
+map is pixel-faithful down to member battery telemetry.
+
+Lane exhaustion evidence: of the 143 html-asset apps, the uncounted
+remainder either needs external servers/accounts (screeps, piholedroid,
+nicotind, moroway), heavy native (engender sqlcipher, diadem maplibre),
+or renders blank for deeper reasons (azi_demo, kinetic.link, timur.prose,
+luke.launcher — verified still blank post-z130).
+
+Next: mass-pkgcheck over the store found 405 truly uncounted installed
+apps (label-matched, not pkg-tag-matched — most compat rows predate the
+pkg= tag convention). A 5-way parallel re-sweep (pid-diff window
+matching, host capture) measures what z119-z130 unlocked across the whole
+pool.
