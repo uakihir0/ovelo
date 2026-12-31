@@ -85699,3 +85699,19 @@ writes zero frames. OVELO_MSRDBG prints per-measure cache/memo/virtual
 resolution — next probe: boot with msrdbg and check whether h3471's
 onMeasure dex entry is ever taken (arm has_virtual=true + non-cached)
 or every pass is cache/memo-served.
+
+### z111 addendum 53 — measure verified correct; hash-map widget lookup suspect
+
+msrdbg decisive: h3471's dex onMeasure runs ONCE, cleanly, with correct
+specs, producing the correct 411x787 result — no re-measure corruption,
+no cache/memo suppression. THROWDBG boot: zero constraint/solver-related
+exceptions. Measure correct + no exceptions + layout writes zeros
+isolates the defect to the child-view→solver-widget lookup in onLayout:
+androidx ConstraintLayout populates widgets in a view-keyed map during
+measure and looks them back up in layout. If the host HashMap emulation
+breaks identity semantics (the hash-index invariant defect family in
+AGENTS.md), every lookup misses and the dex falls back to zero frames —
+consistent with ALL children uniformly zero while the container itself
+measures fine. Next: inspect how the solver stores widget references
+(HashMap keyed by view identity?) and probe the host map identity hash
+path for these objects.
