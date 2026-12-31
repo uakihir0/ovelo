@@ -87111,3 +87111,7 @@ Result: prayerbook boots to full UI (was blank), three-level navigation chain ve
 ### z129 addendum 1 — universal console/error capture for WebView boots
 
 Capacitor-lane harvest (75 cordova/capacitor-signature apps in the store): prayerbook #2142, huallet #2143, nexus #2144 counted; lona/babbypaint turned out already counted. diadem stays stuck on its splash — the CLICKDBG overlay now renders window.onerror/unhandledrejection/console.error captures (window.__oveloerr), which surfaced an unhandled rejection inside the boot chunk c8eT091j.js (capacitor core's plugin proxy). diadem's stack includes maplibre-gl workers — deferred as a heavier lane.
+
+### z130 — appassets origin-root asset serving (munzzyy family unlock)
+
+puzzlepress (and the munzzyy siblings) load `https://appassets.androidplatform.net/index.html` — no `/assets/` prefix — because their WebViewAssetLoader config addresses the asset tree at the origin root. The interception only matched the `/assets/` spelling, so the loopback rewrite never engaged and the page stayed blank. Treating any non-empty path on the appassets origin as an asset path unlocked the family: full game list render + Wordrow gameplay input verified. Counted #2145.

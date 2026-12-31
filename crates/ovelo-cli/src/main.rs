@@ -2445,7 +2445,13 @@ fn webview_file_request(
             )));
         }
     }
-    if let Some(asset) = url.strip_prefix("https://appassets.androidplatform.net/assets/") {
+    if let Some(asset) = url
+        .strip_prefix("https://appassets.androidplatform.net/assets/")
+        .or_else(|| url.strip_prefix("https://appassets.androidplatform.net/"))
+    {
+        // Apps with a custom WebViewAssetLoader domain config (or the
+        // internal-resources tunnel) address the asset tree at the origin
+        // root — puzzlepress loads `/index.html` with no /assets/ prefix.
         let asset = asset.split(['?', '#']).next().unwrap_or_default();
         if asset.is_empty() {
             return None;
