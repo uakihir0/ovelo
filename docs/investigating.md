@@ -85943,3 +85943,15 @@ fidelity gap: the preview pixelates because the vector/bitmap is
 rasterized at intrinsic size then bitmap-upscaled — correct fix is
 re-rasterizing vector drawables at display size (vector-raster lane),
 journaled as the next fidelity improvement. virtuosity unchanged 28259.
+
+### z111 addendum 68 — birthdaydroid blank content: orphaned fragment roots
+
+birthdaydroid post-fix: toolbar renders with correct layout, but content
+blank. dumpview shows EIGHT registered view roots (332, 3255, 3386, 3480,
+3576, 3672, 3790, 3884) — fragments inflated their views but they never
+attached to the content container: the initial fragment transaction lane
+for this app doesn't complete the attach (different failure shape from
+kaesekaestchen, whose navhost chain works). The orphan roots are the
+inflated content waiting for a container link. Next probe: trace whether
+the initial transaction's ops execute dex-side and where the container
+resolution diverges from the kaesekaestchen lane.
