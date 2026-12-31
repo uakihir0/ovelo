@@ -84932,3 +84932,26 @@ IS attached (fragments reach RESUMED) — either its attach path
 fires correctly or the host fallback lanes cover it; diffing the two
 boot traces for attachController evidence is the cheapest decisive
 comparison.
+
+### z111 addendum 13 — fix direction (oracle attachController signature)
+
+Oracle: `attachController(FragmentHostCallback host,
+FragmentContainer container, Fragment parent)` — writes mHost,
+throws "Already attached" if mHost set. The full dex chain that
+SHOULD self-execute: FragmentActivity ctor wires mFragments →
+ComponentActivity.onCreate dispatches context-available →
+listener calls mFragments.attachHost(null) → controller forwards →
+manager.attachController(host, container, null). Since everything is
+pure dex, the break must be at a host-emulated seam: either (a) the
+activity's dex constructor/field-inits didn't fully run (host-driven
+activity instantiation), (b) ComponentActivity.onCreate's
+context-available dispatch never runs (host drives a partial
+onCreate), or (c) an exception inside the chain is swallowed.
+FIX EXPERIMENT queued: in the static-inflate lane, semantic-check
+the manager for a host-assignable ref (the already-attached guard
+logic reused); if absent, resolve attachController by proto shape
+(3 L-params, third fragment-assignable) and drive it with the host/
+container objects discovered by scanning the activity/controller
+ref graph. virtuosity comparison probe also queued: its manager IS
+attached — identify which path attached it (dex self-execution vs
+host fallback) to know what kaesekaestchen misses.
