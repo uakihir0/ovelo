@@ -85587,3 +85587,23 @@ measure-spec derivation through a ViewGroup with missing/default
 LayoutParams degrades child specs. Boot render regression is accepted
 and documented: the parenting correction is structurally right per the
 platform, and this measure lane is the next target.
+
+### z111 addendum 46 — solver-positioning chain mapped; the fallback prints are super.onLayout noise
+
+Deep trace of the collapsed-constraint-layout lane: has_dex_virtual
+on ConstraintLayout.onLayout RESOLVES (Ok(Some)) — the dex onLayout
+path is taken. The `groupLayout parent h3471` lines are the framework
+super.onLayout host arm running inside the dex call (ViewGroup.onLayout
+is a host skeleton), positioning children generically at margins BEFORE
+the dex solver-positioning loop overwrites them — expected noise, not
+the defect. The residual defect: after the dex onLayout completes,
+child positions are still the fallback's margin-only positions — the
+solver's widget-position reads either yield zeros or the positioning
+loop aborts. measdbg shows partial solver-spec degeneration (the PLAY
+button receives EXACT(0) width while siblings get sane ATMOST specs) —
+the solver itself is partially broken on this family. NOT yet
+explained: the same solver produced correct positions when the
+fragment was mis-parented — measure-spec inputs differ between the two
+hierarchies in a way that decides solver health. Next: capture the
+solver widget positions inside the dex onLayout (dlog the
+ConstraintWidget mLeft/mTop reads) in both hierarchies.
