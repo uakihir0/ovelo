@@ -85485,3 +85485,17 @@ outgoing view was ever host-attached. Marker-gated so decor/ordinary
 content is never touched. First probe: start-screen content correctly
 disappears after PLAY; the game fragment's own visible rendering still
 depends on the host-drive firing (timing-flaky), next layer.
+
+### z111 addendum 40 — mView name-keyed write is R8-blind; semantic fallback
+
+The host lanes wire fragment mView with set_named_field_all — blind on
+R8-renamed androidx. kaesekaestchen's NavHostFragment never gets mView,
+so the child moveToState walk dies with "does not have a view" when
+driving SpielFragment. Added write_fragment_mview_semantic: exact-type
+match on the single View-typed field of the Fragment base hierarchy,
+skipped when ambiguous. OPEN: NavHostFragment is static-mts shape-driven
+(the platform walk), which never reaches the piecemeal write sites —
+the dex walk itself cannot materialize views here (performCreateView's
+inflate chain stays silent). Next: after a successful shape-drive with
+mView still missing, run the piecemeal onCreateView direct drive as
+the view-half fallback in the static-mts lane too.

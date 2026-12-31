@@ -18452,6 +18452,31 @@ fn get_named_field_any(vm: &Vm, h: u32, name: &str, ty: &str) -> Option<V> {
     None
 }
 
+/// z111: the name-keyed mView write is blind on R8-renamed androidx —
+/// kaesekaestchen's NavHostFragment never got its mView wired, so the
+/// child-fragment moveToState walk died with "does not have a view".
+/// Semantic fallback: the fragment class declares exactly one field
+/// typed precisely `Landroid/view/View;` (mView) in every androidx
+/// version — write it directly by exact-type match. Skip when the
+/// fragment carries MULTIPLE exact-View fields (custom subclasses
+/// could declare their own) rather than guess.
+fn write_fragment_mview_semantic(vm: &mut Vm, frag: u32, fv: u32) {
+    if fv == 0 {
+        return;
+    }
+    let fdesc = "Landroidx/fragment/app/Fragment;";
+    let hits = vm.find_fields_by_type(fdesc, "Landroid/view/View;", true);
+    if hits.len() == 1 {
+        let already = vm.get_object_field_gidx(frag, hits[0]);
+        if !matches!(already, Some(V::Ref(h)) if h != 0) {
+            vm.write_instance_field(frag, hits[0], V::Ref(fv));
+            if crate::hotflags().fragdbg {
+                eprintln!("[fragdbg] frag h{frag} mview semantic-write -> h{fv}");
+            }
+        }
+    }
+}
+
 fn set_named_field_all(vm: &mut Vm, h: u32, name: &str, ty: &str, v: V) {
     let keys: Vec<u64> = vm
         .field_keys_named(name, ty)
@@ -20939,6 +20964,7 @@ fn inflate_static_fragment(
         if let Ok(Some(V::Ref(direct))) = direct_r {
             fv = direct;
             set_named_field_all(vm, frag, "mView", "Landroid/view/View;", V::Ref(fv));
+            write_fragment_mview_semantic(vm, frag, fv);
         }
     }
     if fv == 0 && crate::jdk::android::is_list_fragment(vm, frag) {
@@ -22483,6 +22509,7 @@ fn drive_fragment_lifecycle(vm: &mut Vm, frag: u32, ctx: V, include_create: bool
         ) {
             fv = direct;
             set_named_field_all(vm, frag, "mView", "Landroid/view/View;", V::Ref(fv));
+            write_fragment_mview_semantic(vm, frag, fv);
         }
     }
     // Structural last resort (aisleron family): the fragment instance
