@@ -2397,6 +2397,28 @@ fn webview_asset_server(root: &Path) -> Option<u16> {
     Some(port)
 }
 
+fn resolve_webview_asset(root: &std::path::Path, asset: &str) -> String {
+    if root.join(asset).exists() {
+        return asset.to_string();
+    }
+    // Apps commonly cache-bust their WebViewAssetLoader URL with a virtual
+    // version segment (`/assets/v19/...`) while their interception layer maps
+    // the remainder onto the real asset tree. The host overlay performs that
+    // final mapping itself, so resolve the versioned spelling to the shipped
+    // asset when the literal path does not exist.
+    let Some((first, rest)) = asset.split_once('/') else {
+        return asset.to_string();
+    };
+    if first.len() > 1
+        && first.starts_with('v')
+        && first[1..].chars().all(|c| c.is_ascii_digit())
+        && root.join(rest).exists()
+    {
+        return rest.to_string();
+    }
+    asset.to_string()
+}
+
 fn webview_file_request(
     vm: &ovelo_dexrt::Vm,
     data_dir: &std::path::Path,
@@ -2429,6 +2451,7 @@ fn webview_file_request(
             return None;
         }
         let root = extract_webview_assets(vm, data_dir)?;
+        let asset = resolve_webview_asset(&root, asset);
         let port = webview_asset_server(&root)?;
         return Some(ovelo_host::WebViewRequest::LoadUrl(format!(
             "http://127.0.0.1:{port}/{asset}"
@@ -2443,6 +2466,7 @@ fn webview_file_request(
         return None;
     }
     let root = extract_webview_assets(vm, data_dir)?;
+    let asset = resolve_webview_asset(&root, asset);
     Some(ovelo_host::WebViewRequest::LoadFile {
         key: url.to_string(),
         index: root.join(asset),

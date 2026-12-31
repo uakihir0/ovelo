@@ -86994,3 +86994,26 @@ exception is caught by androidx and therefore may be noisy rather than
 fatal, but it remains a concrete resource-resolution correctness lead.
 `examples/resgrep.rs` was added for attribute/name searches across
 obfuscated binary XML resources.
+
+### z126 — WebViewAssetLoader virtual version paths
+
+OpenChordBook exposed a broad local-WebView blank lane. Its page load
+already reached the native overlay and fired onPageStarted/onPageFinished,
+yet the document stayed empty because the requested URL was
+`https://appassets.androidplatform.net/assets/v19/web/index.html` while
+the APK ships `assets/web/index.html`: `v19` is a virtual cache-busting
+version segment that the app's WebViewAssetLoader interception layer maps
+away on Android. The host overlay bypasses that layer, so the loopback
+asset server faithfully returned a 404 and WebKit rendered the empty error
+page. A symlink probe (`v19 -> .`) immediately brought the whole app up,
+confirming the causal chain.
+
+The host translation now resolves versioned asset spellings generally:
+if the literal asset path is absent and its first segment is `v` followed
+by digits, the version segment is dropped when the remainder exists in
+the extracted asset tree. This is not app-specific string matching — it
+models the final outcome of the asset-loader path-handler family without
+requiring the dex interception callback chain. OpenChordBook then renders
+its complete home/editor/chart pipeline and persists a user-created chart
+across cold relaunch; counted as 2138. The same fix is expected to unlock
+other local WebView applications previously misclassified as blank.
