@@ -137,6 +137,7 @@ const P_FRAG_VIEW_READY: u32 = u32::MAX - 5015;
 /// dex state machine priority without any static aliveness test).
 const P_FRAG_SCAN_DEFER: u32 = u32::MAX - 5165;
 const P_FRAG_CHAIN_INTACT: u32 = u32::MAX - 5181;
+const P_FRAG_ROOT_VIEW: u32 = u32::MAX - 5183;
 // z111: process-global cache of the fragment manager the static-inflate
 // lane resolved — every discovery lane must agree on one instance or the
 // scan machinery walks a phantom manager the dex chain never uses.
@@ -22561,6 +22562,34 @@ fn drive_fragment_lifecycle(vm: &mut Vm, frag: u32, ctx: V, include_create: bool
     }
     if fv != 0 {
         if container != 0 && !is_dialog_frag && pseudo_get(vm, fv, P_PARENT).is_none() {
+            // z111: navigation replace() detaches the outgoing fragment's
+            // view inside the dex chain — but on the broken-chain lane the
+            // remove op executed BEFORE the outgoing view was ever host-
+            // attached, so the detach missed it and both fragments coexist
+            // forever (kaesekaestchen: the start screen shows through the
+            // game). Fragment containers host exactly one fragment at a
+            // time in the platform's navigation model — detach any prior
+            // fragment-root children when a new one lands.
+            let prior: Vec<V> = children(vm, container)
+                .into_iter()
+                .filter(|c| matches!(c, V::Ref(h) if *h != 0 && *h != fv))
+                .collect();
+            for c in prior {
+                let dominated = if let V::Ref(ch) = c {
+                    // only detach children this lane itself marked as
+                    // fragment roots — never decor or ordinary content.
+                    crate::jdk::pseudo_get(vm, ch, P_FRAG_ROOT_VIEW).is_some()
+                } else {
+                    false
+                };
+                if dominated {
+                    if crate::hotflags().fragdbg {
+                        eprintln!("[fragdbg] detach replaced fragment child {c:?} of container h{container}");
+                    }
+                    detach(vm, container, c, false);
+                }
+            }
+            pseudo_set(vm, fv, P_FRAG_ROOT_VIEW, V::I32(1));
             attach_at(vm, container, V::Ref(fv), None, false, None);
         }
         // Retry-until-success (kp502): the first drive can run before the

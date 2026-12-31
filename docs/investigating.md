@@ -85474,3 +85474,14 @@ REMAINING for kaesekaestchen counting: the outgoing StartFragment view
 stays visible in front of/behind the game — the navigation remove op's
 view-detach half never executes (both fragment views coexist in the
 container); investigate removeOp view-detach next.
+
+### z111 addendum 39 — replace() view-detach emulation
+
+Host lane: when a new fragment root attaches to a container, prior
+children this lane itself marked as fragment roots (P_FRAG_ROOT_VIEW)
+are detached — the platform's navigation replace() semantics, which
+the broken-chain lane misses because the dex remove op ran before the
+outgoing view was ever host-attached. Marker-gated so decor/ordinary
+content is never touched. First probe: start-screen content correctly
+disappears after PLAY; the game fragment's own visible rendering still
+depends on the host-drive firing (timing-flaky), next layer.
