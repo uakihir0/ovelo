@@ -34826,12 +34826,23 @@ fn fragment_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         ))),
         "isHidden" | "isDetached" | "isRemoving" => Some(Some(V::I32(0))),
         "setArguments" => {
-            crate::jdk::pseudo_set(
-                vm,
-                frag,
-                P_FRAG_ARGUMENTS,
-                args.get(1).copied().unwrap_or(V::Ref(0)),
-            );
+            let bundle = args.get(1).copied().unwrap_or(V::Ref(0));
+            crate::jdk::pseudo_set(vm, frag, P_FRAG_ARGUMENTS, bundle);
+            // z111: the host arm replaces the dex method body, so the
+            // dex mArguments field write inside it never executes —
+            // dex-side readers (requireArguments reads the field
+            // directly in androidx) see null/zero regardless of the
+            // pseudo. Replicate the platform's field write.
+            if let V::Ref(b) = bundle {
+                if b != 0 {
+                    crate::jdk::view::set_instance_field_typed_named(
+                        vm,
+                        frag,
+                        b,
+                        "mArguments",
+                    );
+                }
+            }
             Some(None)
         }
         "getArguments" => Some(Some(

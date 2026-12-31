@@ -85399,3 +85399,20 @@ actually reads — trace the navigate action construction; (2) check
 whether Slider/SeekBar XML default values seed pseudo-state at inflate
 (general widget defect family); (3) if wiring is the issue, write the
 dex mArguments field alongside the pseudo in the host arm.
+
+### z111 addendum 35 — recast: the crash is boot-time, not navigation-specific
+
+Critical recheck: the bound-positive crash chain fires early in boot
+BEFORE any tap — the start screen's center preview (the cramped tiny
+logo in the screenshot — itself a pixel-fidelity defect vs the real
+app's proper preview grid) builds a sample game through the SAME
+config chain and crashes identically. The zero-valued configuration is
+therefore not (only) about navigation arguments: the config values
+flow through v2/c/x2/c config objects whose contents are zero even at
+boot. Prime suspect recast: integer/dimen resource resolution or the
+config object's field reads returning zero — a data-plane defect
+upstream of both the preview and the real game. The setArguments
+dex-field replication (landed this cycle) is correctness-aligned but
+confirmed NOT the root cause. NEXT: methdump l2/d and the config
+classes v2/c/x2/c; trace where their int fields are supposed to be
+populated — likely dimen/integer resources or shared-prefs reads.
