@@ -85282,3 +85282,16 @@ moveToState sweeps state managers, not raw fragments — the add op
 execution may have been partial. NEXT: read whether a state-manager
 exists for h1743/1741 — scan the child manager's store for the
 state-manager map entry.
+
+### z111 addendum 27 — BREAKTHROUGH: kaesekaestchen StartFragment fully renders
+
+With resolution unification + constructor-write emulation + manager
+drives, the scan machinery reaches the real managers and the stall-
+escape backstop drives StartFragment through its lifecycle: the view
+hierarchy materializes completely — ConstraintLayout nc=8 with real
+frames: logo, Single/Multi Player tabs, field-size slider, PLAY
+button (see docs/app-screenshots/kaesekaestchen-start.png). The
+viewdump verifies pixel-plausible layout. REMAINING for counting:
+PLAY-tap navigation to SpielFragment — tap at the button's logical
+center produced no click evidence; investigate hit-testing/listener
+delivery for nav-family fragment views next.
