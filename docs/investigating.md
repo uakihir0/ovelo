@@ -86141,3 +86141,29 @@ hits; two setAlpha(0) writes at binding time; alpha stuck 0 forever,
 even 19s into boot). The ALPHA1 experiment screenshot confirmed every
 other layer (positioning, scaling, vector extraction, widget binding)
 is correct — alpha is the SOLE remaining defect on this screen.
+
+### z113 addendum 6 — LiveData chain executes deep; suspect lifecycle-active gating
+
+METHDBG=LiveData probe: the androidx.lifecycle machinery IS executing —
+LiveData.observe staticdirect, setValue x2, LifecycleBoundObserver
+instances created and registered with the fragment as owner, three
+minified `androidx/lifecycle/o` receivers (matching the three
+Transformations: einzelspieler/mehrspieler alpha + seekbar progress)
+being observed. Yet alpha never receives a second write — emission
+never reaches the data-binding observer.
+
+Leading hypothesis: LifecycleBoundObserver.shouldBeActive() gates
+dispatch on the owner lifecycle being at least STARTED. ovelo drives
+fragment lifecycles host-side (moveToState); if the dex-side
+LifecycleRegistry (the fragment's viewLifecycleOwner) never advances
+to STARTED in the dex world's view — because the state transitions are
+performed host-side without executing the dex LifecycleRegistry
+handleLifecycleEvent/setCurrentState path — every lifecycle-bound
+observer stays inactive forever and LiveData dispatch is silently
+dropped. This would be a RUNTIME-WIDE break: the entire MVVM data flow
+of modern apps depends on lifecycle-aware LiveData delivery. NEXT:
+read what state the dex LifecycleRegistry actually holds (probe the
+fragment's viewLifecycleOwner getCurrentState), and if stuck at
+INITIALIZED/CREATED, drive the dex lifecycle-state transitions in the
+host moveToState path. Cross-check: mnemosyne/birthdaydroid content
+lanes almost certainly ride the same mechanism.
