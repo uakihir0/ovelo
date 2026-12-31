@@ -85671,3 +85671,17 @@ direction: compare the LP object of a CORRECTLY solver-positioned
 child vs a zero-positioned one field-by-field (same class, same
 inflation lane — any systematic difference isolates what the solver
 reads), or trace the solver's widget-position fields directly.
+
+### z111 addendum 51 — constraint attrs ARE present: attr hypothesis REFUTED
+
+DECISIVE: h3597's LP all-ints contains 2131231090 (0x7f-prefixed view
+id) — real constraint anchors land on fragment-inflated LayoutParams.
+The constraint-attr-resolution hypothesis is refuted. Children inside
+h3471 ALL receive 0,0,0,0 from the solver — zero SIZE, not just zero
+position — meaning the solver's widget dimensions themselves are zero
+during layout. Prime suspect narrows to: the solver widget-tree
+population in onMeasure never happens for this instance (resolution
+chain broken upstream in the dex measure cascade), or the solver state
+is computed on a duplicate constraintlayout instance (the phantom-
+instance pattern z111 already proved for FragmentManagers — worth
+checking whether measure and layout run on the same object).
