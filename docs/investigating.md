@@ -84345,3 +84345,18 @@ Surviving mechanism hypothesis (matches z97 addendum 12's retry loop): the fragm
 ### z105 addendum 3 — the retry loop is hot: 20 caught performAttach throws per boot
 
 TRACE_THROW census of a default-config mafia boot: `Lo0/d;.a()V` (performAttach) throws **20 times** (only 2 escape as visible crashes — the rest are caught inside the dex chain), `Lo0/d;.b` (performRestore) 10 times, `Lb0/t;.H()` 5, consume 2. The fragment state machine retries the attach step across many dispatch passes — confirming the never-advancing-state mechanism. Only ONE fragment instance exists (fragdbg census: frag=855 only), killing the two-instances hypothesis definitively. The invisible first-pass failure sits between performAttach and the state write inside the create step; the caught-throw path inside androidx's own dispatch is what to trace next.
+
+### z106 — oracle-driven root cause: R8-renamed constructor matching bypassed the genuine FragmentContainerView path (mafia SOLVED)
+
+Following the user's directive to use real androidx sources as the oracle (androidx-main + exact fragment-1.9.2 sources jar from maven.google.com) instead of inference, the full causal chain was established by evidence:
+
+1. TRACE_THROW ordering showed the first visible performAttach "already attached" throw happens only AFTER a silent failure cascade — the retry loop is downstream noise, not the defect.
+2. The originating failure: `Lb0/E;.a(String)` NPE reading `iget Lb0/v;.j` off a null receiver. Oracle mapping: `Lb0/E` is FragmentLayoutInflaterFactory (`E.<init>` takes the manager — matches `new FragmentLayoutInflaterFactory(this)` in the real constructor), `Lb0/v` is FragmentHostCallback (its constructor creates `new FragmentManager()` and a Handler — matching oracle fields), and the field chain `manager.u` → `v.j` is the R8-inlined `mHost` → context access. **The NPE means the manager's `mHost` was null — the manager was never attached.**
+3. fieldxref (new dex-scan example) proved `L.u` is written only in `L.b`/`L.k` (attachController), never in the constructor — so a properly-constructed manager still needs the dex attachController chain to run.
+4. The reason it never ran: fragdbg showed `FCV dex-ctor: no manager resolvable` and the fragment falling into the host static-inflate fallback — where the fragment object is host-instantiated and performAttach NEVER executes. Two independent defects caused the bypass: (a) the inflation context is a ContextThemeWrapper, so both manager lookups missed even though the manager existed in the heap; (b) the constructor selection matched the third parameter against the literal androidx class name, which never matches in R8-renamed apps — the pick silently failed even after the manager resolved.
+
+**Fix**: (a) fall back to the full `discover_fragment_manager` chain (heap scan is context-independent); (b) match the constructor's third parameter against the resolved manager's own class/assignability instead of the androidx literal name.
+
+**Verification**: mafia boots with 0 crashes and 0 already-attached for the first time; end-to-end input script (tap field, type "Alice", tap the + end-icon at the exact z102-verified rect) adds the player — the pink player row with checkbox/name/delete renders. This closes the z97/z105 lane mechanism: nothing inside the androidx fragment chain itself was ever broken for mafia — the entire edifice of host compensation was compensating for the fragment never entering the dex chain at all.
+
+Regression risk note: the constructor-pick loosening affects every FragmentContainerView inflation; gates (tremotesf/k9/LibreSudoku) and the test suite validated before commit.

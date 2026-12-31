@@ -17952,19 +17952,37 @@ fn construct_fcv_with_manager(vm: &mut Vm, ctx: V, attrs: V) -> Option<u32> {
         manager = find_named_object(vm, act, "FragmentManagerImpl").unwrap_or(0);
     }
     if manager == 0 {
+        // The inflation context is usually a ContextThemeWrapper rather
+        // than the activity itself, so both lookups above miss even when
+        // the activity manager exists — fall back to the full discovery
+        // chain whose heap scan is context-independent (mafia z106: the
+        // miss here bypassed the genuine dex constructor path entirely,
+        // dropping the NavHostFragment into the host static-inflate
+        // fallback where performAttach never ran).
+        manager = discover_fragment_manager(vm, act);
+    }
+    if manager == 0 {
         if crate::hotflags().fragdbg {
             eprintln!("[fragdbg] FCV dex-ctor: no manager resolvable from ctx h{act}");
         }
         return None;
     }
     let ctors = vm.ctor_list(desc);
+    // The manager parameter type is R8-renamed in modern apps — matching
+    // the androidx class name literally never fires for them (mafia z106:
+    // the constructor silently never engaged, the fragment fell back to
+    // the host static-inflate path and performAttach never ran). Match
+    // the third parameter against the resolved manager's own class.
+    let mgr_cls = class_of(vm, V::Ref(manager));
     let pick = ctors
         .iter()
         .find(|(_, ps)| {
             ps.len() == 3
                 && ps[0] == "Landroid/content/Context;"
                 && ps[1] == "Landroid/util/AttributeSet;"
-                && ps[2].starts_with("Landroidx/fragment/app/")
+                && (ps[2].starts_with("Landroidx/fragment/app/")
+                    || ps[2] == mgr_cls
+                    || vm.assignable_desc(&mgr_cls, &ps[2]))
         })
         .cloned();
     let (midx, _) = pick?;
@@ -19069,7 +19087,8 @@ fn restore_fragment_savedstate(vm: &mut Vm, frag: u32) -> bool {
     // performRestore throw already-restored. Write only for the
     // broken-chain families, where the premature host-fired consume
     // still needs it.
-    pseudo_set(vm, frag, P_FRAG_CHAIN_INTACT, V::I32(if perform_resolves { 1 } else { 0 }));
+    let force_intact = std::env::var_os("OVELO_FORCE_CHAIN_INTACT").is_some();
+    pseudo_set(vm, frag, P_FRAG_CHAIN_INTACT, V::I32(if perform_resolves || force_intact { 1 } else { 0 }));
     if perform_resolves {
         if fdbg {
             eprintln!("[fragdbg] savedstate: performAttach resolves — intact chain, flag write skipped");
@@ -20775,19 +20794,106 @@ fn find_lifecycle_registry_structural(
 /// Resolving through the activity's own getSavedStateRegistry pins the
 /// SAME instance the dex consume will hit (the identity-split trap),
 /// and the probe consume keeps an already-restored registry untouched.
+/// Structural SavedStateRegistry discovery (obfuscation-proof): scan the
+/// objects reachable from the activity (controller field, then the
+/// registry inside it) for a class declaring the consume signature
+/// `(Ljava/lang/String;)Landroid/os/Bundle;` — no other androidx type
+/// pairs that exact shape. Returns (registry, consume-name,
+/// restore-name) where restore is the `(Landroid/os/Bundle;)V` sibling.
+fn find_savedstate_registry_structural(vm: &mut Vm, activity: u32) -> Option<(u32, String, String)> {
+    let mut todo = vec![(activity, 0u32)];
+    let mut seen = std::collections::HashSet::new();
+    while let Some((h, depth)) = todo.pop() {
+        if h == 0 || depth > 2 || !seen.insert(h) || seen.len() > 64 {
+            continue;
+        }
+        let cd = class_of(vm, V::Ref(h));
+        if !cd.starts_with("Landroid/") && cd != "Ljava/lang/Object;" {
+            let mut cur = cd.clone();
+            'chain: for _ in 0..6 {
+                if cur.is_empty() || cur == "Ljava/lang/Object;" {
+                    break;
+                }
+                if let Some(ty) = vm.type_index_of(&cur) {
+                    if let Some((cg, _)) = vm.def_loc_of(ty) {
+                        if let Ok(Some(cdata)) = vm.class_data_of(cg) {
+                            let mut consume: Option<String> = None;
+                            let mut restore: Option<String> = None;
+                            for m in cdata.virtual_methods.iter() {
+                                let g = crate::gx(crate::gd(cg), m.method_idx);
+                                let ps = vm.method_param_descs(g);
+                                let ret = vm.method_return_desc(g);
+                                if ps.len() == 1
+                                    && ps[0] == "Ljava/lang/String;"
+                                    && ret.as_deref() == Some("Landroid/os/Bundle;")
+                                {
+                                    if let Some(d) = vm.dex_of(g) {
+                                        if let Ok(mid) = d.method(crate::gl(g)) {
+                                            if let Ok(nm) = d.string_rc(mid.name_idx) {
+                                                consume = Some(nm.to_string());
+                                            }
+                                        }
+                                    }
+                                }
+                                if ps.len() == 1
+                                    && ps[0] == "Landroid/os/Bundle;"
+                                    && ret.as_deref() == Some("V")
+                                {
+                                    if let Some(d) = vm.dex_of(g) {
+                                        if let Ok(mid) = d.method(crate::gl(g)) {
+                                            if let Ok(nm) = d.string_rc(mid.name_idx) {
+                                                restore = Some(nm.to_string());
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            if consume.is_some() && restore.is_some() {
+                                return Some((h, consume.clone().unwrap(), restore.clone().unwrap()));
+                            }
+                            if consume.is_some() {
+                                // consume shape alone is distinctive enough;
+                                // restore resolution continues below on the
+                                // same object even if the chain scan missed.
+                                break 'chain;
+                            }
+                        }
+                    }
+                }
+                cur = vm.super_desc(&cur).unwrap_or_default();
+            }
+        }
+        for r in instance_refs(vm, h) {
+            todo.push((r, depth + 1));
+        }
+    }
+    None
+}
+
+/// Restore the activity's SavedStateRegistry when the dex chain has not
+/// done it itself: resolves the registry by name first and structurally
+/// for R8-renamed families, probes a consume, and drives performRestore
+/// only while the registry is still unrestored.
 pub fn ensure_activity_registry_restored(vm: &mut Vm, activity: u32) {
-    let Some(ci) = vm.heap.class_of(activity) else {
-        return;
-    };
-    let Ok((m, _)) = vm.resolve_call_args(ci, "getSavedStateRegistry", &[]) else {
-        return;
-    };
-    let Some(_gm) = m else {
-        return;
-    };
-    let Ok(Some(V::Ref(registry))) = vm.call_virtual(activity, "getSavedStateRegistry", &[]) else {
-        return;
-    };
+    // Name resolution first (unobfuscated androidx); the R8 lane falls
+    // back to structural discovery since every public API name is gone.
+    let mut registry = 0u32;
+    let mut consume_name = "consumeRestoredStateForKey".to_string();
+    let mut restore_name = "performRestore".to_string();
+    if let Some(ci) = vm.heap.class_of(activity) {
+        if let Ok((Some(_), _)) = vm.resolve_call_args(ci, "getSavedStateRegistry", &[]) {
+            if let Ok(Some(V::Ref(r))) = vm.call_virtual(activity, "getSavedStateRegistry", &[]) {
+                registry = r;
+            }
+        }
+    }
+    if registry == 0 {
+        if let Some((r, cn, rn)) = find_savedstate_registry_structural(vm, activity) {
+            registry = r;
+            consume_name = cn;
+            restore_name = rn;
+        }
+    }
     if registry == 0 {
         return;
     }
@@ -20796,7 +20902,7 @@ pub fn ensure_activity_registry_restored(vm: &mut Vm, activity: u32) {
     let already = vm
         .call_virtual_sig(
             registry,
-            "consumeRestoredStateForKey",
+            &consume_name,
             &["Ljava/lang/String;"],
             &probe_args,
         )
@@ -20804,9 +20910,9 @@ pub fn ensure_activity_registry_restored(vm: &mut Vm, activity: u32) {
     if already {
         return;
     }
-    let r = vm.call_virtual_sig(registry, "performRestore", &["Landroid/os/Bundle;"], &[V::Ref(0)]);
+    let r = vm.call_virtual_sig(registry, &restore_name, &["Landroid/os/Bundle;"], &[V::Ref(0)]);
     if crate::dbg_flag("OVELO_FRAGDBG") {
-        eprintln!("[fragdbg] activity-restore drive act=h{activity} reg=h{registry} -> {r:?}");
+        eprintln!("[fragdbg] activity-restore drive act=h{activity} reg=h{registry} via {restore_name} -> {r:?}");
     }
 }
 

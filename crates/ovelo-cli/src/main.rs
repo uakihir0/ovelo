@@ -1979,6 +1979,20 @@ fn run_activity_cbs(vm: &mut ovelo_dexrt::Vm, this: u32, callbacks: &[String]) {
         // the attach chain inside onStart/onPostResume reads it
         // (cont.10549z97: the already-attached loop is a downstream
         // symptom of the first attach dying on the mNonConfig NPE).
+        // Restore the activity registry BEFORE the onCreate body: real
+        // Android performs it inside super.onCreate ahead of any app
+        // code, and the lazy nav-controller consume in the app body
+        // throws "only after super.onCreate" otherwise (mafia z105).
+        // The probe inside makes it a no-op when the dex chain already
+        // restored effectively.
+        if cb == "onCreate" && std::env::var_os("OVELO_PRE_ONCREATE_RESTORE").is_some() {
+            // z106: with the FragmentContainerView constructor path fixed,
+            // mafia no longer needs this pre-drive — and for intact-chain
+            // apps it double-restores ahead of the dex super.onCreate's
+            // own performRestore ("already restored" crash in k9). Kept
+            // behind an env gate as an experiment lever only.
+            ovelo_dexrt::ensure_activity_registry_restored(vm, this);
+        }
         if cb == "onCreate" || cb == "onStart" || cb == "onResume" || cb == "onPostResume" {
             // z97: pre-onCreate too — the first fragment transactions
             // execute INSIDE onCreate's dex body, and the top manager
