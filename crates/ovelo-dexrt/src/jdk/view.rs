@@ -21865,7 +21865,24 @@ pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
                     vm.dbg_class_of(frag)
                 );
             }
-            drive_fragment_lifecycle(vm, frag, V::Ref(activity), needs_create);
+            // z111: prefer the platform's own moveToState walk over the
+            // piecemeal drive — the walk drives attach/create/view in
+            // order with the fragment's real arguments and state-manager
+            // bookkeeping (kaesekaestchen SpielFragment: the piecemeal
+            // chain left the game-logic lateinit unassigned; the walk is
+            // the exact code the platform runs). The scan knows which
+            // manager it is iterating, so resolution is exact.
+            let mut shape_drove = false;
+            if let Some(mname) = resolve_move_to_state_shape(vm, manager, frag) {
+                let rshape = vm.call_virtual(manager, &mname, &[V::Ref(frag), V::I32(5)]);
+                if crate::hotflags().fragdbg {
+                    eprintln!("[fragdbg] dynamic frag h{frag} mts shape-drive {mname} -> {rshape:?}");
+                }
+                shape_drove = rshape.is_ok() && !matches!(rshape, Ok(None));
+            }
+            if !shape_drove {
+                drive_fragment_lifecycle(vm, frag, V::Ref(activity), needs_create);
+            }
         }
     }
     }

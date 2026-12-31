@@ -85338,3 +85338,16 @@ NEXT: drive the fragment's lifecycle with a proper arguments Bundle
 start screen inputs), or trace where spielLogik is assigned in dex
 (methdump the SpielFragment onViewCreated/onCreate) and why the host-
 driven chain doesn't reach it.
+
+### z111 addendum 31 — scan lane now shape-drives moveToState
+
+The dynamic scan lane now prefers the platform's own moveToState walk
+(proto-shape resolved) over the piecemeal lifecycle drive — the walk
+carries real arguments/state-manager bookkeeping that piecemeal drives
+cannot replicate (spielLogik lateinit depends on it). Verified firing:
+`dynamic frag h1741 mts shape-drive T -> Ok`. Gates 0 crashes, 3764
+tests green. Probe flakiness note: boots under load take 30s+ wall for
+the script clock to reach 10s; tapview PLAY resolution is boot-timing
+sensitive — negative tap evidence requires INPUTDBG confirmation.
+NEXT: verify whether the shape-walk's onCreate carries the navigation
+arguments into SpielFragment and the lateinit initializes.
