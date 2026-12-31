@@ -84983,3 +84983,27 @@ an alternative cheaper fix may be correcting whatever ordering or
 interception difference suppresses it for kaesekaestchen; diff the
 two boots' methdbg streams for the ComponentActivity onCreate body
 execution before implementing the host compensation.
+
+### z111 addendum 15 — correction: activity manager IS genuinely attached
+
+Trigger instrumentation: the guard fires on h403 class
+`Landroidx/fragment/app/q$a` (obfuscated HostCallbacks) — and
+hostarg IS h403, the exact same reference. The activity manager 405
+is genuinely attached with the correct host. The guard is NOT a
+false positive. Therefore the NPE's null `manager.q` belongs to a
+DIFFERENT manager — the nav host's CHILD manager h1413, on which the
+navigation actually runs. Boot ordering evidence: NPE at log line
+171 fires inside the host-driven moveToState walk's create step
+(navigate → instantiate), but the child-mgr attach evidence only
+appears at line 353 — AFTER the walk. In the oracle chain the
+child's attachController runs inside the parent's performAttach
+(attach step, BEFORE create) with the parent's freshly written
+mHost. The NPE proves the child is still unattached at navigate
+time — either performAttach's child-attach never executes inside
+the walk, or it executes with a null host. Note the walk DID
+advance the parent through attach (census reached CREATED(1)), so
+performAttach ran in some form — the child-attach call inside it is
+the precise failure point. NEXT: verify by scanning h1413's fields
+for the host object after the walk (same trigger instrumentation on
+the child manager), and methdump the obfuscated performAttach body
+for the child-attach invoke shape.

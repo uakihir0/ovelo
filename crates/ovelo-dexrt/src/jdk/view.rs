@@ -20264,7 +20264,25 @@ fn inflate_static_fragment(
                     };
                     if already_attached {
                         if crate::hotflags().fragdbg {
-                            eprintln!("[fragdbg] attachController shape-invoke skipped — mgr={manager} already attached (host-typed field held)");
+                            let mut trig = String::new();
+                            if let Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) =
+                                vm.heap.get(manager)
+                            {
+                                for v in fields.values() {
+                                    if let V::Ref(r) = v {
+                                        if *r != 0
+                                            && vm.assignable_desc(&class_of(vm, *v), &ps[0])
+                                        {
+                                            trig = format!(
+                                                "trigger=h{r} class={} hostarg=h{host} hostcls={hd2}",
+                                                class_of(vm, *v)
+                                            );
+                                            break;
+                                        }
+                                    }
+                                }
+                            }
+                            eprintln!("[fragdbg] attachController shape-invoke skipped — mgr={manager} already attached (host-typed field held) {trig}");
                         }
                         break;
                     }
