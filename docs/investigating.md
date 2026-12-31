@@ -85322,3 +85322,19 @@ added post-boot never enter the render/compositing walk — an
 invalidation/render-list registration gap, not input, not navigation,
 not lifecycle. NEXT: find how dex-triggered addView paths mark the
 window dirty vs the host fragment lane's add; the fix is likely small.
+
+### z111 addendum 30 — the true final layer: fragment initialization incomplete, not rendering
+
+DRAWDBG decisive: h5834 (SpielFragment root) IS drawn every frame — the
+render walk reaches it fine; the invalidation theory is DEAD. The real
+defect: SpielfeldView.onDraw throws `lateinit property spielLogik not
+initialized` every frame. The host-driven lifecycle creates the view
+but the fragment's game-logic initialization (in onCreate/onViewCreated,
+likely gated on navigation arguments) never completes — the kotlin
+lateinit is never assigned. The start screen shows through because
+h5834 has a transparent background and the game view draws nothing.
+NEXT: drive the fragment's lifecycle with a proper arguments Bundle
+(the navigation action's arguments — player count/field size from the
+start screen inputs), or trace where spielLogik is assigned in dex
+(methdump the SpielFragment onViewCreated/onCreate) and why the host-
+driven chain doesn't reach it.
