@@ -85622,3 +85622,22 @@ pass, (c) whether the solver positions are actually correct and the
 residual defect is only in the spec-degraded first pass cached in
 P_MEAS_*. Cheapest decisive experiment: dlog the spec sequence h1096
 receives across repeated passes.
+
+### z111 addendum 48 — DECISIVE: dex solver writes literal 0,0,0,0 child frames
+
+layoutdbg captures the exact defect: the host fallback first positions
+a child at 32,0,138,28 (correct measured size), then the dex
+ConstraintLayout onLayout OVERWRITES it with 0,0,0,0 — the solver's
+widget positions are literal zeros. Measure specs are EXACTLY-correct
+at every level (the degradation theory is refuted). The constraint
+edges dump is empty but the lp field reads are name-keyed and possibly
+R8-blind, so it cannot discriminate (a) constraint attrs never parsed
+at inflation from (b) solver machinery broken. KEY PARADOX for the
+next step: the same solver produced correct positions in the
+mis-parented hierarchy — so solver inputs must exist; the difference
+is likely measure-timing: resolution results are cached per measure
+pass and the extra hierarchy level shifts when the pass runs relative
+to constraint-resolution completion. Next: probe whether the LP edges
+are genuinely empty (read the ConstraintLayout.LayoutParams fields by
+INDEX not name on a child whose XML anchors are known) and whether
+mDirtyHierarchy re-resolution ever re-runs.
