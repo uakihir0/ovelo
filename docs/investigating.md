@@ -84455,8 +84455,24 @@ findNavController lane, dead on aggressively obfuscated apps.
 discovers RoutineListFragment with assignable=true. Gates
 tremotesf/k9/LibreSudoku/mafia all 0 crashes, 3762 tests green.
 
-**Remaining layer**: the routines list body still renders empty despite
-the fragment being discovered and the crash gone — the destination
-fragment's content (RecyclerView rows) never materializes. Next: trace
-whether RoutineListFragment's onCreateView/onViewCreated runs and
-whether its view attaches to the nav host container.
+**Remaining layer** (deeply characterized): the routines list body still
+renders empty. Scan evidence: RoutineListFragment IS instantiated and
+added to the manager's store but stuck at mState=-1 (INITIALIZING) with
+mview=None across repeated scans — the navigation transaction began but
+the moveToState stepping never advances it. TRACE_THROW analysis: the
+`ClassNotFoundException: kotlin/reflect/jvm/internal/ReflectionFactoryImpl`
+in the fragment constructor chain is NORMAL kotlin-stdlib control flow
+(the Reflection clinit catches it and falls back to the base factory —
+execution continues: onCreate/onPostCreate callbacks fire afterward).
+The stepping stall is therefore NOT exception death — the prime suspect
+is async exec: NavController's destination transactions commit
+asynchronously and execute when the manager's posted runnables pump on
+the main looper; if that pump never reaches the obfuscated manager's
+exec machinery, the fragment instantiates but never steps. Note ALL
+lifecycle method names are R8-renamed in this apk (performCreate,
+onViewCreated, execPendingActions, getFragments ABSENT; mState/mView
+fields survive) — every name-keyed host drive is dead, only the genuine
+dex chain can advance fragments, making correct looper/handler pumping
+the critical path. Next experiment: instrument whether the manager's
+exec chain runs at all after commit (e.g. trace the stepping entry or
+the fragment's field writes).
