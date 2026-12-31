@@ -85819,3 +85819,24 @@ view_or_descendant fallback in build_tree (attach_at when dex addView
 declines) is the prime suspect for the actual link path — and the
 attach_at mark either not firing (noop-reattach misdetect?) or being
 cleared. Next: print inside attach_at for these handles directly.
+
+### z111 addendum 60 — synthesis: host-fallback measure legitimizes the flag clear
+
+build_tree DOES process h3551/h3597 (attach prints present) and calls dex
+addView — yet the host addView arm never fires, so the add either
+resolves fully dex-side or errors into the attach_at fallback. Either
+way the marks SHOULD land — but flags still read 0 at j()-check time.
+The reconciling theory: children never appear in msrdbg dex-measure
+prints because they are measured by the HOST fallback measure path
+(group_measure_fallback) which ALSO sets P_MEAS_SETDIM — making
+view_measured true, so the guarded layout clear legitimately erases
+layout-requested before the dex solver's dirty check ever runs. Root
+inversion: host fallback measure+layout of the fragment subtree
+completes BEFORE the dex ConstraintLayout measure pass, consuming the
+layout-requested state the dex resolution depends on. The correct fix
+direction: suppress host fallback measure/layout for subtrees rooted at
+views with dex onMeasure/onLayout overrides (defer entirely to the dex
+pass), or make the dirty-gate state independent of traversal order by
+not clearing layout-requested until the DEX measure consumed it.
+Verify first: whether children carry P_MEAS_SETDIM without any msrdbg
+dex-measure entry — print in the fallback measure path.
