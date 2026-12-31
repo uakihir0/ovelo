@@ -1,7 +1,15 @@
 import CoreGraphics
+// optional argv[1]: owner pid — restrict matches to that process so a
+// stale window from a previous probe/gate can never be captured in
+// place of the app under test (z116: fossify's gate captured the k9
+// window because list-head ordering is not app-aware).
+let pidFilter: Int? = CommandLine.arguments.count > 1 ? Int(CommandLine.arguments[1]) : nil
 let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
 for w in list {
     if let owner = w[kCGWindowOwnerName as String] as? String, owner.lowercased().contains("ovelo") {
+        if let pid = pidFilter {
+            guard let opid = w[kCGWindowOwnerPID as String] as? Int, opid == pid else { continue }
+        }
         if let num = w[kCGWindowNumber as String] as? Int {
             let title = w[kCGWindowName as String] as? String ?? ""
             print("\(num)\t\(title)")

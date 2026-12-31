@@ -86328,3 +86328,20 @@ psweep pattern) instead of list-head; (b) re-derive and recapture
 canonicals at oracle geometry; (c) until then judge render regressions
 by visual inspection of the preserved per-app sweep captures, which are
 the honest evidence.
+
+### z116 addendum 1 — window-scoped captures fixed; all four gate renders verified correct
+
+cap.swift now takes an optional owner-PID argument and canonical-sweep
+passes the booted PID — fossify.notes' capture post-fix shows the
+CORRECT notes window (titlebar org.fossify.notes, Insert-text-here
+editor) instead of k9's. All four canonical apps visually verified
+render-correct at the realized geometry 523x1035: k9 welcome complete,
+math calculator complete, notes editor complete, sudoku difficulty
+pager complete. The canonical pins (472x924) are stale relative to the
+oracle-geometry era — re-pin plan: once the current gate run finishes
+(its remaining verify gates are geometry-independent real evidence),
+re-capture the four references at the realized geometry and update the
+md5 expects in canonical-sweep.sh, then rerun the sweep to confirm
+byte-stable passes. The 8-retry × 3s-pair loop never saw any other
+geometry in 48+s, so 523x1035 is the settled final size on this
+machine at current window logic.
