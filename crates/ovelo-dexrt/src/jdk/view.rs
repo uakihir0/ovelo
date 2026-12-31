@@ -18916,6 +18916,41 @@ fn field_ref(vm: &Vm, h: u32, g: GIdx) -> u32 {
 /// the manager's class family that declares an (I)->Fragment lookup,
 /// then drive attachController by the same proto-shape rule the
 /// activity-level lane uses: (host, container, parent-fragment).
+fn resolve_move_to_state_shape(vm: &mut Vm, manager: u32, frag: u32) -> Option<String> {
+    let fdesc = class_of(vm, V::Ref(frag));
+    let mut cdesc = class_of(vm, V::Ref(manager));
+    for _ in 0..8 {
+        if cdesc.is_empty() || cdesc == "Ljava/lang/Object;" {
+            break;
+        }
+        if let Some(ty) = vm.type_index_of(&cdesc) {
+            if let Some((cg, _)) = vm.def_loc_of(ty) {
+                if let Ok(Some(cd)) = vm.class_data_of(cg) {
+                    for m in cd.virtual_methods.iter() {
+                        let g = crate::gx(crate::gd(cg), m.method_idx);
+                        let ps = vm.method_param_descs(g);
+                        if ps.len() == 2
+                            && ps[0].starts_with('L')
+                            && ps[1] == "I"
+                            && vm.assignable_desc(&fdesc, &ps[0])
+                        {
+                            if let Some(d) = vm.dex_of(g) {
+                                if let Ok(mid) = d.method(crate::gl(g)) {
+                                    if let Ok(nm) = d.string_rc(mid.name_idx) {
+                                        return Some(nm.to_string());
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        cdesc = vm.super_desc(&cdesc).unwrap_or_default();
+    }
+    None
+}
+
 pub(crate) fn attach_child_manager_shape_pub(vm: &mut Vm, frag: u32, manager: u32, host: u32) {
     attach_child_manager_shape(vm, frag, manager, host)
 }
@@ -20135,7 +20170,22 @@ fn inflate_static_fragment(
         // Same rename family: the SavedStateRegistryController's
         // perform* names are gone, so the registry stays unrestored and
         // every consumeRestoredStateForKey throws (NavController lazy).
-        let restored = restore_fragment_savedstate(vm, frag);
+        // z111 final shape: when the manager's real moveToState resolves
+        // by proto shape, the dex chain can be shape-driven — it performs
+        // its own registry restore, and androidx's performRestore is
+        // non-idempotent ("SavedStateRegistry was already restored").
+        // Host-restoring first makes the shape-drive throw inside T,
+        // which is exactly the kaesekaestchen failure. The host drive
+        // remains for families where the shape does not resolve.
+        let shape_ok = manager != 0 && resolve_move_to_state_shape(vm, manager, frag).is_some();
+        let restored = if shape_ok {
+            if crate::hotflags().fragdbg {
+                eprintln!("[fragdbg] savedstate suppressed — shape-driven chain restores frag=h{frag}");
+            }
+            false
+        } else {
+            restore_fragment_savedstate(vm, frag)
+        };
         if crate::hotflags().fragdbg {
             eprintln!("[fragdbg] savedstate frag={frag} restored={restored}");
         }
@@ -20590,6 +20640,14 @@ fn inflate_static_fragment(
                     "V",
                     &[V::Ref(0)],
                 );
+            }
+        }
+    }
+    if manager != 0 {
+        if let Some(mname) = resolve_move_to_state_shape(vm, manager, frag) {
+            let r = vm.call_virtual(manager, &mname, &[V::Ref(frag), V::I32(5)]);
+            if crate::hotflags().fragdbg {
+                eprintln!("[fragdbg] static-mts shape-drive {mname} frag=h{frag} -> {r:?}");
             }
         }
     }
