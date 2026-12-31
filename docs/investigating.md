@@ -85416,3 +85416,21 @@ dex-field replication (landed this cycle) is correctness-aligned but
 confirmed NOT the root cause. NEXT: methdump l2/d and the config
 classes v2/c/x2/c; trace where their int fields are supposed to be
 populated — likely dimen/integer resources or shared-prefs reads.
+
+### z111 addendum 36 — recast again: not arguments but enum/range data plane
+
+methdump decisive (l2/d.n, f2/b.<init>): the crashing chain is kotlin's
+random-element-over-IntRange helper — the range is constructed from
+CONSTANTS and `i2/c.values()` (an ENUM values array), NOT from
+navigation arguments at all. The bound-positive crash means the range
+endpoints read zero/empty at runtime despite constant construction.
+Two precise suspects: (a) `i2/c.values()` yields an empty/broken array
+— enum static-init or values() synthesis defect, making the range
+empty by construction; (b) iget reads on the obfuscated kotlin
+IntRange fields (x2/a.e/f) misresolve to zero — less likely since pure
+dex iget shouldn't hit host machinery. The enum static-init hypothesis
+is a RUNTIME-GENERAL defect family — if enum values() is broken it
+affects every kotlin enum consumer. NEXT: probe enum machinery —
+construct a test: does values() on a dex enum in this app return the
+right count; check how dexrt synthesizes enum values()/valueOf and
+static field initialization for enum classes.
