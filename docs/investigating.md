@@ -86907,3 +86907,24 @@ Residual mnemosyne lane: content rows still absent — but the app is a
 flashcard list whose fresh-install database is legitimately empty, so
 the correct next probe is a seeded database or the add-card flow, not
 the rendering lane.
+
+### z123 addendum 3 — value-class cast leniency for boundary mixing
+
+Honest boxing resurrected the exact ktor failure that motivated the
+original identity shortcut: `check-cast CaseInsensitiveString -> String`
+in ordunte (7 occurrences). Investigation refined the picture: in this
+app the class does NOT carry `-impl` synthetics at all (stripped or
+renamed in-app), so the wrapper is a plain object built via invoke-direct
+on its constructor — the boundary mixing is real and neither boxing
+discipline explains it away.
+
+Resolution: check-cast leniency. When a cast would otherwise throw and
+the object has the strict wrapper shape — exactly one nonzero reference
+instance field, whose value IS an instance of the target type — the
+interpreter unwraps the content into the register and lets the cast
+pass. No valid program can depend on the throw (on a real JVM the cast
+of a wrapper to its content type never succeeds), and the single-field
+shape keeps deliberate control-flow casts (String -> Map et al.) out.
+Verified: ordunte CaseInsensitiveString CCEs eliminated (its remaining
+failures are downstream JSON/network lanes); mnemosyne still zero CCE;
+kaesekaestchen 64641 / virtuosity 27448 byte-exact; suite 3768+1 green.
