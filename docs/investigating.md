@@ -85434,3 +85434,21 @@ affects every kotlin enum consumer. NEXT: probe enum machinery —
 construct a test: does values() on a dex enum in this app return the
 right count; check how dexrt synthesizes enum values()/valueOf and
 static field initialization for enum classes.
+
+### z111 addendum 37 — constants can't crash: computed endpoints must be wrong
+
+clinit of i2/c is textbook kotlin enum (two entries e/f, values array g
+of size const 2, clone-based values()) — nothing exotic for the runtime.
+Manual opcode decode of the random-selection site: const/4 loads yield
+only small literals (v1=0, v2=1) — a purely-constant range cannot
+produce "bound must be positive", so the crashing bound must derive
+from a COMPUTED value — overwhelmingly the values() array length. If
+the array reads empty/short at runtime the bound collapses. This makes
+the enum-values-clone lane the prime runtime suspect: values() is
+`array.clone()` — a dex-level clone() virtual on the array object.
+SUSPECT REFINEMENT: ovelo's array clone may mis-produce length or the
+check-cast to the array type may interact — if clone returns an object
+whose arraylength reads 0, everything downstream matches. NEXT probe:
+exercise array clone length in the test suite — synthetic dex array
+clone and arraylength verification; if broken, this is runtime-general
+and explains kaesekaestchen end to end.
