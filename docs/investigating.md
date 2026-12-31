@@ -84251,3 +84251,20 @@ the body (despite CPU evidence), (2) the tight loop starves the UI
 thread's handler queue so indicator posts never process, (3) the MCU
 microcode loop depends on a timing primitive whose semantics differ.
 Needs thread-liveness instrumentation to discriminate.
+
+
+**z104 addendum (decisive)**: displayIndicator — invoked from
+Emulator.step on every microinstruction — fires exactly ONCE in a
+full power-on probe. The emulator thread therefore executes its
+first quantum slice and NEVER RESUMES: quantum preemption of the
+tight no-sleep MCU loop does not produce a resumable continuation
+(the runtime documents retired parkers it "cannot resume the
+original Java stack" of). Thread.start fires, the runnable
+enqueues, one slice runs, the thread is effectively dead. This is
+the structural green-thread resumption lane: any dex worker whose
+loop never parks voluntarily (no sleep/wait) is suspected to die
+the same way — contrast game-loop workers that park on sleep every
+iteration and survive. The fix direction is making quantum
+preemption of interpreter frames resumable (or inserting forced
+park-yield points at backward branches so the loop parks
+voluntarily and revives through the ordinary path).
