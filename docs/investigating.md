@@ -86587,3 +86587,26 @@ Lane parked here: next investigator should focus on whether the nav
 transaction is posted but never processed, or never posted — check the
 child manager's transaction queue state after boot. Regression pins
 byte-identical; 3767 tests green.
+
+### z119m — the orphaning mechanism is a SECOND FragmentContainerView
+
+Parent-chain instrumentation settled the tension: the destination
+fragment IS created and IS driven by the dex (h1835 small-ints contain
+4 — the machine advanced per the z24 rule; view_ok=true). Its view
+h2194 attaches to h2161, a FragmentContainerView — but h2161 has NO
+parent (gp=None). The in-hierarchy container is a DIFFERENT instance
+(h2761 in the same boot). Two containers exist because something runs
+NavHostFragment.onCreateView, which programmatically creates a new
+container, and the navigation populates that one — while the visible
+hierarchy holds the XML-inflated one.
+
+Open sub-questions for the next pass:
+1. Who runs onCreateView — the host view-drive (static-ocv-sigdrive)
+   or the dex machine's performCreateView? With z119j's mView wiring the
+   host drive reads fv!=0 and skips — so the dex machine is the suspect,
+   which means the mView write hit the wrong field (R8 name blindness
+   in the typed resolution) OR the machine creates views regardless.
+2. Platform truth: statically-inflated fragments must NEVER get
+   performCreateView — their XML view is the view. The correct fix is
+   preventing the creation, or making the navigation target the
+   in-hierarchy container.

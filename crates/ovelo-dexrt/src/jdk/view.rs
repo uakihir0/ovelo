@@ -22679,6 +22679,21 @@ pub fn drive_dynamic_fragments(vm: &mut Vm, activity: u32) {
                     "[fragdbg] scan frag h{frag} state={state} view_ok={view_ok} cid={cid:?} container={cont:?} mview={mv:?} class={}",
                     vm.dbg_class_of(frag)
                 );
+                // z119m: WHERE is the view attached — print the first
+                // view-ish ref's handle, its pseudo-parent chain (two
+                // hops), discriminating in-hierarchy from orphaned.
+                for r in instance_refs(vm, frag) {
+                    if r == 0 { continue; }
+                    let rd = class_of(vm, V::Ref(r));
+                    if vm.assignable_desc(&rd, "Landroid/view/View;") {
+                        if let Some(V::Ref(par)) = pseudo_get(vm, r, P_PARENT) {
+                            let pcd = class_of(vm, V::Ref(par));
+                            let gp = pseudo_get(vm, par, P_PARENT);
+                            eprintln!("[fragdbg] z119m frag h{frag} view h{r} parent h{par} {pcd} gp={gp:?}");
+                        }
+                        break;
+                    }
+                }
                 // cont.10549z24: the name-keyed mState read is blind on
                 // R8-renamed androidx — state=-1 may be a measurement
                 // artifact rather than a real stall. Dump every small-int
