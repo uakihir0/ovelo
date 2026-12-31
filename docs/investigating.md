@@ -84677,3 +84677,18 @@ materialization of navigator transactions) — the same family as the
 virtuosity z108 remnant, except virtuosity's initial destination DOES
 materialize through the FCV lane. The lane discriminator (FCV-constructor
 vs static-inflate entry) is the next investigation axis.
+
+**z111 addendum — navigation DOES execute in-dex (methdbg census).**
+Contrary to the earlier "navigation never runs" framing: methdbg shows
+the full initial-navigation chain executing — `NavController.<init>`,
+`setGraph(h)` with the exact navGraph id 2131623936 from the XML attrs,
+then `e(Landroidx/navigation/…)` (the graph-created/navigate overload)
+plus repeated `i()` calls, and `androidx/navigation/fragment/b` methods
+firing. The chain therefore breaks DOWNSTREAM of NavController.navigate:
+either the FragmentNavigator transaction is never committed, its commit
+fails silently, or executeOps materializes nothing on the host-piecemeal
+manager. Since execPendingActions on the child manager now returns
+successfully and no fragment ever instantiates, the prime suspect is the
+transaction-commit or fragment-instantiate lane inside the obfuscated
+dex — next evidence needed is whether FragmentNavigator's transaction
+methods (beginTransaction/add/commit equivalents) execute at all.
