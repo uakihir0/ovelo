@@ -84314,3 +84314,14 @@ Two distinct ovelo defects surface here, both broader than pmk:
 2. **ObjectInputStream.readObject on a truncated/empty stream returns null instead of throwing EOFException** — real Android throws; apps catch EOF and treat it as "no state", whereas null propagates into NPEs on unrelated receivers.
 
 Open question for the MCU lane: with a clean boot the power slider state is ambiguous (thumb at left) and the display text never leaves the blank placeholder `/ / / / ...` even after digit taps — whether the MCU microcode produces output at all remains unverified. The display-update plumbing itself is confirmed end-to-end correct (TextView content exactly matches the displayIndicator argument).
+
+### z105 — mafia end-icon: input chain fully verified; double-attach is inside the dex chain itself
+
+Systematic isolation of the mafia + end-icon failure layers:
+
+1. **Hit resolution is correct end-to-end** — the earlier "tap swallowed" was a 2px test-error: the CheckableImageButton's exact rect is x 353-401 / y 727-775, and tapping (377,750) hits h-target precisely. z102's bringToFront work is validated.
+2. **The click listener slot on the end-icon is null in the crashing configuration** (`clickL=Some(Ref(0))`) — wiring never runs because the fragment chain dies first.
+3. **With `OVELO_NO_SAVEDSTATE_DRIVE=1` the already-attached count drops 2→0 for the savedstate family and the click DOES fire end-to-end** (the field consumes "Alice" and reverts to the "Player Name" hint) — but the player row still never materializes, and two NEW crash shapes surface: `consumeRestoredStateForKey only after super.onCreate` in onCreate (the registry is now never restored — the exact drive-off tension the journal predicted) and `Already attached` from the dex chain itself in onStart/onPostResume.
+4. **Decisive negative**: disabling the host attachController shape-invoke (`OVELO_NO_ATTACH_SHAPE`, env gate added this round) does NOT remove the Already-attached pair — the double-attach arises INSIDE the dex lifecycle dispatch (onStart and onPostResume each invoke attachController-shaped `Lb0/L;.b(Lb0/v;LW0/b;Lb0/t;)`). This contradicts the z97 addendum-15 framing that host compensation is the sole poison: for R8-renamed families the dex chain double-dispatches on its own, or two distinct managers are being attached through the same method and the second one's guard state is wrong.
+
+Open question for the next round: identify the receiver object identity of the two attachController invocations (same manager twice vs activity-manager + child-manager), then determine why the first attach's completion doesn't satisfy the second's guard — or why androidx's once-only call pattern repeats here at all.

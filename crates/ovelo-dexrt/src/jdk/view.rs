@@ -20055,7 +20055,7 @@ fn inflate_static_fragment(
             for (nm, ps) in &cands {
                 let p1ok = vm.assignable_desc(&hd2, &ps[0]);
                 let p3ok = vm.assignable_desc(&fd2, &ps[2]);
-                if p1ok && p3ok {
+                if p1ok && p3ok && std::env::var_os("OVELO_NO_ATTACH_SHAPE").is_none() {
                     let already_attached = match vm.heap.get(manager) {
                         Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) => {
                             fields.values().any(|v| {
