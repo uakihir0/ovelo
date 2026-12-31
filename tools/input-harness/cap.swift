@@ -4,9 +4,15 @@ import CoreGraphics
 // place of the app under test (z116: fossify's gate captured the k9
 // window because list-head ordering is not app-aware).
 let pidFilter: Int? = CommandLine.arguments.count > 1 ? Int(CommandLine.arguments[1]) : nil
-let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+// PID-filtered queries include offscreen windows: parallel probes
+// overlap and macOS marks the occluded ones not-onscreen, but
+// screencapture -l still renders their backing store correctly.
+// Unfiltered discovery (interactive use) keeps the onscreen-only
+// behavior so stale minimized windows never leak in.
+let opts: CGWindowListOption = pidFilter != nil ? [.optionAll] : [.optionOnScreenOnly]
+let list = CGWindowListCopyWindowInfo(opts, kCGNullWindowID) as? [[String: Any]] ?? []
 for w in list {
-    if let owner = w[kCGWindowOwnerName as String] as? String, owner.lowercased().contains("ovelo") {
+    if let owner = w[kCGWindowOwnerName as String] as? String, (owner.lowercased().contains("ovelo") || owner.lowercased().contains("oprobe")) {
         if let pid = pidFilter {
             guard let opid = w[kCGWindowOwnerPID as String] as? Int, opid == pid else { continue }
         }
