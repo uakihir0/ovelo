@@ -11039,9 +11039,16 @@ pub(crate) fn call(
                 // resolution never runs for late-added children
                 // (grocerymanager's add-item form — every child read
                 // isLayoutRequested=0 and the form piled at the origin).
-                // addViewInLayout/attachViewToParent are AOSP's
-                // prevent-request/direct-assignment paths — excluded.
-                if name == "addView" {
+                // addViewInLayout/attachViewToParent are only
+                // prevent-request paths in their 4-arg forms with a true
+                // trailing boolean — the 3-arg overloads request layout
+                // in AOSP (LayoutInflater's default path), and excluding
+                // them leaves inflated children never layout-requested,
+                // which permanently disables androidx ConstraintLayout
+                // resolution (kaesekaestchen, z111 add.57).
+                let prevent = args.last().map(|a| i32v(*a) != 0).unwrap_or(false)
+                    && (name != "addView");
+                if (name == "addView" || name == "addViewInLayout") && !prevent {
                     if let V::Ref(ch) = child {
                         if ch != 0 {
                             mark_layout_requested(vm, ch);
@@ -15218,13 +15225,23 @@ pub(crate) fn call(
                         }
                     }
                 }
-                // AOSP clears PFLAG_LAYOUT_REQUESTED once the view is laid out.
-                pseudo_set(vm, this, P_LAYOUT_REQ, V::I32(0));
+                // AOSP clears PFLAG_LAYOUT_REQUESTED once the view is
+                // laid out — but only if it was actually measured first.
+                // ovelo's host fallback can lay a view out BEFORE any
+                // measure pass (inverted traversal order), and clearing
+                // then leaves androidx ConstraintLayout's dirty-check
+                // permanently false: resolution never runs and children
+                // pile at their margins (kaesekaestchen, z111 add.57).
+                if view_measured(vm, this) {
+                    pseudo_set(vm, this, P_LAYOUT_REQ, V::I32(0));
+                }
             } else {
                 // Framework skeleton container — position children
                 // generically or they keep their 0×0 frames.
                 group_layout_fallback(vm, this, l, t, r, b);
-                pseudo_set(vm, this, P_LAYOUT_REQ, V::I32(0));
+                if view_measured(vm, this) {
+                    pseudo_set(vm, this, P_LAYOUT_REQ, V::I32(0));
+                }
             }
             text_input_layout_fixup(vm, this, r - l, b - t);
             if pseudo_get(vm, this, P_POPUP_COMPACT) == Some(V::I32(1)) {
@@ -15835,12 +15852,19 @@ pub(crate) fn call(
         // mDirtyHierarchy only when a child reports isLayoutRequested,
         // so a permanent 0 leaves adapter-driven re-layouts impossible.
         "isLayoutRequested" => {
-            let v = pint(vm, this, P_LAYOUT_REQ);
+            let mut v = pint(vm, this, P_LAYOUT_REQ);
+            // z111 diagnostic: force never-measured views to report
+            // layout-requested — if resolution then runs and positions
+            // children correctly, the dirty-gate starvation is confirmed
+            // as the sole blocker.
+            if v == 0 && std::env::var_os("OVELO_FORCE_LAYOUTREQ").is_some()
+                && !view_measured(vm, this)
+            {
+                v = 1;
+            }
             if crate::hotflags().viewdbg {
                 let caller = vm.stack.last().map(|m| vm.describe_method(*m).to_string()).unwrap_or_else(|| "host".into());
-                if caller.contains("updateHierarchy") || caller.contains("setChildrenConstraints") || caller.contains("onMeasure") {
-                    eprintln!("[viewdbg] isLayoutRequested h{this} -> {v} <- {caller}");
-                }
+                eprintln!("[viewdbg] isLayoutRequested h{this} -> {v} <- {caller}");
             }
             Some(Some(V::I32(v)))
         }
@@ -34842,6 +34866,18 @@ pub(crate) fn attach_at(
     };
     if !noop_reattach {
         gen_bump(vm, 9);
+        // A freshly attached child must be (re)measured in the next
+        // traversal regardless of which add overload carried it —
+        // androidx ConstraintLayout gates its whole resolution pass on
+        // at least one child reporting isLayoutRequested, and the
+        // inflation-time attach paths otherwise never set it, leaving
+        // children unmeasured and piled at their margins forever
+        // (kaesekaestchen start screen, z111 addendum 57).
+        if let V::Ref(ch) = child {
+            if ch != 0 {
+                mark_layout_requested(vm, ch);
+            }
+        }
     }
     if let V::Ref(ch) = child {
         // inflate_res registers every inflated root in view_roots so

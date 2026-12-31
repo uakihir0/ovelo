@@ -85762,3 +85762,23 @@ input data (verified LP anchors) points to a runtime-semantics defect
 in whatever the resolution chain touches first — object arrays, sparse
 arrays, or the anchor-copy loop. The isolated-repro probe remains the
 next step. Test suite 3766 passed (grew from 3765).
+
+### z111 addendum 57 — isLayoutRequested starvation confirmed but NOT the sole blocker
+
+Decisive chain: (1) children h3551/h3597 report isLayoutRequested=0 to
+ConstraintLayout's dirty-check (j()Z) — resolution never triggered;
+(2) AOSP's 3-arg addViewInLayout requests layout — the blanket exclusion
+was wrong, fixed; (3) layout-arm clears of P_LAYOUT_REQ now guarded by
+view_measured — inverted traversal can't starve the flag; (4) marking in
+attach_at for fresh attaches. None of these changed the outcome — the
+flags STILL read 0, and even FORCE-layout-requested (OVELO_FORCE_LAYOUTREQ
+diagnostic returning 1 for never-measured views) does NOT get children
+measured (zero msrdbg entries for h3597 even forced). Conclusion: the
+dirty-gate starvation is real but a downstream break inside the dex
+resolution chain independently prevents child measurement — the
+resolution either never re-runs after the gate opens, or fails inside
+updateHierarchy/population before measuring. The attach lane for
+inflated fragment children also never passes the mark paths (attach_at
+marking didn't reach them) — HOW inflation-time children enter their
+parent's child array remains unmapped and is the next investigative
+target (direct array manipulation in the inflate lane suspected).
