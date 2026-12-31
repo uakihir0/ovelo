@@ -86302,3 +86302,29 @@ with seedable rows — many apps read contacts).
 Probe order post-gates: dumpview on nfcmessageboard — is the ScrollView
 in the tree at all? If yes, are the TextViews measured? Discriminates
 inflation-drop from measure-collapse.
+
+### z116 — gate FAILs are harness geometry/window-residue, NOT render regressions
+
+The z114 gates run failed k9+fossify.notes with identical capture hashes
+across DIFFERENT apps — visual inspection of the preserved captures
+(/tmp/ovelo-sweep-com.fsck.k9.png) proves:
+1. k9's render itself is CORRECT — the welcome screen renders completely
+   (logo, title, description, Get started button, footer) — no render
+   regression from the lifecycle trains.
+2. The fossify.notes capture file literally contains the K-9 MAIL window
+   (titlebar "com.fsck.k9") — the harness grabs `cap.swift list | head -1`
+   and the PREVIOUS gate's window was still registered when the next
+   gate's capture ran. Window residue corrupts cross-gate evidence.
+3. Both captures sit at intermediate geometry 523x1035 vs canonical
+   472x924 — the retry loop never sees the canonical size. The host
+   creates the window at LogicalSize 411x891 (oracle geometry commit
+   c97d7fa3d, Dec 25); the pinned canonicals predate/encode a different
+   realized size. Neither 523x1035 intermediate nor 472x924 canonical
+   matches a clean scale of 411x891 — the geometry calibration chain
+   (LogicalSize × scale_factor × chrome) needs re-derivation, and the
+   canonicals likely need recapture at the oracle geometry.
+NEXT: (a) make gate captures app-scoped (match window by owner PID, the
+psweep pattern) instead of list-head; (b) re-derive and recapture
+canonicals at oracle geometry; (c) until then judge render regressions
+by visual inspection of the preserved per-app sweep captures, which are
+the honest evidence.
