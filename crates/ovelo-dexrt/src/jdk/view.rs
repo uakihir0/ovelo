@@ -15006,6 +15006,24 @@ pub(crate) fn call(
                                 }
                             }
                             eprintln!("[layoutdbg]   h{this} lp h{lp} edges:{edges}");
+                            // z111: constraintlayout LP field names are
+                            // R8-minified in this family, so the name-keyed
+                            // edges dump is blind. Content-identify: anchors
+                            // are int fields holding -1 or 0x7f-prefixed ids.
+                            if let Some(obj) = vm.heap.get(lp) {
+                                let ints: Vec<i32> = match obj {
+                                    crate::value::Obj::Instance { fields, .. }
+                                    | crate::value::Obj::Host { fields, .. } => fields
+                                        .values()
+                                        .filter_map(|v| match v {
+                                            V::I32(i) => Some(*i),
+                                            _ => None,
+                                        })
+                                        .collect(),
+                                    _ => Vec::new(),
+                                };
+                                eprintln!("[layoutdbg]   h{this} lp h{lp} all-ints:{ints:?}");
+                            }
                         }
                     }
                 }

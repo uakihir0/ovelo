@@ -85657,3 +85657,17 @@ render) post-innermost-fix — the regression is confined to the
 kaesekaestchen boot lane, not systemic. Next: probe attr presence on a
 fragment-inflated child (index-keyed LP scan for constraint-anchor
 ints) vs an activity-inflated one.
+
+### z111 addendum 50 — LP content-scan inconclusive; field names R8-minified
+
+"startToStart" does not exist anywhere in the kaesekaestchen dex —
+constraintlayout field names ARE minified, so the empty edges dump was
+blindness, not evidence. LP all-ints scans show only -1/0 values even
+for correctly-positioned children (h1096), so anchor presence cannot
+be discriminated this way (constraint-to-parent is itself 0). The
+0,0,0,0 solver writes remain the hard evidence. Unlimited measure
+passes do NOT fix the layout — not a pass-count issue. Next probe
+direction: compare the LP object of a CORRECTLY solver-positioned
+child vs a zero-positioned one field-by-field (same class, same
+inflation lane — any systematic difference isolates what the solver
+reads), or trace the solver's widget-position fields directly.
