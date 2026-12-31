@@ -85144,3 +85144,33 @@ so the first navigation always sees an attached child manager;
 verify the walk actually starts at -1 (census pre-drive) — if the
 piecemeal lanes already advanced the fragment past ATTACHED before
 the walk, THAT is the ordering break to eliminate.
+
+### z111 addendum 21 — narrowest contradiction isolated
+
+Timeline refined: the NPE (line 172) fires BEFORE the T shape-drive
+begins (pre-drive print at 178) — it is inside the FragmentContainerView
+constructor's synchronous commitNow chain (stack: setContentView →
+inflate → commitNow → performCreate → onCreate → navigate). Zero
+"No activity" ISE in boot. The activity manager 405 is verifiably
+attached BEFORE the NPE (guard evidence line 162, h403 held) — so
+fm.host was non-null and the constructor's direct writes should have
+given the fragment a valid mHost, making performAttach propagate it
+to the child — yet the child's factory reads mHost==null at navigate.
+The surviving explanations are down to two: (a) the constructor
+resolves a DIFFERENT manager than 405 for its commit chain (the
+multi-instance reality — the commit executes on a phantom manager
+whose own host is null), or (b) performCreate inside the constructor
+runs WITHOUT a preceding performAttach in that chain — i.e. the
+ops-execution moveToState drives create without attach because the
+fragment was added in a state where attach is skipped (e.g. the
+fragment entered the store with mState pre-seeded by host lanes —
+the registration/backstop lanes run before and their writes poison
+the ordering). Pre-drive census at 178 shows -1 still present —
+but that is AFTER the constructor chain already ran the first
+navigation, so the damage precedes all host lanes. NEXT DECISIVE
+PROBE: instrument iput writes of the fragment's host-typed field
+(write-watch) to see whether the constructor's direct write happens
+and with what value — the write either never happens (host bypass
+of constructor logic), writes null (fm.host null at that instant —
+ordering), or writes h403 (then the child-attach invoke inside
+performAttach is the broken link and all attention goes there).
