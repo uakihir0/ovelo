@@ -86072,3 +86072,25 @@ lane so far: R8-blind Button kind gate, materialize image seeding,
 frame-changed gen bump. REMAINING for kaesekaestchen count: re-walk
 trigger, Button image fitCenter upscale cap (min(1.0) — oracle shows
 icons fill the frame), final interaction verification.
+
+### z113 addendum 4 — ROOT CAUSE PIVOT: alpha=0, not positioning
+
+The frame-freeze theory was partially wrong. Deep walk tracing
+(OVELO_VIEWDBG node passes) revealed: the sync DOES re-walk — h4197
+node processed 37 times — and the dex frames correct to
+(52,330,180,458) from pass p11. The buttons instead go INVISIBLE
+because their extracted alpha is 0.00 from p11 onward (vis=0 in the
+visible bool, a=0.00). At p10 they were vis=1 alpha>0 at frame
+(0,0,128,128) — the single btndraw paint at (0,80) was that first
+transient pass. The paint position being wrong in p10 is the minor
+issue; the dominant defect is the alpha zeroing. Suspects: (a) the
+app fade-in animates the mode selectors (ViewPropertyAnimator/Object
+Animator alpha 0→1) and the property-animation lane never advances —
+the alpha stuck at the initial 0; (b) alpha write extraction defect.
+NEXT: trace alpha writes on h4197/h4240 — P_ALPHA pseudo history and
+whether an animator object targets them. If (a), the lane is the
+property-animation driver — runtime-wide, likely affects many apps
+with fade-in chrome. This also recontextualizes the frame freeze:
+positions DID correct in the walk, so gen_bump+re-walk work; the
+remaining paint-position correctness needs re-verification once
+visible.
