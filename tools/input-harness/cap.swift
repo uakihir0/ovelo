@@ -16,6 +16,11 @@ for w in list {
         if let pid = pidFilter {
             guard let opid = w[kCGWindowOwnerPID as String] as? Int, opid == pid else { continue }
         }
+        // Layer-0 windows only: the process also owns its menu bar
+        // (layer 25) and status items, which screencapture then
+        // faithfully captures as a 30px strip instead of the app.
+        let layer = w[kCGWindowLayer as String] as? Int ?? -1
+        if layer != 0 { continue }
         if let num = w[kCGWindowNumber as String] as? Int {
             let title = w[kCGWindowName as String] as? String ?? ""
             print("\(num)\t\(title)")

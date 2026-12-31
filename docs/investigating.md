@@ -86414,3 +86414,25 @@ main RecyclerView stays nc=0. Dissection:
 Also observed: the throw backtrace attribution interleaves j$/time
 frames with the fragment runnable — the desugared java.time IS
 executing (date conversion running), consistent with defect 2 fixed.
+
+### z116 addendum 2 — parallel-capture is fundamentally broken; serial+raise harness
+
+Two more capture-harness traps surfaced in the noshot-pool resweep:
+1. Occluded windows never paint: parallel probes overlap at the same
+   window position and every covered window is marked not-onscreen —
+   worse, the app's render loop never produces content for them, so
+   captures come back as uniform single-color 500x500 surfaces even
+   though screencapture -l technically "succeeds". Parallel capture
+   probing is unsound on macOS, full stop. Boot may parallelize but
+   capture must be serial with the window raised first.
+2. The process also owns its menu bar as a window (layer 25) — a
+   layer-unfiltered capture match grabs a 1600x30 strip instead of the
+   app. cap.swift now filters to layer-0 windows.
+3. swift script interpretation costs 5-10s per invocation — inside a
+   per-second polling loop this dominated the sweep runtime. Compile
+   once with swiftc -O and invoke the binary.
+The serial harness (/tmp/rs3one.sh) boots, capbin-polls for the
+pid-owned layer-0 window, osascript-raises the process frontmost,
+settles 6s, then captures — verified to produce true blank evidence
+(ahorcado dies in onCreate with a flutter-embedding
+ConcurrentModificationException — real defect evidence, not artifact).
