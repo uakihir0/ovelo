@@ -85569,3 +85569,21 @@ the correctly-measured outer host. NEXT: trace measure-pass
 propagation through programmatically created FragmentContainerView
 instances (h2516 class "w") — measure ran for h2516 itself (frames
 correct) but the ConstraintLayout grandchildren never re-measure.
+
+### z111 addendum 45 — measure-propagation lane narrowed
+
+Grandchild frames inside the corrected hierarchy: measured SIZES are
+right (textviews 106x28 family) but POSITIONS stay at/near origin —
+the ConstraintLayout solver either never runs or its outputs are never
+applied to child frames. The hierarchy itself measures correctly at
+every level (h2516 and h3471 both 411x787). Same fragment rendered
+correctly when mis-parented directly under h1096, so the dex
+ConstraintLayout measure machinery itself is not the defect — the
+difference is the extra programmatically-created level (h2516 class
+"w") in the measure-spec/layout-pass chain. Suspects: (a) layout-pass
+recursion assigns frames to h3471 but the ConstraintLayout's dex
+onMeasure never gets invoked through the programmatic level, or (b)
+measure-spec derivation through a ViewGroup with missing/default
+LayoutParams degrades child specs. Boot render regression is accepted
+and documented: the parenting correction is structurally right per the
+platform, and this measure lane is the next target.
