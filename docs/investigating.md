@@ -86874,3 +86874,36 @@ resume path delivers unboxed. Everything needed for the fix is in this
 entry: instrument receiveSuspend's resume dispatch and compare the
 waiter type against kotlinx source (receiveCatching waiters must resume
 with the box; plain receive waiters with the element).
+
+### z123 addendum 2 — ROOT CAUSE FIXED: box-impl identity-erasure shortcut
+
+The coroutine break was not in the continuation machinery at all.
+`box-impl` never entered the interpreter (mxtrace ground truth):
+commit bbb93f314 had short-circuited every `box-impl` to return its
+argument unchanged ("erasure-correct identity"), so the ChannelResult
+box was never materialized. The suspend-resume consumer of
+`receiveCatching` is exactly `check-cast <resumed> -> ChannelResult` +
+`unbox-impl` — with no box in existence the cast saw the raw ArrayList
+element and threw ClassCastException, killing the Room/Flow data lane
+end to end.
+
+The identity-erasure reasoning was wrong in general: type erasure does
+not mean the box never exists — it exists exactly where the bytecode
+creates it, and compiler-generated code is self-consistent around it.
+The ktor `CaseInsensitiveString -> String` cast failure that motivated
+the shortcut was a boundary-mixing artifact, not evidence that boxes
+must not exist; the unbox-impl arm keeps its dual-mode behavior
+(execute real bytecode when handed a real wrapper, identity when
+handed an already-erased value), which is where boundary mixing is
+correctly absorbed.
+
+Fix: delete the kind==2 identity arm; box-impl executes its honest
+bytecode (new-instance + <init> + return). Verified: mnemosyne boot
+now has ZERO ClassCastException and zero throws of any kind in the
+whole log (previously the CCE cascade). Regression pins byte-exact:
+kaesekaestchen 64641, virtuosity 27448. Suite 3768+1 green.
+
+Residual mnemosyne lane: content rows still absent — but the app is a
+flashcard list whose fresh-install database is legitimately empty, so
+the correct next probe is a seeded database or the add-card flow, not
+the rendering lane.

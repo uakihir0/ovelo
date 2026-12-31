@@ -22525,12 +22525,17 @@ impl Vm {
         }
         if args.len() == 1 {
             let kind = self.vcbox_kind(loc.midx);
-            if kind == 2 {
-                // Kotlin value-class erasure: `box-impl` is the identity
-                // function at runtime — the wrapper type exists only in
-                // the type system.
-                return Ok(Some(args[0]));
-            }
+            // box-impl must execute its honest bytecode: it allocates the
+            // wrapper and runs `<init>`. Compiler-generated code is
+            // self-consistent — suspend-resumption protocols (kotlinx
+            // `ChannelResult`) depend on the box MATERIALIZING, because
+            // the resume consumer is exactly `check-cast wrapper` +
+            // `unbox-impl`. The earlier identity-erasure shortcut
+            // (bbb93f314) made the check-cast see the raw element and
+            // die ClassCastException, killing every Room/Flow app's
+            // data lane (mnemosyne z123). Positions where erasure mixes
+            // across host boundaries are rescued on the unbox side
+            // below instead.
             if kind == 3 {
                 // `unbox-impl` erasure is the identity ONLY while the
                 // wrapper never materializes. Library constructors can
