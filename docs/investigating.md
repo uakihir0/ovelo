@@ -84737,3 +84737,20 @@ does the returned view attach with nonzero frame? Also note the two
 platform FragmentTransaction host interceptions (`Landroid/app/…` add
 + commit ×2) come from app-level legacy code, unrelated to the nav
 chain (androidx nav is pure dex and leaves no host trace).
+
+### z111 addendum 5 — child manager never advances children to CREATED
+
+METHDBG=CreateView probe: 43 CreateView hits total but ZERO for
+StartFragment. The destination fragment instantiates (addendum 4)
+yet its view is never created — the child FragmentManager never
+advances its fragments past instantiation. In real androidx the
+child manager's lifecycle follows the parent's: FragmentStateManager
+walks the parent through attach/create and the dex-internal
+performAttach/performCreate cascade dispatchAttach/dispatchCreate
+into mChildFragmentManager, which then moves each child through its
+own moveToState. Precise open defect: that cascade either never
+runs or the child manager's moveToState is never driven for the
+newly-added child. Next probe: METHDBG on the child manager class
+for dispatch-shaped methods, or verify whether the nav host itself
+reaches CREATED (its own container view does appear in the
+scaffolding — the host advances, children don't).
