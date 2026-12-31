@@ -21360,6 +21360,30 @@ fn inflate_static_fragment(
     // shape — the exact method dispatchResume ends in — so the store
     // sweep advances all fragments in platform order.
     if manager != 0 {
+        // z119c: the dex attach chain never runs on this family, so the
+        // manager's FragmentHostCallback field stays null and the first
+        // moveToState(int,boolean) dies with IllegalStateException "No
+        // activity". Seed the field from the heap: the activity's dex
+        // constructor chain usually DID instantiate its HostCallbacks
+        // (the controller exists — we heap-scan-discovered the manager).
+        // The host field is identified structurally: a reference field
+        // of the manager whose type declares a no-arg virtual method
+        // returning a Context-family type (getContext shape) — or, as a
+        // fast path, whose type literal is the obfuscated-but-prefixed
+        // androidx host-callback class.
+        if crate::hotflags().fragdbg {
+            if let Some(mobj) = vm.heap.get(manager) {
+                let flds: Vec<String> = match mobj {
+                    crate::value::Obj::Instance { fields, .. }
+                    | crate::value::Obj::Host { fields, .. } => fields
+                        .iter()
+                        .map(|(f, v)| format!("{}={:?}", vm.dbg_field_name(*f), v))
+                        .collect(),
+                    _ => Vec::new(),
+                };
+                eprintln!("[fragdbg] z119c mgr h{manager} fields: {}", flds.join(" ").chars().take(400).collect::<String>());
+            }
+        }
         let mut cdesc = class_of(vm, V::Ref(manager));
         'scan: for _ in 0..8 {
             if cdesc.is_empty() || cdesc == "Ljava/lang/Object;" {
@@ -21398,6 +21422,43 @@ fn inflate_static_fragment(
                                                 if vm.assignable_desc(&rd, &mdesc0)
                                                     || rd == mdesc0
                                                 {
+                                                    // z119c: the child manager never went through the
+                                                    // dex attach chain, so its host/context fields are
+                                                    // null and moveToState dies "No activity". Copy
+                                                    // every reference field the parent manager holds
+                                                    // into the child's still-null same-named field —
+                                                    // attachController performs exactly this transfer
+                                                    // in platform code.
+                                                    let copies: Vec<(crate::GIdx, V)> = match vm.heap.get(manager) {
+                                                        Some(crate::value::Obj::Instance { fields: pf, .. })
+                                                        | Some(crate::value::Obj::Host { fields: pf, .. }) => pf
+                                                            .iter()
+                                                            .filter_map(|(f, v)| match v {
+                                                                V::Ref(h) if *h != 0 => Some((*f, *v)),
+                                                                _ => None,
+                                                            })
+                                                            .collect(),
+                                                        _ => Vec::new(),
+                                                    };
+                                                    if true
+                                                    {
+                                                        if let Some(crate::value::Obj::Instance { fields: cf, .. }
+                                                        | crate::value::Obj::Host { fields: cf, .. }) = vm.heap.get_mut(cr)
+                                                        {
+                                                            let mut seeded = 0u32;
+                                                            for (f, v) in copies {
+                                                                if matches!(cf.get(&f), Some(V::Ref(0)) | None)
+                                                                    && !matches!(v, V::Ref(h) if h == cr)
+                                                                {
+                                                                    cf.insert(f, v);
+                                                                    seeded += 1;
+                                                                }
+                                                            }
+                                                            if crate::hotflags().fragdbg {
+                                                                eprintln!("[fragdbg] z119c seeded {seeded} null ref fields on child mgr h{cr} from parent");
+                                                            }
+                                                        }
+                                                    }
                                                     let r2 = vm.call_virtual(
                                                         cr,
                                                         &mname,
