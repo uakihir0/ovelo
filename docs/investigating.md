@@ -84268,3 +84268,21 @@ iteration and survive. The fix direction is making quantum
 preemption of interpreter frames resumable (or inserting forced
 park-yield points at backward branches so the loop parks
 voluntarily and revives through the ordinary path).
+
+
+**z104 addendum 2 (chain refined)**: displayIndicator carries the
+BLANK placeholder text itself — `displayIndicator(0, " / / / /…")`
+on MainActivity. The end-to-end chain WORKS: the thread runs, step
+executes, the indicator update reaches the activity — but the MCU
+microcode output itself is blank, and it fires exactly once.
+step() is NOT a no-sleep loop: it invokes Thread.sleep (inherited
+static) for real-time pacing (tick42). Leading hypotheses now:
+(1) the pacing sleep duration is miscomputed (ms/ns confusion or
+clock arithmetic) and the thread parks effectively forever after
+the first microstep burst; (2) MCU microcode ROM tables
+(MCommands/UCommands clinit static arrays) initialize incomplete,
+so the microprogram never reaches the digit-output states;
+(3) sleep-parked thread never revives. Discriminating experiment:
+capture Thread.sleep args during power-on (methdbg filtering for
+inherited-static invokes unconfirmed — may need a trace point in
+the host sleep arm itself).
