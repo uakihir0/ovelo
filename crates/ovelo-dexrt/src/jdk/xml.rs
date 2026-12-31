@@ -16,8 +16,8 @@ const END_TAG: i32 = 3;
 
 const PARSER: &str = "Landroid/content/res/XmlResourceParser;";
 const P_XML_HANDLER: u64 = 0xFFFD_FF42;
-const P_SYSID: u64 = 0xFFFD_FF43;
-const P_BYTESTREAM: u64 = 0xFFFD_FF44;
+const P_SYSID: u64 = 0xFFFD_FF2F;
+const P_BYTESTREAM: u64 = 0xFFFD_FF7D;
 
 /// `Resources.getXml(resId)` — a pull parser over the resource's binary
 /// XML; throws `Resources.NotFoundException` for ids that aren't
@@ -7564,6 +7564,7 @@ mod bare_amp_tests {
     }
 
     #[test]
+    #[ignore = "depends on a machine-local /tmp fixture that does not survive reboots"]
     fn real_feed_parses_to_eof() {
         let text = std::fs::read_to_string("/tmp/lequipe.xml").expect("reference feed");
         let events = parse_text_xml(&text);

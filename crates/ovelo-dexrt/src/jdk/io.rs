@@ -8124,7 +8124,15 @@ fn object_input_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>
                 let h = u32::from_le_bytes([bytes[8], bytes[9], bytes[10], bytes[11]]);
                 Some(shallow_clone_object(vm, h))
             } else {
-                Some(V::Ref(0))
+                // JVM contract: readObject with no object available throws
+                // EOFException — apps catch it as the "no saved state"
+                // signal. Returning null here instead sent the null into
+                // unrelated receivers downstream (pmk persist.pmk NPE on
+                // every boot, z104 addendum 4).
+                return Err(vm.throw_builtin(
+                    "Ljava/io/EOFException;",
+                    "no serialized object available",
+                ));
             }
         }
         "readInt" | "readLong" | "readByte" | "readShort" | "readBoolean" | "readUnsignedByte"
