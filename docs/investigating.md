@@ -85782,3 +85782,22 @@ inflated fragment children also never passes the mark paths (attach_at
 marking didn't reach them) — HOW inflation-time children enter their
 parent's child array remains unmapped and is the next investigative
 target (direct array manipulation in the inflate lane suspected).
+
+### z111 addendum 58 — inflation lane mapped: addView IS called, mystery deepens
+
+build_tree links children by calling the PARENT's dex addView(child, -1,
+lp) via call_virtual_sig (with attach_at host fallback). The dex chain
+for a ConstraintLayout parent bottoms at the host ViewGroup.addView
+interception, whose arm marks children layout-requested — so the mark
+SHOULD fire. Yet flags read 0 at j()-check time even after all three
+fixes, AND the force-diagnostic (never-measured views report 1) does not
+get children measured either. Combined conclusion: (a) either the dex
+addView resolution for androidx ConstraintLayout never reaches the host
+arm (fully dex-side override chain — possible since addView resolution
+goes through the dex class first), or the pseudo slot writes don't
+stick on these dex instance handles; (b) the dirty-gate is not the
+binding constraint for child measurement anyway — resolution internals
+fail independently. Next probes, in order: (1) eprintln in the addView
+host arm printing child handle + parent class during inflation —
+confirms/denies the host arm is ever reached for h3471's children;
+(2) if not reached, trace where dex ConstraintLayout.addView chains.
