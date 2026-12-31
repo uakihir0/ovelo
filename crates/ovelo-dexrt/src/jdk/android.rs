@@ -5597,6 +5597,68 @@ pub(crate) fn call(
         }
     } else if class == "Landroid/text/format/DateUtils;" {
         match name {
+            // getDayOfWeekString(dayOfWeek, abbrev): Calendar.SUNDAY=1..7,
+            // LENGTH_LONG=10 full, MEDIUM=20 abbreviated, SHORT=30 2-letter,
+            // SHORTER/SHORTEST 1-letter. AOSP Calendar's week header draws
+            // these canvas-side — unimplemented the entire day-name row
+            // silently vanished (etar week header oracle gap).
+            "getDayOfWeekString" => {
+                // Static method — args are positional from index 0.
+                let dow = match args.first() {
+                    Some(V::I32(x)) => *x,
+                    Some(V::I64(x)) => *x as i32,
+                    _ => 0,
+                };
+                let len_flag = match args.get(1) {
+                    Some(V::I32(x)) => *x,
+                    _ => 20,
+                };
+                let tag = super::io::current_locale_tag();
+                let names = super::text::date_names_for_locale(&tag);
+                let i = dow.clamp(1, 7) as usize;
+                let full = names.weekdays[i];
+                let short = names.short_weekdays[i];
+                let out: String = if len_flag <= 10 {
+                    full.to_string()
+                } else if len_flag == 20 {
+                    short.to_string()
+                } else {
+                    // SHORT/SHORTER/SHORTEST — truncate the abbreviated
+                    // form; AOSP truncates by char count, not bytes.
+                    let n = if len_flag >= 50 { 1 } else { 2 };
+                    short.chars().take(n).collect()
+                };
+                Some(Some(jstr(vm, &out)))
+            }
+            "getAMPMString" => {
+                let which = match args.first() {
+                    Some(V::I32(x)) => *x,
+                    _ => 0,
+                }
+                .clamp(0, 1) as usize;
+                let tag = super::io::current_locale_tag();
+                let names = super::text::date_names_for_locale(&tag);
+                Some(Some(jstr(vm, names.ampm[which])))
+            }
+            "getMonthString" => {
+                let month = match args.first() {
+                    Some(V::I32(x)) => *x,
+                    _ => 0,
+                }
+                .clamp(0, 11) as usize;
+                let len_flag = match args.get(1) {
+                    Some(V::I32(x)) => *x,
+                    _ => 10,
+                };
+                let tag = super::io::current_locale_tag();
+                let names = super::text::date_names_for_locale(&tag);
+                let out = if len_flag <= 10 {
+                    names.months[month].to_string()
+                } else {
+                    names.short_months[month].to_string()
+                };
+                Some(Some(jstr(vm, &out)))
+            }
             "formatElapsedTime" => {
                 // AOSP: seconds-only under an hour (mm:ss, zero-padded
                 // minutes), h:mm:ss beyond — exactly the media-player

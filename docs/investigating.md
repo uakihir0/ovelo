@@ -86665,3 +86665,19 @@ benign control flow). The Loading… overlay dismissal is timing-flaky
 across probes — consistent with the worker-thread delivery lane (pmk)
 that gates CursorLoader result delivery; that shared infra lane is the
 next investigation target since it blocks every loader-driven app.
+
+### z120 addendum 2 — DateUtils day/month/ampm strings: week-header oracle closure
+
+`DateUtils.getDayOfWeekString/getMonthString/getAMPMString` were
+unimplemented — AOSP Calendar canvas-draws the week header day names
+from getDayOfWeekString and the hour labels pick up AM/PM through the
+same lane. After implementing (locale-aware via date_names_for_locale,
+LENGTH_LONG/MEDIUM/SHORT/SHORTEST truncation semantics), etar's week
+view renders the day-name row (Sun..Sat above the date numbers) and
+suffixed hour labels (9 AM .. 8 PM) — element-for-element header match
+with the Play Store oracle. IMPORTANT oracle correction learned from the
+AOSP source: current etar uses `CalendarData.s12HoursNoAmPm`/`s24Hours`
+— the bare-number hour labels in earlier renders were NOT themselves a
+defect; the missing day names were the real gap, and implementing the
+string lane upgraded the labels as a side effect (the app re-reads the
+format lane once strings resolve non-empty).
