@@ -18698,11 +18698,263 @@ fn push_fragment_unique(vm: &mut Vm, list: u32, frag: u32) -> bool {
     false
 }
 
+
+fn method_name_at(vm: &Vm, g: crate::GIdx) -> Option<String> {
+    vm.dex_of(g).and_then(|d| {
+        d.method(crate::gl(g))
+            .ok()
+            .and_then(|m| d.string(m.name_idx).ok().map(|x| x.to_string()))
+    })
+}
+
+/// z119: replicate the dex FragmentStore active registration that real
+/// inflation performs. The host static-inflation lane pushes fragments
+/// into the store's mAdded list but nothing ever populates the mActive
+/// HashMap<mWho, FragmentStateManager> — the first dex transaction that
+/// walks fragments then dies "not an active fragment of FragmentManager"
+/// and the whole destination content never instantiates (birthdaydroid:
+/// NavHostFragment inflates, the start-destination transaction aborts,
+/// ContactListFragment never exists). Everything is resolved
+/// structurally because full-mode R8 renames every participant:
+/// - mWho: the fragment's UUID-shaped string field (assigned in the
+///   Fragment constructor, so always present)
+/// - dispatcher: an instance referenced by the manager whose class
+///   declares a constructor taking the manager
+/// - state-manager class: the param type of void single-ref-param
+///   methods on the store that is itself constructible from
+///   (dispatcher, fragment)
+/// - insertion method: invoked by trial, verified by the postcondition
+///   that the store's string-keyed state-manager lookup then resolves.
+fn make_fragment_active_structural(vm: &mut Vm, manager: u32, store: u32, frag: u32) -> bool {
+    if manager == 0 || store == 0 || frag == 0 {
+        return false;
+    }
+    let dbg = crate::hotflags().fragdbg;
+    // 1. mWho — UUID-shaped string field on the fragment.
+    let mut mwho: Option<String> = None;
+    if let Some(Obj::Instance { fields, .. }) | Some(Obj::Host { fields, .. }) = vm.heap.get(frag) {
+        for v in fields.values() {
+            if let V::Ref(r) = v {
+                if *r == 0 {
+                    continue;
+                }
+                if let Some(text) = sv(vm, *v) {
+                    let uuidish = text.len() == 36
+                        && text.bytes().enumerate().all(|(i, b)| {
+                            if matches!(i, 8 | 13 | 18 | 23) {
+                                b == b'-'
+                            } else {
+                                b.is_ascii_hexdigit()
+                            }
+                        });
+                    if uuidish {
+                        mwho = Some(text);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    let Some(who) = mwho else {
+        if dbg {
+            eprintln!("[fragdbg] makeactive: no mWho uuid field on frag h{frag}");
+        }
+        return false;
+    };
+    // 2. dispatcher — instance referenced by the manager whose class
+    //    declares a constructor taking the manager's class.
+    let mgr_cd = class_of(vm, V::Ref(manager));
+    let mut dispatcher = 0u32;
+    for r in instance_refs(vm, manager) {
+        let cd = class_of(vm, V::Ref(r));
+        if cd.starts_with("Landroid/") || cd.starts_with("Ljava/") {
+            continue;
+        }
+        if let Some(ty) = vm.type_index_of(&cd) {
+            if let Some((cg, _)) = vm.def_loc_of(ty) {
+                if let Ok(Some(cdata)) = vm.class_data_of(cg) {
+                    let hit = cdata.direct_methods.iter().any(|m| {
+                        let g = crate::gx(crate::gd(cg), m.method_idx);
+                        method_name_at(vm, g).as_deref() == Some("<init>")
+                            && vm.method_param_descs(g).len() == 1
+                    });
+                    // The dispatcher's constructor takes the manager;
+                    // a cheap shape proxy: single-param constructor AND
+                    // a family of (fragment-ish, ?, Z)V virtual methods.
+                    if hit {
+                        let fam = cdata
+                            .virtual_methods
+                            .iter()
+                            .filter(|m| {
+                                let g = crate::gx(crate::gd(cg), m.method_idx);
+                                let ps = vm.method_param_descs(g);
+                                ps.len() >= 2
+                                    && ps[0].starts_with('L')
+                                    && ps.last().map(|p| p.as_str()) == Some("Z")
+                            })
+                            .count();
+                        if fam >= 4 {
+                            dispatcher = r;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if dispatcher == 0 {
+        if dbg {
+            eprintln!("[fragdbg] makeactive: no dispatcher instance under manager h{manager}");
+        }
+        return false;
+    }
+    let disp_cd = class_of(vm, V::Ref(dispatcher));
+    // 3. scan the store's class chain for void single-ref-param methods
+    //    whose param type is constructible from (dispatcher, fragment):
+    //    that param type IS the FragmentStateManager class.
+    let store_cd = class_of(vm, V::Ref(store));
+    let frag_cd = class_of(vm, V::Ref(frag));
+    let mut cur = store_cd.clone();
+    let mut candidates: Vec<(String, String)> = Vec::new(); // (method name, param type)
+    let mut lookup: Option<String> = None; // string-param method returning the r type
+    for _ in 0..6 {
+        if cur.is_empty() || cur == "Ljava/lang/Object;" {
+            break;
+        }
+        if let Some(ty) = vm.type_index_of(&cur) {
+            if let Some((cg, _)) = vm.def_loc_of(ty) {
+                if let Ok(Some(cdata)) = vm.class_data_of(cg) {
+                    for m in cdata.virtual_methods.iter() {
+                        let g = crate::gx(crate::gd(cg), m.method_idx);
+                        let ps = vm.method_param_descs(g);
+                        let Some(mn) = method_name_at(vm, g) else {
+                            continue;
+                        };
+                        if ps.len() == 1 && ps[0].starts_with('L') {
+                            if vm.method_return_desc(g).as_deref() == Some("V") {
+                                candidates.push((mn.clone(), ps[0].clone()));
+                            } else if ps[0] == "Ljava/lang/String;" {
+                                let ret = vm.method_return_desc(g).unwrap_or_default();
+                                if ret.starts_with('L') {
+                                    lookup = Some(mn.clone());
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // superclass walk
+        if let Some(ty) = vm.type_index_of(&cur) {
+            if let Some((cg, def)) = vm.def_loc_of(ty) {
+                if def.superclass_idx != u32::MAX {
+                    if let Some(d) = vm.dex_of(cg) {
+                        cur = d
+                            .type_descriptor(def.superclass_idx as u32)
+                            .unwrap_or_default();
+                        continue;
+                    }
+                }
+            }
+        }
+        break;
+    }
+    let Some(lookup_name) = lookup else {
+        if dbg {
+            eprintln!("[fragdbg] makeactive: no string-keyed lookup method on store {store_cd}");
+        }
+        return false;
+    };
+    // Already active? then nothing to do.
+    let who_v = jstr(vm, &who);
+    if let Ok(Some(V::Ref(ex))) = vm.call_virtual(store, &lookup_name, &[who_v]) {
+        if ex != 0 {
+            if dbg {
+                eprintln!("[fragdbg] makeactive: frag h{frag} already active");
+            }
+            return true;
+        }
+    }
+    for (mn, rty) in candidates {
+        // The state manager class must be constructible from
+        // (dispatcher, fragment) — constructor resolution inside
+        // instantiate_with does the exact matching.
+        if !rty.starts_with('L') || rty == frag_cd {
+            continue;
+        }
+        let Ok(rsm) = vm.instantiate_with(&rty, &[V::Ref(dispatcher), V::Ref(frag)]) else {
+            continue;
+        };
+        if rsm == 0 {
+            continue;
+        }
+        if dbg {
+            eprintln!("[fragdbg] makeactive: constructed statemanager h{rsm} of {rty}, trying store.{mn}");
+        }
+        let before = match vm.call_virtual(store, &lookup_name, &[who_v]) {
+            Ok(Some(V::Ref(x))) => x,
+            _ => 0,
+        };
+        let _ = vm.call_virtual(store, &mn, &[V::Ref(rsm)]);
+        let after = match vm.call_virtual(store, &lookup_name, &[who_v]) {
+            Ok(Some(V::Ref(x))) => x,
+            _ => 0,
+        };
+        if after != 0 && after != before {
+            if dbg {
+                eprintln!("[fragdbg] makeactive: frag h{frag} ACTIVE via store.{mn} (sm h{after})");
+            }
+            return true;
+        }
+    }
+    if dbg {
+        eprintln!("[fragdbg] makeactive: all candidates exhausted for frag h{frag}");
+    }
+    false
+}
+
 /// Register in the FragmentStore's added-fragments ArrayList. The exact
 /// field names cover normal AndroidX dex; the one-level structural scan
 /// covers R8 class merging/renaming by looking for the store shape (a
 /// small object holding both a List and a HashMap-like object).
+/// z119 wrapper: after any successful registration path, resolve the
+/// store-shape object under the manager structurally (small object
+/// holding both a HashMap and an ArrayList) and replicate the dex
+/// makeActive the inflation lane otherwise skips entirely.
 fn register_static_fragment(vm: &mut Vm, manager: u32, frag: u32) -> bool {
+    let pushed = register_static_fragment_inner(vm, manager, frag);
+    if pushed {
+        let mut store = 0u32;
+        // literal store field first, then the structural scan.
+        let lit = vm
+            .get_object_field(manager, "Landroidx/fragment/app/FragmentManagerImpl;", "mFragmentStore")
+            .or_else(|| get_named_field_any(vm, manager, "mFragmentStore", "Landroidx/fragment/app/FragmentStore;"));
+        if let Some(V::Ref(r)) = lit {
+            if r != 0 {
+                store = r;
+            }
+        }
+        if store == 0 {
+            for cand in instance_refs(vm, manager) {
+                let fields = instance_refs(vm, cand);
+                let has_map = fields.iter().any(|r| class_of(vm, V::Ref(*r)).contains("HashMap"));
+                let has_list = fields.iter().any(|r| class_of(vm, V::Ref(*r)).contains("ArrayList"));
+                if has_map && has_list {
+                    store = cand;
+                    break;
+                }
+            }
+        }
+        if store != 0 {
+            make_fragment_active_structural(vm, manager, store, frag);
+        } else if crate::hotflags().fragdbg {
+            eprintln!("[fragdbg] makeactive: no store-shape object under manager h{manager}");
+        }
+    }
+    pushed
+}
+
+fn register_static_fragment_inner(vm: &mut Vm, manager: u32, frag: u32) -> bool {
     // Old androidx (fragment 1.0/1.1) keeps the fragment list DIRECTLY
     // on the manager as `mAdded: ArrayList` — and the dex
     // findFragmentById iterates exactly that field first

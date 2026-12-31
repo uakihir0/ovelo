@@ -86451,3 +86451,33 @@ analysis established that 76/84 of the noshot pool is blocked in lanes
 unrelated to the recent fixes (network/db/crash chains), the expected
 yield of a full blocking re-sweep is low — targeted lane work takes
 priority. If a sweep is ever run, it must own the machine completely.
+
+### z119 — structural makeActive replication: dex fragment transactions unblocked
+
+Root-caused in z118: the host static-inflation lane registers fragments
+into the FragmentStore mAdded list only, so the dex moveToState
+active-check ("not an active fragment of FragmentManager") killed the
+first transaction that walked them — birthdaydroid's start-destination
+navigation aborted before ContactListFragment was ever instantiated
+(only NavHostFragment + the lifecycle ReportFragment existed in the
+whole run), leaving the content area empty regardless of the (working)
+contacts data lane.
+
+Fix: make_fragment_active_structural replicates FragmentStore.makeActive
+host-side after any successful static registration. Every participant is
+resolved structurally because full-mode R8 renames them all: mWho by
+UUID-shaped string field scan (36 chars, dashed hex), the dispatcher by
+constructor-shape + (fragment,x,Z)V method-family scan, the state
+manager class as the param type of void single-ref-param store methods
+constructible from (dispatcher, fragment) via instantiate_with, and the
+insertion method by trial with a verified postcondition (the store's
+string-keyed state-manager lookup must resolve after the call — wrong
+candidates fail harmlessly). Probe evidence: NavHostFragment goes ACTIVE
+via store.n, the IllegalArgumentException count drops to zero.
+Regression-free: virtuosity 28259 and kaesekaestchen 65018 byte-identical.
+
+Open: the destination fragment still does not materialize — the
+no-longer-throwing transaction now dies differently downstream (dex
+NavController machinery, dynamic-fragment moveToState shape-drive errors
+with DexUnsupported). The nav-container FragmentContainerView is present
+and correctly framed but empty. Next link in the chain.
