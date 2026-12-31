@@ -20660,11 +20660,23 @@ fn inflate_static_fragment(
     // (tremotesf keeps mState >= CREATED here and the backstay stays
     // silent).
     {
+        // z111 addendum 22: the piecemeal backstop drives onCreate on an
+        // UNATTACHED fragment (mState=-1) — onAttach here is the bare
+        // callback, not performAttach, so the child manager's
+        // attachController never runs and any navigation inside onCreate
+        // NPEs on the null mHost (kaesekaestchen boot). When the real
+        // moveToState shape resolves, the walk below drives attach BEFORE
+        // create in the platform's own order — the backstop must yield.
+        let shape_name = if manager != 0 {
+            resolve_move_to_state_shape(vm, manager, frag)
+        } else {
+            None
+        };
         let mstate = match vm.get_object_field(frag, fdesc, "mState") {
             Some(V::I32(s)) => s,
             _ => -1,
         };
-        if mstate < 1 {
+        if mstate < 1 && shape_name.is_none() {
             if mstate < 0 {
                 let ra2 = call_virtual_or_sig(
                     vm,
