@@ -20510,6 +20510,52 @@ pub(crate) fn manager_nonconfig_missing(vm: &Vm, manager: u32) -> bool {
 /// Incremental heap scan: backfill mNonConfig on every FragmentManagerImpl
 /// created since the last scan (high-water mark lives on the Vm). Shared by
 /// the drain-top scan and the per-runnable scan (cont.10549z97 addendum 8).
+/// z119k/z120 lane: heap-scan every (state-manager, fragment) pair and
+/// re-drive each fragment's dex state machine toward RESUMED. The manager
+/// dispatch chain is silently broken in R8-renamed androidx, so both static
+/// and dynamically-created (navigation destination) fragments stall unless
+/// driven structurally. Idempotent: fragments already at target state are
+/// no-ops inside the machine. Throttled by the caller.
+pub(crate) fn rescan_fragment_state_machines(vm: &mut Vm) {
+    let now = crate::jdk::now_ms() as u64;
+    if now < vm.frag_sm_rescan_at {
+        return;
+    }
+    vm.frag_sm_rescan_at = now + 400;
+    let mut sms: Vec<(u32, u32)> = Vec::new();
+    for x in vm.heap.live_handles() {
+        if let Some(crate::value::Obj::Instance { fields, .. })
+        | Some(crate::value::Obj::Host { fields, .. }) = vm.heap.get(x)
+        {
+            let cd = class_of(vm, V::Ref(x));
+            if cd.starts_with("Landroid/") || cd.starts_with("Ljava/") {
+                continue;
+            }
+            let frags: Vec<u32> = fields.values().filter_map(|v| match v {
+                V::Ref(r) if *r != 0 => {
+                    let rd = class_of(vm, V::Ref(*r));
+                    if vm.assignable_desc(&rd, "Landroidx/fragment/app/Fragment;") {
+                        Some(*r)
+                    } else { None }
+                }
+                _ => None,
+            }).collect();
+            if frags.len() == 1 {
+                sms.push((x, frags[0]));
+            }
+        }
+    }
+    for (sm, sfrag) in sms {
+        if std::env::var("OVELO_NO_FULL_FRAGDRIVE").is_ok() {
+            break;
+        }
+        let fin = drive_state_machine_direct(vm, sm, sfrag, 5);
+        if crate::hotflags().fragdbg {
+            eprintln!("[fragdbg] z119k periodic re-drive sm h{sm} frag h{sfrag} final={fin}");
+        }
+    }
+}
+
 pub(crate) fn scan_new_fragment_managers(vm: &mut Vm) {
     let hw = vm.frag_mgr_scan_hw;
     let mut maxh = hw;

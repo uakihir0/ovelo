@@ -4773,6 +4773,7 @@ pub struct Vm {
     /// Monotonic drain-pass counter driving the prune's age measure.
     pub(crate) drain_pass: u64,
     pub(crate) frag_mgr_scan_hw: u32,
+    pub(crate) frag_sm_rescan_at: u64,
     /// LayoutInflater Factory/Factory2 consulted per-node while an
     /// inflate is in flight (appcompat substitutes its widgets and wires
     /// VectorDrawableCompat through exactly this hook). Stacked around
@@ -6325,6 +6326,7 @@ impl Vm {
             view_root_birth: std::collections::HashMap::new(),
             drain_pass: 0,
             frag_mgr_scan_hw: 0,
+            frag_sm_rescan_at: 0,
             inflate_factory: None,
             prefs_files: HashMap::new(),
             provider_tables: HashMap::new(),

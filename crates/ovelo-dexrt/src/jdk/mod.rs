@@ -2240,6 +2240,9 @@ pub(crate) fn run_on_main(
     if std::env::var_os("OVELO_RUNNABLE_BF").is_some() {
         crate::jdk::view::scan_new_fragment_managers(vm);
     }
+    // z120: periodic state-machine re-drive — navigation destinations are
+    // created after the boot cascade, so a one-shot scan never sees them.
+    crate::jdk::view::rescan_fragment_state_machines(vm);
     vm.worker_active.insert(r);
     let out = run_on_main_inner(vm, r);
     vm.worker_active.remove(&r);

@@ -86743,3 +86743,20 @@ container stays nc=0. Next probe: trace the fragment's mContainer field
 content at drive time — if null/stale, the transaction's container-id
 resolution is the lane; if correct, the addViewToContainer invoke inside
 c() is dying silently (method-level trace).
+
+### z120 addendum 4 — periodic state-machine rescan lane
+
+The z119k scan was one-shot inside the static-fragment cascade — navigation
+destination fragments (created when the transaction executes, after the
+cascade) were never seen. Extracted into `rescan_fragment_state_machines`
+and hooked into the main-runnable lane, throttled to 400ms. Probe evidence:
+the rescan now DOES find birthdaydroid's ContactListFragment (h1835) — but
+every candidate state manager drives to final=-99 (no q(I)V/c()I method
+shape pair resolved). Two live hypotheses: (a) the frags.len()==1 heap-scan
+heuristic collects false positives while the real FragmentStateManager holds
+a different reference shape post-R8; (b) the real sm is never created at all
+because the transaction op execution dies earlier in the broken manager
+dispatch — in which case the fragment view inflation came from the dex
+machinery's partial progress. The deeper root remains the manager dispatch
+itself: every structural drive is scaffolding around it. Pins byte-identical
+(65018/28259).
