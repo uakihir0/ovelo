@@ -85007,3 +85007,30 @@ the precise failure point. NEXT: verify by scanning h1413's fields
 for the host object after the walk (same trigger instrumentation on
 the child manager), and methdump the obfuscated performAttach body
 for the child-attach invoke shape.
+
+### z111 addendum 16 — unified theory: constructor direct-writes bypassed
+
+Oracle chain completed: FragmentStateManager.attach() does NOT write
+the fragment's mHost — the nav host's mHost/mFragmentManager come
+from the DIRECT field writes inside FragmentContainerView's
+constructor (`containerFragment.mHost = fm.host` etc). performAttach
+then propagates that mHost into the child manager
+(Fragment.java:3039). UNIFIED THEORY consistent with all evidence:
+ovelo's inflation path instantiates/registers the nav host through
+the host lane, and the dex constructor's direct writes either never
+run (host bypass or the `existingFragment != null` early-out when
+the host lane pre-registers the fragment — the dex constructor then
+skips the whole instantiate/write/commit block) or run on a
+different instance. The fragment's mHost stays null → performAttach
+passes null into child attachController → child manager "attached"
+with null host (no exception — the guard only checks non-null) →
+navigate's factory instantiate reads mHost.context → NPE at the
+exact point observed. The host-lane compensation (lines 162/341)
+runs too late and possibly on the wrong objects. VERIFY NEXT:
+(a) does the FragmentContainerView dex constructor body execute its
+fragment block — methdbg for findFragmentById result nullness or the
+instantiate invocation inside the constructor class; (b) scan the
+NAV HOST fragment's fields for h403 — if absent, the direct writes
+never happened and the theory is confirmed; the fix is then to
+perform those writes host-side at registration (host object is
+available in the lane) rather than driving attachController.
