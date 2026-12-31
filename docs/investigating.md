@@ -84665,3 +84665,15 @@ materialize. Gates k9/LibreSudoku/tremotesf/mafia all crash-free; test
 suite 3762+1 green. Remaining: the start destination fragment's view
 does not materialize inside the nav host (nc=0) — the R8 nav-lane
 content problem of z108, separate from the attach poisoning.
+
+**z111/z112 follow-up evidence (kaesekaestchen content lane).** After the
+deferred-attach fix the dex chain itself attaches the child manager
+(`child-mgr h1413 already attached` — the fallback correctly no-ops).
+The nav host's `onInflate` receives a complete attrset including
+`navGraph=I32(2131623936)` and `defaultNavHost=1`, so XML attr delivery
+is exonerated. The initial-navigation miss is therefore inside the dex
+nav machinery proper (setGraph/FragmentNavigator execution or view
+materialization of navigator transactions) — the same family as the
+virtuosity z108 remnant, except virtuosity's initial destination DOES
+materialize through the FCV lane. The lane discriminator (FCV-constructor
+vs static-inflate entry) is the next investigation axis.

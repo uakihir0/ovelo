@@ -19846,6 +19846,23 @@ fn inflate_static_fragment(
     // so signature-resolution is exact, not approximate. AOSP ordering:
     // onInflate runs during inflation, before attach/create — here,
     // immediately after instantiation.
+    if crate::hotflags().fragdbg {
+        let desc = class_of(vm, V::Ref(frag));
+        if desc.contains("NavHost") {
+            let mut keys = String::new();
+            if let Some(Obj::Host {
+                state: HostState::Map(m),
+                ..
+            }) = vm.heap.get(if let V::Ref(ah) = attrs { ah } else { 0 })
+            {
+                for (k, v) in m.iter().take(24) {
+                    let ks = sv(vm, *k).unwrap_or_else(|| format!("{k:?}"));
+                    keys.push_str(&format!(" {ks}={v:?}"));
+                }
+            }
+            eprintln!("[fragdbg] navhost onInflate attrs h{:?} keys:{keys}", attrs);
+        }
+    }
     let _ = call_virtual_or_sig(
         vm,
         frag,
