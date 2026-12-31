@@ -85550,3 +85550,22 @@ what container id the dex ops carry. ALSO: post-Random-fix resweep of
 the 84-app noshot pool completed — no new countable renders (the two
 candidates are toolbar-only blank-content members of this same nav
 family).
+
+### z111 addendum 44 — innermost-id resolution landed; exposes measure-propagation lane
+
+Root cause of the mis-parenting: NavHostFragment ids its inner
+container with the SAME id as the outer host — first-match tree
+search resolved the outer. find_in_tree_innermost descends to the
+innermost same-id view; destinations now correctly parent inside the
+navhost's own view (dumpview-verified: h1096 → h2516 → h3471, all with
+real 411x787 frames). HOWEVER the corrected parenting exposes a
+pre-existing measure-propagation defect: ConstraintLayout children
+inside the programmatically-created navhost view collapse to
+origin-overlapping zero-ish frames — the boot start screen regresses
+visually even though every level of the hierarchy has correct frames.
+The solver outputs never reach the child-frame assignment. This lane
+was previously masked because destinations mis-attached directly to
+the correctly-measured outer host. NEXT: trace measure-pass
+propagation through programmatically created FragmentContainerView
+instances (h2516 class "w") — measure ran for h2516 itself (frames
+correct) but the ConstraintLayout grandchildren never re-measure.

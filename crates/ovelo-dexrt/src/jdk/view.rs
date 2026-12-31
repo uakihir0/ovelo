@@ -22489,7 +22489,7 @@ fn drive_fragment_lifecycle(vm: &mut Vm, frag: u32, ctx: V, include_create: bool
                 _ => Vec::new(),
             };
             for v in int_vals {
-                if let Some(hit) = find_in_tree(vm, root, v) {
+                if let Some(hit) = find_in_tree_innermost(vm, root, v) {
                     semantic_container = hit;
                     if crate::hotflags().fragdbg {
                         eprintln!("[fragdbg] frag h{frag} semantic container-id {v:#x} -> h{hit}");
@@ -35515,6 +35515,34 @@ fn find_in_tree_at(vm: &Vm, root: u32, id: i32, depth: u32) -> Option<u32> {
     None
 }
 
+
+/// z111: NavHostFragment.onCreateView ids its inner container view with
+/// the SAME id as the outer layout-declared host (0x7f08011b family) —
+/// a first-match tree search resolves the OUTER host and destinations
+/// attach as siblings of the navhost view instead of inside it (the
+/// mis-parenting behind the kaesekaestchen z-order inversion). When the
+/// hit nests another view with the same id inside itself, descend to
+/// the innermost match — the platform's destination container.
+pub(crate) fn find_in_tree_innermost(vm: &Vm, root: u32, id: i32) -> Option<u32> {
+    let mut hit = find_in_tree(vm, root, id)?;
+    loop {
+        let mut nested = None;
+        for c in children(vm, hit) {
+            if let V::Ref(ch) = c {
+                if ch != 0 {
+                    if let Some(inner) = find_in_tree(vm, ch, id) {
+                        nested = Some(inner);
+                        break;
+                    }
+                }
+            }
+        }
+        match nested {
+            Some(n) if n != hit => hit = n,
+            _ => return Some(hit),
+        }
+    }
+}
 
 /// Structural nav-host container discovery: when a fragment's mContainerId
 /// is unreadable (R8-renamed field), the destination fragment's container
