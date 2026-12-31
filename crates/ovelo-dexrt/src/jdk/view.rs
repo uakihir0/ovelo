@@ -29041,6 +29041,53 @@ fn lp_copy_from(vm: &mut Vm, this: u32, src_h: u32) -> i32 {
     changes
 }
 
+/// layout_width/height through the `style` attribute chain (z109 followup):
+/// AOSP's obtainStyledAttributes applies the element's `style` resource when
+/// resolving attrs, so a row whose XML carries only `style="@style/Foo"`
+/// still measures with the style's layout_width/layout_height. ovelo's
+/// direct attrset read misses those — rows whose dims live in the style
+/// collapse through the healing default instead of measuring correctly.
+fn style_chain_lp_dim(vm: &Vm, attrs: V, attr_id: u32) -> Option<i32> {
+    let style_v = attrset_value_imm(vm, attrs, "style")?;
+    let mut style = match style_v {
+        V::I32(i) if i != 0 => i as u32,
+        _ => return None,
+    };
+    for _ in 0..8 {
+        let res = vm.apk_res.as_ref()?;
+        if let Some(ev) = res.style_item(style, attr_id) {
+            return match ev.data_type {
+                0x05 | 0x06 => Some(crate::res::typed_px(ev) as i32),
+                0x04 => Some(f32::from_bits(ev.data) as i32),
+                0x10..=0x12 => Some(ev.data as i32),
+                0x01 => res.dimen(ev.data).map(|d| d as i32),
+                _ => None,
+            };
+        }
+        style = res.style_parent(style)?;
+    }
+    None
+}
+
+/// Non-mutating attrset lookup for the style-chain path (lp_ctor holds
+/// only a shared ref in the resolution helper).
+fn attrset_value_imm(vm: &Vm, set: V, name: &str) -> Option<V> {
+    let V::Ref(h) = set else { return None };
+    match vm.heap.get(h) {
+        Some(Obj::Host {
+            state: HostState::Map(m),
+            ..
+        }) => m.iter().find_map(|(k, v)| {
+            if crate::jdk::sv(vm, *k).as_deref() == Some(name) {
+                Some(*v)
+            } else {
+                None
+            }
+        }),
+        _ => None,
+    }
+}
+
 fn lp_ctor(vm: &mut Vm, class: &str, sig: &str, args: &[V]) {
     let this = match args.first() {
         Some(V::Ref(h)) => *h,
@@ -29126,6 +29173,12 @@ fn lp_ctor(vm: &mut Vm, class: &str, sig: &str, args: &[V]) {
                 if std::env::var_os("OVELO_LPDBG").is_some() && (*attr == "layout_width" || *attr == "layout_height") {
                     let kind = match args.get(2).copied() {
                         Some(V::Ref(ah)) => match vm.heap.get(ah) {
+                            Some(crate::Obj::Host { state: crate::HostState::Map(m), .. }) => {
+                                let entries: Vec<String> = m.iter().take(6).map(|(k, v)| {
+                                    format!("{}={v:?}", crate::jdk::sv(vm, *k).unwrap_or_else(|| "?".into()))
+                                }).collect();
+                                format!("Map{{{}}}", entries.join(","))
+                            }
                             Some(crate::Obj::Host { state, .. }) => format!("{state:?}").chars().take(40).collect::<String>(),
                             _ => "nonhost".into(),
                         },
@@ -29165,6 +29218,21 @@ fn lp_ctor(vm: &mut Vm, class: &str, sig: &str, args: &[V]) {
                 .and_then(|v| lp_px(vm, v));
             if let Some(px) = v {
                 pseudo_set(vm, this, key, V::I32(px));
+            }
+        }
+        // Style-chain dims (oracle: obtainStyledAttributes applies the
+        // element's `style` resource): rows whose XML carries only
+        // `style="@style/…"` measure correctly instead of falling into
+        // the wrap healing below.
+        let attrs_v = args.get(2).copied().unwrap_or(V::Ref(0));
+        if !writes.iter().any(|(n, _, _)| n == "width") {
+            if let Some(px) = style_chain_lp_dim(&*vm, attrs_v, 0x0101_00f4) {
+                writes.push(("width".to_string(), "I".to_string(), V::I32(px)));
+            }
+        }
+        if !writes.iter().any(|(n, _, _)| n == "height") {
+            if let Some(px) = style_chain_lp_dim(&*vm, attrs_v, 0x0101_00f5) {
+                writes.push(("height".to_string(), "I".to_string(), V::I32(px)));
             }
         }
         // Attr-less LP healing (z109): when the AttributeSet carries no

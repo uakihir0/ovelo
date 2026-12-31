@@ -84569,3 +84569,11 @@ healing path supplies the dims — the correct attrs never reach the deferred
 lane; narrowing that is the construction-lane work above. Regression gates
 (tremotesf/k9/LibreSudoku/mafia) all boot with zero uncaught exceptions;
 test suite 3762+1 green.
+
+**z109 followup — style-chain dims.** The wrap-width fidelity gap closed: the
+row lp attrs legitimately lack direct layout_width/height because the dims
+live in the element's `style` resource — AOSP's obtainStyledAttributes
+applies the style chain when resolving attrs. lp_ctor now resolves
+width/height through the style parent walk when the direct attrs miss; the
+virtuosity rows measure match_parent full width exactly as on device, and
+the healing wrap default only remains for truly attr-less construction.
