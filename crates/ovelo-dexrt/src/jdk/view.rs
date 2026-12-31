@@ -19027,6 +19027,22 @@ fn attach_child_manager_shape(vm: &mut Vm, frag: u32, manager: u32, host: u32) {
                     r.as_ref().map(|x| x.is_some())
                 );
             }
+            // z112 follow-up: the deferred fire lands AFTER the nav host's
+            // onCreate already queued the initial-navigation transaction —
+            // on the platform the manager's CREATED dispatch flushes it,
+            // which never happens on the host-driven lane. execPendingActions
+            // is name-keyed and dead on R8, but the static-inflate lane is
+            // the unobfuscated family where the name resolves; the renamed
+            // families enter through the FCV lane whose sync-exec covers
+            // them. exec is idempotent on an empty queue, so firing it
+            // unconditionally is safe.
+            if r.is_ok() {
+                let e1 = vm.call_virtual(child, "execPendingActions", &[V::I32(1)]);
+                let e2 = vm.call_virtual(child, "execPendingActions", &[]);
+                if fdbg {
+                    eprintln!("[fragdbg] child-mgr post-attach exec -> {:?}/{:?}", e1.is_ok(), e2.is_ok());
+                }
+            }
             return;
         }
     }
