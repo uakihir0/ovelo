@@ -84286,3 +84286,21 @@ so the microprogram never reaches the digit-output states;
 capture Thread.sleep args during power-on (methdbg filtering for
 inherited-static invokes unconfirmed — may need a trace point in
 the host sleep arm itself).
+
+
+**z104 addendum 3 (smoking gun)**: stalldbg catches the burn red-handed
+— the hot spin is `Emulator.stopEmulator(Z)V +001e`, NOT the MCU loop.
+stopEmulator sets runningState=STOPPING then polls with sleep(10ms)
+until the emulator thread transitions to STOPPED (a well-behaved
+park-yielding poll, not a pure spin). The poll never exits because
+the emulator thread itself never advances past its initial burst —
+unifying the evidence: the worker thread executes its first slice
+(one displayIndicator fire with blank boot output), then never
+resumes, so it never observes STOPPING and never writes STOPPED,
+and the poller deadlocks at 100% CPU. The MCU microcode itself may
+be entirely healthy — the defect is purely that worker activations
+die after their first quantum instead of resuming. Note the inverse
+dependency too: normal power-on sequencing stops any pre-existing
+emulator before creating the new one, so even the FIRST power-on
+hits this poll — meaning fix priority is worker resumption, after
+which both the boot and the shutdown chain unblock together.
