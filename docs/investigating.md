@@ -86571,3 +86571,19 @@ Follow-ups to the direct-drive breakthrough:
   starvation under load. Do not retry mass sweeps without a quiet machine.
 
 Regression: both pins byte-identical; 3767 tests green; clippy clean.
+
+### z119k — destination fragments never get a state manager at all
+
+Heap-scan generalization (drive every sm, not just the static
+fragment's) revealed the deeper fact: in current boots NO state manager
+exists for any fragment other than the NavHost — the NavController
+transaction never executes, so the destination fragment is never even
+created. h8's nc=1 sample proves the chain CAN run, so the difference
+is transaction-processing ordering on the main looper, not capability.
+All drives and writes are gated: OVELO_FULL_FRAGDRIVE for the re-drive,
+OVELO_NO_MADDED to suppress the mAdded write. Insertion-time drive
+target restored to 5 (matches the single good-render configuration).
+Lane parked here: next investigator should focus on whether the nav
+transaction is posted but never processed, or never posted — check the
+child manager's transaction queue state after boot. Regression pins
+byte-identical; 3767 tests green.

@@ -19147,15 +19147,17 @@ fn make_fragment_active_structural(vm: &mut Vm, manager: u32, store: u32, frag: 
             // first adjustment). Static inflation never flips it. Literal-
             // name probe first — structural generalization once verified.
             vm.set_object_field(frag, "Landroidx/fragment/app/Fragment;", "l", V::I32(1));
+            if std::env::var("OVELO_NO_MADDED").is_err() {
             if let Some(fg) = find_madded_field_gidx(vm, store) {
                 if let Some(crate::value::Obj::Instance { fields, .. }
                 | crate::value::Obj::Host { fields, .. }) = vm.heap.get_mut(frag)
                 {
                     fields.insert(fg, V::I32(1));
                     if crate::hotflags().fragdbg {
-                        eprintln!("[fragdbg] z119g structural mAdded set on frag h{frag}");
+                        eprintln!("[fragdbg] z119g structural mAdded set on frag h{frag} field={}", vm.dbg_field_name(fg));
                     }
                 }
+            }
             }
             // z119f: drive the state manager DIRECTLY — the manager-level
             // dispatch is silently broken in this family; q/c by proto shape.
@@ -19164,7 +19166,7 @@ fn make_fragment_active_structural(vm: &mut Vm, manager: u32, store: u32, frag: 
             // before the container joins the hierarchy, and the transaction
             // ordering inverts vs platform (which advances fragments with the
             // activity). Later re-drives (z119h) raise the state progressively.
-            drive_state_machine_direct(vm, after, frag, 1);
+            drive_state_machine_direct(vm, after, frag, 5);
             repair_null_lifecycle_state_field(vm, frag);
             return true;
         }
@@ -21593,26 +21595,42 @@ fn inflate_static_fragment(
                                             {
                                                 // heap scan: state managers live inside the store's
                                                 // host-emulated HashMap, unreachable by field walking.
-                                                let mut sms: Vec<u32> = Vec::new();
+                                                // z119k: drive EVERY state manager in the heap, not
+                                                // just the static fragment's — dynamically-created
+                                                // destination fragments (NavController transactions)
+                                                // die in the same broken manager dispatch and never
+                                                // get a direct drive otherwise. The sm's fragment is
+                                                // its single Fragment-assignable reference field.
+                                                let mut sms: Vec<(u32, u32)> = Vec::new();
                                                 for x in vm.heap.live_handles() {
                                                     if let Some(crate::value::Obj::Instance { fields, .. })
                                                     | Some(crate::value::Obj::Host { fields, .. }) = vm.heap.get(x)
                                                     {
-                                                        if fields.values().any(|v| matches!(v, V::Ref(r) if *r == frag)) {
-                                                            let cd = class_of(vm, V::Ref(x));
-                                                            if !cd.starts_with("Landroid/") && !cd.starts_with("Ljava/") {
-                                                                sms.push(x);
+                                                        let cd = class_of(vm, V::Ref(x));
+                                                        if cd.starts_with("Landroid/") || cd.starts_with("Ljava/") {
+                                                            continue;
+                                                        }
+                                                        let frags: Vec<u32> = fields.values().filter_map(|v| match v {
+                                                            V::Ref(r) if *r != 0 => {
+                                                                let rd = class_of(vm, V::Ref(*r));
+                                                                if vm.assignable_desc(&rd, "Landroidx/fragment/app/Fragment;") {
+                                                                    Some(*r)
+                                                                } else { None }
                                                             }
+                                                            _ => None,
+                                                        }).collect();
+                                                        if frags.len() == 1 {
+                                                            sms.push((x, frags[0]));
                                                         }
                                                     }
                                                 }
-                                                for sm in sms {
+                                                for (sm, sfrag) in sms {
                                                     if std::env::var("OVELO_FULL_FRAGDRIVE").is_err() {
                                                         break;
                                                     }
-                                                    let fin = drive_state_machine_direct(vm, sm, frag, 5);
+                                                    let fin = drive_state_machine_direct(vm, sm, sfrag, 5);
                                                     if crate::hotflags().fragdbg {
-                                                        eprintln!("[fragdbg] z119h post-y0 direct re-drive sm h{sm} frag h{frag} final={fin}");
+                                                        eprintln!("[fragdbg] z119k direct re-drive sm h{sm} frag h{sfrag} final={fin}");
                                                     }
                                                 }
                                             }
