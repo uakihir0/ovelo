@@ -20661,6 +20661,20 @@ fn inflate_static_fragment(
                         _ => Vec::new(),
                     };
                     eprintln!("[fragdbg] static-mts post-drive frag h{frag} small-ints={ints:?}");
+                    if let Some(mobj) = vm.heap.get(manager) {
+                        let mints: Vec<i32> = match mobj {
+                            crate::value::Obj::Instance { fields, .. }
+                            | crate::value::Obj::Host { fields, .. } => fields
+                                .values()
+                                .filter_map(|v| match v {
+                                    V::I32(i) if (-1..=7).contains(i) => Some(*i),
+                                    _ => None,
+                                })
+                                .collect(),
+                            _ => Vec::new(),
+                        };
+                        eprintln!("[fragdbg] static-mts post-drive manager h{manager} small-ints={mints:?}");
+                    }
                 }
             }
         }

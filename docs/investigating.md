@@ -84848,3 +84848,27 @@ the manager object's own small-int fields (mCurState semantic range)
 inside dex and the fix is at the FragmentController/activity-dispatch
 seam; if it reaches 5, the per-fragment state-manager updates are
 the broken link.
+
+### z111 addendum 10 — DECISIVE: the manager itself stalls at/below CREATED
+
+Post-drive census: frag small-ints max 1, **manager h405 small-ints
+=[0,0,1,0,0] — no value ≥2 anywhere**. mCurState is a real int
+field; a RESUMED manager would show 5. The activity's fragment
+manager never advances past CREATED(1) — the nav host's stall is
+merely downstream of the manager's own stall (computeExpectedState
+caps every fragment at mFragmentManagerState). The defect layer is
+therefore precisely the activity→manager dispatch cascade:
+FragmentActivity/FragmentController dispatchCreate/Start/Resume
+either never reach the manager or stall inside. The activity itself
+resumes fine (onResume fires 4×), so the break is inside the dex
+cascade or at a host-emulated seam it passes through. Note booleans
+pollute the census, but the ABSENCE of any value in 2..=5 is the
+signal — a healthy manager must hold mCurState=5 somewhere.
+virtuosity's RESUMED fragments imply its manager does advance — the
+delta to investigate: virtuosity's fragments are dynamically added
+after resume; kaesekaestchen's nav host is statically inflated
+during onCreate. Next step: methdump the activity subclass's
+onCreate/onStart/onResume bodies for the dispatch invoke chain and
+check whether a host-emulated method in the path no-ops (candidate:
+the FragmentHostCallback/handler machinery or a lifecycle-registry
+dispatch that the host swallows).
