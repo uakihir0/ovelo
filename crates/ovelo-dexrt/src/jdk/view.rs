@@ -954,7 +954,10 @@ fn drawable_res_id(vm: &Vm, v: V) -> Option<u32> {
 fn view_corner_radius(vm: &Vm, h: u32, desc: &str) -> i32 {
     // FABs are round by design but extend ImageButton, not Button —
     // their shapeAppearance resolves through the same chain below.
-    if !vm.extends_named(desc, "Button") && !desc.contains("FloatingActionButton") {
+    // MaterialCardView extends FrameLayout and carries its corner
+    // radius in the same shapeAppearance chain (candle stat cards,
+    // z222) — the gate must not exclude it.
+    if !vm.extends_named(desc, "Button") && !desc.contains("FloatingActionButton") && !desc.contains("CardView") {
         return 0;
     }
     let fabdbg = crate::hotflags().fabdbg && desc.contains("FloatingActionButton");
@@ -3121,6 +3124,22 @@ fn caps_from_style_chain(vm: &mut Vm, h: u32, desc: &str, attrs: V) -> Option<bo
 }
 
 fn themed_widget_style_in(vm: &Vm, desc: &str, theme: u32) -> Option<u32> {
+    // MaterialCardView extends FrameLayout — no framework style attr
+    // exists for the family. Its constructor defStyleAttr is the
+    // library `materialCardViewStyle`, and the corner radius lives in
+    // the resolved style's shapeAppearance chain (candle stat cards
+    // rendered square, z222). Name-keyed — obfuscation-proof.
+    if desc.contains("CardView") {
+        let res = vm.apk_res.as_ref()?;
+        let mut out = None;
+        if let Some(aid) = res.attr_id_named("materialCardViewStyle") {
+            out = theme_style_ref(res, theme, aid);
+        }
+        if out.is_none() {
+            out = res.typed_id_named("Widget.MaterialComponents.CardView", "style");
+        }
+        return out;
+    }
     let (attr, compat_attr_name) = if vm.extends_named(desc, "CheckBox") {
         (0x0101_006c, "checkboxStyle")
     } else if vm.extends_named(desc, "RadioButton") {

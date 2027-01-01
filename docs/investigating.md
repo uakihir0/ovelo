@@ -90630,3 +90630,21 @@ Detail-screen opsdbg findings:
   would produce rounded output. NEXT PROBE: find who draws the card
   fill — trace whether MaterialShapeDrawable.draw ever executes in
   dex (invoke trace on the helper family) vs the host fallback.
+
+### z222 — MaterialCardView corner-radius lane: FIXED (cross-cutting)
+
+Root cause: `view_corner_radius`'s entry gate only admitted Button and
+FloatingActionButton descendants — MaterialCardView (a FrameLayout)
+never entered the shapeAppearance extraction chain at all, so every
+material card in every app painted with sharp corners. Additionally
+`themed_widget_style_in` had no CardView arm: the family carries no
+framework style attr, its constructor defStyleAttr is the library
+`materialCardViewStyle` (name-keyed, obfuscation-proof), falling back
+to Widget.MaterialComponents.CardView when the theme does not bind it.
+Fix: gate extended to admit CardView + themed-style arm added. candle
+probe: corner_radius=4 now resolves for every MaterialCardView and the
+stat cards render with the correct rounded corners (verified by pixel
+scan — the pink background bleeds through in a quarter-circle arc at
+each corner). kk pin 12133 exact; 3769+1 tests green. Cross-cutting:
+every material card in every app (recycler cards, dialog cards,
+settings cards) gains correct rounding.
