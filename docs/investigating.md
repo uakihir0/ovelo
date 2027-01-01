@@ -84059,6 +84059,38 @@ appears (race: the chain-intact probe or the ordinal read can lose
 against an early scan tick) — the ordering hardening is incomplete and
 the flake lane is open.
 
+### z155 addendum — the lifecycle scan-fire race resists simple gates (negative results)
+
+Measured matrix on etar's EditEventFragment save chain (~25s probes,
+input script: FAB → type title → Done → instances requery):
+
+- No guard (pre-z155): inserts land ~1/3 of runs; Restarter crashes in
+  the rest — the classic race.
+- cur_ord==1 chain-intact skip (first z155): same insert evidence,
+  zero crashes on happy runs — but the flake persists because the
+  ordinal read itself loses the race sometimes.
+- Conservative extension (skip when ordinal UNREADABLE too): 4/4
+  zero-crash runs BUT the form starved in all of them — the scan
+  drive is load-bearing for this fragment even though its chain
+  resolves intact; the chain resolving is not the chain completing.
+- Patience-counter gate (fire only after 6 stuck ticks): zero crashes,
+  zero inserts in 4/4 — same starvation, so the drive is needed EARLY,
+  before the attach machinery settles, which is exactly the window the
+  invariant forbids. The race is structural, not a timing jitter.
+
+Open hard lane: the scan drive and the performAttach invariant want
+opposite orderings in the same window; resolving it needs the dex
+fragment machinery itself to run correctly (the z119-family lanes),
+not a better scan heuristic. Meanwhile the etar input/render flake is
+a second independent race: the form views populate the tree in every
+probe but sometimes never paint, and tapview (which resolves RENDERED
+text) then cannot fire — coordinate taps land the input regardless
+(verified text="TestMeeting" in-tree 3/3) but Done's logical frame
+disagrees with its rendered position, so save completion stays a coin
+flip. Etar remains uncounted; the provider lane (z154) is correct and
+committed regardless — proven by rows=1 requery evidence when the
+input chain does complete.
+
 ### z154 — CalendarContract provider: applyBatch replay, seeded rows, boxed-value unboxing
 
 Etar (AOSP-lineage calendar) end-to-end event creation. Chain of

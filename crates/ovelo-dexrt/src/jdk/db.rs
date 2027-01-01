@@ -1563,7 +1563,7 @@ pub(crate) fn calendar_cursor(vm: &mut Vm, uri: &str, projection: &[String]) -> 
     };
     if crate::hotflags().contentdbg {
         eprintln!(
-            "[content] calendar_cursor table={table} rows={} uri={uri}",
+            "[content] calendar_cursor table={table} rows={} uri={uri} proj={projection:?}",
             out_rows.len()
         );
     }
