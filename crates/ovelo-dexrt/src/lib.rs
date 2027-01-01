@@ -19138,6 +19138,15 @@ impl Vm {
                                 self.describe_method(midx)
                             );
                         }
+                        if crate::hotflags().keydbg {
+                            if let Ok(ms) = self.method_sig(midx) {
+                                if matches!(ms.1.as_str(), "length" | "charAt" | "toString" | "getSpans") {
+                                    if let Some(Obj::Instance { .. }) = self.heap.get(recv) {
+                                        eprintln!("[keydbg] ivk-miss h{recv} {}.{}", ms.0, ms.1);
+                                    }
+                                }
+                            }
+                        }
                         return self.call_builtin(midx, &args, true);
                     }
                 };
