@@ -91148,3 +91148,25 @@ status (8=SUCCESSFUL must surface in the cursor STATUS column; the
 column ordering/naming in dm_cursor may mismatch what dex reads).
 Secondary: even when the status surfaces, the RSS parse of 20MB +
 Room import + collection refresh chain (z159 family) remains unverified.
+
+### z242 — state at segment end: download completes, import chain still dead
+
+Post-z241 verification with 25s import window: download completes
+byte-exact but DB podcasts count stays 0 — the RSS import/Room-insert
+chain never runs even with the completion broadcast firing. Blank
+3204-byte shots in late-probe windows are ALSO anomalous (window may
+be rendering nothing — possibly the app transits to a state ovelo
+can't render, or the probe misses flaky cold-boot taps — verify tap
+hit evidence before trusting import negatives). NEXT precise steps:
+(1) verify the broadcast actually fires — dldbg print inside
+drain_download_completions; (2) check whether escapepod registers a
+receiver for DOWNLOAD_COMPLETE at all (probe registerReceiver actions
+log) vs pure Query polling; (3) if it polls: trace whether query
+post-completion shows status 8 and what the app does next (methdbg on
+the poll loop is futile for R8 — use throwdbg/netdbg side evidence);
+(4) the 20MB RSS parse may itself be the wall — watch for SAX/XML
+parser behavior on huge feeds.
+ALSO NOTE: escapepod verification has consumed many probes — weigh
+against other candidates if the next probe doesn't move it; the
+DownloadManager lane fixes (z239/z241) are already banked cross-cutting
+wins regardless of escapepod's outcome.
