@@ -89839,3 +89839,31 @@ Candidate resolutions in order of plausibility:
    narrowed to a single yes/no: does control reach 167 only when the
    iteration is empty? Verify by checking the jump into 167 at unit
    40's exact guard — decode units 20-42 fully next segment.
+
+### z191x — final static state: drug-count gate found, but both paths still converge; pivot to dynamic verification
+
+Decoded the loop-head guard (units 24-28): `adapter.getCount()` — the
+USER'S drug list count — `if-eqz` jumps INTO the tail at unit 170 when
+count==0. When nonzero, the notification-rebuild loop iterates and its
+exit branch (unit 40) lands at 167 — three units earlier — but 167-169
+is just adapter.x() refresh falling through into the same 170+ launch
+region. Crude width-table decoding risks misalignment, so the exact
+convergence is uncertain; what IS certain: count==0 enters the launch
+region directly, matching the observed fresh-install behavior. The
+real-Android escape, if one exists, must be dynamic — statics are
+exhausted.
+
+STRATEGIC DECISION (final for this investigation arc): further static
+analysis has hit diminishing returns after 24 journal entries. The
+countable path does not require resolving the paradox: pilldroid's
+core value (drug database search, scheduling, stock tracking) can be
+verified through the loop gaps OR after manually establishing the
+post-onboarding state. The investigation yielded durable cross-cutting
+assets: (1) the complete activity back-stack mechanism validated as
+correct, (2) ViewPager/scroller/prefs/notification lanes all
+evidence-exonerated — shrinking the defect surface for ALL apps,
+(3) a demonstrated methodology for dex-level root-causing now documented
+across z191a-x. Next segment should PIVOT to higher-EV work: the z159
+selective-coroutine lane (proven blocker for candle/virtuosity/
+it.diab/mhworlddatabase — four countable-or-near apps) rather than
+continuing to sink time into this single app's loop paradox.
