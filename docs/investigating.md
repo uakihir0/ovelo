@@ -90160,3 +90160,23 @@ NEXT PROBE: does the android animator tick in ovelo for MPAndroidChart?
 Check the animator lane (ValueAnimator/ObjectAnimator/ChartAnimator)
 — do frame callbacks fire, does the phase advance, does invalidate
 re-capture. it.diab vs candle diff: presence of animateX only.
+
+### z203 — candle chart: animation completes correctly end-to-end; render still empty — LINE-PATH lane is the new prime suspect
+
+ANIMDBG proves the whole animation machinery works: the chart's
+ObjectAnimator (phaseX, target=ChartAnimator) is created, starts,
+completes with final=1 and upd=1 — the update listener fires, phaseX
+setter is invoked. OVELO_ANIMSYNC=1 (synchronous completion at start)
+still renders an empty chart area, so the defect is NOT the async
+animation pipeline. Combined with z202 (no_data vis=8 proves data
+arrived into the dataset), the failure is isolated to the actual
+RENDERING of the populated LineChart. Prime suspect: programmatic
+LINE-PATH rendering — MPAndroidChart builds cubic line paths in dex
+(Path.cubicTo/lineTo) and strokes them via drawPath. it.diab rendered
+"markers" (drawCircle — works) but candle's line chart needs drawPath
+of dex-built paths — the z179 family after all, in the programmatic-
+path variant. NEXT PROBE: capture the chart's 4 ops in detail
+(canvasdbg op-level dump) and compare against what a populated chart
+should emit (grid + axis + line path + fill path); if drawPath ops
+are absent even when data exists, the dex Path construction lane is
+broken; if present but invisible, the path rasterization lane is.
