@@ -89734,3 +89734,15 @@ lanes! — if the LAST onboarding page's fragment lifecycle fires at
 startup and the completion write lives in that fragment's lifecycle,
 the pager over-materialization IS the root cause — cross-cutting with
 every fragment/lifecycle-timing app).
+
+### z191t — write-site raw material for next segment
+
+`IsUnderStood` is dex string index 1690; const-string refs at dex byte
+offsets 1602068 and 1602220 (152 bytes apart — same or adjacent
+methods). Next segment: map these offsets to their containing method
+via the dex class_def/code_item tables (method insn ranges), identify
+the writer method and its class (prime suspect: the LAST onboarding
+page's fragment — over-materialized at startup by the host pager
+lanes), then trace what invokes it at boot before any interaction.
+That invocation timing is the defect: the completion handler must only
+fire on user completion.
