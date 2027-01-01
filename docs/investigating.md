@@ -88786,3 +88786,17 @@ visible emits. Next step: check whether LineDataSet entry count is
 nonzero at draw time — instrument the data getters or check the app
 db flow into the chart. THE CARD ITSELF now proves measure/layout end
 to end; it.diab is very close.
+
+### z168e — OPEN HYPOTHESIS for next segment: sparse data may explain everything
+
+it.diab's database holds exactly ONE user entry (the probe-entered 78).
+MPAndroidChart with a single x-point has no line to draw (a line needs
+two points), no range, nothing — the empty command stream may be
+CORRECT rendering of a one-point dataset, not a defect at all. Before
+deeper lane surgery: seed 5-6 entries across different days through
+the input script (FAB -> keypad entry -> confirm, repeat with the
+date edited back) and re-probe — if the chart rasterizes with real
+data, the entire z162/z168 owner-draw investigation collapses into a
+data-coverage artifact and it.diab needs only the entry-rows check
+before counting. This probe is the cheapest decisive experiment and
+should run FIRST next segment.
