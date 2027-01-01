@@ -91384,3 +91384,13 @@ with the item index and dismiss, the AOSP AlertController sequence.
 Verified on aat: Units dialog shows all four unit systems. OPEN: aat
 intermittently hits deep-dex-recursion at PreferencesActivity startup
 (cold-boot variance lane, needs repro isolation).
+
+### z254b — aat dialog row-click recursion (open)
+aat Units dialog OPEN is clean post-z254 (all four items render, zero
+extra vmlock depth). Tapping a row drives the VM into unbounded dex
+depth (depth=2048+ milestones, no further shots) — the recursion is
+inside the click propagation or the dex OnClickListener lane, not the
+materialization. Isolation: boot/pref-tap/dialog-open all baseline-clean
+(2 milestones); only the row click recurses. Next: METHDBG-filtered trace
+of the onClick chain; suspect the interface-dispatch resolution of the
+listener re-entering itself or dismiss tearing the tree mid-dispatch.
