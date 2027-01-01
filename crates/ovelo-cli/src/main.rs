@@ -3461,6 +3461,23 @@ fn run_app(store: &InstallStore, package: &str) -> Result<(), OveloError> {
     let mut waitidle_state: Option<(u64, std::time::Instant, std::time::Instant)> = None;
     ovelo_host::run(win, move |w| {
         let mut dead = false;
+        if std::env::var_os("OVELO_BEATDBG").is_some() {
+            use std::sync::atomic::{AtomicU64, Ordering};
+            static BEATN: AtomicU64 = AtomicU64::new(0);
+            static BEATT: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+            let n = BEATN.fetch_add(1, Ordering::Relaxed) + 1;
+            {
+                let mut g = BEATT.lock().unwrap();
+                let nowi = std::time::Instant::now();
+                if let Some(prev) = *g {
+                    let per = nowi.duration_since(prev).as_millis();
+                    if per > 40 {
+                        eprintln!("[beatdbg] beat#{n} period {per}ms");
+                    }
+                }
+                *g = Some(nowi);
+            }
+        }
         let script_started = *script_start.get_or_insert_with(std::time::Instant::now);
         // Fire due scripted events through the identical dispatch path as
         // host-delivered input (the dex tree is authoritative either way).
@@ -3990,8 +4007,19 @@ vm.probe_eval_webview(&js);
             // as the layout pass — media scans, DB loads and adapter
             // fills all live on this queue after the lifecycle drains
             // end. Without it they stall once the window opens.
-            if dex_frame.is_multiple_of(30) || vm.has_queued_runnables() {
+            let hqr = vm.has_queued_runnables();
+            if cli_dbg_flag("OVELO_BEATDBG") && dex_frame.is_multiple_of(30) {
+                eprintln!("[beatdbg] frame={dex_frame} hqr={hqr} steps={}", vm.total_steps);
+            }
+            if dex_frame.is_multiple_of(30) || hqr {
+                let _dt = std::time::Instant::now();
                 let _work = vm.drain_runnables(64);
+                if cli_dbg_flag("OVELO_BEATDBG") {
+                    let el = _dt.elapsed().as_millis();
+                    if el > 30 {
+                        eprintln!("[beatdbg] frame={dex_frame} pass took {el}ms work={_work}");
+                    }
+                }
                 // GC when the heap passes its growth mark — interpreter
                 // churn otherwise grows the heap unboundedly. Only runs
                 // between dex activations (collect_garbage gates itself).

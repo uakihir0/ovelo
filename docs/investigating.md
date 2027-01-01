@@ -87695,6 +87695,42 @@ Framework-filtered parallel sweep harness: `/tmp/psweep2.py` probes all truly-un
 
 Yield assessment after ~160 probes: easy fruit is exhausted. Remaining nonblank renders are dominated by (a) network-dependent error states correctly rendered (playdeals "Something went wrong"), (b) root/system-service-dependent shells (privacyflip renders pixel-faithful material settings but toggles untappable-precise and core needs root; shelter needs work profile), (c) onboarding flows with text-in-white-box rendering defects (pilldroid), (d) toolbar-only shells with dead content lanes (droidshows, comaphone). Counted this wave: Watt #2154 (installed-apps inspector, list→detail verified). Next high-value targets remain the cross-cutting lanes: pmk worker-thread resume, fragment remove-op overlap, mnemosyne/coroutine content.
 
+### z147 — the 300ms beat was font re-parsing, not the scheduler: FontSet::for_weight sorted by re-parsed weights on every text measure
+
+**The pmk slow-motion investigation chain (final):** beats were measured
+at ~300-346ms even in boot-idle; drain passes themselves were fast (0
+passes >30ms); a `sample` of the live process pinned the whole cost in
+the HOST measure traversal, not the dex interpreter:
+`perform_traversals → TextView::measure → text::layout →
+FontSet::for_weight → sort_by_key → TtfFont::weight() →
+ttf_parser::Face::parse` — every text measurement of every view, every
+frame, re-parsed every font file inside the sort comparator. Keypad/
+text-dense screens (~100 TextViews for pmk) paid this per beat, which
+crushed the beat cadence to ~300ms and with it every worker resume —
+the entire "slow-mode emulator makes no progress" lane was a
+font-cache miss, not scheduling.
+
+**Fix:** capture the OS/2 weight class once in `TtfFont::from_arc`
+(the face is already parsed there) and serve `weight()`/`is_bold()`
+from the cached field. Effect on pmk: slow beats 56→12 per boot
+window, beats back to ~50fps, and the calculator now completes
+power-on in DEFAULT slow mode within ~25s (previously: never).
+Cross-cutting: every text-heavy app paid this per-frame — measure
+costs drop across the board.
+
+Companion change: `setText` scan-refresh guard — identical-text writes
+now skip write+invalidation entirely in the interception lane (the
+inner `set_text_value` already no-op'd layout for identical display
+text; the interception defeated it with unconditional invalidation).
+Existing watcher semantics unchanged (they already fired only on
+actual change).
+
+Residual throttles measured but unfixed: the per-measure weight sort
+itself (now cheap scalar comparisons), host measure traversal re-runs
+per frame on mutation-heavy trees, and worker sleep(1) costing a full
+beat per cycle (~50 ticks/sec/cycle ceiling for real-time-paced
+emulation loops — a same-beat short-sleep resume lane would lift it).
+
 ### z146 — pmk (МК-61): the emulator core was never broken; slow-mode sleep cadence was the whole defect
 
 **Verdict: pmk fully works.** The IK1302 microcode emulation executes

@@ -215,6 +215,12 @@ pub struct TtfFont {
     shaped_glyphs_cache: ShapedGlyphsCache,
     /// Face index inside a `.ttc` collection (0 for plain `ttf`/`otf`).
     index: u32,
+    /// OS/2 weight class captured at construction — `weight()` otherwise
+    /// re-parsed the whole face on every call, and `FontSet::for_weight`
+    /// sorts by weight on every text measure: dense text screens re-parsed
+    /// every font thousands of times per second (z147 sample: the entire
+    /// layout cost was `Face::parse` inside the sort comparator).
+    weight: u16,
 }
 
 impl TtfFont {
@@ -256,9 +262,11 @@ impl TtfFont {
             .find(|n| n.name_id == ttf_parser::name_id::FAMILY)
             .and_then(|n| n.to_string())
             .unwrap_or_else(|| "unnamed".into());
+        let weight = face.weight().to_number();
         Ok(Self {
             bytes,
             name,
+            weight,
             fd: std::sync::OnceLock::new(),
             raster_cache: std::sync::Mutex::new((std::collections::HashMap::new(), 0)),
             coverage_cache: std::sync::Mutex::new(std::collections::HashMap::new()),
@@ -401,10 +409,10 @@ impl TtfFont {
 
 impl GlyphSource for TtfFont {
     fn is_bold(&self) -> bool {
-        self.face().weight().to_number() >= 700
+        self.weight >= 700
     }
     fn weight(&self) -> u16 {
-        self.face().weight().to_number()
+        self.weight
     }
     fn name(&self) -> &str {
         &self.name

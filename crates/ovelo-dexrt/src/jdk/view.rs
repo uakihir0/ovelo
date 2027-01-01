@@ -11995,7 +11995,38 @@ pub(crate) fn call(
                 }
             }
             if name != "setTextScaleX" {
-                set_text_value(vm, this, args.get(1).copied().unwrap_or(V::Ref(0)));
+                // Scan-refresh guard (z147): hardware-scan emulators and
+                // clock/progress apps re-set IDENTICAL text many times per
+                // second. Each redundant write here invalidated + requested
+                // layout, and the resulting interpreter-driven re-measure
+                // of the whole tree (~300ms on keypad-dense screens) crushed
+                // the beat cadence to the pass cost itself — starving every
+                // worker resume. The write below is already a display-no-op
+                // for identical text; skip the invalidation side too.
+                let inc = args.get(1).copied().unwrap_or(V::Ref(0));
+                let inc_text = match inc {
+                    V::I32(id) if id > 0 => vm
+                        .apk_res
+                        .as_ref()
+                        .and_then(|r| r.string_of(id as u32))
+                        .map(str::to_string)
+                        .unwrap_or_default(),
+                    v @ V::Ref(_) => super::cs_text_arg(vm, v),
+                    _ => String::new(),
+                };
+                let inc_display = if pseudo_get(vm, this, P_ALL_CAPS).map(i32v) == Some(1) {
+                    inc_text.chars().flat_map(|c| c.to_uppercase()).collect::<String>()
+                } else {
+                    inc_text
+                };
+                let identical = pseudo_get(vm, this, P_TEXT_DISPLAY)
+                    .and_then(|v| sv(vm, v))
+                    .map(|old| old == inc_display)
+                    .unwrap_or(false);
+                if identical && name == "setText" {
+                    return Ok(Some(None));
+                }
+                set_text_value(vm, this, inc);
                 if crate::hotflags().viewdbg {
                     eprintln!(
                         "[viewdbg] setText h{this} arg={:?} stored={:?}",
