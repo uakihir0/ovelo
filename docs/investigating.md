@@ -90903,3 +90903,26 @@ missing chip backgrounds (z229a). A general themed-shape-drawable
 resolution+painting lane would lift dialogs, chips, cards across all
 material apps. This is now the top visual-fidelity fish. z134 covered
 simple cases only; the gap is shape+selector+theme-attr composition.
+
+### z231 — escapepod dialog: fill mining WORKS, defect is downstream in painting/compositing
+
+OPSDBG probe during Find Podcast dialog: fillmine successfully resolves
+multiple drawable fills (fff9d8fe, ffd6e3ff, ffe7e8ee — plausible
+surface colors, via-wrapper/via-fieldwalk paths). CONCLUSION: the
+themed-shape RESOLUTION lane is NOT the blocker for escapepod's dialog
+— the mined colors never reach the screen. Suspects in order:
+(a) the dialog background drawable is a RippleDrawable/LayerDrawable/
+InsetDrawable host composite (fillmine-try lines show exactly these)
+whose inner shape fill is mined on the WRONG object — the paint lane
+reads P_DRAW_COLOR off the OUTER composite, which never gets mined
+because mining only runs on the view's direct background reference or
+per-layer during draw forwarding;
+(b) the dialog is a separate window/decor whose background paints but
+the main-window content renders on top due to compositing order — the
+"transparency" may be z-order, not missing fill;
+(c) dex-draw forwarding of composite drawables (LayerDrawable children)
+doesn't reach the shape layer at all.
+Next probe: viewdbg/opsdbg trace of the dialog decor view's
+P_BACKGROUND_DRAWABLE class + whether P_DRAW_COLOR lands on THAT object
+vs an inner layer. NOTE the candle chip case may differ — chips are
+in-window views where (b) doesn't apply.
