@@ -1630,6 +1630,9 @@ pub(crate) fn call(
         || class == "Ljava/util/concurrent/RunnableScheduledFuture;"
         || class == "Ljava/util/concurrent/Delayed;"
     {
+        if std::env::var_os("OVELO_FUTDBG").is_some() {
+            eprintln!("[futdbg] hit {}.{}", class, name);
+        }
         let this = args.first().copied().unwrap_or(V::Ref(0));
         let this_h = match this {
             V::Ref(h) => h,
@@ -1771,6 +1774,35 @@ pub(crate) fn call(
                             ev,
                         ));
                     }
+                }
+                // java: get() BLOCKS until the task completes. The host
+                // executor lanes are cooperative — a task awaiting a
+                // worker-thread drain would deadlock a same-thread get —
+                // so the honest blocking emulation is synchronous inline
+                // execution when the task has not run yet. it.diab's
+                // PrecomputedTextCompat submits to a serial executor and
+                // immediately gets() on the same thread: the future
+                // never ran, get answered null, and the precompute
+                // fallback cascaded into a broken measure pass (z165).
+                if !matches!(pseudo_get(vm, this_h, P_FUTURE_DONE), Some(V::I32(1)))
+                    && matches!(pseudo_get(vm, this_h, P_FT_TASK), Some(V::Ref(t)) if t != 0)
+                {
+                    if std::env::var_os("OVELO_FUTDBG").is_some() {
+                        eprintln!("[futdbg] inline-run start h{this_h} depth={}", crate::jdk::INLINE_RUN_DEPTH.with(|d| d.get()));
+                    }
+                    crate::jdk::INLINE_RUN_DEPTH.with(|d| d.set(d.get() + 1));
+                    let r = crate::jdk::call(
+                        vm,
+                        "Ljava/util/concurrent/FutureTask;",
+                        "run",
+                        "()V",
+                        args,
+                    );
+                    crate::jdk::INLINE_RUN_DEPTH.with(|d| d.set(d.get() - 1));
+                    if std::env::var_os("OVELO_FUTDBG").is_some() {
+                        eprintln!("[futdbg] inline-run end h{this_h}");
+                    }
+                    let _ = r?;
                 }
                 let v = pseudo_get(vm, this_h, P_FT_RESULT).unwrap_or(V::Ref(0));
                 Some(Some(v))

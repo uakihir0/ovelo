@@ -88573,3 +88573,39 @@ prints, single-step the cascade order. The pinned-test harness at
 lib.rs:37733 (C/M struct dex builder) can reproduce the exact scenario
 in a unit test: dex subclass of a host-emulated framework class +
 invoke-interface — write that test first, then fix against it.
+
+### z165 — the receiver-return lane FOUND and killed; FutureTask.get blocking semantics
+
+The multi-week mystery resolved by direct bisect: jdk::call IS consulted
+for `Future.get` (instrumentation: `jdk::call enter` fires), resolution
+genuinely MISSES (`resolve-miss` fires), and the cascade reaches the
+module fanout — where **util.rs's stream lane swallowed it**. The lane
+keyed on `class == "Ljava/util/concurrent/Future;"` (among stream/
+consumer classes) ends every unmatched method name in the catch-all
+`_ => Some(Some(args[0]))` — the stream-FLUENCY fallback (intermediate
+stream ops return the stream itself). For `get` on a Future that is
+never correct: the invoke answered the future object itself, the
+caller's check-cast of the "result" detonated (it.diab CCE in every
+RecyclerView measure pass). util.rs sits BEFORE both collect.rs and
+universal() in the fanout order, so the z164 lanes never engaged.
+Fix: the lane now yields None for get/isDone/isCancelled/cancel/done/run
+on Future/RunnableFuture owners, falling through to collect.rs.
+
+Second layer: the future never RAN either (serial-executor tasks drain
+through worker lanes this runtime schedules cooperatively — a same-thread
+get() would deadlock waiting). get() now emulates honest blocking by
+running the task inline when it has not completed (java contract: get
+blocks). Result: zero ClassCastExceptions, the callable measurably
+executes (`b$b$a.call` runs and enters `PrecomputedTextCompat.create`).
+
+REMAINING (z166): the process dies/hangs INSIDE
+`Lf/h/j/b;.a` = PrecomputedTextCompat.create — the static-layout text
+measurement lane itself. The callable starts, enters create, and the
+process never produces another frame (no panic on stderr — native
+death or genuine hang in the host text-layout implementation). Next:
+methdump `Lf/h/j/b;.a` for its invoke targets, then probe the host
+PrecomputedText/StaticLayout lane for the hang — candidates: line-break
+loop with zero-width advance, hyphenation frequency 0 handling, or a
+Layout recursion. Also test whether the same hang fires for ANY
+appcompat precompute user (it is a cross-cutting lane: every modern
+TextView measure).

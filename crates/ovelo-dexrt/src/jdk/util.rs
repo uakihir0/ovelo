@@ -2526,6 +2526,21 @@ pub(crate) fn call(
             || class == "Ljava/util/function/Consumer;"
         {
             match name {
+                // The Future contract must never fall into this lane's
+                // stream-fluency catch-all (`_ => Some(Some(args[0]))`):
+                // returning the RECEIVER for get/isDone/cancel meant
+                // `future.get()` answered the future itself — the
+                // caller's check-cast of the "result" detonated against
+                // the real result type (it.diab's PrecomputedTextCompat
+                // measure loop: CCE in every RecyclerView layout pass,
+                // z165). Yield None so the cascade reaches collect.rs's
+                // real Future/FutureTask implementation.
+                "get" | "isDone" | "isCancelled" | "cancel" | "done" | "run"
+                    if class == "Ljava/util/concurrent/Future;"
+                        || class == "Ljava/util/concurrent/RunnableFuture;" =>
+                {
+                    None
+                }
                 "accept" if class == "Ljava/util/function/Consumer;" => {
                     // host-minted collecting consumer (StreamSupport
                     // draining): the object IS the list carrier —

@@ -17847,6 +17847,13 @@ impl Vm {
                 }
             },
             InvokeKind::Virtual | InvokeKind::Interface => {
+                if std::env::var_os("OVELO_FUTDBG").is_some() {
+                    if let Ok(ms) = self.method_sig(midx) {
+                        if ms.0.contains("concurrent/Future") {
+                            eprintln!("[futdbg] dispatch-enter {} kind-ifc={}", self.describe_method(midx), matches!(kind, InvokeKind::Interface));
+                        }
+                    }
+                }
                 let recv = match args.first() {
                     Some(&V::Ref(h)) if h != 0 => h,
                     Some(v) => {
@@ -19141,6 +19148,13 @@ impl Vm {
                 }
                 let rl = match self.resolve_virtual(midx, ci, true) {
                     Ok(l) => {
+                        if std::env::var_os("OVELO_FUTDBG").is_some() {
+                            if let Ok(ms) = self.method_sig(midx) {
+                                if ms.0.contains("concurrent/Future") {
+                                    eprintln!("[futdbg] resolved-ok {} -> {}", self.describe_method(midx), self.describe_method(l.midx));
+                                }
+                            }
+                        }
                         if crate::hotflags().eqdbg {
                             if let Ok(ms) = self.method_sig(midx) {
                                 if ms.1 == "equals" {
@@ -19157,6 +19171,13 @@ impl Vm {
                         l
                     }
                     Err(_) => {
+                        if std::env::var_os("OVELO_FUTDBG").is_some() {
+                            if let Ok(ms) = self.method_sig(midx) {
+                                if ms.0.contains("concurrent/Future") {
+                                    eprintln!("[futdbg] resolve-miss {}", self.describe_method(midx));
+                                }
+                            }
+                        }
                         // invoke-interface resolution failures on lambda
                         // receivers are the cont.275 write-path suspect —
                         // log them without requiring the verbose RSLVDBG.

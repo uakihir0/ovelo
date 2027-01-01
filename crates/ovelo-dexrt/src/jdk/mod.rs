@@ -4721,6 +4721,9 @@ pub(crate) fn call(
     sig: &str,
     args: &[V],
 ) -> Rt<Option<Option<V>>> {
+    if std::env::var_os("OVELO_FUTDBG").is_some() && name == "get" && class.contains("oncurrent") {
+        eprintln!("[futdbg] jdk::call enter {class}.{name} sig={sig}");
+    }
     let out = call_inner(vm, class, name, sig, args);
     // cont.7527 defect #32: builtin arms of the host_throw side-channel
     // (io/crypto/cert/nio/android throw paths) never converted through
@@ -5077,6 +5080,10 @@ pub(crate) fn dex_instance_extends_abstract_coll(vm: &mut Vm, h: u32) -> bool {
 }
 
 /// Methods that mean the same thing on every object.
+thread_local! {
+    pub(crate) static INLINE_RUN_DEPTH: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
 pub(crate) fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     // cont.1733: fire for ANY owner class, not just the base interface —
     // dex invoke-interface sites name the concrete annotation interface
