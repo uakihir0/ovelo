@@ -88384,3 +88384,27 @@ Next probe: dump `Lf/h/j/b;.<init>` and `Lf/h/j/b$b` methods; check
 jdk/text.rs StaticLayout.Builder emulation completeness; inspect what
 object type actually flows into the cast site (TRACE the check-cast
 failure with the object handle's true class).
+
+### z163d — constructor ruled out; check-cast attribution puzzle
+
+`Lf/h/j/b;.<init>` decoded: trivial — Object.init, `new SpannableString`,
+two field iputs, return. NO check-cast. Neither `a()` nor `<init>`
+contains any check-cast to b/b$b (only one Integer cast in the index
+loop of a()). Yet the interpreter attributes the vm-throw to `b.a` as
+the top dex frame. Implications for next segment:
+- Either the CCE is raised inside HOST-emulated machinery that a()
+  directly invokes (StaticLayout.Builder chain, Trace, TextUtils) and
+  the host lane itself synthesizes the check-cast throw — grep for
+  throw_builtin ClassCastException in jdk/text.rs StaticLayout lanes;
+- or methdump's type-operand resolution for check-cast is garbage like
+  its const-strings and the insn-61 cast target is really `Lf/h/j/b`
+  (but verifier semantics argue against — intValue() follows it);
+- or the future lane: appcompat normally computes precomputed text
+  through PrecomputedTextFutureTask (extends FutureTask) on an executor.
+  ovelo host-emulates FutureTask ONLY for exact class
+  `Ljava/util/concurrent/FutureTask;` — a dex SUBCLASS receiver
+  (PrecomputedTextFutureTask) hits the dex fallback instead, so the
+  future semantics (run/get/done) execute in dex land with the host
+  intercept never seeding P_FT_TASK. Whether that path produces a
+  wrong-typed object flowing into the cast is the next probe: trace
+  which handle sits at the cast site and what class it truly carries.
