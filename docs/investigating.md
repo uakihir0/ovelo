@@ -88609,3 +88609,33 @@ loop with zero-width advance, hyphenation frequency 0 handling, or a
 Layout recursion. Also test whether the same hang fires for ANY
 appcompat precompute user (it is a cross-cutting lane: every modern
 TextView measure).
+
+### z166 — it.diab hang is group_layout_fallback recursion, NOT the precompute lane
+
+sample of the 100%-CPU hung process (z165 in place): the entire time is
+a single repeating 4-frame native cycle:
+
+    drive_dex_layout_pass::walk
+      -> Vm::call_virtual (child measure)
+      -> view::call -> group_layout_fallback
+      -> Vm::call_virtual -> view::call -> group_layout_fallback -> ...
+
+The recursion never reaches the dex; it is purely host-side layout
+machinery re-entering itself. The precompute hypothesis is disproven as
+the hang site — `b$b$a.call` runs and enters create fine; the death is
+in the layout pass that follows. Note the causal ordering: BEFORE z165
+the CCE aborted every measure pass early, so this recursion never
+manifested — fixing the Future lane EXPOSED it. Two mechanism
+candidates: (a) a cyclic view hierarchy — a parent ending up as its own
+descendant through the RecyclerView scrap/attach machinery, so walking
+down never terminates; (b) group_layout_fallback re-entering on the
+SAME view because measure-in-progress re-requests layout and the
+fallback does not guard re-entrancy. Next step: instrument
+group_layout_fallback with the view handle + depth (eprintln first 40
+entries, then abort) — a repeated handle sequence in the cycle reveals
+whether it is (a) same-set-of-handles cycling or (b) linear descent
+that never bottoms out. Check how the recursion guard works for
+measure-in-progress (compare AOSP's mPrivateFlags PFLAG_MEASURED_DIMENSION_SET
+/ force-layout bits) — ovelo's fallback very likely lacks the
+"measure once per pass" memo that stops a parent<->child measure
+ping-pong.
