@@ -88296,3 +88296,41 @@ Facts established:
   to capture the exact dispatchLayout sequence and find which method
   resolution falls through. Also grep STUBDBG output for androidx
   recycler hits during the layout window.
+
+### z163b — re-entrant dispatchLayout corrupts the RecyclerView step machine
+
+METHDBG trace (PTY-buffered) of it.diab pass sequence on the SAME
+RecyclerViewExt instance h1093:
+
+```
+pass1: dispatchLayout → Step1 → Step2 → [NO step3]
+pass2: dispatchLayout → Step3  ← re-entered before pass1 finished!
+pass3: dispatchLayout → Step3
+pass4: dispatchLayout → Step3
+```
+
+Pass1 never reaches its own step3: control re-enters dispatchLayout
+recursively from inside step2 (host layout driver re-invoking onLayout
+synchronously when dex layout triggers requestLayout — AOSP defers
+re-entrant layout, ovelo apparently recurses). The inner passes skip
+step1/step2 (adapter updates consumed) and go straight to step3, whose
+entry assertion reads mLayoutStep still at STEP_LAYOUT(2) because
+pass1's step2 never completed its final assignment — the re-entrancy
+itself is what strands the step machine, producing the "100 vs 10"
+IllegalStateException that then kills every subsequent layout pass.
+
+Fix direction: the host layout driver must defer/dedupe re-entrant
+layout requests (AOSP semantics: requestLayout during layout is a
+no-op-deferred until the pass ends) instead of re-invoking onLayout
+recursively. Alternatively the dex-frame invocation of step2 dies
+silently mid-method at the exact point where it triggers the nested
+layout — either way the re-entrancy is the corruption source. This is
+likely THE cross-cutting RecyclerView lane: any RV whose first layout
+triggers an item-side requestLayout (extremely common: text measure
+side effects, item content setting layout params) corrupts its state
+machine the same way, which explains widespread blank RecyclerView
+content across the uncounted pool.
+
+Next: find the host layout-driver invocation site for dex onLayout
+and check whether it guards re-entrancy (search view.rs for the
+onLayout virtual dispatch in the measure/layout pass).
