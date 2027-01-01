@@ -90041,3 +90041,34 @@ LineChart class name survives only via XML-inflation keep rules).
 NEXT PROBE: OVELO_NETDBG/http lane trace of candle's endpoints —
 compare which API calls fire vs the real app (stooq/yahoo endpoints
 visible in candle source fragment_quote_details / repository layer).
+
+### z197 — candle z159 narrowed to kotlinx `select`/`combine`: the repeating network traffic is the WATCHLIST loop, not the detail screen
+
+Source-level reading of candle (QuoteDetailsViewModel/Fragment):
+- All visible detail data (price, stats) comes from the CACHED quote
+  object passed as fragment args — `setQuote(quote)`/`_cachedQuote` —
+  NOT from live network refresh. Nothing proves any detail-screen fetch
+  fires.
+- netdbg's repeating yahoo 200 responses are consistent with the
+  WATCHLIST viewmodel's own fetch loop still running in the background
+  after navigation — do/while+delay+collect provably WORKS there, so
+  the basic coroutine machinery is healthy.
+- The detail screen gates BOTH fetches behind
+  `combine(viewModel.interval, viewModel.chartPeriod) { ... fetchQuoteInRealTime/fetchChartInRealTime }.collect()`
+  — and combine/combineTransform in kotlinx-coroutines is built on
+  channelFlow + the `select` operator (SelectBuilderImpl /
+  biased select). If `select` never completes in ovelo, combine never
+  emits, both fetches never fire, chart stays Resource.Loading forever,
+  and quote never refreshes — exactly matching every observation:
+  cached stats render, chart skeleton draws empty, zero error traces.
+- z159 RECLASSIFIED: not "coroutines don't run" — kotlinx `select` /
+  channel-select resolution is the suspect master lane. Cross-cutting:
+  combine/combineLatest/race/channel-multiplexing appear in nearly every
+  modern flow app (it.diab LiveData+flow lanes, mhworlddatabase,
+  escapepod).
+NEXT PROBE: find kotlinx-coroutines SelectBuilderImpl/select*/SelectClause
+in a known-app dex, check dispatch — does the select implementation
+complete at all? smali/dex of kotlinx-coroutines in candle: classes
+Lkotlinx/coroutines/selects/* — trace whether selectOnReceive/trySelect
+ever resolve. A minimal dex repro (tiny flow combine test harness)
+would isolate it in one shot.
