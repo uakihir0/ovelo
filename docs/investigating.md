@@ -88913,3 +88913,20 @@ owner during boot and check whether any coroutine continuation ever
 registers against it. Alternatively probe the data layer directly:
 the rows may load through a completely different mechanism (RxJava?
 manual cursor observer?). Check for rxjava strings first — cheap.
+
+### z175 — CONCRETE MECHANISM: it.diab is a LiveData app (not coroutines)
+
+dex census (single-dex app): LiveData x8, zero rxjava, zero StateFlow,
+zero repeatOnLifecycle. The entry rows flow through androidx LiveData
+observation. THE concrete lane: LiveData.postValue (worker-thread value
+publication) marshals to the main thread and notifies active observers
+— if ovelo's LiveData host lane implements setValue-notification but
+drops/misdelivers postValue, EXACTLY this symptom results: synchronous
+reads (Last value — probably direct db query or setValue path) work,
+async list updates never arrive. Next step: inventory the LiveData
+lane in jdk (grep LiveData in jdk/*.rs), verify postValue marshaling
+and observer activation gating (owner lifecycle state check — ties
+into z155), then test with the boot probe counting observer callbacks.
+This is a bounded, implementable lane — much narrower than the
+coroutine master-lane framing. Same check then applies to
+virtuosity/notally/glosso — census their dexes for LiveData vs flow.
