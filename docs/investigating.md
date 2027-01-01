@@ -89505,3 +89505,34 @@ debug-value of end-to-end causal chains: 8 of 9 initial hypotheses
 (pager/scroller/populate/prefs/result-contract) were exonerated with
 evidence. The real defect family is small: db-count correctness in
 selective-coroutine conditions.
+
+### z191k — ROOT CAUSE CONFIRMED END-TO-END: missing reference-db seeding, z159 family
+
+End-to-end proof chain:
+1. pilldroid bundles `assets/drugs.db` — 2.7MB French medication
+   reference db, table `drugs` with **14,439 rows**.
+2. The app's own `prescription.db` has table `drug` (compatible schema
+   + user-state columns stock/take/warning/alert). It must be seeded
+   from the asset on first run — in ovelo it stays at **0 rows**.
+3. `DrugListActivity.onStart` queries `SELECT count(*) FROM drug` —
+   empty forever → the first-run branch at the onStart tail fires
+   startActivity(Welcome) on EVERY restore → the infinite activity loop
+   (90+ iterations/15s) that masqueraded as a ViewPager defect.
+4. MANUAL SEED TEST: inserting the 14,439 rows into drug and
+   re-booting → **ZERO Welcome launches, zero restores** — the loop is
+   completely gone. Root cause proven, not hypothesized.
+5. The seeding chain itself is first-boot background work — almost
+   certainly a coroutine/worker lane (the z159 selective-coroutine
+   master lane): asset open → copy/insert transactions → only then does
+   the count go positive. z159 remains the highest-leverage target:
+   it blocks pilldroid seeding, candle charts, virtuosity session
+   loads, it.diab entry rows, mhworlddatabase details.
+
+NOTE for verification later: with the manually seeded db the boot
+stalls after onPostCreate — plausibly the main screen now LOADS all
+14k rows through the interpreter (heavy) — or the same z159 lane
+blocks the load. Either way the loop is dead; remaining work is the
+z159 lane itself.
+
+ALSO ESTABLISHED: sqlite multi-db layout — app uses prescription.db
+(table drug) AND prescriptions (table prescriptions + room_master).
