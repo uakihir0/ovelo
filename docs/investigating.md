@@ -88901,3 +88901,15 @@ resumption. The z155 scan-fire matrix already documented the ordering
 contradiction; the collector lane is the consumer-facing symptom.
 Priority confirmed: the lifecycle-coroutine lane is the single highest
 -leverage target — virtually every modern uncounted app depends on it.
+
+### z174a — caveat: repeatOnLifecycle/lifecycleProbe strings absent too
+
+classes.dex scan shows zero repeatOnLifecycle/lifecycleScope string
+references — but R8 renames/inlines these and the app may multi-dex, so
+this neither confirms nor denies the lifecycle-collection theory. The
+next evidence step is behavioral, not lexical: instrument the
+LifecycleRegistry state machine transitions for the overview fragment's
+owner during boot and check whether any coroutine continuation ever
+registers against it. Alternatively probe the data layer directly:
+the rows may load through a completely different mechanism (RxJava?
+manual cursor observer?). Check for rxjava strings first — cheap.
