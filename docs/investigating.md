@@ -87354,3 +87354,26 @@ the pristine twin, or (b) the Kotlin lazy delegate itself does not memoize
 in this runtime. Next probe direction: count activity/model instantiation
 per boot (instrument instantiation of NotallyActivity or the lazy's
 getValue) — a duplication here would affect every `by viewModels()` app.
+
+### z137c — notally: object identity chain proven perfect; the duplication must be in the lazy/activity lane
+
+Instrumented probe (product handle printed): `newEditable factory
+-> Some(Ref(33363))` and `insert-backing backing=Some(33363)` — the
+backing IS the factory product, no cache-ordering bug. cs_text(h33363)
+provably contains the typed text because the view's P_TEXT IS h33363 and
+the dumpview shows the typed content — so reads on THAT object work.
+The save reading empty therefore means getBaseNote reads a DIFFERENT
+object than the factory returned. Within one activity instance with a
+memoizing `by viewModels()` lazy this is impossible, so one of these
+runtime assumptions is false in ovelo:
+(a) androidx ViewModelLazy/getValue memoization (plain dex field write/
+read — if dex instance field caching is broken for this shape, EVERY
+viewModels() user in every app silently duplicates its model);
+(b) two NotallyActivity instances exist and input lands in one while
+finish() runs in the other (view-handle evidence shows a single focused
+editor all session, making this less likely).
+Next probe: instrument instantiation count of the model class itself
+(e.g. count `<init>` invocations of NotallyModel per boot — if >1 with
+a single boot and single save, the lazy/store lane is broken). This is
+the highest-value open runtime question: viewModels() duplication would
+silently corrupt EVERY modern MVVM app's persistence lane.

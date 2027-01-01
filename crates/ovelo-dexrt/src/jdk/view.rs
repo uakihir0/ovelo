@@ -34220,7 +34220,7 @@ fn input_editable_object(vm: &mut Vm, view: u32) -> V {
                     let cs = jdynstr(vm, &text);
                     let r = vm.call_virtual(fact, "newEditable", &[cs]);
                     if crate::hotflags().keydbg {
-                        eprintln!("[keydbg] newEditable factory h{fact} -> {}", matches!(r, Ok(Some(V::Ref(x))) if x != 0));
+                        eprintln!("[keydbg] newEditable factory h{fact} -> {:?}", r.as_ref().ok().and_then(|o| *o));
                     }
                     if let Ok(Some(v @ V::Ref(fh))) = r {
                         if fh != 0 {
