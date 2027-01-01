@@ -87266,3 +87266,20 @@ visible OverflowEditText differs from the focus holder). The editor is
 an ACTIVITY — this is not the fragment lane; possibly a duplicate
 window/decor or focus-scan ordering defect. Also unverified whether
 saveNote's lifecycleScope coroutine completes on back-navigation.
+
+### z135b — notally post-z135 state: persistence chain still open
+
+Post-fix probes: typing into the title field mutates a backing editable
+correctly, but the db row still saves empty. Evidence collected:
+- Room write lane partially reaches dex: `La1/y` (androidx.room
+  RoomDatabase-shaped: executor fields f/g, LinkedHashSet m/n) and a
+  NotImplementedError throw inside `La1/c0.f()` — propagates into
+  `La1/y.b()` then disappears (caught or chain-end; only 2 trace lines).
+- `finish()` defers `super.finish()` INTO a lifecycleScope coroutine
+  after saveNote — if the coroutine never completes, the activity never
+  truly finishes (visual back-navigation may come from another path) and
+  the save never lands. The coroutine/executor lane is the prime suspect.
+- Title-field input does reach the title edit (verified frame hit), so
+  the watcher sync `model.title = text.trim()` should have persisted
+  SOMETHING even pre-z135 — strong evidence the failure is downstream of
+  the model, in the coroutine/Room-write lane, not the input lane.
