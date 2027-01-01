@@ -91063,3 +91063,27 @@ doesn't fire; (c) the fetch itself failed silently. NEXT: netdbg probe
 with 60s wall time, shots at 15/30/50s after Add. If fetch succeeds but
 UI doesn't update it's the z159 master lane again — escapepod uses
 Room+StateFlow for the collection.
+
+### z238 — escapepod root lane identified: DownloadManager completion notification gap
+
+NETDBG probe: the feed URL fetch chain IS in motion — app opens two
+direct HTTP connections to the feed (validation), then
+"DownloadManager enqueue: https://feeds.simplecast.com/54nAGcIl".
+The DownloadManager implementation EXISTS and is real: spawns a thread,
+ureq download, gzip-aware, writes to dest, tracks status in a registry
+(RUNNING→SUCCESSFUL/FAILED), Query reads it back. THE GAP: no
+ACTION_DOWNLOAD_COMPLETE broadcast is ever fired when the thread
+finishes — the registry just flips status silently. Apps that poll
+survive; apps that listen for the broadcast (the common pattern, and
+escapepod's likely design given no UI update) never learn the download
+finished. ALSO UNVERIFIED: whether escapepod even reaches the query/
+parse stage — the feed validation connections may themselves be the
+failure (two "Opening http connection" lines with no recorded outcome).
+NEXT STEPS in order: (1) implement completion broadcast dispatch on
+download finish (sendBroadcast ACTION_DOWNLOAD_COMPLETE with the id —
+check how other system broadcasts are fanned out in android.rs);
+(2) probe whether escapepod polls Query (methdbg DownloadManager.query);
+(3) if the broadcast exists and it still stalls, the RSS parse or the
+Room-insert→UI lane is next (z159 family).
+This lane is cross-cutting: EVERY app that downloads files through the
+system DownloadManager (podcast apps, browsers, updaters) hits it.
