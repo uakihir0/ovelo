@@ -87695,6 +87695,17 @@ Framework-filtered parallel sweep harness: `/tmp/psweep2.py` probes all truly-un
 
 Yield assessment after ~160 probes: easy fruit is exhausted. Remaining nonblank renders are dominated by (a) network-dependent error states correctly rendered (playdeals "Something went wrong"), (b) root/system-service-dependent shells (privacyflip renders pixel-faithful material settings but toggles untappable-precise and core needs root; shelter needs work profile), (c) onboarding flows with text-in-white-box rendering defects (pilldroid), (d) toolbar-only shells with dead content lanes (droidshows, comaphone). Counted this wave: Watt #2154 (installed-apps inspector, list→detail verified). Next high-value targets remain the cross-cutting lanes: pmk worker-thread resume, fragment remove-op overlap, mnemosyne/coroutine content.
 
+**z150 addendum — root cause REATTRIBUTED**: the whohere release dex
+has NO generic signatures for its data classes at all (R8 minifyEnabled
+with no -keepattributes Signature; zero 'List<Lio/hoppe' strings, only
+library signatures present). The source (gitlab.com/josef.hoppe/who-here)
+shows jackson databind binding relies entirely on those signatures —
+meaning this exact APK cannot databind correctly on a real device either
+UNLESS the R8 version difference theory holds. The store APK itself is
+therefore defective-by-build; deprioritized as not-an-ovelo-defect
+evidence-wise. z150 fix stays: correct in itself and cross-cutting for
+APKs whose signatures survived.
+
 ### z150 — jackson databind lanes: generic reflection fixed, instantiation lane identified
 
 **Fix landed**: `Field.getGenericType` now returns the true declared
