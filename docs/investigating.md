@@ -88885,3 +88885,19 @@ never drains. Distinguish next by tracing the androidx ArchTaskExecutor/
 DefaultTaskExecutor lanes — DiffUtil uses ArchTaskExecutor, NOT kotlinx
 directly, so the kotlinx dispatcher work may be irrelevant here: check
 whether ArchTaskExecutor's delegate/execute lane is implemented at all.
+
+### z174 — ArchTaskExecutor absent; suspect repeatOnLifecycle instead
+
+dex scan: zero ArchTaskExecutor references — the DiffUtil-executor
+theory is dead for it.diab. As a modern Kotlin app it almost certainly
+collects the entry flow via lifecycleScope + repeatOnLifecycle(STARTED)
+— the lifecycle-coroutine lane (z119/z155 family): the collection body
+never fires because the lifecycle state machine never re-enters the
+right state for the launched collector, or the lifecycle itself is the
+scan-fire race already documented. This CONVERGES the master lane:
+z159's navigate-resume, the rows lane, glosso/mnemosyne content sync
+are all plausibly ONE mechanism — lifecycle-aware coroutine collection
+resumption. The z155 scan-fire matrix already documented the ordering
+contradiction; the collector lane is the consumer-facing symptom.
+Priority confirmed: the lifecycle-coroutine lane is the single highest
+-leverage target — virtually every modern uncounted app depends on it.
