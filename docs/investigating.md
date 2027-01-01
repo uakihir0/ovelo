@@ -90793,3 +90793,19 @@ found? wrong sig after R8?) or executes-but-declines. The fix likely
 generalizes to every dex ViewGroup overriding addView for child
 tracking (material TextInputLayout family already noted in the
 comment — verify no regression there).
+
+### z226-addendum — candle's ChipGroup has NO addView/onViewAdded override at all in dex
+
+methdump verifies neither method exists in the obfuscated ChipGroup —
+the addView-bypass theory is DEAD as stated. Newer material registers
+the group machinery through the CHIP side instead: the listener
+wrapper (c4/a) reads `chip.m` (an internal group-listener slot) and
+only consults the k4/b group machinery when non-null. The open
+question narrows to: is chip.m populated (registration happened) and
+does execution enter the group branch, and if so does the group
+enforcement produce the bounce — or is the second tracker(0) call a
+genuinely independent second toggle. Distinguishing probe: chkdbg
+extension printing the CHIP's dex-field state at toggle time, or
+methdbg on the k4/b methods (names a/e are single letters — methdbg
+needle matching on `k4/b;.e` exact-desc form) to see whether the
+group methods execute at all during the tap.
