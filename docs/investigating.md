@@ -84073,6 +84073,34 @@ appears (race: the chain-intact probe or the ordinal read can lose
 against an early scan tick) — the ordering hardening is incomplete and
 the flake lane is open.
 
+### z161 — z158-era sweep harvest: near-miss candidates catalog (pinned)
+
+Re-sweep of unc_small with the z152-z158 binary (oprobe refreshed —
+the harness binary was stale, missing all of z152+; always re-copy
+target/debug/ovelo into ~/harvest/oprobe after building). Findings:
+
+- com.atr.hiit — ALREADY COUNTED #442 but now much improved: setup →
+  START navigates, timer ticks 2→5→9 with animated progress arc, PAUSE
+  freezes pixel-exactly. Compat row could be refreshed.
+- it.diab (glucose tracker) — CLOSE, uncounted: material settings screen
+  pixel-faithful, FAB opens the entry form with live timestamp, digit
+  keypad entry verified working once ("78" in the value display via
+  tapview). UNVERIFIED: confirm+list roundtrip — the digit keypad only
+  renders in some runs (scroll/focus flake in the entry dialog; when the
+  keys don't render, tapview can't resolve them). Next probe: focus the
+  big value display first, scroll the form, or key-in digits; then the
+  blue confirm FAB (bottom-right, no text — needs dumpview coords) and
+  verify the entry lands in the main list.
+- com.github.iamrezamousavi.mafia — self-contained party game: player
+  form renders, validation snackbar ("At least 3 players must be
+  selected") fires correctly. Untried: adding 3+ players then roles.
+- org.y20k.stayput — arm/disarm toggle works but core needs sensors.
+- de.ferreum.pto — editor text input works ("Hello ovelo test" rendered)
+  but bottom button bar squished into a corner clump (ConstraintLayout
+  chain defect) and save roundtrip unverified.
+- org.asdtm.fas / io.github.jqssun.displayextend / org.woheller69
+  .audio_analyzer — render+navigate but network/root/mic dependent.
+
 ### z160 — etar probe collapse: triple-activity boot chain (pinned, open)
 
 After z158 landed, etar probes collapsed from 2/2 insert successes to
