@@ -87335,3 +87335,22 @@ Also this segment: sicmu overlap is NOT a first-boot dialog artifact
 drain-queue starvation theory for frozen-loader apps disproven by reading
 the tick loop: `has_queued_runnables()` triggers drain every tick
 independent of frame cadence.
+
+### z137b — notally: all lanes proven consistent; object identity is the remaining gap
+
+Decisive probe (KEYDBG, type into focused field):
+`backing=Some(32339) ptext=ref h32339 SpannableStringBuilder` — the
+backing IS a dex-instance SpannableStringBuilder (the factory product),
+P_TEXT becomes the backing object itself, inserts route into it. Both
+lanes verified bidirectionally consistent by reading the code:
+strbuf_write writes P_DATA for dex instances AND cs_text reads P_DATA for
+them — a mutation written through the insert path IS visible to any read
+through spannable_call on the SAME object. Upstream facts: the lazy
+`by viewModels()` means one model per activity instance regardless of
+ViewModelProvider correctness — so empty saves with correct backing can
+only mean the reader is a DIFFERENT object: either (a) the activity (and
+thus the model) is instantiated twice and finish()'s coroutine runs on
+the pristine twin, or (b) the Kotlin lazy delegate itself does not memoize
+in this runtime. Next probe direction: count activity/model instantiation
+per boot (instrument instantiation of NotallyActivity or the lazy's
+getValue) — a duplication here would affect every `by viewModels()` app.
