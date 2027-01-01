@@ -90326,3 +90326,24 @@ construct ArrayList in dex, add items, read size() back — a unit probe
 in collect.rs's test module settles it in one run. If (b) reproduces,
 it is a CROSS-CUTTING VM defect poisoning every dex iteration over
 host lists — plausibly implicated in half the z159-family symptoms.
+
+### z210 — calcMinMax anatomy from library source: iterator lane + isEmpty gate + slot-write suspect
+
+MPAndroidChart v3.1.0 source (fetched per external-docs directive):
+DataSet.calcMinMax first gates `if (mValues == null || mValues.isEmpty())
+return;` then iterates `for (T e : mValues)` — the ITERATOR lane.
+ChartData.calcMinMax iterates `for (T set : mDataSets)` likewise.
+Census anatomy refined: the dataset object carries FOUR list-valued
+fields (entries=1/1/27/1) — the 27-entry list may NOT be the canonical
+mValues slot: if the dex write lane (`dataset.values = prices`) stored
+the reference into a wrong dense-slot position, the true mValues remains
+the constructor's empty list — isEmpty() true → early return → min/max
+untouched at ±MAX, exactly as observed, with zero errors. Generic
+host-list iteration itself is exonerated (kaesekaestchen and every
+working app iterate dex collections constantly). NEXT PROBE:
+OVELO_TRACE_FIELD=Lj3/ filtered run — write_instance_field prints
+[ftrace] hostwrite for any field whose description matches — observe
+WHICH field receives the 27-list reference and compare against the
+mValues slot position; if they differ, the dense-layout write lane is
+the root cause (cross-cutting: every dex object with dense slots is a
+corruption candidate — explains half the z159 family in one blow).
