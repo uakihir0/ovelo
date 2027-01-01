@@ -89312,3 +89312,22 @@ METHDBG startScroll to capture (startX, dx) arguments, and if dx is
 nonzero, instrument OverScroller.computeScrollOffset's time inputs.
 Cross-cutting: every legacy ViewPager app — huge family — plus any
 dex Scroller/OverScroller user (custom scroll animations).
+
+### z191c — scroller host implementation verified correct; frame-pacing suspect
+
+Deeper z191 evidence: startScroll receives CORRECT arguments
+(startX=0, dx=411, duration=200ms) — the scroller host implementation
+(android.rs scroller_call/computeScrollOffset) reads correct on audit:
+monotonic-clock interpolation, state machine fine. Yet scrollTo stays
+x=0 across all iterations. Leading hypothesis: the animation frame
+callbacks driving computeScroll run in a burst within a few ms (the
+z146/z148 frame-pacing family) — positions interpolate by REAL elapsed
+time, so bursts show position ~0 forever, and if frame posting then
+stops the animation freezes at the start edge. Alternative: the dex
+never invokes the scroller's computeScrollOffset at all (the pager's
+own computeScroll running does not prove it) — the mScroller object
+may be a dex-instantiated framework Scroller whose virtual calls never
+reach the host lane. Next probe: METHDBG filter computeScrollOffset
+itself (not the pager's computeScroll) — if zero hits, the scroller
+object identity/virtual-dispatch lane is the defect; if hits, print
+elapsed/positions to confirm the burst theory.
