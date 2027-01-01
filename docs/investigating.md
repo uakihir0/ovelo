@@ -88968,3 +88968,22 @@ dispatchingValue ever runs for the entries LiveData and whether
 onChanged reaches the fragment observer. The machinery being alive
 means the fix may be small — possibly the assertMainThread/mMainThread
 comparison or the version-counter gate inside dispatchingValue.
+
+### z177a — LiveData.c() is the empty onActive/onInactive hook
+
+methdump: `LiveData.c()` is exactly `return-void` — matches androidx's
+empty `protected void onActive()/onInactive()`. Since it IS being
+invoked from `LiveData$c.a(Z)` (the observer-wrapper active-state
+transition), the LIFECYCLE ACTIVATION PATH WORKS — owners report
+STARTED, wrappers go active. Eliminated: lifecycle gating. The defect
+must be one of: (a) the entries LiveData never receives set/postValue
+(data-layer lane — the db query result never reaches the main thread
+for THIS particular flow while the last-value one does); (b)
+dispatchingValue's version/always-active gate miscounts in dex
+execution; (c) the fragment registers its observer on a DIFFERENT
+LiveData instance than the one the repository publishes (a ViewModel
+instance-identity split — host-minted vs dex-minted ViewModelStore
+duplicates, the cont.7452 identity family!). (c) is the prime suspect
+now — check h-reuse: the boot trace shows TWO LiveData.this values
+(h17x vs h857 families) — inventory which instance the entries
+observer subscribes to vs which receives setValue.
