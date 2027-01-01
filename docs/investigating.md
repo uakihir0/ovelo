@@ -91264,3 +91264,18 @@ the defect family is purely composite-side, already mitigated by z245
 window origin is either a nonzero-frame scrap or the kp587 in-tree
 double-draw family — diminishing returns; parked. The root-push
 instrumentation is reusable for any future popup/composite investigation.
+
+### z248 — overflow menu failure: input lane fully exonerated at dex dispatch
+
+touchdbg on usbDeviceEnumerator overflow tap (389,30): both ACTION_DOWN
+and ACTION_UP hit h3455 OverflowMenuButton cleanly — it carries a
+touch/click listener ([TC]) and events dispatch into dex onTouchEvent
+through the full ancestor chain (ActionMenuView → Toolbar →
+ActionBarContainer → ActionBarOverlayLayout). The input pipeline is
+perfect; the defect is downstream in the dex-side presenter chain:
+performClick → ActionMenuPresenter.showOverflowMenu → MenuPopupHelper/
+PopupWindow construction or composite. NOTE: z245's zero-area guard
+could additionally suppress first-show popups whose frames are still
+zero at composite time — when this lane is picked up, verify whether
+the popup root exists-but-zero-frame vs never-created (popdbg root-push
+lines discriminate; menu popups arrive through wm.addView L10978).
