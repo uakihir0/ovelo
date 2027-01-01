@@ -91430,3 +91430,16 @@ short-circuits — pointing at a SharedPreferences read-back or
 change-detection fidelity gap in the host prefs lane (cross-cutting
 if confirmed). aat verification otherwise green: menu navigation,
 preference rendering, checkbox toggles, dialog item rendering.
+
+### z256 — SharedPreferences unchanged-write notification suppression
+AOSP commitToMemory only records keys whose value actually changed in
+keysModified; ovelo fired listeners for every written key. Fixed with
+boxed-value equality (3769+1 green). VERDICT: correct fidelity fix but
+NOT the aat recursion cure — depth still 5851 milestones. Refined
+hypothesis: the ping-pong writes genuinely differ each cycle (oscillating
+values), and on device the cycle is iterative, not recursive, because
+aat's storage-change dispatch posts through a Handler — if ovelo's
+Handler.post family executes posted callbacks synchronously/inline, the
+iterative loop becomes unbounded dex recursion. Next: probe whether
+Handler.post(Runnable) queues or inline-executes; the fix lane is
+deferred execution of posted callbacks in the drain loop.

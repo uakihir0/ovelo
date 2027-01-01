@@ -21113,6 +21113,36 @@ fn network_call(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &[V]) -> 
     }
 }
 
+/// Value equality for the SharedPreferences change-detection contract:
+/// boxed numerics/booleans compare by slot value, strings by contents,
+/// anything else by identity (z256).
+fn pref_values_equal(vm: &mut Vm, a: V, b: V) -> bool {
+    if a == b {
+        return true;
+    }
+    let slot_of = |vm: &Vm, v: V| -> Option<V> {
+        if let V::Ref(h) = v {
+            if let Some(Obj::Host {
+                state: HostState::Slot(s),
+                ..
+            }) = vm.heap.get(h)
+            {
+                return Some(*s);
+            }
+        }
+        None
+    };
+    if let (Some(x), Some(y)) = (slot_of(vm, a), slot_of(vm, b)) {
+        return x == y;
+    }
+    match (a, b) {
+        (V::Ref(x), V::Ref(y)) if x != 0 && y != 0 => {
+            sv(vm, a).is_some_and(|sa| sv(vm, b).is_some_and(|sb| sa == sb))
+        }
+        _ => false,
+    }
+}
+
 fn prefs_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let V::Ref(h) = args.first().copied().unwrap_or(V::Ref(0)) else {
         return Ok(None);
@@ -21193,10 +21223,26 @@ fn prefs_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
                             == "Landroid/content/SharedPreferences$Editor$Remove;"
                         {
                             map_remove(vm, ph, key);
+                            fired_keys.push(key);
                         } else {
+                            // AOSP commitToMemory only records a key in
+                            // keysModified when the value actually
+                            // differs — an unchanged rewrite publishes
+                            // nothing and fires no listener. Firing
+                            // unconditionally let cyclic dependent
+                            // preferences ping-pong forever (aat's
+                            // SolidPreset ↔ SolidPresetCount recursion,
+                            // z256).
+                            let prior = map_get(vm, ph, key);
+                            let unchanged = match (prior, value) {
+                                (Some(pv), nv) => pref_values_equal(vm, pv, nv),
+                                _ => false,
+                            };
                             map_put(vm, ph, key, value);
+                            if !unchanged {
+                                fired_keys.push(key);
+                            }
                         }
-                        fired_keys.push(key);
                     }
                     if clear {
                         // AOSP reports a clear as a single null-key
