@@ -5905,7 +5905,8 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
             }
         }
     };
-    if std::env::var_os("OVELO_ELEVDBG").is_some() && (elevation > 0.0 || desc.contains("Button") || desc.contains("Fab") || desc.contains("FAB")) {
+    let cd_scan2 = desc.clone();
+        if std::env::var_os("OVELO_ELEVDBG").is_some() && (elevation > 0.0 || desc.contains("Button") || desc.contains("Fab") || desc.contains("FAB")) {
         let pev = pseudo_get(vm, h, P_ELEVATION_VAL);
         let aev = attr_find(vm, h, "elevation");
         eprintln!("[elevdbg] h{h} {desc} elev={elevation} pseudo={pev:?} attr={aev:?} bg_color={bg_color:?} corner={corner_rad} has_bgimg={}", bg_image_debug_present(vm, h));
@@ -5972,13 +5973,26 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
             if crate::hotflags().imgdbg2 && class_of(vm, V::Ref(h)).contains("ActionMenuItemView") {
                 eprintln!("[micon] h{h} image-gate SUPPRESSED overrides_draw icon_only={icon_only}");
             }
+            if crate::hotflags().imgdbg2 && cd_scan2.contains("FloatingActionButton") {
+                eprintln!("[fabdbg] h{h} SUPPRESSED ovd={overrides_draw} isiv={is_image_view} ismb={is_material_button}");
+            }
             None
         } else {
             if crate::hotflags().imgdbg2 && class_of(vm, V::Ref(h)).contains("ActionMenuItemView") {
                 eprintln!("[micon] h{h} image-gate ENTER icon_only={icon_only}");
             }
+            if crate::hotflags().imgdbg2 && cd_scan2.contains("FloatingActionButton") {
+                eprintln!("[fabdbg] h{h} ENTER gate ovd={overrides_draw} isiv={is_image_view} pimage={:?}", pseudo_get(vm, h, P_IMAGE).map(|v| matches!(v, V::Ref(r) if r != 0)));
+            }
             view_content_image(vm, h, icon_only)
-                .filter(|(iw, ih, px)| !uniform_rounded_silhouette(*iw, *ih, px))
+                .filter(|(iw, ih, px)| {
+                    let keep = !uniform_rounded_silhouette(*iw, *ih, px);
+                    if crate::hotflags().imgdbg2 && cd_scan2.contains("FloatingActionButton") {
+                        let opq = px.chunks(4).filter(|c| c[3] > 0).count();
+                        eprintln!("[fabdbg] h{h} extract {iw}x{ih} opaq={opq} keep={keep}");
+                    }
+                    keep
+                })
                 .map(|img| tint_image(vm, h, img))
                 .inspect(|img| {
                     if crate::hotflags().imgdbg2 {

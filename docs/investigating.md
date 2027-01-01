@@ -87619,3 +87619,19 @@ an empty bitmap — path parse failure family), making the transfer
 irrelevant anyway. Cheapest discriminator: print the is_image_view /
 overrides_draw gate values and opaque pixel count for the FAB handle
 in the census lane.
+
+### z142c — FAB mystery solved: the image paints, the CIRCLE is what's missing
+
+fabdbg instrumentation: the gate enters (ovd=false isiv=true),
+extraction yields 48x48 with 594 opaque pixels, filter keeps — the FAB
+image reaches v.image fine. The earlier "no transfer print" was a
+red herring: the print only fires on CHANGE, and the FAB image seeds
+at materialize time. The plus icon is almost certainly painting
+WHITE-ON-WHITE: the FAB's accent-colored circle background renders as
+a plain white square (visible in captures), so the real defect is the
+FAB background tint lane — the circle shape rasterizes as a white
+mask but the accent tint never applies (or applies as white). This is
+the same tint-composite family as z141 but through the FAB's
+ripple/shape background path rather than a plain vector background.
+Next: trace what bg color the FAB view carries (bg mined color) and
+why it isn't the theme accent.
