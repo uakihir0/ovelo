@@ -91236,3 +91236,17 @@ escapepod dialog unchanged (scrim + opaque panel intact), kk pin
 12133 exact. The remaining artifact is the upstream registration lane
 (z244 NEXT): measure-scrap instances should never become popup-tagged
 roots at all.
+
+### z246 — scrap composite evidence: untagged root, pass eligibility unclear
+
+popdbg sweep on usbDeviceEnumerator: h3516 (the scrap ActionMenuItemView
+root) carries popup_tag=None — it is NOT a popup-tagged root, yet a
+small clipped remnant still renders at the top-left corner after
+z245/z245b. Open questions: (a) whether is_popup_root's P_POPUP_ROOT
+differs from the tag the sweep prints (check which pseudo the sweep
+reads), (b) whether the remnant comes from h3516 at all or from
+in-tree popup-tagged toolbar internals double-drawing (kp587 family).
+NEXT: dumpview usb with the current binary; if h3516 persists as a
+zero-frame root, trace its registration site (the view_roots.push
+census at view.rs 10978/18030/37897/38196/39069/39214/39320/40281/
+40314/40588) with a one-off eprintln — compile cost is the only cost.
