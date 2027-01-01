@@ -84115,7 +84115,26 @@ query never execute (or return rows that map to an empty list) while
 the name-projection query on the same tables works? Suspects:
 (a) Room @Relation prefetch running on an executor lane that never
 drains, (b) cursor→entity row mapping silently dropping rows
-(column type reads), (c) a flow transformation lane. Next probe:
+(column type reads), (c) a flow transformation lane.
+
+FURTHER PIN (same day): the coroutine lane is NOT broken in virtuosity —
+tapping the Exercises bottom-nav fires a fresh query
+(`SELECT id, name, bpm FROM exercise_table LEFT OUTER JOIN …`) and the
+exercise list renders pixel-faithful with all four scales. And the
+session-WRITE path works: START → "Clear current session?" → Clear →
+START updated the Resume-session card timestamp to the exact probe time
+(a new practice session row was created). What NEVER happens is the
+post-START navigation to the practice destination — zero practice-screen
+fragment classes in the log, no exceptions, while bottom-nav navigation
+works fine. The lane narrows to: NavController.navigate() driven from a
+click coroutine vs bottom-nav selection — suspect the navigate() call
+itself (deep-link/args bundle lane or the navigator transaction lane),
+NOT coroutines and NOT Room. Next probe: trace navigate() — does the
+NavController method fire at all, does it resolve the destination, and
+where does the transaction die. The earlier "No exercises found" alert
+on RESUME is real app logic for the stale pre-seeded session — possibly
+correct behavior, not a defect.
+ Next probe:
 dbdbg at boot WITHOUT any tap — enumerate every query; if the
 entity-select is absent even at boot the lane is the Room relation
 prefetch itself.
