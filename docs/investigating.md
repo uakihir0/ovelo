@@ -89189,3 +89189,24 @@ fine — dailywallpapers — so the break is asset-specific). (2) detail
 SUMMARY content empty — the selective post-input coroutine master lane
 (z159 family). App NOT counted: black icons violate pixel fidelity and
 detail content is the core function.
+
+### z187 — invisible-text lane: subtitleTextColor lives only in widget styles (pinned)
+
+pilldroid onboarding card text and escapepod upper settings rows share
+the invisible-text defect: text measures but rasterizes nothing —
+consistent with color resolution yielding 0 (transparent). arsc ground
+truth: attr 0x7f040401 (subtitleTextColor) is defined ONLY in widget
+styles (Widget.MaterialComponents.Toolbar family 0x7f140460+,
+Widget.Material3.Toolbar.OnSurface) — NEVER in any theme. Resolution
+must therefore arrive via defStyleAttr indirection: theme maps
+toolbarStyle/materialToolbarStyle → widget style reference, and the
+styleable lookup reads the attr from THAT style. The miss cascade
+themedbg prints means the defStyleAttr leg produced nothing — either
+the host inflate passes no/wrong defStyleAttr for Toolbar, or the
+TYPE_REFERENCE target style's items aren't read. NOTE: the onboarding
+CARD text probably uses textAppearanceHeadline/body attrs instead —
+subtitleTextColor may be a red herring for the card text itself; the
+same widget-style-indirection question applies to textAppearance
+resolution however. Next probe: dump which defStyleAttr the host
+passes when inflating MaterialToolbar/CardView text in pilldroid, and
+trace the reference hop into the widget style.
