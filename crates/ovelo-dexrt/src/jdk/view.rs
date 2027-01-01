@@ -41822,6 +41822,14 @@ pub(crate) fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
         Some(V::Ref(h)) if h != 0 => h,
         _ => root,
     };
+    // AOSP floating windows paint their themed windowBackground behind
+    // the dialog content — without it the panel is transparent and the
+    // dimmed activity bleeds through the body (z234: escapepod's Find
+    // Podcast). apply_window_background early-returns once a background
+    // exists, and only resolves color-valued themes; drawable-valued
+    // window backgrounds (the material rounded shape family) stay
+    // open as a follow-up.
+    apply_window_background(vm, dialog, root);
     let any_buttons = pint(vm, root, P_DIALOG_HAS_BUTTONS) != 0;
     let parent = activity_content(vm, vm.cur_activity).unwrap_or(0);
     if crate::hotflags().fragdbg {

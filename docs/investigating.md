@@ -91023,3 +91023,15 @@ surface) to the panel root. Also open: verify pin harness — the ad-hoc
 python qcolor measurement reads PNG-filtered scanlines raw and is
 MEANINGLESS (do not trust 4042-type numbers from it; kk visual check
 shows normal settled menu).
+
+### z235 — dialog panel opaque: themed windowBackground applied to dialog roots
+
+layout_dialog_root now applies apply_window_background(dialog, root) —
+VERIFIED on escapepod: Find Podcast renders as an opaque white panel
+over the dimmed activity, matching AOSP floating-window semantics
+(screenshot evidence). Open follow-ups: (a) drawable-valued window
+backgrounds (material rounded shapes) still unresolved — panels are
+sharp-cornered; (b) the theme chain reads the dialog's context, which
+for simple alert dialogs is the activity context — correct for most
+cases but ContextThemeWrapper-wrapped dialog themes may carry a
+distinct windowBackground worth preferring.
