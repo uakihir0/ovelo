@@ -88815,3 +88815,24 @@ Corrected coordinates for next attempt: main FAB (205,791) NOT
 larger deltas (900ms+) per digit and verify each form state.
 IMPORTANT: count integrity — it.diab still needs chart+rows verified
 per the user's pixel-fidelity bar before pkgcheck.
+
+### z170 — CHART RENDERS: owner-draw lane was never broken
+
+Seeded-entry probe (main FAB 205,791 -> digits -> confirm 383,560,
+repeated): the chart area now shows a BLUE DATA MARKER at ~(95,308) —
+MPAndroidChart rasterizes through the host canvas fine. The z162/z168
+"owner-draw lane defect" theory is DEAD: the library renders correctly,
+the blank chart was the one-point dataset (line needs 2+ spread x
+values; same-minute entries collapse to a point). Last value updated
+to 988 — entries accumulate, input chain solid end to end.
+
+REMAINING for count: entry ROWS never appear below the overview card —
+RecyclerView nc=2 (one item + scrap) means the adapter itself yields a
+single item: the entry-list data lane (cursor/coroutine load into the
+adapter) is the sole blocker before pkgcheck+count. That is the same
+selective-coroutine family as z159's master lane — verify whether the
+list query fires at all (the entries DO persist — 988 proved reads —
+so the query mechanism partially works; the adapter lane may filter by
+date range or need a refresh trigger). NEXT: methdump the overview
+fragment/adapter submit path, check for a diff-util/AsyncListDiffer
+lane — androidx list submission is a known coroutine-heavy lane.
