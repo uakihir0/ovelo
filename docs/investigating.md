@@ -89331,3 +89331,22 @@ reach the host lane. Next probe: METHDBG filter computeScrollOffset
 itself (not the pager's computeScroll) — if zero hits, the scroller
 object identity/virtual-dispatch lane is the defect; if hits, print
 elapsed/positions to confirm the burst theory.
+
+### z191d — scroller positions advance correctly; failure is post-scroller
+
+SCRDBG instrumentation (since removed) shows the scroller clock and
+interpolation WORK: elapsed advances 9→23→35→48→62→75ms across frames
+spaced in real time — positions inside computeScrollOffset must reach
+x≈250 by t=0.375. Yet scrollTo on the pager never carries anything but
+0. The broken link is therefore downstream of the scroller: either (a)
+the pager never reads the positions (getCurrX lane — same object? the
+scroller host object identity vs the pager's mScroller field), or (b)
+scroll positions ARE applied but populate()/layout churn re-asserts
+scrollTo(0,0) every frame because mCurItem stays 0 — the item switch
+in setCurrentItemInternal never completing. Next probes: (1) methdbg
+getCurrX — count and object identity vs the scroller's; (2) methdbg
+populate/setCurrentItemInternal — does the item-switch path even run;
+(3) if scrollTo nonzero values DO appear interleaved, the populate
+re-assert theory is confirmed and the defect is in populate's item
+resolution. The scrdbg instrumentation was reverted; re-add the same
+6-line print if needed.
