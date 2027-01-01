@@ -89867,3 +89867,22 @@ across z191a-x. Next segment should PIVOT to higher-EV work: the z159
 selective-coroutine lane (proven blocker for candle/virtuosity/
 it.diab/mhworlddatabase — four countable-or-near apps) rather than
 continuing to sink time into this single app's loop paradox.
+
+### z192 — z159 entry point for next segment (selective-coroutine master lane)
+
+Prioritized attack order by count-EV:
+1. **candle** (uncounted): network data confirmed working (AAPL prices,
+   volumes, detail navigation). Missing only: MPAndroidChart data-
+   series arrival — the chart frame exists but the dataset never
+   populates. The load chain: network response → coroutine/room →
+   LiveData/observer → chart.setData. Probe: boot with
+   OVELO_SQLDBG+methdbg for the chart data methods; check whether the
+   network response parsing coroutine completes.
+2. LiveData threading lane: androidx LiveData is dex-side, but
+   postValue → main dispatch rides ArchTaskExecutor → Handler/Looper
+   host lanes. Verify: does a postValue from a worker thread ever
+   invoke the observer? Simplest repro: it.diab entry rows (app
+   already counted — use it as a free testbed: entry rows still
+   missing; LiveData.postValue confirmed NEVER firing there — the
+   simplest possible reproduction of the master lane).
+3. virtuosity/coroutine-resume lanes as secondary references.
