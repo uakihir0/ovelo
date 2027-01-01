@@ -88265,3 +88265,34 @@ or neutralize the assertion by satisfying its precondition ordering.
 Companion defect (separate): ClassCastException check-cast Lf/h/j/b$b
 → Lf/h/j/b inside AppCompatTextView.onMeasure (text/emoji lane) also
 propagates through ConstraintLayout measure — visible in the same run.
+
+### z163a — z163 analysis notes for the next probe round
+
+Facts established:
+- The athrow originates in `RecyclerView$a0.a(I)V` (minified; a0 = the
+  State-like inner class, a(I) = assertLayoutStep(int)). The failure
+  "one of 100 but it is 10" = STEP_ANIMATIONS(4) expected by
+  dispatchLayoutStep3's entry assertion, actual mLayoutStep = STEP_LAYOUT(2).
+- dispatchLayoutStep3 DID run (it is in the propagation chain) —
+  therefore dispatchLayoutStep2 COMPLETED without throwing (any throw in
+  step2 would propagate through dispatchLayout skipping step3 entirely;
+  androidx onLayout has no catch). Yet mLayoutStep was never advanced to
+  STEP_ANIMATIONS, which real androidx step2 does unconditionally near
+  its end (`mState.mLayoutStep = State.STEP_ANIMATIONS`).
+- Conclusion: either (a) the bundled RecyclerView version assigns the
+  step through a path that silently no-ops in ovelo (a host-emulated
+  method inside step2 returning wrong/void, causing dex-level early
+  return is IMPOSSIBLE without a throw — so more likely the step2
+  method invoke never ran the real body: silent missing-method no-op),
+  or (b) dispatchLayoutStep2 is itself invoked incompletely.
+- ovelo has NO host-side dispatchLayout/RecyclerView layout emulation
+  beyond LP generation — the step machine is pure dex. Prime suspect:
+  one of the methods step2 calls early (mAdapterHelper.consumeUpdatesInOnePass,
+  startInterceptRequestLayout, eatRequestLayout...) is host-emulated
+  wrong or the step2 invoke itself silently fell through to an
+  unhandled host path (ovelo silently no-ops missing methods!).
+- Next probe: OVELO_METHDBG trace filtered to RecyclerView methods
+  wrapped in `script -q /dev/null` (PTY line-buffering per AGENTS.md)
+  to capture the exact dispatchLayout sequence and find which method
+  resolution falls through. Also grep STUBDBG output for androidx
+  recycler hits during the layout window.
