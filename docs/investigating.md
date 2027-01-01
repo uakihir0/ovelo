@@ -90987,3 +90987,19 @@ POPDBG/VTDBG probe (escapepod Find Podcast):
 Next probe: popup_view_roots_for() filtering + what object h32868 is
 (class + whether dialog_dim_state resolves for it) + grep where
 line21545/line21003 tag paths fire from.
+
+Addendum z233: popup_view_roots_for filtering EXONERATED — untagged-
+owner roots pass (owner-0 legacy always-composite), and the dialog root
+IS popup-tagged so it's in the list. The dim gate chain is:
+dialog_dim_state(window_of(dialog)) requires P_WINDOW_FLAGS bit 0x2
+(FLAG_DIM_BEHIND) on the host window object. PRIME SUSPECT: the
+appcompat AlertDialog's window is dex-side machinery — the host window
+object either doesn't exist, has no flags set, or window_of() fails to
+resolve from the tag value (h32868 unverified — may be the dialog OR
+the root; P_POPUP_ROOT semantics differ between the wm.addView path
+(root→root self-ref) and the dialog tag paths (root→dialog)). NEXT
+STEP: probe what object the tag references (class), whether window_of
+resolves, whether P_WINDOW_FLAGS exists — one targeted eprintln in
+dialog_dim_state or a census probe. ALSO still open: the opaque panel
+background — independent of dim, the dialog decor needs
+apply_window_background equivalent.
