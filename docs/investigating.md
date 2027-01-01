@@ -91035,3 +91035,16 @@ sharp-cornered; (b) the theme chain reads the dialog's context, which
 for simple alert dialogs is the activity context — correct for most
 cases but ContextThemeWrapper-wrapped dialog themes may carry a
 distinct windowBackground worth preferring.
+
+### z236 — probe harness lesson + escapepod verification state
+
+LESSON: input-script `type` costs ~160ms PER CHARACTER — a 40-char
+feed URL needs 6.4s of script clock. Probes that shot too early die
+silently (no output file at all — the script never reaches the shot
+line). Budget probe wall-time as boot(~10-14s cold) + cumulative script
+time + margin.
+Escapepod counting verification state: dialog renders correctly
+(z234/z235), Add-podcast tap chain verified. STILL OPEN for counting:
+type a feed URL → Add → podcast appears in collection → episode list →
+playback. The dialog input field interaction is unverified (probe
+timing defeated twice — rerun with 32s+ wall time).
