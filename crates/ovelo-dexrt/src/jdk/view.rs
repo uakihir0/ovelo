@@ -36738,6 +36738,15 @@ pub(crate) fn detach(vm: &mut Vm, parent: u32, child: V, notify: bool) {
             if notify {
                 clear_attached(vm, ch, 0);
                 let _ = vm.call_virtual_rt(parent, "onViewRemoved", &[V::Ref(ch)]);
+                // Mirror the z228 hierarchy-listener dispatch on the
+                // removal side: material CheckableGroup unregisters
+                // children here — without it a removed chip keeps its
+                // tracker registration and group bookkeeping drifts.
+                if let Some(V::Ref(hl)) = pseudo_get(vm, parent, P_HIERARCHY_LISTENER) {
+                    if hl != 0 {
+                        let _ = vm.call_virtual(hl, "onChildViewRemoved", &[V::Ref(parent), V::Ref(ch)]);
+                    }
+                }
             }
         }
     }
