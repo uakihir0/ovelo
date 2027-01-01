@@ -88721,3 +88721,21 @@ canvas invokes; (2) probe which canvas calls the host lane drops
 the classic MPAndroidChart killers — check PathEffect/DashPathEffect
 support and canvas clip-matrix composition); (3) fix that lane, verify
 the chart rasterizes, then entries, then pkgcheck+count #2157.
+
+### z168b — chart class hierarchy confirmed: MPAndroidChart library draw path
+
+`OverviewGraphView extends Lg/b/a/a/c/e;` — the obfuscated MPAndroidChart
+chart base (g/b/a/a/c/e = charting/charts/BarLineChartBase-family).
+onDraw is NOT overridden in the app class — the entire rasterization
+runs inside the LIBRARY's owner-draw path: renderers draw grid/axes/
+data through canvas drawLine/drawPath primitives driven off float
+buffers, plus axis label drawText. The host owner-draw lane defect is
+therefore in the generic canvas primitive chain MPAndroidChart uses —
+fixing it repairs every MPAndroidChart app (a large family across the
+uncounted pool: fitness/finance/medical trackers all standardize on
+it). Next segment entry point: trace which canvas primitive the host
+drops by instrumenting canvas::call with OVELO_CANVASDBG-style logging
+during the it.diab boot frame walk; the prime suspects in order:
+drawLines(float[]) batch form, PathEffect/DashPathEffect, clipRect
+interactions with the chart content offset, and the paint style
+STROKE/FILL confusion in the renderer draw loop.
