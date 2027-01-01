@@ -90926,3 +90926,25 @@ Next probe: viewdbg/opsdbg trace of the dialog decor view's
 P_BACKGROUND_DRAWABLE class + whether P_DRAW_COLOR lands on THAT object
 vs an inner layer. NOTE the candle chip case may differ — chips are
 in-window views where (b) doesn't apply.
+
+### z232 — dialog transparency root-caused to multi-window compositing lane
+
+Viewdump after dialog open: roots=[3226, 32941, 34570] — the dialog is
+a SEPARATE ROOT composited into the same surface. h34570 LinearLayout
+frame 41,352,369,538 (centered 328x186, padding 20,12,20,8) is the
+dialog panel; AlertDialogLayout h33079 sits under root 32941
+(full-screen). THE DEFECT: multiple window roots render into one
+surface with no window layering — no dim/scrim behind the dialog, no
+opaque panel background. On real Android the dialog window has its own
+surface with a themed windowBackground (rounded shape, mined fine per
+z231) plus FLAG_DIM_BEHIND scrim. The fill-mining lane is exonerated;
+what's missing is window-layer compositing: (1) paint dialog-window
+roots ON TOP of the main root in z-order, (2) paint the window
+background drawable/color of the dialog decor (currently the panel
+root renders its children with no background at all — the underlying
+screen shows through), (3) dim behind when the window flags say so.
+This affects EVERY dialog in EVERY app — alert dialogs, bottom sheets,
+pickers. Biggest single visual-fidelity fish identified so far.
+Probe: h34570's P_BACKGROUND_DRAWABLE / P_BGCOLOR state at open time —
+if empty, the dialog window-bg resolution lane never ran for the
+second root (window creation path for non-activity windows).
