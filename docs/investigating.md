@@ -90467,3 +90467,18 @@ invoke funnel (not by name — R8-proof). Whatever swallows it is the
 same silent-dex-invocation-death family long suspected across z159 —
 this is the first instance with the defect isolated to a single
 invocation boundary with all inputs proven correct.
+
+### z215-addendum — BarLineChartBase.notifyDataSetChanged gate anatomy (from v3.1.0 source)
+
+`if (mData == null) return` — mData confirmed non-null (Lj3/c;.e →
+Lj3/g). Then `mRenderer.initBuffers()`, calcMinMax, axis computeAxis,
+legend computeLegend, calculateOffsets. The chart field census shows
+NO LineChartRenderer-shaped reference at all (p3 package holds only
+axis/legend renderers — check refs again next probe). If mRenderer
+never got assigned (constructor chain broke silently, or the write
+lane dropped it), every draw is a silent skip — and the axes/legend
+renderers being present but the data renderer absent matches the
+zero-content-ops capture exactly. Verify next: enumerate the chart's
+refs by class package — a missing Lp3/-family data-renderer object is
+the final proof; then find why the constructor's renderer assignment
+didn't land.
