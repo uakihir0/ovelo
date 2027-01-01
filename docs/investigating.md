@@ -89640,3 +89640,37 @@ PRAGMATIC WORKAROUND for verification: seed one drug row manually
 (loop dies), then test the add-drug flow end-to-end (Plus → search →
 select → schedule → confirm) — that path exercises everything the
 count review needs without requiring the loop question to be resolved.
+
+### z191q — CORRECTION: the count-guard theory is REFUTED; z191k's "proof" was probably a cold-boot flake
+
+Decisive negative: seeding drug with 1 row (count=1) — the loop STILL
+runs at full cadence (47 restores in 22s). Therefore the launch is NOT
+gated on count(drug)==0. The two earlier seeded-boot observations
+(starts:0/restores:0) that "proved" z191k are now suspect — the first
+showed literally zero activity starts (a no-boot flake signature per
+AGENTS.md's cold-boot warning), and the second showed only the
+resolution print. z191k's end-to-end claim is retracted pending
+re-verification; the correct protocol would have been repeating the
+seeded boot 2-3 times before accepting the negative (the lesson is
+already in AGENTS.md and was violated under context pressure).
+
+What remains SOLID (flake-independent, repeated across many probes):
+- The launch is the unconditional tail of DrugListActivity.onStart
+  (both branch paths converge — branch decode in z191o).
+- In real Android the SAME bytecode runs — so either (a) real Android
+  genuinely re-launches and the app depends on the launch target being
+  DIFFERENT (the const-class operand at insn 185 is unresolved garbage
+  — the target may not be WelcomeActivity at all in the app's design;
+  ovelo may be resolving/constructing the intent target class
+  incorrectly!), or (b) real Android users do hit this loop when the
+  db is empty (a genuine app bug), or (c) some earlier conditional
+  return-void in onStart never fires in ovelo (the loop-body region
+  insns 42-165 — entered only when the prescription iteration has
+  rows? — in real android with zero rows control may still skip the
+  tail via structure not yet understood).
+- NEW PRIME SUSPECT: the intent target class resolution. If ovelo's
+  const-class/type resolution feeds the wrong class into the Intent
+  constructor, a harmless internal launch (e.g. a reminder/alarm
+  activity that immediately finishes) becomes a Welcome relaunch.
+  Verify by resolving insn 185's const-class properly — the type index
+  is in the raw units (unit 185 op=0x1c, next unit = type index).
