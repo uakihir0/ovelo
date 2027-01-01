@@ -89055,3 +89055,29 @@ selective-coroutine/Flow master lane (candle chart, pocket_plan content,
 mnemosyne) or network/service prerequisites. The z159 family is the
 highest-leverage remaining target; virtuosity's healed navigate() proves
 the z165-z178 chain already closed part of it.
+
+### z181 — FileOutputStream open failures swallowed into a void stream (FIXED)
+
+esperantajvortaroj (Esperanto dictionary, 44MB bundled sqlite) never
+booted past LoadingActivity: the app copies assets/databases/vortaro.db
+into getDatabasePath() and opens it. TWO defects in the classic
+FileOutputStream constructor lane: (1) no parent-directory creation —
+`/data/data/<pkg>/databases/` does not exist on first run, so the open
+failed with ENOENT; (2) the open failure was SILENTLY swallowed — no
+host-state replacement, no FileNotFoundException — leaving the guest
+writing into a void stream, so the copy loop ran to completion and the
+app logged "database copy complete" while nothing ever landed on disk.
+On real android the same first-run flow works because apps either mkdirs
+or the copy-target dir pre-exists via the sqlite lane; here neither
+happened and the silent void-write hid it completely. Fix: create parent
+dirs before open + throw FileNotFoundException on failure (java contract).
+Verified: full 44,216,320-byte db copies, "successfully opened database
+vortaro.db", activity advances LoadingActivity -> SearchActivity, search
+field accepts typed text. Follow-on: the search-results lane itself does
+not yet populate on text input (separate dig); a MultiSelectListPreference
+inflate crash in a settings activity also surfaced. NOTE: the db landed
+under a doubled translated path data/files/data/local/ovelo/databases/
+— consistent between writer and reader so functional, but the /data/data
+translation anchor itself is suspect. Cross-cutting: any app copying
+large asset databases on first run (offline dictionary/db cohort) hit
+this exact silent void-write.

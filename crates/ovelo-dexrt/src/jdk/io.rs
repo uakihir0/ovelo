@@ -2282,6 +2282,9 @@ pub(crate) fn call(
             // from render-pipeline defects (cont.2043 black-tile probe).
             let cache_neutered = crate::hotflags().nocache
                 && path.to_string_lossy().contains("image_manager_disk_cache");
+            if let Some(parent) = path.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
             let file = if cache_neutered {
                 Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "nocache"))
             } else {
@@ -2298,8 +2301,21 @@ pub(crate) fn call(
                     Err(e) => eprintln!("[filedbg] fos-open FAIL path={} err={}", path.display(), e),
                 }
             }
-            if let Ok(file) = file {
-                replace_host_state(vm, args[0], class, HostState::File(file));
+            match file {
+                Ok(file) => {
+                    replace_host_state(vm, args[0], class, HostState::File(file));
+                }
+                Err(e) => {
+                    // java: the constructor throws FileNotFoundException when
+                    // the path cannot be opened. Swallowing the failure left
+                    // the guest writing into a void stream — asset-copy loops
+                    // logged "copy complete" while nothing ever landed on
+                    // disk (esperantajvortaroj's 44MB dictionary, z181).
+                    return Err(vm.throw_builtin(
+                        "Ljava/io/FileNotFoundException;",
+                        &format!("open failed: {e}"),
+                    ));
+                }
             }
         } else {
             // FileOutputStream(FileDescriptor): duplicate the descriptor
