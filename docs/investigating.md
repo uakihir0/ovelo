@@ -87695,6 +87695,25 @@ Framework-filtered parallel sweep harness: `/tmp/psweep2.py` probes all truly-un
 
 Yield assessment after ~160 probes: easy fruit is exhausted. Remaining nonblank renders are dominated by (a) network-dependent error states correctly rendered (playdeals "Something went wrong"), (b) root/system-service-dependent shells (privacyflip renders pixel-faithful material settings but toggles untappable-precise and core needs root; shelter needs work profile), (c) onboarding flows with text-in-white-box rendering defects (pilldroid), (d) toolbar-only shells with dead content lanes (droidshows, comaphone). Counted this wave: Watt #2154 (installed-apps inspector, list→detail verified). Next high-value targets remain the cross-cutting lanes: pmk worker-thread resume, fragment remove-op overlap, mnemosyne/coroutine content.
 
+### z148 — same-beat short-sleep resume: millisecond-paced worker loops no longer wait a frame beat per cycle
+
+`drain_runnables_impl` gained a budgeted re-promotion lane: when the
+pass runs out of queued work, coroutine sleepers whose deadline has
+already passed are re-promoted and resumed inside the SAME pass, bounded
+by an 8ms wall budget (`OVELO_DRAIN_BUDGET_MS`) and a 512-iteration cap
+per pass; re-promotions don't consume the runnable budget. Before this,
+`Thread.sleep(1)` cost a full frame beat (~20ms) per cycle — capping
+real-time-paced emulation/game/audio loops at a few percent of intended
+speed. Verified on pmk in DEFAULT slow mode: power-on now completes in
+seconds (previously never, even in minutes) and digit keys echo without
+the fast-mode tap — the scan-refresh guard plus this lane closed the
+z146 performance-fidelity story for paced workers. Tests 3768+17 green.
+kaesekaestchen note: the boot splash logo/size is NOT byte-stable
+across runs even between the two historical pins themselves (8.5M
+absdiff pin-to-pin) — animation-phase lottery, not a regression signal;
+shot comparisons for this app need interaction-state pins, not boot
+shots.
+
 ### z147 — the 300ms beat was font re-parsing, not the scheduler: FontSet::for_weight sorted by re-parsed weights on every text measure
 
 **The pmk slow-motion investigation chain (final):** beats were measured

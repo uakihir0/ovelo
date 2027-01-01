@@ -10830,7 +10830,25 @@ impl Vm {
             }
         }
         let mut ran = 0usize;
-        for _ in 0..max {
+        // Same-beat short-sleep resume budget (z148): a worker that parks
+        // on a millisecond-scale `Thread.sleep` (game loops, audio engines,
+        // hardware emulators pacing at real-time) used to wait a full
+        // frame beat per cycle — a 1ms sleep cost ~20ms, capping paced
+        // loops at a few percent of intended speed. While the pass has
+        // nothing else queued, re-promote sleepers whose deadline already
+        // passed and keep working the pass until the wall budget or the
+        // iteration cap runs out — the beat stays bounded either way.
+        let pass_start = std::time::Instant::now();
+        let resume_budget_ms: u128 = std::env::var("OVELO_DRAIN_BUDGET_MS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(8);
+        let mut short_resumes = 0usize;
+        // Re-promotions don't consume the runnable budget: the promote
+        // iteration is bookkeeping, not guest work — counting it would
+        // halve the effective resume depth of every pass.
+        let mut work_left = max;
+        while work_left > 0 {
             // A coroutine wake slot is not a fresh queued execution:
             // resume it ahead of duplicate posts of the same object so
             // those posts start only after the current activation ends.
@@ -10858,6 +10876,7 @@ impl Vm {
                     }
                     crate::hotflags().mainpin
                 };
+                work_left -= 1;
                 (r, on_main)
             } else {
                 // Android normally gives workers their own threads. On this
@@ -10888,8 +10907,30 @@ impl Vm {
                     })
                 };
                 let Some((r, on_main)) = idx.and_then(|i| self.pending_runnables.remove(i)) else {
+                    // Queue empty: a coroutine sleeping on a deadline that
+                    // has already passed can resume inside this same pass
+                    // instead of waiting out a whole frame beat. Guarded
+                    // by wall budget + iteration cap so a spin-looping
+                    // worker can't starve the rest of the beat.
+                    if short_resumes < 512
+                        && pass_start.elapsed().as_millis() < resume_budget_ms
+                    {
+                        let now_sr = jdk::now_ms() as u64;
+                        let due_one = self
+                            .coroutine_sleepers
+                            .iter()
+                            .filter_map(|(&r, &due)| (due <= now_sr).then_some(r))
+                            .next();
+                        if let Some(sr) = due_one {
+                            self.coroutine_sleepers.remove(&sr);
+                            self.coroutine_ready.insert(sr);
+                            short_resumes += 1;
+                            continue;
+                        }
+                    }
                     break;
                 };
+                work_left -= 1;
                 if !on_main
                     && self.worker_coroutines.contains_key(&r)
                     && self.coroutine_sleepers.contains_key(&r)
