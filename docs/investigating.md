@@ -90370,3 +90370,25 @@ write lane is proven in one shot. ALSO: check whether the dataset
 object handle in census == the constructor's object (instance split
 would resurface in a subtler form: fragment mutates a dataset the
 chart no longer references).
+
+### z212 — combined probe: same object, entries present, yet mValues-candidate field NEVER rewritten
+
+Combined TRACE_FIELD+CHARTCENSUS 30s run — decisive correlations:
+(1) the census dataset h36871 IS the constructor's object — no instance
+split, the fragment's object is the chart's object; (2) the constructor
+writes `.z <- Ref(36880)` (initial entries — mValues candidate) and NO
+post-constructor Ref write to .z ever traces, while the same object
+provably ends up carrying a 27-entry list. Two live readings: (A) the
+write happened but landed in a WRONG SLOT (dense-layout write lane
+defect — the 27-list sits in a non-.z field, calcMinMax reads .z = the
+constructor's original empty/initial list → isEmpty → early return →
+±MAX defaults — every observed fact fits perfectly), or (B) setValues
+executes through the AOT-compiled iput lane which may bypass the trace
+print entirely — in which case the negative is meaningless and the
+write may be correctly placed, leaving the calcMinMax execution lane
+as the suspect again. NEXT: (1) read ovelo_iput_trampoline — does it
+print ftrace? (2) extend census to NAME the field carrying the 27-entry
+list (chartlist already prints field names — the four lists' names
+discriminate instantly: if the 27-list is in .z, lane (A) dies and the
+defect is purely calcMinMax execution; if in any other field, lane (A)
+is proven). One probe, binary outcome.
