@@ -87306,3 +87306,32 @@ mutations are visible to dex-executed reads — either make every access
 interception-complete (charAt/length/toString all lane-aware for any
 Editable receiver, including dex Instances of framework classes) or
 write mutations into genuinely dex-visible fields.
+
+### z137 — notally input chain verified end-to-end up to the view; save-read gap localized
+
+Probe ntI (new note, no field taps): typed text IS visible in the
+OverflowEditText view dump before back (AutoBody present in the tree), so
+the input commit chain — focus, editable factory, backing mutation, view
+text — is fully working. Row insert still saves empty. Since
+`spannable_call` charAt/length/toString/subSequence are all lane-aware
+(read `cs_text` covering both Host StrBuf and dex-instance P_DATA), the
+simple "dex can't read lanes" theory is insufficient: reads through the
+spannable interception would see the content. Two remaining hypotheses:
+
+1. **ViewModel duplication** — if `by viewModels()` does not return one
+   stable instance per activity, the editable factory (installed in
+   onCreate, closing over model instance A) mutates A.body while
+   saveNote (running in finish()'s coroutine, possibly re-resolving the
+   lazy) reads pristine instance B.body. Fits every observation including
+   the factory firing correctly.
+2. **Backing identity mismatch** — input_editable_object mints/caches
+   per-view backing in P_EDIT_TEXT_OBJ; if the factory is consulted only
+   on first backing creation but a prior plain backing was cached before
+   setEditableFactory ran, mutations land in the wrong object. Ordering
+   of setEditableFactory vs first focus/insert matters.
+
+Also this segment: sicmu overlap is NOT a first-boot dialog artifact
+(persists on second boot with a different screen) — remains uncountable;
+drain-queue starvation theory for frozen-loader apps disproven by reading
+the tick loop: `has_queued_runnables()` triggers drain every tick
+independent of frame cadence.
