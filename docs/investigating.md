@@ -89211,7 +89211,7 @@ resolution however. Next probe: dump which defStyleAttr the host
 passes when inflating MaterialToolbar/CardView text in pilldroid, and
 trace the reference hop into the widget style.
 
-### z188 — pilldroid spurious white rectangles: oracle inversion (pinned)
+### z188 — pilldroid spurious white rectangles — FIXED (backgroundless tint fill)
 
 Oracle (f-droid screenshot, saved as docs/app-screenshots/oracle-pilldroid-onboarding.png):
 blue full-bleed background, pill image directly on blue, WHITE text
@@ -89269,3 +89269,16 @@ The uncounted pool's remaining rich apps are ALL deep-lane-bound:
 compose-layout/navigation, invisible-text visual lanes, selective
 coroutine master lane. There is no low-hanging fruit left — count
 progress now requires the deep lanes directly.
+
+
+Resolution (z188): the tint-list consumption lane painted the resting
+tint color as a fill EVEN WHEN THE VIEW HAD NO BACKGROUND AT ALL —
+material3 widget styles carry a backgroundTintList resting at
+colorSurface-ish white, so every MaterialTextView/ShapeableImageView
+became a solid white rectangle. Real Android applies tint to the
+background drawable; no drawable means nothing to tint and nothing
+drawn. Gated the fill on actual background presence (P_BGRES /
+P_BACKGROUND_DRAWABLE / xml background attr / existing bg_color).
+pilldroid onboarding now matches the f-droid oracle pixel-closely:
+white title/subtitle directly on blue, pill image unbacked. kaesekaestchen
+pin 12133 exact, randomix rendering unchanged, tests 3769 green.

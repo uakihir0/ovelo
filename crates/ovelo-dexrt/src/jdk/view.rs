@@ -5321,8 +5321,21 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                 _ => false,
             }
     };
+    // The tint recolors a background — with NO background there is
+    // nothing to tint and real Android draws nothing at all. The
+    // flattened model painted the resting tint as a fill even then:
+    // material3 widget styles carry a backgroundTintList whose resting
+    // color is colorSurface-ish white, so every MaterialTextView in
+    // pilldroid's onboarding rendered as a solid white rectangle and
+    // the (correctly white) text vanished white-on-white (z188). The
+    // legitimate pill case keeps a real background drawable/shape —
+    // gate on actual background presence.
+    let has_any_background = pseudo_get(vm, h, P_BGRES).is_some()
+        || matches!(pseudo_get(vm, h, P_BACKGROUND_DRAWABLE), Some(V::Ref(d)) if d != 0)
+        || bg_color.is_some()
+        || attr_find(vm, h, "background").is_some();
     let bg_color = match pseudo_get(vm, h, P_BG_TINT_LIST) {
-        Some(V::Ref(csl)) if csl != 0 && !selectable_bg_here => {
+        Some(V::Ref(csl)) if csl != 0 && !selectable_bg_here && has_any_background => {
             match super::android::color_state_list_resting_color(vm, csl) {
                 Some(V::I32(c)) if c != 0 => Some(c),
                 _ => bg_color,
