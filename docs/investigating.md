@@ -90093,3 +90093,24 @@ NEXT PROBES: (1) log read n=0 EOF and per-connection byte totals to
 distinguish complete-vs-truncated; (2) count read() CALLS not just
 successful reads — a second read that errors would be invisible now
 since the log print is inside the success arm only.
+
+### z199 — candle network lane fully exonerated: responses are gzipped and COMPLETE
+
+Widened netdbg heads show chart responses carry
+`content-encoding: gzip` + `content-length: 1325` — the whole response
+(headers + compressed body) fits the single ~1940-byte read. No
+truncation: exactly-one-read-per-response is correct behavior. The
+fetch loop, combine lane, network, TLS, and response delivery are ALL
+healthy for candle. Remaining suspects in order:
+1. gzip/Inflater decode lane — okhttp transparently decompresses via
+   GzipSource; if Inflater output is corrupt or truncated the moshi
+   parse dies silently into Resource.Error. NOTE the same applies to
+   quote responses (also gzip) — but quote values in the UI may all be
+   the cached fragment-arg quote, so gzip correctness is UNPROVEN for
+   candle either way. Needs a content-level probe (log inflated bytes).
+2. moshi parse of the chart model specifically (nested arrays/objects).
+3. updateChart render lane — MPAndroidChart empty-chart onDraw emits
+   only 4 ops which is suspiciously few even for an empty chart
+   (grid+labels should be dozens) — capture may itself be lossy.
+NEXT PROBE: inflate-lane content logging, or a standalone gzip fixture
+test in dexrt (InflaterInputStream roundtrip on multi-block gzip).

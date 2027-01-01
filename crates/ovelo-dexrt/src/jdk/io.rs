@@ -36278,7 +36278,7 @@ fn socket_read_paced(
             }
             Some(Ok(n)) => {
                 if crate::hotflags().netdbg {
-                    let head: String = buf[..n.min(120)]
+                    let head: String = buf[..n.min(400)]
                         .iter()
                         .map(|&b| {
                             if b.is_ascii_graphic() || b == b' ' {
@@ -36342,7 +36342,7 @@ fn socket_write_paced(
 ) -> Result<(), crate::E> {
     use std::io::Write as _;
     if crate::hotflags().netdbg && chunk.starts_with(b"GET ") || (crate::hotflags().netdbg && chunk.starts_with(b"POST ")) {
-        let head: String = chunk[..chunk.len().min(160)]
+        let head: String = chunk[..chunk.len().min(400)]
             .iter()
             .map(|&b| if b.is_ascii_graphic() || b == b' ' { b as char } else { '.' })
             .collect();
