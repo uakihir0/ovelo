@@ -88547,3 +88547,29 @@ NEXT SEGMENT EXACT STEPS:
    grep fastpath assignment for interface mids; test whether
    OVELO_NO_SWTFAST=1 (kills fast lanes) changes the get() result —
    if yes, a fast-path memo is the phantom lane.
+
+### z164c — negative results inventory (all falsified lanes)
+
+Falsified explanations for the `Future.get -> Some(Ref(receiver))` lane:
+- NOT a fast-path memo (OVELO_NO_SWTFAST=1 unchanged)
+- NOT AOT-specific (NO_AOT=1 unchanged — receiver still returned)
+- NOT the tier-3 lane kind-4 inclusion (exclusion changed nothing;
+  lane is pinned-correct for dex implementations — revert committed)
+- NOT dex register reuse alone (the VM genuinely ANSWERS Ref(4005) —
+  though the dex v0 reuse is real and explains why no fault occurs)
+- NOT a dex-bundled Future (supchk: no java/util/concurrent/* in dex)
+- NOT the kotlinx CoroutineContext get lane (owner-class gated)
+- NOT weakref/fluent/clone lanes (mod.rs 5517/5522/5849 all keyed away)
+- universal() z164 lane and collect.rs Future addition NEVER fire —
+  jdk::call is provably never consulted for this invoke
+
+Therefore the receiver-return lives in a lane that runs BEFORE the
+jdk cascade in call_builtin, or resolution succeeds somewhere outside
+resolve_virtual. Direct next step: bisect call_builtin itself with a
+targeted eprintln at its entry printing describe_method for midx —
+filter "concurrent/Future" — if the ENTER line never prints, the
+intercept is upstream of call_builtin (invoke_inner fast lanes); if it
+prints, single-step the cascade order. The pinned-test harness at
+lib.rs:37733 (C/M struct dex builder) can reproduce the exact scenario
+in a unit test: dex subclass of a host-emulated framework class +
+invoke-interface — write that test first, then fix against it.
