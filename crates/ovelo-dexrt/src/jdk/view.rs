@@ -9290,6 +9290,12 @@ pub(crate) fn call(
                         &[root, row, V::I32(pos), V::I64(pos as i64)],
                     );
                 }
+                // AOSP menu popups dismiss once an item is invoked — the
+                // dex-side dismissal cascade (presenter callback → helper
+                // dismiss) depends on propagation lanes that only
+                // partially execute, so close the surface here (z251:
+                // tapped rows left the menu visibly stuck open).
+                list_popup_dismiss(vm, popup);
             }
             Some(None)
         }
