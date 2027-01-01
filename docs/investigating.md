@@ -90002,3 +90002,23 @@ rendering to dex replay — exposing the true dex draw state:
   image content); the surfaced black pill + dex-visible icon are the
   REAL remaining defects — dex-side CSL state resolution and the dex
   visibility-derivation lane, both journaled for next attack.
+
+### z195c — chip dex-draw suppression: candle chips now match oracle
+
+After z195b excluded chips from the image-field scan, the dex draw ops
+replayed and showed the real dex state: black pill (dex-side CSL
+resolution) + close icon (dex visibility lane). Since the host lanes
+already model chip background/tint/text correctly, suppressing the dex
+op capture for the chip family (guest_draw_ops_raw early-return +
+custom_draw gate) yields the oracle-faithful render: plain pink pills,
+white labels, zero phantom icons.
+
+Remaining chip defects (journaled, not counting blockers alone):
+1. dex-side CSL lane: chip CSLs reach the dex with rows=0/slot=0 —
+   dex-inflated selector state rows never populate (getColorForState
+   falls to default). Cross-cutting for ALL dex-inflated selectors.
+2. The pill's subtle lighter-pink tint (10% white over pink) doesn't
+   render — same CSL lane, host side.
+3. Chips answer taps with zero visual/state change (click/check lane).
+4. Chart absent (z159); ±% chips wrong tint (green/red statelist);
+   missing $ prefix (locale format).

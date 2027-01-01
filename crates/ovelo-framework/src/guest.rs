@@ -3308,7 +3308,15 @@ impl GuestUi {
                     .compose_cache
                     .entry(h)
                     .or_insert_with(|| vm.dbg_class_contains(h, "/compose/ui/platform/"));
-            let custom_draw = !has_gl && !compose_view && vm.has_custom_draw(h);
+            let custom_draw = !has_gl && !compose_view && vm.has_custom_draw(h)
+                // Material ChipDrawable draws the whole chip (pill fill,
+                // icons, text) through dex canvas ops — but its dex-side
+                // CSL/visibility state is not faithfully reproduced, so
+                // the replay renders a black pill plus a phantom close
+                // icon over a chip the host lanes already model correctly
+                // (background, tint, text). Suppress dex replay for the
+                // chip family: the host render is closer to AOSP (z195c).
+                && !vm.dbg_class_contains(h, "material/chip/Chip");
             if !has_gl && !compose_view && !custom_draw {
                 continue;
             }

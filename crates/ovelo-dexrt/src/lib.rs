@@ -12019,6 +12019,16 @@ impl Vm {
     /// parent capture, so the framework re-expands the references each
     /// frame instead of re-running guest dispatchDraw.
     pub fn guest_draw_ops_raw(&mut self, view: u32, w: i32, h: i32) -> Vec<crate::value::CanvasOp> {
+        // Material ChipDrawable draws the whole chip through dex canvas
+        // ops, but its dex-side CSL/visibility state is not faithfully
+        // reproduced — the replay renders a black pill plus a phantom
+        // close icon over a chip the host lanes already model correctly
+        // (z195c). Suppress capture for the chip family: the host render
+        // is the closer-to-AOSP surface.
+        let cd = jdk::class_of(self, crate::value::V::Ref(view));
+        if cd.contains("material/chip/Chip") {
+            return Vec::new();
+        }
         let ops = jdk::gfx::guest_draw_ops_raw(self, view, w, h);
         // Capture-time stretch detector: a small bitmap op recorded with
         // a hugely stretched dst means the capture ran against a
