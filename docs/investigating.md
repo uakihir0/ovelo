@@ -88987,3 +88987,21 @@ duplicates, the cont.7452 identity family!). (c) is the prime suspect
 now — check h-reuse: the boot trace shows TWO LiveData.this values
 (h17x vs h857 families) — inventory which instance the entries
 observer subscribes to vs which receives setValue.
+
+### z178 — ROOT CAUSE OF THE ROWS LANE: paint-getter identity instability
+
+The chain fully resolved: entry rows never rendered because EVERY
+RecyclerView layout pass died — step2 threw IllegalArgumentException
+"Given text can not be applied to TextView" from appcompat's
+setPrecomputedText params comparison, corrupting the layout-step
+bitmask so step3 then threw "Layout state should be one of 100 but it
+is 10". The params comparison (PrecomputedTextCompat Params.equals)
+compares paint attributes pairwise — getTypeface/getTextLocale/
+getTextLocales — and ovelo minted FRESH objects per call, so even the
+same paint compared unequal (dex equals short-circuits on identity).
+Fix: memoize the default typeface/locale/localelist into the paint;
+implement get/setFontFeatureSettings. Result: zero layout exceptions,
+the complete entry list renders with timestamps. CROSS-CUTTING: every
+appcompat precompute user — i.e. essentially every modern RecyclerView
+app — hit this; the z163 family collapse was never a RecyclerView
+defect at all.

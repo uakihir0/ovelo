@@ -25,6 +25,9 @@ const PK_MITER: u32 = 0xFFFD_FF0B;
 const PK_FLAGS: u32 = 0xFFFD_FF0C;
 const PK_TSKEWX: u32 = 0xFFFD_FF0D;
 const PK_LETTER: u32 = 0xFFFD_FF0E;
+pub(crate) const PK_TEXTLOCALE: u32 = u32::MAX - 4901;
+pub(crate) const PK_TEXTLOCALES: u32 = u32::MAX - 4902;
+pub(crate) const PK_FFEAT: u32 = u32::MAX - 4903;
 const PK_UNDERLINE: u32 = 0xFFFD_FF0F;
 const PK_STRIKETHRU: u32 = 0xFFFD_FF10;
 const PK_ANTIALIAS: u32 = 0xFFFD_FF12;
@@ -3494,6 +3497,12 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
         "getTextScaleX" => Some(Some(pseudo_get(vm, h, PK_TSCALEX).unwrap_or(V::F32(1.0)))),
         "getTextSkewX" => Some(Some(pseudo_get(vm, h, PK_TSKEWX).unwrap_or(V::F32(0.0)))),
         "getLetterSpacing" => Some(Some(pseudo_get(vm, h, PK_LETTER).unwrap_or(V::F32(0.0)))),
+        // AOSP default null; Params.equals compares these pairwise too.
+        "getFontFeatureSettings" => Some(Some(pseudo_get(vm, h, PK_FFEAT).unwrap_or(V::Ref(0)))),
+        "setFontFeatureSettings" => {
+            pseudo_set(vm, h, PK_FFEAT, arg(args, 1));
+            Some(None)
+        }
         "isAntiAlias" => Some(Some(pseudo_get(vm, h, PK_ANTIALIAS).unwrap_or(V::I32(1)))),
         "isDither" => Some(Some(pseudo_get(vm, h, PK_DITHER).unwrap_or(V::I32(0)))),
         "isFilterBitmap" => {
@@ -3509,12 +3518,20 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
         "isStrikeThruText" => Some(Some(pseudo_get(vm, h, PK_STRIKETHRU).unwrap_or(V::I32(0)))),
         "isFakeBoldText" => Some(Some(pseudo_get(vm, h, PK_BOLD).unwrap_or(V::I32(0)))),
         "isElegantTextHeight" => Some(Some(pseudo_get(vm, h, PK_ELEGANT).unwrap_or(V::I32(0)))),
-        "getTypeface" => Some(Some(pseudo_get(vm, h, PK_TYPEFACE).unwrap_or_else(|| {
-            // AOSP: a paint ALWAYS has a typeface — Typeface.DEFAULT
-            // when none was set. Null receivers crash guests calling
-            // getStyle() on the result (solovyev calculator chain).
-            crate::jdk::android::typeface_with_style(vm, 0)
-        }))),
+        "getTypeface" => Some(Some(match pseudo_get(vm, h, PK_TYPEFACE) {
+            Some(t) => t,
+            None => {
+                // AOSP: a paint ALWAYS has a typeface — Typeface.DEFAULT
+                // when none was set. MEMOIZE the default: PrecomputedTextCompat
+                // Params.equals compares getTypeface() pairwise — a fresh
+                // object per call fails even for the same paint since dex
+                // identity short-circuits need the same handle (it.diab
+                // z178: "Given text can not be applied to TextView").
+                let t = crate::jdk::android::typeface_with_style(vm, 0);
+                pseudo_set(vm, h, PK_TYPEFACE, t);
+                t
+            }
+        })),
         "getStrokeMiter" => Some(Some(pseudo_get(vm, h, PK_MITER).unwrap_or(V::F32(4.0)))),
         "getShader" => Some(Some(pseudo_get(vm, h, PK_SHADER).unwrap_or(V::Ref(0)))),
         "getMaskFilter" => Some(Some(pseudo_get(vm, h, PK_MASKFILTER).unwrap_or(V::Ref(0)))),
@@ -3532,16 +3549,22 @@ fn paint_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opti
         "getColorFilter" => Some(Some(pseudo_get(vm, h, PK_CFILTER).unwrap_or(V::Ref(0)))),
         // Compose's word-boundary selection calls `getTextLocale()` —
         // a null locale throws inside `BreakIterator`/`SelectionSegment`.
-        "getTextLocale" => Some(Some(host(
-            vm,
-            "Ljava/util/Locale;",
-            HostState::StrBuf("en-US".into()),
-        ))),
-        "getTextLocales" => Some(Some(host(
-            vm,
-            "Landroid/os/LocaleList;",
-            HostState::StrBuf("en-US".into()),
-        ))),
+        "getTextLocale" => Some(Some(match pseudo_get(vm, h, PK_TEXTLOCALE) {
+            Some(l) => l,
+            None => {
+                let l = host(vm, "Ljava/util/Locale;", HostState::StrBuf("en-US".into()));
+                pseudo_set(vm, h, PK_TEXTLOCALE, l);
+                l
+            }
+        })),
+        "getTextLocales" => Some(Some(match pseudo_get(vm, h, PK_TEXTLOCALES) {
+            Some(l) => l,
+            None => {
+                let l = host(vm, "Landroid/os/LocaleList;", HostState::StrBuf("en-US".into()));
+                pseudo_set(vm, h, PK_TEXTLOCALES, l);
+                l
+            }
+        })),
         _ => None,
     })
 }
