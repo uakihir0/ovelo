@@ -90576,3 +90576,32 @@ Complete decode of item_quote_watchlist.xml + WatchlistAdapter.kt:
   lane). Coil is used by a large fraction of modern apps — if the
   z159 lane is what kills coil, its cure is even higher leverage than
   previously estimated.
+
+### z220 — candle detail oracle diff: exact fidelity gap list (coracle3 vs post-z217 render)
+
+Pixel-level diff against archived oracle (resized to logical space):
+1. Period chips render as PLAIN TEXT in ovelo — the translucent-white
+   rounded-rect chip background is entirely missing. DIRECTLY caused
+   by z195c's dex-op suppression for chips: the suppression killed the
+   black-ellipse artifact but ALSO removes the legitimate ChipDrawable
+   background, and the host-side chip lane does not draw the shape.
+   REOPENED — z195c is an incomplete cure: either the dex ChipDrawable
+   rendering must be fixed for real (CSL state resolution) or the host
+   lane must draw the chip shape.
+2. MaterialCardView stat cards render with SHARP corners in ovelo;
+   oracle cards are clearly rounded — card corner-radius lane missing
+   or not applied. HIGH cross-cutting value (every material app).
+3. Missing "$" prefix on price and stat values (oracle: $652.81,
+   $628.37; ovelo: 337.33, 339.94) — formatting/currency lane, either
+   databinding expression or a missing string resource format step.
+4. MAX chip missing (oracle has 6 chips, ovelo 5) — the squeeze defect
+   previously noted.
+5. Pager dots + second stats row (Market Cap / P/E Ratio) missing in
+   ovelo — the stats area is a ViewPager; only page 1 renders.
+6. What IS correct post-z217: white bezier chart line full-width,
+   axis labels, layout structure, card positions, text content of
+   stats (Open/Day's Range/52 Week/Volume values all match oracle
+   formatting otherwise).
+NOT countable per the pixel-fidelity directive. Attack order by
+leverage: card corner-radius lane (cross-cutting), chip-shape lane
+(z195c completion), then currency formatting.
