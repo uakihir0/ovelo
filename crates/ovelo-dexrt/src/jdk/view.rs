@@ -204,6 +204,7 @@ const P_PICKER_FIRST_VIEW: u32 = u32::MAX - 836;
 const P_PICKER_SECOND_VIEW: u32 = u32::MAX - 837;
 const P_PICKER_THIRD_VIEW: u32 = u32::MAX - 838;
 const P_PICKER_VIEW: u32 = u32::MAX - 839;
+const P_ZOOM_CONTROLS_SEEDED: u32 = u32::MAX - 851;
 /// Dialog cancelable flag (`setCancelable(false)` stores 0).
 const P_DIALOG_CANCELABLE: u32 = u32::MAX - 5070;
 /// DialogInterface.OnDismissListener carried from builder to dialog.
@@ -10034,6 +10035,7 @@ pub(crate) fn call(
                 apply_ctor_style(vm, this, args);
                 seed_ctor_view_id(vm, this, args);
                 ensure_embedded_picker(vm, this);
+                ensure_zoom_controls_children(vm, this);
                 // AOSP TextView's constructor applies `android:text` by
                 // calling setText — virtually, so dex overrides fire during
                 // super-construction (the documented Android footgun, and
@@ -10970,6 +10972,13 @@ pub(crate) fn call(
             ))
         }
         "getChildAt" => {
+            // ZoomControls is host-only framework: dex direct instantiation
+            // never reaches the view constructor interception (the documented
+            // host-only trap), so the constructor-time seeding there is dead
+            // code for exactly the consumer that needs it. Seed lazily here —
+            // the first child access is what construction order guarantees in
+            // AOSP anyway (z259).
+            ensure_zoom_controls_children(vm, this);
             let got = children(vm, this)
                 .get(i32v(args.get(1).copied().unwrap_or(V::I32(0))) as usize)
                 .copied()
@@ -42351,6 +42360,30 @@ fn numeric_view_arg(vm: &Vm, v: V) -> i32 {
     match v {
         V::Ref(h) if h != 0 => slot_of(vm, h).map(i32v).unwrap_or(0),
         x => i32v(x),
+    }
+}
+
+/// AOSP ZoomControls inflates two ZoomButtons in its constructor
+/// (zoom out at index 0, zoom in at index 1 — the order mapsforge's
+/// MapZoomControls relies on when it steals them with getChildAt).
+/// Without the seed the children read back null and the consumers'
+/// addView(null) crashes the whole materialization chain (z259).
+fn ensure_zoom_controls_children(vm: &mut Vm, h: u32) {
+    if class_of(vm, V::Ref(h)) != "Landroid/widget/ZoomControls;" {
+        return;
+    }
+    if pseudo_get(vm, h, P_ZOOM_CONTROLS_SEEDED).is_some() {
+        return;
+    }
+    pseudo_set(vm, h, P_ZOOM_CONTROLS_SEEDED, V::I32(1));
+    pseudo_set(vm, h, P_IS_GROUP, V::I32(1));
+    for _ in 0..2 {
+        let btn = vm.alloc_host("Landroid/widget/ZoomButton;", HostState::Empty);
+        pseudo_set(vm, btn, P_IS_VIEW, V::I32(1));
+        if let Some(V::Ref(c)) = pseudo_get(vm, h, P_CONTEXT) {
+            pseudo_set(vm, btn, P_CONTEXT, V::Ref(c));
+        }
+        attach_at(vm, h, V::Ref(btn), None, false, None);
     }
 }
 
