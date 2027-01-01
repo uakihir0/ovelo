@@ -91115,3 +91115,17 @@ the prime suspect now: either ureq fails in the worker thread (TLS/
 sandbox) or the enqueue's destination was never valid. NEXT: instrument
 the worker outcome (eprintln in the thread on success/failure with the
 error) and reprobe — one shot decides download-lane vs downstream.
+
+### z240 — download worker never completes: thread-lifecycle investigation open
+
+DLDBG probe: enqueue fires (app log line + id returned) but NO dldbg
+outcome line in 48s — the worker thread neither succeeds nor fails.
+Host network verified fine (curl fetches the 20MB feed in 0.17s).
+Suspects in order: (a) the ureq call hangs — no timeout configured,
+TLS/DNS stall inside the runtime's network environment; (b) the thread
+panics before the outcome print — silent death, needs a catch or
+thread-spawn logging; (c) the 20MB gzip decode is pathologically slow
+through the chained reader. NEXT: eprintln at thread START (before the
+ureq call) to decide never-spawns vs hangs-mid-download; if it hangs,
+test ureq against the same URL in a unit test on this machine — that
+isolates runtime-environment vs ureq-behavior in one shot.
