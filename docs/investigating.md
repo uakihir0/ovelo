@@ -90022,3 +90022,22 @@ Remaining chip defects (journaled, not counting blockers alone):
 3. Chips answer taps with zero visual/state change (click/check lane).
 4. Chart absent (z159); ±% chips wrong tint (green/red statelist);
    missing $ prefix (locale format).
+
+### z196 — candle chart: onDraw fires with an EMPTY dataset — z159 confirmed data-starvation not render lane
+
+LineChart frame=0,178,411,572 vis=0 owner-drawn, onDraw REPEATEDLY
+fires producing only 4 ops (axes/grid skeleton — no data lines).
+z170 proved MPAndroidChart rasterizes fine when data exists, so
+candle's chart is starved at the data lane. CRITICAL bounding fact:
+the quote STATS (price 337.33, volume, ranges) all arrive live from
+the network — so network + at least one coroutine flow complete
+end-to-end. The chart series is a SEPARATE flow that never populates.
+This narrows z159 materially: it is not "coroutines don't run" but
+specific flows never deliver — candidates: (a) second coroutine
+launch never dispatched, (b) the candle-series endpoint/parse fails
+silently, (c) Flow collection for the chart stream never starts.
+methdbg is useless here (R8-renamed even library method names —
+LineChart class name survives only via XML-inflation keep rules).
+NEXT PROBE: OVELO_NETDBG/http lane trace of candle's endpoints —
+compare which API calls fire vs the real app (stooq/yahoo endpoints
+visible in candle source fragment_quote_details / repository layer).
