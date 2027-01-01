@@ -89674,3 +89674,30 @@ What remains SOLID (flake-independent, repeated across many probes):
   activity that immediately finishes) becomes a Welcome relaunch.
   Verify by resolving insn 185's const-class properly — the type index
   is in the raw units (unit 185 op=0x1c, next unit = type index).
+
+### z191r — target resolution and test matrix (current frontier)
+
+- const-class at insn 185 RESOLVED (minimal dex parser, type index
+  3165): genuinely `Lnet/foucry/pilldroid/WelcomeActivity` — the intent
+  target is correct; no resolution defect. Real Android runs the same
+  unconditional-looking launch.
+- Therefore real Android must avoid the tail via control flow: the tail
+  is likely a jump TARGET (conditional block), not sequential
+  fall-through — linear disassembly can't show this. Need a proper
+  control-flow analysis of units 20-193: map every goto/if target to
+  find which guard gates entry into the 167-193 region.
+- Test matrix so far: count(drug)=0 → loop; count(drug)=1 → loop
+  (47 restores); count(drug)=14439 → no-loop observations now deemed
+  FLAKES; count(prescriptions)=1 → loop persists. No db-content
+  variable yet isolated as the gate — the gate may not be db content
+  at all (could be a boolean in the iteration logic that never
+  evaluates true in ovelo — e.g. an adapter/list emptiness check whose
+  ovelo answer differs).
+- NEXT: control-flow reconstruction of onStart, specifically what
+  branches INTO unit 167 (adapter.x() / tail start) and what leads to
+  the OTHER return-voids. Cheaper dynamic alternative: instrument the
+  interpreter to log when PC enters the 183-190 range vs returns — or
+  simply accept the loop as environment and test the add-drug flow
+  through it (shots between loop iterations are possible — the main
+  screen IS interactive in the gaps; input injection lands on whatever
+  is foreground though — the cover activity eats taps).
