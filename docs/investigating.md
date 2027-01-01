@@ -89005,3 +89005,18 @@ the complete entry list renders with timestamps. CROSS-CUTTING: every
 appcompat precompute user — i.e. essentially every modern RecyclerView
 app — hit this; the z163 family collapse was never a RecyclerView
 defect at all.
+
+### z179 — black-square trend icons: dex-side VectorDrawableCompat lane
+
+Evidence chain: row trend ImageViews receive `raw=Lf/h/f/i/a` — a
+dex-constructed drawable (obfuscated VectorDrawableCompat family), NOT
+a resource id. The host vector lane (vecraster) only ever fires for
+abc_vector_test — the appcompat self-test — so dex-inflated vectors
+bypass host rasterization entirely and draw through dex path-rendering
+code. The 24x24 pure-black fill means the dex vector's fill paint
+resolves black (tint/fillColor attr resolution failure inside dex
+inflation) or the dex path-draw lane fills degenerate. NOT the same
+lane as z141's host-vector fixes — this is the parallel dex-side
+implementation. Deferred in favor of counting-pipeline leverage: the
+defect is confined to trend arrows; everything else in it.diab is
+pixel-credible. Revisit after the re-sweep harvest.
