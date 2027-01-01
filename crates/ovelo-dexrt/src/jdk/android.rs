@@ -1873,7 +1873,10 @@ fn run_animator_to_end(vm: &mut Vm, this: u32) {
         let mut chars = property.chars();
         if let Some(first) = chars.next() {
             let setter = format!("set{}{}", first.to_uppercase(), chars.as_str());
-            let _ = vm.call_virtual(target, &setter, &[V::F32(final_v)]);
+            let r = vm.call_virtual(target, &setter, &[V::F32(final_v)]);
+            if std::env::var_os("OVELO_ANIMDBG").is_some() {
+                eprintln!("[animdbg] setter {setter} target=h{target} ok={}", r.is_ok());
+            }
         }
     }
     // Update listeners receive the animator with its final value.

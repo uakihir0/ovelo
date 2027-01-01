@@ -90482,3 +90482,28 @@ zero-content-ops capture exactly. Verify next: enumerate the chart's
 refs by class package — a missing Lp3/-family data-renderer object is
 the final proof; then find why the constructor's renderer assignment
 didn't land.
+
+### z216 — setter ok=true, renderer refs exist: the failure is inside drawLinear's loop gates, most plausibly the visible-X binary search or viewport bounds
+
+New evidence chain: (1) `setter setPhaseX target ok=true` — the phase
+application succeeds in dex; (2) the chart references Lp3/d and Lp3/e
+objects — renderer-shaped instances exist on the chart (mRenderer not
+null — consistent with err=false: drawData executes without NPE);
+(3) renderer methods execute heavily (Lp3/e;.b(Canvas) 81 hits,
+Lp3/b$a;.a(Lm3/c;Ln3/e;) 72 hits — loops iterate); (4) yet zero
+content ops reach the recording canvas, no exceptions anywhere. From
+the v3.1.0 source, drawLinear's draw path gates on: XBounds range
+(computed from getLowestVisibleX/getHighestVisibleX — the inverse
+viewport transform — feeding getEntryForXValue BINARY SEARCH with
+Float.NaN sentinels), then per-pair isInBoundsRight/Left/Top gates
+reading the ViewPortHandler content rect. Two final suspects: (a) the
+inverse-transform matrix math (epoch-millis magnitudes 1.8e12 in f32 —
+it.diab's small-index x-values never stress this lane — a numeric-
+magnitude edge in ovelo's Matrix lane), or (b) fcmpl/fcmpg NaN
+semantics breaking the binary search comparisons (closestToY=NaN is
+passed literally into comparisons). BOTH are now unit-testable in
+isolation — a dex probe binary-searching epoch-millis floats and a
+matrix inverse-transform roundtrip at 1.8e12 magnitudes. NOTE the
+strategic revision: candle was never z159 — data arrival is perfect;
+the z159 family theory needs reattribution toward silent-numeric/
+dispatch-edge lanes.
