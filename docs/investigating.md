@@ -90948,3 +90948,15 @@ pickers. Biggest single visual-fidelity fish identified so far.
 Probe: h34570's P_BACKGROUND_DRAWABLE / P_BGCOLOR state at open time —
 if empty, the dialog window-bg resolution lane never ran for the
 second root (window creation path for non-activity windows).
+
+Addendum z232: overlay compositing machinery ALREADY EXISTS —
+guest.rs:321 implements FLAG_DIM_BEHIND dim rendering, popup_view_roots
+tracking, ViewGroup::overlay materialization (guest.rs:468-472,569,645),
+overlay_dex_handles pruning. The escapepod dialog therefore isn't
+FLOWING THROUGH the overlay path at all: its root was never registered
+as a popup root (roots=[3226,32941,34570] are plain roots, not popup
+roots). Next step: trace why Dialog.show/WindowManager.addView for the
+alert dialog doesn't hit the popup-root registration — compare a
+working popup (toast/menu) path. Possibly the appcompat AlertDialog
+uses a window type/token combination the classification misses
+(is_popup_root in dexrt).
