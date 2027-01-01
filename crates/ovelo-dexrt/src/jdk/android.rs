@@ -41079,6 +41079,12 @@ fn download_manager_call(
                         }
                         Ok((sofar, total))
                     })();
+                    if crate::dbg_flag("OVELO_DLDBG") {
+                        match &outcome {
+                            Ok((sofar, total)) => eprintln!("[dldbg] id{id} ok bytes={sofar} total={total}"),
+                            Err(e) => eprintln!("[dldbg] id{id} FAIL err={e}"),
+                        }
+                    }
                     let mut reg = download_registry().lock().unwrap();
                     if let Some(rec) = reg.1.get_mut(&id) {
                         match outcome {
