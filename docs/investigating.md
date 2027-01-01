@@ -84091,6 +84091,20 @@ target/debug/ovelo into ~/harvest/oprobe after building). Findings:
   big value display first, scroll the form, or key-in digits; then the
   blue confirm FAB (bottom-right, no text — needs dumpview coords) and
   verify the entry lands in the main list.
+
+  UPDATE (same day): chain verified end-to-end — FAB opens the form,
+  tapview digits enter (value shows "78"), confirm FAB frame is
+  355,532,411,588 center (383,560) and tapping it SAVES: the main screen
+  then reads "78 / Last value" (the save+readback lane works!). REMAINING
+  DEFECT blocking the count: the recent-entries card below is blank —
+  neither the old "No recent glucose found" placeholder nor the entry
+  row renders inside it, though the last-value header proves the data
+  layer reads fine. Suspect: the card's list/adapter or chart lane.
+  ALSO pinned: the multi-hour probe-flake wave this segment was ZOMBIE
+  SWEEP PROCESSES — psweep workers survive as `oprobe run` processes at
+  75%+ CPU each (they don't match `grep ovelo`!) and saturate the machine,
+  corrupting all input timing. Always `pkill -9 -f "oprobe run"` before
+  interactive probes; check with `ps aux | grep "[o]probe"`.
 - com.github.iamrezamousavi.mafia — self-contained party game: player
   form renders, validation snackbar ("At least 3 players must be
   selected") fires correctly. Untried: adding 3+ players then roles.
