@@ -90139,3 +90139,24 @@ fatal exception. The chart pipeline dies SILENTLY — consistent with:
 MPAndroidChart render itself is proven healthy (it.diab z170 data
 markers). NEXT PROBE: dump the decompressed chart json in-situ (okhttp
 tee lane) or trace moshi JsonReader primitives for the chart model.
+
+### z202 — BREAKTHROUGH: candle chart DATA ARRIVES — the failure is animateX() leaving the render phase at 0
+
+dumpview decisive evidence: the no_data TextView (Lx4/a at frame
+134,367,278,383 — chart center) reads vis=8 (GONE). updateChart sets
+`noData.isVisible = chart.prices.size <= 1` — GONE means prices.size > 1,
+so updateChart RAN with real data: network -> gzip -> moshi -> mapper
+-> StateFlow -> fragment collect ALL work end-to-end. z159-in-candle is
+fully exonerated down to the render lane.
+
+The remaining defect is MPAndroidChart-specific: updateChart calls
+`animateX(500)` — MPAndroidChart animations drive a phase value through
+an android ValueAnimator/ObjectAnimator; the line/candle paths are
+generated scaled by the phase, so a phase stuck at 0 renders NOTHING
+but the 4-op skeleton — exactly what drawdbg showed. it.diab rendered
+because it never animates. Cross-cutting: every chart/animation-driven
+app using ValueAnimator-dependent rendering.
+NEXT PROBE: does the android animator tick in ovelo for MPAndroidChart?
+Check the animator lane (ValueAnimator/ObjectAnimator/ChartAnimator)
+— do frame callbacks fire, does the phase advance, does invalidate
+re-capture. it.diab vs candle diff: presence of animateX only.
