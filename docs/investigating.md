@@ -87191,3 +87191,24 @@ resolution for the display text.
 Keychain modal (fixed in z131-era): historically may have corrupted
 input-probe evidence session-wide; negative interaction verdicts recorded
 before the fix are suspect.
+
+### z133b — sweep candidate probes: pmk font finding, escapepod gesture lane
+
+pmk: the display text `/ / / / / / / / / / / / //` is the emulator's
+INITIAL blank state — the digital-7-mod.ttf slash glyph is EMPTY by
+design (verified: cmap maps slash→glyphid 18, which has zero contours;
+digits map to real 6-contour segment glyphs). Ovelo rendering nothing is
+pixel-faithful for that text. The defect is upstream: the emulator core
+never updates the display (text constant over 5+ seconds, key taps
+unverified) — worker-thread/executor lane as originally suspected.
+EOFException in SaveStateManager.loadStateFromFile at boot is a lead.
+
+escapepod: onboarding renders pixel-nicely (logo, quote, buttons), but
+progression requires a swipe-up gesture ("Get Started" is an int=0
+MaterialTextView hint, not a button). Scripted swipe (400px/280ms) did
+not trigger the pager — custom gesture-detector lane, possibly velocity
+or ViewPager2 scroll lane. Add podcast/Settings buttons exist on the
+onboarding screen itself.
+
+hugassist: blank white screen, RESET-only view tree — camera-dependent,
+not countable. cycleapp: blank boot. viewcarousel: custom-layout collapse.
