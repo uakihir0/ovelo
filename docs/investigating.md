@@ -87433,3 +87433,25 @@ getSpans/getSpanEnd arms during the save window — if they fire, path (a)
 is confirmed and the killer sits inside the span cascade; if they never
 fire either, getBaseNote itself never executes as compiled and the
 coroutine lane resumes a truncated continuation.
+
+### z138c — span cascade FIRES on the backing; trimEnd reads remain absent regardless of object shape
+
+ntX probe (shape-covering strcall print): getSpans h35317 AND
+getSpanEnd h35317 both fired on the backing — dex dispatch reaches the
+spannable interception for android.text.Spanned-keyed methods, so the
+invoke path itself works. Yet 154 string_call invocations were ALL
+shape=str — zero reads on the backing through java/lang/CharSequence in
+any object shape (inst/host), even though trimEnd must call length() at
+least once and rows prove getBaseNote completes. Additional fact:
+Host-backed SpannableStringBuilder objects exist in the session
+(invoke-miss lines show `recv=Host desc=...SpannableStringBuilder`), so
+the backing's exact shape is unconfirmed — but reads are absent in
+EVERY shape, which is the invariant to explain. Working theory: R8 does
+not compile `body.trimEnd().toString()` to the expected interface-read
+shape at all (devirtualization, StringsKt static forms, or coroutine
+state-machine restructuring) — the obfuscated dex must be read directly.
+Next concrete step: find the R8-renamed model class in the dex (search
+dex strings for the methods/fields that survive: "trimEnd" callers,
+BaseNote constructor refs) and methdump the actual getBaseNote bytecode,
+then match each invoke against observed runtime behavior. This is now
+pure reverse-engineering of one method — no more runtime theorizing.

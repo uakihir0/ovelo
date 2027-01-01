@@ -1913,6 +1913,9 @@ fn spannable_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         }
         "removeSpan" => Some(None),
         "getSpans" => {
+            if crate::hotflags().keydbg {
+                eprintln!("[keydbg] getSpans h{this}");
+            }
             // `getSpans(int, int, Class<T>)` — the array must be typed
             // `T[]`: an `Object[]` fails checkcast to `CharacterStyle[]`
             // and aborts Compose's styled-text measurement.
@@ -1927,6 +1930,9 @@ fn spannable_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             Some(Some(arr(vm, &desc, vec![])))
         }
         "getSpanStart" | "getSpanEnd" | "getSpanFlags" | "nextSpanTransition" => {
+            if crate::hotflags().keydbg {
+                eprintln!("[keydbg] spanquery h{this} {name}");
+            }
             Some(Some(V::I32(-1)))
         }
         "clear" | "clearSpans" => {

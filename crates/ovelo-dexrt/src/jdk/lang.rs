@@ -1821,6 +1821,20 @@ fn copy_get_chars(vm: &mut Vm, t: &str, args: &[V]) -> Rt<()> {
 // String
 
 fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
+    if crate::hotflags().keydbg && matches!(name, "length" | "charAt" | "toString") {
+        if let Some(V::Ref(rh)) = args.first() {
+            if *rh != 0 {
+                let shape = match vm.heap.get(*rh) {
+                    Some(Obj::Instance { .. }) => "inst",
+                    Some(Obj::Host { .. }) => "host",
+                    Some(Obj::Str(_)) => "str",
+                    Some(_) => "other",
+                    None => "none",
+                };
+                eprintln!("[keydbg] strcall h{rh} {name} shape={shape}");
+            }
+        }
+    }
     let p = params(sig);
     if name == "<init>" {
         let V::Ref(h) = args.first().copied().unwrap_or(V::Ref(0)) else {
