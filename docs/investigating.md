@@ -87673,3 +87673,18 @@ to the resting color (parse the selector document, first item with no
 state spec or the default item). This lane is cross-cutting: every
 material widget whose fill is a selector color (FABs, chips, cards,
 material buttons in selector-tinted styles) currently renders tintless.
+
+### z143c — FIXED: material FAB accent fills everywhere
+
+Root cause chain fully closed: `Widget.MaterialComponents.FloatingActionButton`
+sets `android:background` to `@null`, which aapt encodes as TYPE_REFERENCE
+(0x01) with data 0 — NOT TYPE_NULL. The type-0-only null guard missed it,
+the constructor chain "resolved" to null and early-returned before the
+backgroundTint fallback, so every selector-tinted material widget whose
+style nulls the background rendered tintless (white boxes). One-line
+guard widening (`data_type == 0 || data == 0`) and the whole lane falls
+into place: backgroundTint → mtrl_fab_bg_color_selector (ColorStateList
+XML) → resting color → z141's tint composite paints the circle in the
+theme accent with the white icon intact. Verified visually: birthdaydroid
+FAB is now the correct blue accent square with the white person-add icon.
+Regression: 3768 lib tests green, kaesekaestchen visually unchanged.

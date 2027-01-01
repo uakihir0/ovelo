@@ -5124,9 +5124,14 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                             };
                             let mut ev_out = ctor_style_entry_themed(vm, xml_style, def_attr, def_res, 0x0101_00d4, theme);
                             // M3 styles set android:background to `@null`
-                            // (TYPE_NULL) — the fill lives in backgroundTint;
-                            // a null entry must not count as resolved.
-                            if ev_out.as_ref().is_some_and(|ev| ev.data_type == 0) {
+                            // — aapt encodes that as a TYPE_REFERENCE
+                            // (0x01) whose data is 0, NOT as TYPE_NULL:
+                            // the FAB family therefore slipped past the
+                            // type-0 guard, "resolved" to nothing, and
+                            // the constructor chain early-returned before
+                            // the backgroundTint fallback (z143c — every
+                            // material FAB rendered tintless white).
+                            if ev_out.as_ref().is_some_and(|ev| ev.data_type == 0 || ev.data == 0) {
                                 ev_out = None;
                             }
                             if ev_out.is_none() {
