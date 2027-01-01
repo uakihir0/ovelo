@@ -88478,3 +88478,47 @@ interface declarations as valid implementations when the receiver chain
 reaches a host-emulated class, OR the interface resolution must consult
 the host lanes before accepting the phantom. it.diab count blockers
 after this: chart rasterization verification, then pkgcheck+count.
+
+### z164a — resolution mystery narrowed: receiver-return survives even NO_AOT
+
+CRITICAL CORRECTION to z164's optimistic read: with NO_AOT=1 the
+TRACE_CALL evidence still shows `Future.get() this=Ref(4005) ->
+Some(Ref(4005)))` — THE RECEIVER IS STILL RETURNED in the pure
+interpreter. The zero-CCE NO_AOT runs were timing artifacts (measure
+passes incomplete in slow mode). Neither the collect.rs `Future`
+addition nor the universal() z164 lane EVER fires — jdk::call is never
+consulted for this invoke at all.
+
+Strongest remaining mechanism theory: the dex at onMeasure+0007 is
+`invoke-interface {vX} Future.get` / `move-result-object vX` with the
+SAME register — resolution "succeeds" to the abstract interface
+declaration (or a phantom codeless frame), executes nothing, writes NO
+result, and move-result-object reads back the stale register content =
+the receiver. Every observable is consistent with this. Resolution
+never appears in rslvhit/rslvdbg-miss output for the b$b receiver at
+all — meaning the invoke is intercepted BEFORE resolve_virtual by a
+lane that then executes the phantom.
+
+NEXT SEGMENT EXACT STEPS:
+1. Find where invoke-interface resolution succeeds to an abstract
+   method: check whether `resolve_defined`/`defined` contains abstract
+   interface declarations (code_off==0) — if yes, that's the phantom
+   source; if no, find the interface-dispatch lane preceding
+   resolve_virtual in invoke_inner (the one whose tail is the
+   receiver-chain walk at lib.rs:19881 — check what it does BEFORE the
+   walk when the interface method reference itself is dex-visible as an
+   external reference).
+2. Verify the stale-register theory by dumping the exact registers of
+   onMeasure+0007 (methdump - raw bytes at insn 7/10: the invoke-formats
+   register list) — if move-result-object targets the same register as
+   the invoke's receiver register, confirmed.
+3. Correct fix candidates: (a) never resolve abstract methods as
+   implementations — fall through to call_builtin where the host lanes
+   now exist (z164 collect/universal work is correct and waiting);
+   (b) make move-result-object of a no-result invoke write null rather
+   than leave stale content — dangerous globally, prefer (a).
+4. After resolution reaches the host lane, expect: get() blocks/reads
+   P_FT_RESULT — verify the executor actually RAN the task (run() never
+   appeared in methdbg either — the executor lane may be the NEXT
+   blocker: `execute(task)` for the default precompute executor must
+   drain through ovelo's worker queues).
