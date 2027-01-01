@@ -12244,6 +12244,31 @@ impl Vm {
                                             let cnt = l2.iter().filter(|v| matches!(v, crate::value::V::Ref(x) if *x != 0)).count();
                                             let efn = self.dbg_field_name(*_ef);
                                             esub_line.push_str(&format!(" {efn}:entries={cnt}"));
+                                            // z213 final layer: dump the first entry's own fields —
+                                            // Entry x/y floats are the last unseen link.
+                                            if cnt > 1 {
+                                                if let Some(crate::value::V::Ref(e0)) = l2.iter().find(|v| matches!(v, crate::value::V::Ref(x) if *x != 0)) {
+                                                    let e0 = *e0;
+                                                    let ecls = jdk::class_of(self, crate::value::V::Ref(e0));
+                                                    let efl: Vec<(u64, crate::value::V)> = match self.heap.get(e0) {
+                                                        Some(Obj::Instance { fields, .. }) => fields.iter().map(|(f, v)| (*f, *v)).collect(),
+                                                        _ => Vec::new(),
+                                                    };
+                                                    let mut eparts = Vec::new();
+                                                    for (pf, pv) in efl.iter().take(12) {
+                                                        let pn = self.dbg_field_name(*pf);
+                                                        let pd = match pv {
+                                                            crate::value::V::F32(f) => format!("f{f}"),
+                                                            crate::value::V::I32(i) => format!("i{i}"),
+                                                            crate::value::V::Ref(r) if *r != 0 => format!("ref h{r}"),
+                                                            crate::value::V::Ref(_) => "null".into(),
+                                                            _ => "other".into(),
+                                                        };
+                                                        eparts.push(format!("{pn}={pd}"));
+                                                    }
+                                                    esub_line.push_str(&format!(" first[{ecls} {}]", eparts.join(" ")));
+                                                }
+                                            }
                                         }
                                         let _ = es2;
                                     }

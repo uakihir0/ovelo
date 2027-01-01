@@ -90419,3 +90419,27 @@ Entry objects' x/y fields directly in the census (extend one more
 level: first entry's float fields). If entries carry sane x/y and
 iteration is fine, the invocation chain is dead — and THAT would be
 the same silent-dex-method-death family suspected across z159.
+
+### z214 — entries are PERFECT: x=epoch-millis, y=337.33 exact price — everything exonerated except the iteration/dispatch core
+
+First-entry census: `first[Lj3/f; .f=f1798727400000 .e=i0 .d=f337.33]`
+— the entry carries the exact epoch-millis x (candle uses timestamps
+with DateAxisFormatter) and y=337.33, the precise live AAPL price.
+Data pipeline is flawless end-to-end. Invoke sequencing proves
+notifyDataChanged/notifyDataSetChanged are reached (animateX in the
+same apply block completes). Yet ChartData min/max sit at ±FLT_MAX.
+REMAINING SUSPECTS in priority order: (1) DATASET-level vs CHARTDATA-
+level split — the census read j3/d (ChartData) min/max but never the
+dataset's OWN mYMax/mYMin — if dataset-level calcMinMax works and only
+the ChartData iteration `for (T set : mDataSets)` yields nothing, the
+same iterator lane is implicated but the rendering gates read the
+DATASET values — next census must dump the dataset's float fields;
+(2) the enhanced-for iterator over HostState::List-backed ArrayList
+returning empty to dex in THIS specific shape (generic-erasure
+interface dispatch — iterator() invoked through java/util/List
+interface may resolve differently than the class-direct lane the
+working apps use); (3) virtual dispatch silently no-op'ing on
+R8-renamed override chains (notifyDataChanged resolves to a base
+empty implementation — silent missing-override). The narrowest next
+probe: extend chartsub for the dataset object to print ALL its float
+fields — one line answers whether dataset-level calcMinMax ran.
