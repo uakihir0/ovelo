@@ -87242,3 +87242,27 @@ text so title sync should actually work; empty title in db suggests the
 watcher did not fire for the title field in practice (probe tapped body)
 or finish()/saveNote coroutine did not complete the UPDATE (back-key
 navigation path unverified — the row insert proves only the open-path).
+
+### z135 — editable-factory contract + in-place edit mutation (notally lane)
+
+Two coordinated input-lane fixes, regression-clean (virtuosity +
+kaesekaestchen visually identical, 3768+1 tests green):
+
+1. `setEditableFactory` interception — previously dropped silently.
+   The factory is stored on the view and `input_editable_object`
+   consults it: the dex `newEditable` result becomes the backing
+   editable (notally's factory returns `model.body` itself — object
+   identity IS the persistence contract).
+2. Edit commits mutate the backing editable IN PLACE instead of minting
+   a fresh text object per keystroke — the AOSP shared-Editable
+   contract. P_TEXT becomes the editable object after the first commit.
+
+Verified mechanically: backing=Some(editable) engages, P_TEXT retains
+the editable object identity across keystrokes.
+
+REMAINING for notally counting: input reaches a phantom copy of the
+editor — focused_edit is a view absent from the visible tree (the
+visible OverflowEditText differs from the focus holder). The editor is
+an ACTIVITY — this is not the fragment lane; possibly a duplicate
+window/decor or focus-scan ordering defect. Also unverified whether
+saveNote's lifecycleScope coroutine completes on back-navigation.

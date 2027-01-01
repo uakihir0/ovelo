@@ -654,6 +654,11 @@ const P_DUP_PARENT_STATE: u32 = u32::MAX - 624;
 /// Cached Editable object returned by EditText.getText — identity is
 /// stable while its host buffer is synchronized from P_TEXT on access.
 const P_EDIT_TEXT_OBJ: u32 = u32::MAX - 5038;
+/// Dex Editable.Factory installed through setEditableFactory — the
+/// AOSP contract routes every editable creation for the view through it,
+/// so apps can substitute their own object graph (notally returns its
+/// model body Editable: mutations in the editor ARE model mutations).
+const P_EDIT_FACTORY: u32 = u32::MAX - 5498;
 /// CompoundButton/RadioGroup `OnCheckedChangeListener`.
 const P_CHECK_LISTENER: u32 = 0xFFFD_FFD3;
 /// Set while a checked-change callback is on the dex stack.
@@ -12061,6 +12066,19 @@ pub(crate) fn call(
             let jv = jstr(vm, &combined);
             set_text_value(vm, this, jv);
             bump_invalid_seq(vm, this);
+            Some(None)
+        }
+        "setEditableFactory" => {
+            // AOSP Editable.Factory contract: the factory produces the
+            // editable backing every edit. notally's editor installs a
+            // factory returning `model.body` itself, so typed input must
+            // land in that very object for saves to see it. Without the
+            // interception the call dropped silently and every edit wrote
+            // into a throwaway string — notes persisted empty (z135).
+            pseudo_set(vm, this, P_EDIT_FACTORY, args.get(1).copied().unwrap_or(V::Ref(0)));
+            if crate::hotflags().keydbg {
+                eprintln!("[keydbg] setEditableFactory h{this} factory={:?}", args.get(1));
+            }
             Some(None)
         }
         "setHint" => {
@@ -34190,11 +34208,36 @@ fn input_editable_object(vm: &mut Vm, view: u32) -> V {
     let editable = match pseudo_get(vm, view, P_EDIT_TEXT_OBJ) {
         Some(v @ V::Ref(h)) if h != 0 => v,
         _ => {
-            let v = host(
-                vm,
-                "Landroid/text/SpannableStringBuilder;",
-                HostState::StrBuf(String::new()),
-            );
+            // Factory contract first: a dex-installed Editable.Factory
+            // produces the backing object. notally's factory returns the
+            // same model.body instance on every call, so the view's
+            // editable IS the persistence model — object identity is the
+            // whole point. Fall back to a plain builder when no factory
+            // is installed or the dex call yields nothing usable.
+            let mut made = V::Ref(0);
+            if let Some(V::Ref(fact)) = pseudo_get(vm, view, P_EDIT_FACTORY) {
+                if fact != 0 {
+                    let cs = jdynstr(vm, &text);
+                    let r = vm.call_virtual(fact, "newEditable", &[cs]);
+                    if crate::hotflags().keydbg {
+                        eprintln!("[keydbg] newEditable factory h{fact} -> {}", matches!(r, Ok(Some(V::Ref(x))) if x != 0));
+                    }
+                    if let Ok(Some(v @ V::Ref(fh))) = r {
+                        if fh != 0 {
+                            made = v;
+                        }
+                    }
+                }
+            }
+            let v = if matches!(made, V::Ref(h) if h != 0) {
+                made
+            } else {
+                host(
+                    vm,
+                    "Landroid/text/SpannableStringBuilder;",
+                    HostState::StrBuf(String::new()),
+                )
+            };
             if let V::Ref(h) = v {
                 pseudo_set(vm, view, P_EDIT_TEXT_OBJ, V::Ref(h));
             }
@@ -35542,8 +35585,46 @@ fn dispatch_key_inner(
                 let removed = utf16_of(&orig[notif_start..notif_start + notif_removed]);
                 let added = utf16_of(&chars[notif_start..notif_start + notif_added]);
                 let old_v = jdynstr(vm, &old_text);
-                let new_v = jdynstr(vm, &text);
+                // Shared-Editable contract (z135): Android mutates the
+                // backing Editable IN PLACE — apps that install the model
+                // object itself as the edit text (notally's
+                // setEditableFactory returning `model.body`) observe the
+                // mutation through their captured reference. Minting a
+                // fresh text object per commit orphans that reference and
+                // every save reads the pristine empty original. When the
+                // current text is a mutable editable object, write the
+                // final content into it and commit the SAME object; only
+                // immutable/plain text takes the minting path.
+                // AOSP: an EditText's text IS always an Editable object
+                // and edits mutate it in place — object identity is
+                // observable (notally installs `model.body` through the
+                // editable factory and saves that very object). The
+                // backing is the input editable lane, factory-aware.
+                let backing_editable = if is_edit_text(vm, view) {
+                    match input_editable_object(vm, view) {
+                        V::Ref(eh) if eh != 0 => Some(eh),
+                        _ => None,
+                    }
+                } else {
+                    None
+                };
                 notify_before_text_watchers(vm, view, old_v, start, removed, added);
+                // The in-place mutation happens only AFTER the before
+                // notifications — beforeTextChanged must still observe
+                // the old content through the shared object.
+                if crate::hotflags().keydbg {
+                    let pt = match pseudo_get(vm, view, P_TEXT) {
+                        Some(V::Ref(bh)) if bh != 0 => format!("ref h{bh} {}", vm.dbg_class_of(bh)),
+                        other => format!("{other:?}"),
+                    };
+                    eprintln!("[keydbg] insert-backing h{view} backing={backing_editable:?} ptext={pt}");
+                }
+                let new_v = if let Some(bh) = backing_editable {
+                    crate::jdk::text::strbuf_write(vm, bh, text.clone());
+                    V::Ref(bh)
+                } else {
+                    jdynstr(vm, &text)
+                };
                 // Route through the view setter so host-materialized
                 // EditTexts repaint too; direct pseudo writes only
                 // update dex-tree snapshots. beforeTextChanged runs

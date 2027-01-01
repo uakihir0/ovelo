@@ -1760,7 +1760,7 @@ pub(crate) fn cs_arg(vm: &mut Vm, v: V) -> String {
 /// dex-allocated builder silently no-opped, and KeePassDX's setCharArray
 /// (build a builder char-by-char, then `textView.text = builder`) wrote
 /// empty strings into every entry-field value view.
-fn strbuf_write(vm: &mut Vm, this: u32, text: String) {
+pub(crate) fn strbuf_write(vm: &mut Vm, this: u32, text: String) {
     let mut host_lane = false;
     if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(this) {
         if matches!(state, HostState::StrBuf(_) | HostState::Empty) {
