@@ -90960,3 +90960,30 @@ alert dialog doesn't hit the popup-root registration — compare a
 working popup (toast/menu) path. Possibly the appcompat AlertDialog
 uses a window type/token combination the classification misses
 (is_popup_root in dexrt).
+
+### z233 — dialog lane precise state: tagging works, wm.addView arm never fires, compositing path unknown
+
+POPDBG/VTDBG probe (escapepod Find Podcast):
+- The WindowManager.addView interception arm NEVER fires for the
+  appcompat AlertDialog — no `[popdbg] wm.addView arm fired` lines.
+- Yet the dialog panel root (h34527) IS tagged: sweep shows
+  `popup_tag=Some(Ref(32868)) dialog=true` via "tag root line21545/
+  line21003" paths in view.rs. The full-screen sibling root (h32898)
+  is untagged.
+- So registration is NOT the gap. Open questions in order:
+  (1) WHICH path composites the dialog content — the overlay pass
+  (guest.rs:2902-2985) keys on popup_view_roots_for(activity); if the
+  dialog never went through wm.addView it may not be in that list, and
+  what renders instead is inline main-tree materialization with no
+  z-discipline;
+  (2) even if composited via overlay pass, the dim push requires
+  P_POPUP_ROOT to reference the DIALOG object (dialog_dim_state reads
+  its window flags) — the tag value Ref(32868) needs checking: is
+  32868 the dialog or the root itself?;
+  (3) the opaque panel background: nothing paints the window
+  background behind dialog content — apply_window_background only runs
+  for ACTIVITY decors (view.rs:37792/37878). Dialog windows need the
+  same treatment on their own decor/roots.
+Next probe: popup_view_roots_for() filtering + what object h32868 is
+(class + whether dialog_dim_state resolves for it) + grep where
+line21545/line21003 tag paths fire from.
