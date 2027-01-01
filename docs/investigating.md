@@ -88216,3 +88216,26 @@ This is the single largest known performance-fidelity lane now.
 
 Systematic attribution of the blank-white-rendering uncounted pool: zip-scanned all 405 unc apks for framework signatures. Result: **51 Flutter** (libflutter.so), **8 React Native** (libreactnativejni/libhermes), **4 Godot**, leaving **322 genuinely view-based** apps. Observed examples: sudaku's leaf view `Lc0/l` IS Flutter's embedding renderer surface (`a(Lio/flutter/embedding/engine/renderer/h;)` method in classdump) — the blank screen is faithful behavior for a Flutter app whose native engine never runs. These lanes require native-code execution, out of dex-runtime scope: deferred. Consequence for harvesting: probe-only-shot sweeps must pre-filter by zip signature or half the pool wastes probe cycles. `/tmp/viewbased.txt` (322 pkgs) is the filtered probe list. React Native failure signature for the record: `couldn't find DSO to load: libandroid.so` via facebook soloader (breathly).
 
+
+### z162 — it.diab chart lane: blank card is MPAndroidChart owner-draw, not single-point behavior
+
+it.diab's overview card is `it.diab/overview/ui/graph/OverviewGraphView`
+backed by MPAndroidChart (dex strings confirmed). A LineChart always
+draws grid/axis lines even with zero or one data point — the totally
+blank card (white rectangle, no grid) is therefore a genuine rendering
+defect in the owner-drawn custom-view lane (canvas.drawLine/drawPath/
+drawCircle from a dex View.onDraw override), NOT correct single-point
+behavior. The data layer is fully verified: entry save → db → "78 /
+Last value" readback persists across cold reboot.
+
+The remaining count blocker is thus: custom dex views overriding onDraw
+and issuing canvas path/line/circle paint calls do not rasterize (or the
+chart view is never measured/added — unverified which). This is the
+same family as the horizontallscroll/chart blankness in other apps;
+worth a dedicated probe with dumpview on the card region.
+
+Probe-flake note: input scripts whose first event is a tap at t≈12s
+complete unreliably on it.diab even on a quiet machine; shot-only
+scripts at t=9s succeed. The script clock appears tied to runtime
+readiness rather than process spawn — generous margins (30s+ total)
+are needed and even then taps inside the entry dialog chain flake.
