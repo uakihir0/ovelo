@@ -89579,3 +89579,19 @@ then verify what getSystemService("notification") returns in ovelo —
 null vs non-null — and whether the check-cast target class matches.
 ALTERNATIVE cheap decisive probe: methdbg getSystemService in-loop and
 inspect the receiver type consistency.
+
+### z191n — service-null inversion WEAKENED: notification service is non-null in ovelo
+
+getSystemService lane review (android.rs:21868): "notification" yields
+a non-null typed placeholder NotificationManager — same null-ness as
+real Android. 546 service calls on h153 in-loop confirm the dex path
+runs. The branch inversion therefore can only come from (a) the
+check-cast target mismatching (operand garbage in methdump — target
+unknown, needs raw-bytes decode), or (b) the guard's FIRST input —
+the prescription/drug iteration — after all. REMAINING DECISIVE STEP:
+decode the if-eqz/if-nez jump targets from the raw insn bytes of
+onStart (raw hex is in the methdump output) — the branch direction is
+the one fact that static analysis can still yield. If unreachable
+quickly, the dynamic alternative: patch a temporary eprintln into the
+sqlite count read path logging the returned scalar per query — settles
+whether count reads nonzero in-loop.
