@@ -88639,3 +88639,24 @@ measure-in-progress (compare AOSP's mPrivateFlags PFLAG_MEASURED_DIMENSION_SET
 / force-layout bits) — ovelo's fallback very likely lacks the
 "measure once per pass" memo that stops a parent<->child measure
 ping-pong.
+
+### z166a — recursion is DEX-level, not host fallback
+
+With the LAYOUT_ACTIVE cycle guard in place (committed — principled,
+breaks transient RecyclerView hierarchy cycles), the hang persists at
+100% CPU but the sample shape changes: the hot frames are now the dex
+interpreter itself — Vm::invoke/exec/exec_frame/step/exec_frame_inner_impl
+recurring — i.e. dex code invoking dex code without host frames in the
+cycle. Candidates ranked: (1) dex-level measure<->layout ping-pong
+through RecyclerView's dispatchLayout — measure triggers requestLayout
+which the drain re-enters synchronously inside the same pass;
+(2) the newline-scan loop inside PrecomputedTextCompat.create (b.a
+insns 21-43) never advancing if TextUtils.indexOf mis-answers the
+start index — CHECK THIS FIRST, it is self-contained: probe
+indexOf(text, '\n', from>0) semantics against AOSP (from-index must be
+respected exactly; a host implementation that scans from 0 always
+returns the SAME position forever -> the loop at insn 21-43 spins
+forever inside the callable, exactly matching the inline-run never
+completing). Quick verification: trace TextUtils.indexOf args/results
+on the it.diab boot. If the loop is the mechanism, the hang predates
+z165 — it just never ran before because the future never executed.

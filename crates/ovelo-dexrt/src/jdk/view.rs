@@ -30032,7 +30032,33 @@ fn gridview_layout_fallback(vm: &mut Vm, this: u32, w: i32, _h: i32) {
     }
 }
 
+thread_local! {
+    /// Handles whose fallback layout is in progress on this thread.
+    /// RecyclerView's scrap/attach machinery can transiently wire a
+    /// parent into its own descendant set — walking down then never
+    /// terminates and the layout pass spins at 100% CPU forever
+    /// (it.diab z166: the whole VM wedged inside a 4-frame
+    /// group_layout_fallback cycle). AOSP tolerates the corruption
+    /// because real onLayout implementations do not recursively
+    /// re-enter the parent's layout; the fallback does, so it must
+    /// break the cycle itself.
+    static LAYOUT_ACTIVE: std::cell::RefCell<Vec<u32>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
 fn group_layout_fallback(vm: &mut Vm, this: u32, _l: i32, _t: i32, r: i32, b: i32) {
+    if LAYOUT_ACTIVE.with(|a| a.borrow().contains(&this)) {
+        return;
+    }
+    LAYOUT_ACTIVE.with(|a| a.borrow_mut().push(this));
+    struct Unpush;
+    impl Drop for Unpush {
+        fn drop(&mut self) {
+            LAYOUT_ACTIVE.with(|a| {
+                a.borrow_mut().pop();
+            });
+        }
+    }
+    let _unpush = Unpush;
     let (pad_l, pad_t, pad_r, pad_b) = view_padding(vm, this);
     let desc = class_of(vm, V::Ref(this));
     let linear = desc.contains("LinearLayout")
