@@ -8,7 +8,7 @@ pkill -f "ovelo run" 2>/dev/null || true
 sleep 1
 OUT="${1:-/tmp/k9-xsweep.png}"
 LOG="${2:-/tmp/k9-xsweep.log}"
-printf "14000 tap 221 614\n2500 tap 221 614\n2500 tap 180 250\n2500 tap 180 507\n2500 tap 180 507\n500 waitidle 1200\n300 type hello world\n2500 tap 80 417\n800 type A\n1500 tap 90 417\n800 type B\n1500 tap 100 417\n800 type C\n1500 tap 110 417\n800 type D\n1500 tap 120 417\n800 type E\n3000 waitidle 1500\n" > /tmp/k9-xsweep-script.txt
+printf "14000 tap 205 714\n2500 tap 205 714\n2500 tap 180 250\n2500 tap 180 507\n2500 tap 180 507\n500 waitidle 1200\n300 type hello world\n2500 tap 80 417\n800 type A\n1500 tap 90 417\n800 type B\n1500 tap 100 417\n800 type C\n1500 tap 110 417\n800 type D\n1500 tap 120 417\n800 type E\n3000 waitidle 1500\n" > /tmp/k9-xsweep-script.txt
 (OVELO_TEXTMEAS=1 OVELO_INPUTDBG=1 OVELO_INPUT_SCRIPT=/tmp/k9-xsweep-script.txt ./target/debug/ovelo run com.fsck.k9 > "$LOG" 2>&1 &)
 sleep 100
 WID=""

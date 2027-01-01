@@ -13,7 +13,11 @@ pkill -f "ovelo run" 2>/dev/null || true
 sleep 1
 OUT="${1:-/tmp/k9-dpad-verify.png}"
 LOG="${2:-/tmp/k9-dpad-verify.log}"
-printf "14000 tap 221 614\n7000 tap 180 250\n7000 tap 221 614\n7000 tap 180 250\n7000 tap 221 614\n7000 tap 180 250\n7000 tap 221 614\n7000 tap 180 250\n3000 tap 180 507\n2500 tap 180 507\n500 waitidle 1200\n300 type abcdef\n2000 key 21\n2000 key 21\n2000 type X\n3000 waitidle 1500\n" > /tmp/k9-dpad-verify-script.txt
+printf "1500 waitidle 1500
+500 tapview Get started
+2500 tapview Add an email account
+2500 tapview Email address
+500 waitidle 1200\n300 type abcdef\n2000 key 21\n2000 key 21\n2000 type X\n3000 waitidle 1500\n" > /tmp/k9-dpad-verify-script.txt
 (OVELO_INPUT_SCRIPT=/tmp/k9-dpad-verify-script.txt ./target/debug/ovelo run com.fsck.k9 > "$LOG" 2>&1 &)
 if ! bash tools/input-harness/wait-input-done.sh "$LOG" 'script complete' 1 400 25; then echo "input script incomplete in 400s — boot-flake harness issue"; fi
 WID=""

@@ -16,7 +16,7 @@ sleep 1
 LOG="${1:-/tmp/k9-popanchor.log}"
 # nav identical to longpress-verify through the hold, then dwell 20s idle
 # so late recomposition/layout passes still land in the capture window.
-printf "14000 tap 221 614\n2500 tap 221 614\n2500 tap 180 250\n2500 tap 180 507\n2500 tap 180 507\n500 waitidle 1200\n300 type hello world\n2000 hold 110 417\n20000 waitidle 2000\n" > /tmp/k9-popanchor-script.txt
+printf "14000 tap 205 714\n2500 tap 205 714\n2500 tap 180 250\n2500 tap 180 507\n2500 tap 180 507\n500 waitidle 1200\n300 type hello world\n2000 hold 110 417\n20000 waitidle 2000\n" > /tmp/k9-popanchor-script.txt
 (OVELO_INPUT_SCRIPT=/tmp/k9-popanchor-script.txt \
   OVELO_POPDBG=1 \
   OVELO_METHDBG="calculatePosition,updatePosition,providePopupBounds,getBoundingBox,getCursorRect,getHorizontalPosition,SelectionHandle,HandlePopup" \
