@@ -90072,3 +90072,24 @@ complete at all? smali/dex of kotlinx-coroutines in candle: classes
 Lkotlinx/coroutines/selects/* — trace whether selectOnReceive/trySelect
 ever resolve. A minimal dex repro (tiny flow combine test harness)
 would isolate it in one shot.
+
+### z198 — candle chart fetch FIRES and gets 200s — z159 further narrowed past network/coroutine lanes
+
+netdbg write-logging (new instrumentation: socket_write_paced logs
+GET/POST lines) proves the detail screen's fetch loop runs:
+- `GET /v7/finance/quote?symbols=AAPL&crumb=...` repeating
+- `GET /v8/finance/chart/AAPL?range=1d&interval=15m&crumb=...` repeating
+  — the COMBINE lane works, fetchChartInRealTime fires, the do/while
+  loop iterates. z197's select theory is DEAD for candle.
+Every request gets a 200 json response. Yet each response is consumed in
+EXACTLY ONE read (1943 bytes for chart) and no further reads follow —
+either (a) the response genuinely fits (small when market closed), or
+(b) okio stops asking because the stream is truncated by an upstream
+lane. Real yahoo chart responses are multi-KB (curl: 3677+ bytes for
+the same query), so single-read completion is SUSPICIOUS — the prime
+suspect is now the TLS/okio read-pump lane: first read delivers partial
+plaintext, the follow-up read never happens (no error trace either).
+NEXT PROBES: (1) log read n=0 EOF and per-connection byte totals to
+distinguish complete-vs-truncated; (2) count read() CALLS not just
+successful reads — a second read that errors would be invisible now
+since the log print is inside the success arm only.

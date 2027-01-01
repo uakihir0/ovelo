@@ -36341,6 +36341,13 @@ fn socket_write_paced(
     chunk: &[u8],
 ) -> Result<(), crate::E> {
     use std::io::Write as _;
+    if crate::hotflags().netdbg && chunk.starts_with(b"GET ") || (crate::hotflags().netdbg && chunk.starts_with(b"POST ")) {
+        let head: String = chunk[..chunk.len().min(160)]
+            .iter()
+            .map(|&b| if b.is_ascii_graphic() || b == b' ' { b as char } else { '.' })
+            .collect();
+        eprintln!("[netdbg] write n={} head={head:?}", chunk.len());
+    }
     let mut pos = 0usize;
     loop {
         let step = {
