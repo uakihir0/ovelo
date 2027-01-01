@@ -89142,3 +89142,22 @@ a benign probe; FitWindowsLinearLayout.makeOptionalFitsSystemWindows
 NoSuchMethodException is a normal androidx reflection probe. Next probe:
 instrument ta_lookup for the entries attr id specifically — print the
 flattened value type/data during the preference inflate.
+
+### z185 — esperantajvortaroj detail view renders array identity string (pinned, open)
+
+With z184 fixed the search chain runs end-to-end (type hundo → enter →
+sqlite query → correct Esperanto definitions in the results list,
+visually credible green-themed rendering). The ENTRY DETAIL screen
+(tapping a result) instead renders `[Ljava.lang.CharSequence;@299d` —
+a raw array identity string as the entire content. Array toString
+itself is correct java oracle behavior (probe_array_tostring_oracle);
+the defect is upstream: some lane passes the paragraph array where a
+joined CharSequence is expected — candidates: cursor row grouping
+nesting arrays inside rows, a host join lane receiving the array as a
+single element, or the adapter binding the array object directly.
+TRACE_THROW shows no related exception — the wrong value flows
+silently. Next probe: instrument TextView.setText to print the
+incoming object type/identity when the value is an array instance,
+then walk back the producer. App NOT counted yet: the detail view is
+the dictionary's reading surface, so core function is incomplete
+despite the working search.
