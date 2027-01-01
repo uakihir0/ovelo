@@ -90507,3 +90507,28 @@ matrix inverse-transform roundtrip at 1.8e12 magnitudes. NOTE the
 strategic revision: candle was never z159 — data arrival is perfect;
 the z159 family theory needs reattribution toward silent-numeric/
 dispatch-edge lanes.
+
+### z217 — ROOT CAUSE FIXED: Matrix.mapPoints(float[]) in-place overload decoded cnt=0 — the entire MPAndroidChart family unblocked
+
+THE FIX: the `mapPoints`/`mapVectors` lane decoded overloads by raw
+args length — the single-array in-place form `mapPoints(float[] pts)`
+(the exact form Transformer.pointValuesToPixel uses for EVERY chart
+point) fell into a branch reading src/cnt from nonexistent argument
+slots, yielding cnt=0: the loop never ran, the buffer passed through
+completely untransformed. Every value-space coordinate stayed in value
+space: candle's epoch-millis x values (~1.8e12) landed billions of
+pixels outside the content rect so isInBounds* gates broke the draw
+loop instantly — zero canvas ops despite perfect data, correct
+calcMinMax at both levels, successful animation, and running renderers
+(z203-z216's entire elimination chain). it.diab's small index x values
+survived as value-space≈pixel-space numbers piling into the chart
+corner — the "corner fragment" signature. Post-fix verification:
+candle renders the full cubic-bezier price line with correct time-axis
+labels (06:40→12:12) end-to-end; chart area unique colors 1→104; kk
+pin 12133 exact; 3769+1 tests green. This fix reaches every dex user
+of in-place Matrix.mapPoints/mapVectors — a wide lane beyond charts
+(custom drawables, gesture transforms, canvas matrix math). The
+debugging lesson recorded across z206-z216: three successive census
+artifacts (R8 renaming, dense-slot shadowing, HostState backing) meant
+every negative field read was unreliable — final resolution came from
+source-level overload analysis, not heap inspection.

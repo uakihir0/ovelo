@@ -4362,8 +4362,28 @@ fn matrix_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opt
             let vectors = n == "mapVectors" || n == "mapRadius";
             match n {
                 "mapPoints" | "mapVectors" => {
-                    // mapPoints(dst[,dstOff],src[,srcOff],count).
-                    let (dst, doff, src, soff, cnt) = if args.len() >= 5 {
+                    // Overloads: mapPoints(pts) — in-place single array;
+                    // mapPoints(dst, src) — whole-array copy;
+                    // mapPoints(dst, dstOff, src, srcOff, count).
+                    // The in-place form is what MPAndroidChart's
+                    // Transformer.pointValuesToPixel uses — previously it
+                    // decoded cnt=0 so nothing was ever transformed:
+                    // chart lines/buffers passed through in raw value
+                    // space, landing billions of pixels offscreen
+                    // (epoch-millis x values) or compressed into the
+                    // origin corner (small index values) — the empty-
+                    // chart defect across the whole MPAndroidChart
+                    // family (z216).
+                    let arr_len = |v: &V| -> usize {
+                        match v {
+                            V::Ref(h) => match vm.heap.get(*h) {
+                                Some(Obj::Array { data, .. }) => data.len(),
+                                _ => 0,
+                            },
+                            _ => 0,
+                        }
+                    };
+                    let (dst, doff, src, soff, cnt) = if args.len() >= 6 {
                         (
                             arg(args, 1),
                             i32v(arg(args, 2)).max(0) as usize,
@@ -4371,14 +4391,14 @@ fn matrix_call(vm: &mut Vm, name: &str, _sig: &str, args: &[V]) -> Rt<Option<Opt
                             i32v(arg(args, 4)).max(0) as usize,
                             i32v(arg(args, 5)).max(0) as usize,
                         )
+                    } else if args.len() == 3 {
+                        let s = arg(args, 2);
+                        let cnt = arr_len(&s) / 2;
+                        (arg(args, 1), 0, s, 0, cnt)
                     } else {
-                        (
-                            arg(args, 1),
-                            0,
-                            arg(args, 2),
-                            0,
-                            i32v(arg(args, 3)).max(0) as usize,
-                        )
+                        let p = arg(args, 1);
+                        let cnt = arr_len(&p) / 2;
+                        (p.clone(), 0, p, 0, cnt)
                     };
                     let srcv = mat_farr(vm, &src, soff, cnt * 2);
                     let mut out = vec![0.0f32; cnt * 2];
