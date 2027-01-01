@@ -91170,3 +91170,22 @@ ALSO NOTE: escapepod verification has consumed many probes — weigh
 against other candidates if the next probe doesn't move it; the
 DownloadManager lane fixes (z239/z241) are already banked cross-cutting
 wins regardless of escapepod's outcome.
+
+### z243 — setFilterById varargs unpacking fixed; escapepod queue-miss persists downstream
+
+FIXED: DownloadManager.Query.setFilterById treated the varargs array
+handle as a single id — filtered queries never matched. Now unpacks
+the long[] correctly. Cross-cutting correct per AOSP. Tests green.
+HONEST STATUS: escapepod still logs "File is not in download queue"
+immediately after enqueue and the import never runs. The transition to
+"active downloads: zero" IS visible to the app (query lane works for
+the unfiltered/status-filtered polls). The queue-miss right after
+enqueue suggests the app's post-enqueue existence check uses a path
+that still fails — possibly a query filtered BOTH by id and status,
+or cursor-row reading defects (column index resolution or row
+iteration in the dex cursor consumer), or the check races the registry.
+ESCAPEOD EFFORT CAP REACHED: per z242's own guidance, further escapepod
+probes are deprioritized — the DownloadManager lane fixes (z239/z241/
+z243) are banked cross-cutting wins; other DM-consumer apps will show
+the benefit more cheaply. Import chain suspects recorded: cursor row
+materialization fidelity, R8-obfuscated parse lane, z159 coroutine.

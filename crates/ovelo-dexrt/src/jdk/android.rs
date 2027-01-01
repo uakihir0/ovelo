@@ -8046,11 +8046,21 @@ pub(crate) fn call(
             "<init>" => Some(None),
             "setFilterById" => {
                 if let Some(V::Ref(h)) = args.first().copied() {
-                    let ids: Vec<V> = args
-                        .iter()
-                        .skip(1)
-                        .map(|a| V::I64(i64v(*a)))
-                        .collect();
+                    // Varargs arrive as ONE long[] reference, not spread
+                    // arguments — iterating the arg list captured the array
+                    // handle itself as a single garbage id (i64v of a
+                    // reference), so every filtered query matched nothing
+                    // and apps reported their download "not in the queue"
+                    // right after enqueue (z243: escapepod import chain).
+                    let ids: Vec<V> = match args.get(1).copied() {
+                        Some(V::Ref(arr)) if arr != 0 => match vm.heap.get(arr) {
+                            Some(Obj::Array { data, .. }) => {
+                                data.iter().map(|v| V::I64(i64v(*v))).collect()
+                            }
+                            _ => vec![],
+                        },
+                        other => other.map(|v| V::I64(i64v(v))).into_iter().collect(),
+                    };
                     let l = host(vm, "Ljava/util/ArrayList;", HostState::List(ids));
                     pseudo_set(vm, h, P_DM_FILTER_IDS, l);
                 }
