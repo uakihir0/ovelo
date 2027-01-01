@@ -89595,3 +89595,29 @@ the one fact that static analysis can still yield. If unreachable
 quickly, the dynamic alternative: patch a temporary eprintln into the
 sqlite count read path logging the returned scalar per query — settles
 whether count reads nonzero in-loop.
+
+### z191o — REFRAME: the loop may be real-Android-correct for the skip path; the onboarding IS the add-first-drug wizard
+
+Branch decode settled (raw units parsed correctly — 4-hex-digit units,
+opcode = low byte): unit 176 check-cast, 178 if-eqz v0 → 183, but BOTH
+paths converge at the launch — the launch at the onStart tail is
+effectively UNCONDITIONAL once control reaches the tail. Combined with
+the schema facts (drug = USER's own collection table, correctly empty
+for a fresh user; drugs = separate reference asset), the coherent
+reading is: the app launches Welcome whenever the user has no drugs —
+CORRECT first-run design — and real Android escapes the loop because
+the 10-page onboarding ENDS WITH ADDING THE FIRST DRUG (the "tap the
+Plus button" pages are a guided wizard), leaving count>0. Skip exists
+but real-Android users who skip with zero drugs plausibly hit the same
+loop — a genuine app quirk, not an ovelo defect.
+
+STRATEGIC CONCLUSION: pilldroid's countable path does NOT require
+fixing the loop. It requires the proper flow: page through the full
+onboarding and add a drug — exercising (a) the lazy reference-db
+access (createFromAsset copy on first search — z181-family lanes),
+(b) the add-drug form chain, (c) the prescription scheduling. Next
+segment: input-script the full 10-page walkthrough — page forward
+with Next repeatedly instead of Skip, watch for the add-drug page,
+complete it, then verify count>0 and the loop dying naturally. If the
+add-drug page blocks on the reference-db copy lane, THAT is the real
+defect to fix — and it's a small, standard asset-copy lane.
