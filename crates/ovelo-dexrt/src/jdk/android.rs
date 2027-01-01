@@ -20123,6 +20123,7 @@ fn resolve_color_id_impl(vm: &mut Vm, res_id: u32, chain: Option<&[u32]>) -> u32
                     vector::RCtx {
                         res,
                         theme: vm.theme_id,
+                        layers: &vm.theme_layers,
                         depth: 0,
                     },
                     id,

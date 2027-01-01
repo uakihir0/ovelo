@@ -87706,6 +87706,37 @@ therefore defective-by-build; deprioritized as not-an-ovelo-defect
 evidence-wise. z150 fix stays: correct in itself and cross-cutting for
 APKs whose signatures survived.
 
+### z152 — theme-overlay layers missing from the vector/drawable rasterizer lane
+
+**Symptom**: randomix's roulette wheel (`roulette_main_vector_animation`,
+fill `?attr/colorOutline`) rasterized fully transparent — opaque=0/490000 —
+leaving the center of the screen empty while everything else drew.
+
+**Root cause**: the dexrt vector/drawable rasterizer (`jdk/vector.rs`) resolves
+theme attributes against the single leaf `theme_id` only. Activities that
+apply overlay themes (`themeId` in `setTheme`/`ContextThemeWrapper`) build a
+base→leaf overlay stack in `vm.theme_layers`, and the correct resolution
+machinery (`theme_style_item`, lib.rs) walks that stack leaf-first. The
+rasterizer's resolution (`resolve_ref_color`, `theme_dimen`, `xml_dimen`)
+ignored the stack entirely. randomix binds `colorOutline` in the base
+`AppTheme` while its runtime leaf is a 3-item no-parent overlay that does
+not bind it — so the wheel's fill color resolved to nothing.
+
+**Fix**: threaded `layers: &[u32]` through `vector::RCtx` — every
+construction site passes `&vm.theme_layers`; `resolve_ref_color` and the
+dimen chain consult `layers.iter().rev()` before the leaf theme, mirroring
+`theme_style_item`. Verification: the wheel now rasterizes opaque and the
+rendered screen matches the oracle's wheel+pointer design (screenshot
+evidence this session).
+
+**Cross-cutting**: every drawable that resolves `?attr/...` inside an
+activity using overlay themes was at risk of transparent/mis-themed
+rasterization — material-icon buttons, FABs, vector backgrounds under
+`applyOverrideConfiguration`-style theming. `rctx_pkg` (foreign-package
+document/identity lane) deliberately passes no layers: foreign packages
+resolve against their own tables.
+
+
 ### z151 — guest-replay gradient fills: randomix black-silhouette lane cured
 
 **Root cause chain (fully verified end to end)**: randomix's decorative

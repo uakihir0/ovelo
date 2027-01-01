@@ -30,6 +30,14 @@ pub(crate) const P_RASTER_SHELL: u32 = u32::MAX - 5170;
 pub(crate) struct RCtx<'a> {
     pub res: &'a ApkResources,
     pub theme: u32,
+    /// Activity theme-overlay layer stack (base → leaf). AOSP resolves
+    /// theme attributes against the WHOLE overlay chain — leaf-first —
+    /// not just the leaf the runtime happens to track as `theme_id`.
+    /// Rasterizing with only the leaf misses every attribute the base
+    /// theme binds when an activity applies an overlay: vector fill
+    /// colors decode transparent and the drawable paints nothing
+    /// (randomix roulette wheel, z152).
+    pub layers: &'a [u32],
     /// Drawable-graph recursion depth — a drawable reference cycle
     /// (an adaptive-icon layer pointing back at itself) must not
     /// recurse unboundedly: the launcher decodes foreign APK drawables,
@@ -42,6 +50,7 @@ pub(crate) fn rctx(vm: &Vm) -> Option<RCtx<'_>> {
     Some(RCtx {
         res: vm.apk_res.as_ref()?,
         theme: vm.theme_id,
+        layers: &vm.theme_layers,
         depth: 0,
     })
 }
@@ -56,7 +65,13 @@ pub(crate) fn rctx_pkg<'a>(vm: &'a mut Vm, pkg: Option<&str>) -> Option<RCtx<'a>
         Some(p) if !p.is_empty() => super::android::resources_for_package(vm, p)?,
         _ => vm.apk_res.as_deref()?,
     };
-    Some(RCtx { res, theme, depth: 0 })
+    // Foreign-package rasterization resolves against that package's own
+    // tables; the host activity's overlay layers are not meaningful for
+    // it, and the mutable borrow needed for the package lookup cannot
+    // coexist with an immutable layers borrow. In-guest fills resolve
+    // through `rctx` (layer-aware) — this lane is document/identity
+    // inspection and foreign-icon decode.
+    Some(RCtx { res, theme, layers: &[], depth: 0 })
 }
 
 /// Cached rasterization result: (w, h, rgba) or None when not drawable.
@@ -111,7 +126,7 @@ fn decode_image_rgba8_impl(
 /// Test/probe constructor: an RCtx over bare resources + a theme id.
 #[cfg(test)]
 pub(crate) fn rctx_standalone<'a>(res: &'a ApkResources, theme: u32) -> RCtx<'a> {
-    RCtx { res, theme, depth: 0 }
+    RCtx { res, theme, layers: &[], depth: 0 }
 }
 
 /// Stretch-region divs of a nine-patch resource in file pixels, when
@@ -1429,18 +1444,32 @@ pub(crate) fn framework_drawable_for_res_pkg(vm: &mut Vm, res_id: u32, pkg: Opti
 const SS: u32 = 4;
 
 fn theme_dimen(res: &ApkResources, theme: u32, attr: u32, depth: u8) -> Option<f32> {
+    theme_dimen_layers(res, &[], theme, attr, depth)
+}
+
+fn theme_dimen_layers(
+    res: &ApkResources,
+    layers: &[u32],
+    theme: u32,
+    attr: u32,
+    depth: u8,
+) -> Option<f32> {
     if depth >= 8 {
         return None;
     }
-    let ev = res.style_item(theme, attr)?;
+    let ev = layers
+        .iter()
+        .rev()
+        .find_map(|t| res.style_item(*t, attr))
+        .or_else(|| res.style_item(theme, attr))?;
     match ev.data_type {
         // TYPE_ATTRIBUTE in a theme points at another theme attribute;
         // TYPE_REFERENCE may point either at a concrete dimen or at a
         // theme-provided indirection.
-        0x02 => theme_dimen(res, theme, ev.data, depth + 1),
+        0x02 => theme_dimen_layers(res, layers, theme, ev.data, depth + 1),
         0x01 => res
             .dimen(ev.data)
-            .or_else(|| theme_dimen(res, theme, ev.data, depth + 1)),
+            .or_else(|| theme_dimen_layers(res, layers, theme, ev.data, depth + 1)),
         _ => Some(crate::res::typed_px(ev)),
     }
 }
@@ -1450,11 +1479,11 @@ fn xml_dimen(rv: RCtx<'_>, v: &Value) -> Option<f32> {
         Value::Reference(id) => rv
             .res
             .dimen(*id)
-            .or_else(|| theme_dimen(rv.res, rv.theme, *id, 0)),
+            .or_else(|| theme_dimen_layers(rv.res, rv.layers, rv.theme, *id, 0)),
         Value::Float(f) => Some(*f),
         Value::Int(i) => Some(*i as f32),
         Value::Other { data_type, data } if *data_type == 0x02 => {
-            theme_dimen(rv.res, rv.theme, *data, 0)
+            theme_dimen_layers(rv.res, rv.layers, rv.theme, *data, 0)
         }
         Value::Other { data_type, data } => {
             Some(crate::res::typed_px(&ovelo_apk::arsc::EntryValue {
@@ -2183,7 +2212,12 @@ pub(crate) fn resolve_ref_color(rv: RCtx<'_>, id: u32) -> Option<u32> {
     }
     let mut cur = id;
     for _ in 0..8 {
-        let Some(ev) = res.style_item(rv.theme, cur) else {
+        let layer_hit = rv
+            .layers
+            .iter()
+            .rev()
+            .find_map(|t| res.style_item(*t, cur));
+        let Some(ev) = layer_hit.or_else(|| res.style_item(rv.theme, cur)) else {
             // The reference chain can end at a FRAMEWORK attr
             // (0x0101xxxx — e.g. appcompat's colorControlNormal ->
             // android:textColorSecondary): framework attrs are never in
@@ -3670,7 +3704,7 @@ mod intrinsic_tests {
             return;
         };
         let res = crate::res::ApkResources::open(bytes).expect("open");
-        let rv = super::RCtx { res: &res, theme: 0x7f120146, depth: 0 };
+        let rv = super::RCtx { res: &res, theme: 0x7f120146, layers: &[], depth: 0 };
         let size = super::xml_intrinsic_size(rv, 0x7f080165)
             .expect("m3_tabs_rounded_line_indicator must declare an intrinsic size");
         assert!(
@@ -3721,7 +3755,7 @@ mod intrinsic_tests {
         let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
         let Ok(bytes) = std::fs::read(&path) else { return };
         let res = crate::res::ApkResources::open(bytes).expect("open");
-        let rv = super::RCtx { res: &res, theme: 0x7f120146, depth: 0 };
+        let rv = super::RCtx { res: &res, theme: 0x7f120146, layers: &[], depth: 0 };
         for id in [0x7f080139u32, 0x7f080167] {
             let name = res.resource_name(id).unwrap_or_default();
             if let Some((w, h, px)) = super::render_vector(rv, id) {
@@ -3754,7 +3788,7 @@ mod intrinsic_tests {
             return;
         };
         let res = crate::res::ApkResources::open(bytes).expect("open");
-        let rv = super::RCtx { res: &res, theme: 0x7f120146, depth: 0 };
+        let rv = super::RCtx { res: &res, theme: 0x7f120146, layers: &[], depth: 0 };
         let (w, h, px) = super::render_vector(rv, 0x7f080139).expect("ic_password_white_24dp must render");
         let total = (w * h) as usize;
         let nz = px.chunks(4).filter(|c| c[3] != 0).count();
@@ -3776,7 +3810,7 @@ mod intrinsic_tests {
             return;
         };
         let res = crate::res::ApkResources::open(bytes).expect("open");
-        let rv = super::RCtx { res: &res, theme: 0x7f120146, depth: 0 };
+        let rv = super::RCtx { res: &res, theme: 0x7f120146, layers: &[], depth: 0 };
         for id in [0x7f080139u32, 0x7f080167] {
             let name = res.resource_name(id).unwrap_or_default();
             let Some(els) = res.document(id) else {
@@ -3834,7 +3868,7 @@ mod intrinsic_tests {
         let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
         let Ok(bytes) = std::fs::read(&path) else { return };
         let res = crate::res::ApkResources::open(bytes).expect("open");
-        let rv = super::RCtx { res: &res, theme: 0x7f120146, depth: 0 };
+        let rv = super::RCtx { res: &res, theme: 0x7f120146, layers: &[], depth: 0 };
         for (id, name) in [
             (0x7f0800d5u32, "design_ic_visibility (pathData string ref)"),
             (0x7f08015f, "m3_password_eye (animated-selector)"),
@@ -3886,7 +3920,7 @@ mod intrinsic_tests {
                 }
             }
         }
-        let rv = super::RCtx { res: &res, theme: 0x7f120146, depth: 0 };
+        let rv = super::RCtx { res: &res, theme: 0x7f120146, layers: &[], depth: 0 };
         // cont.1248: decisive check — does the back-arrow raster itself
         // carry two glyphs? print the alpha x-projection clusters.
         if let Some(abid) = res.typed_id_named("abc_ic_ab_back_material", "drawable") {
@@ -3934,7 +3968,7 @@ mod intrinsic_tests {
             for (aid, ev) in items.iter() {
                 let c = super::entry_color_depth(&res, ev, 0, Some(0x7f120153)).or_else(|| {
                     if ev.data_type == 0x02 || ev.data_type == 0x01 {
-                        super::resolve_ref_color(super::RCtx { res: &res, theme: 0x7f120153, depth: 0 }, ev.data)
+                        super::resolve_ref_color(super::RCtx { res: &res, theme: 0x7f120153, layers: &[], depth: 0 }, ev.data)
                     } else { None }
                 });
                 if let Some(c) = c {
@@ -3956,7 +3990,7 @@ mod intrinsic_tests {
                     if let Some(ev) = v {
                         let c = super::entry_color_depth(&res, ev, 0, Some(theme)).or_else(|| {
                             if ev.data_type == 0x02 || ev.data_type == 0x01 {
-                                super::resolve_ref_color(super::RCtx { res: &res, theme, depth: 0 }, ev.data)
+                                super::resolve_ref_color(super::RCtx { res: &res, theme, layers: &[], depth: 0 }, ev.data)
                             } else { None }
                         });
                         eprintln!("[tprobe]   resolved color -> {:?}", c.map(|x| format!("{x:#010x}")));
@@ -4002,7 +4036,7 @@ mod intrinsic_tests {
             return;
         };
         let res = crate::res::ApkResources::open(bytes).expect("open");
-        let rv = super::RCtx { res: &res, theme: 0x7f120146, depth: 0 };
+        let rv = super::RCtx { res: &res, theme: 0x7f120146, layers: &[], depth: 0 };
         let (w, h, px) = super::drawable_bitmap(rv, 0x7f080237)
             .expect("intro_gradient must rasterize");
         assert!(w > 0 && h > 0, "nonzero raster extent");
@@ -4033,7 +4067,7 @@ mod intrinsic_tests {
             return;
         };
         let res = crate::res::ApkResources::open(bytes).expect("open");
-        let rv = super::RCtx { res: &res, theme: 0x7f120146, depth: 0 };
+        let rv = super::RCtx { res: &res, theme: 0x7f120146, layers: &[], depth: 0 };
         let mut hits = 0usize;
         for id in 0x7f080001u32..0x7f080400 {
             if res.type_name(id) != Some("drawable") {
@@ -4102,7 +4136,7 @@ mod intrinsic_tests {
         let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
         let Ok(bytes) = std::fs::read(&path) else { return };
         let res = crate::res::ApkResources::open(bytes).expect("open");
-        let rv = super::RCtx { res: &res, theme: 0x7f120146, depth: 0 };
+        let rv = super::RCtx { res: &res, theme: 0x7f120146, layers: &[], depth: 0 };
         let (w, h, px) = super::drawable_bitmap(rv, 0x7f0800d5).expect("visibility rasterizes");
         let total = (w * h) as usize;
         let nz = px.chunks(4).filter(|c| c[3] != 0).count();
@@ -4164,7 +4198,7 @@ mod intrinsic_tests {
             }
             if has_content { continue }
             found += 1;
-            let rv = super::RCtx { res: &res, theme: 0x7f120146, depth: 0 };
+            let rv = super::RCtx { res: &res, theme: 0x7f120146, layers: &[], depth: 0 };
             let rendered = super::render_ripple(rv, id, false);
             eprintln!("[rippletest] {id:#x} {} rendered={}",
                 res.resource_name(id).unwrap_or_default(), rendered.is_some());

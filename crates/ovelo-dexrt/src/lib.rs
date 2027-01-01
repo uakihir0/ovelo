@@ -6045,6 +6045,7 @@ pub fn theme_color_apk(vm: &Vm, attr_id: u32) -> Option<u32> {
                         jdk::vector::RCtx {
                             res,
                             theme: vm.theme_id,
+                            layers: &vm.theme_layers,
                             depth: 0,
                         },
                         ev.data,
@@ -6054,6 +6055,7 @@ pub fn theme_color_apk(vm: &Vm, attr_id: u32) -> Option<u32> {
                             jdk::vector::RCtx {
                                 res,
                                 theme: vm.theme_id,
+                                layers: &vm.theme_layers,
                                 depth: 0,
                             },
                             ev.data,
@@ -6094,6 +6096,7 @@ pub fn theme_color_apk(vm: &Vm, attr_id: u32) -> Option<u32> {
                             jdk::vector::RCtx {
                                 res,
                                 theme: base_id,
+                                layers: &[],
                                 depth: 0,
                             },
                             ev.data,
@@ -6143,6 +6146,7 @@ pub fn package_icon_rgba(apk: &[u8]) -> Option<(u32, u32, std::rc::Rc<Vec<u8>>)>
         jdk::vector::RCtx {
             res: &res,
             theme: ai.manifest.theme.unwrap_or(0),
+            layers: &[],
             depth: 0,
         },
         icon,

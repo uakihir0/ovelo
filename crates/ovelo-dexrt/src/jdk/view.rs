@@ -2696,6 +2696,7 @@ fn themed_color_resource(
                 vector::RCtx {
                     res,
                     theme: themes.last().copied().unwrap_or(0),
+                    layers: themes,
                     depth: depth.min(15) as u8,
                 },
                 res_id,
@@ -3333,6 +3334,7 @@ fn style_attr_color(vm: &Vm, style: u32, attr_id: u32) -> Option<i32> {
                     vector::RCtx {
                         res,
                         theme: vm.theme_id,
+                        layers: &vm.theme_layers,
                         depth: 0,
                     },
                     ev.data,
@@ -3391,6 +3393,7 @@ fn style_attr_color_in_chain(vm: &Vm, style: u32, attr_id: u32, chain: &[u32]) -
                             vector::RCtx {
                                 res,
                                 theme: vm.theme_id,
+                        layers: &vm.theme_layers,
                                 depth: 0,
                             },
                             next.data,
@@ -3486,6 +3489,7 @@ fn color_v(vm: &Vm, v: V) -> Option<i32> {
                             vector::RCtx {
                                 res,
                                 theme: vm.theme_id,
+                        layers: &vm.theme_layers,
                                 depth: 0,
                             },
                             ev.data,
@@ -3497,6 +3501,7 @@ fn color_v(vm: &Vm, v: V) -> Option<i32> {
                                         vector::RCtx {
                                             res,
                                             theme: vm.theme_id,
+                        layers: &vm.theme_layers,
                                             depth: 0,
                                         },
                                         n.data,
@@ -3604,6 +3609,7 @@ fn color_v(vm: &Vm, v: V) -> Option<i32> {
                                     vector::RCtx {
                                         res,
                                         theme: vm.theme_id,
+                        layers: &vm.theme_layers,
                                         depth: 0,
                                     },
                                     cur,
@@ -37734,12 +37740,12 @@ fn resolve_style_color(
             0x1c..=0x1f | 0x10 | 0x11 => return Some(ev.data),
             0x01 => {
                 return crate::jdk::vector::resolve_ref_color(
-                    crate::jdk::vector::RCtx { res, theme, depth: 0 },
+                    crate::jdk::vector::RCtx { res, theme, layers: &[], depth: 0 },
                     ev.data,
                 )
                 .or_else(|| {
                     crate::jdk::vector::drawable_flat_color(
-                        crate::jdk::vector::RCtx { res, theme, depth: 0 },
+                        crate::jdk::vector::RCtx { res, theme, layers: &[], depth: 0 },
                         ev.data,
                     )
                 });

@@ -2473,7 +2473,7 @@ mod chain_probe {
             .map(|d| d.first().map(|e| e.name.as_str()) == Some("ripple"))
             .unwrap_or(false);
         assert!(is_ripple, "fixture drawable must be a ripple");
-        let rc = crate::jdk::vector::RCtx { res: &res, theme: 0x7f120146, depth: 0 };
+        let rc = crate::jdk::vector::RCtx { res: &res, theme: 0x7f120146, layers: &[], depth: 0 };
         // Refined semantics (cont.1051-1052): a ripple's CONTENT item does
         // paint at rest in production — the correct general rule mines the
         // content item's fill. The original white-box defect is still
@@ -2502,7 +2502,7 @@ mod chain_probe {
         let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
         let res = crate::res::ApkResources::open(bytes).expect("open");
         use crate::jdk::vector::{drawable_flat_color, drawable_shape_kind, RCtx};
-        let rv = RCtx { res: &res, theme: 0x7f120146, depth: 0 };
+        let rv = RCtx { res: &res, theme: 0x7f120146, layers: &[], depth: 0 };
         assert_eq!(drawable_flat_color(rv, 0x7f08007b), Some(0xff43_a047),
             "CTL icon ripple must mine colorPrimary green");
         assert_eq!(drawable_flat_color(rv, 0x7f08007a), Some(0xfff5_7c00),
@@ -3858,7 +3858,7 @@ mod chain_probe {
                 }
             }
             let flat = crate::jdk::vector::drawable_flat_color(
-                crate::jdk::vector::RCtx { res, theme: 0x7f120146, depth: 0 },
+                crate::jdk::vector::RCtx { res, theme: 0x7f120146, layers: &[], depth: 0 },
                 rid,
             );
             eprintln!("ripple {rid:#x} flat_color={:?}", flat.map(|c| format!("{c:#010x}")));
@@ -3961,7 +3961,7 @@ mod chain_probe {
         let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
         let res = crate::res::ApkResources::open(bytes).expect("open");
         use crate::jdk::vector::{render_vector, RCtx};
-        let rv = RCtx { res: &res, theme: 0x7f120146, depth: 0 };
+        let rv = RCtx { res: &res, theme: 0x7f120146, layers: &[], depth: 0 };
         let Some((w, h, px)) = render_vector(rv, 0x7f0800de) else {
             panic!("vector must rasterize");
         };
@@ -3997,7 +3997,7 @@ mod chain_probe {
         let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
         let res = crate::res::ApkResources::open(bytes).expect("open");
         use crate::jdk::vector::{render_vector, RCtx};
-        let rv = RCtx { res: &res, theme: 0x7f120146, depth: 0 };
+        let rv = RCtx { res: &res, theme: 0x7f120146, layers: &[], depth: 0 };
         let mut solid = 0u32;
         let mut total_vecs = 0u32;
         for id in 0x7f080000u32..0x7f090000u32 {
@@ -4070,7 +4070,7 @@ mod chain_probe {
         // cont.1137: mine the TabLayout bg drawable + tint color.
         {
             use crate::jdk::vector::{drawable_flat_color, RCtx};
-            let rv = RCtx { res: &res, theme: 0x7f120146, depth: 0 };
+            let rv = RCtx { res: &res, theme: 0x7f120146, layers: &[], depth: 0 };
             eprintln!("tabbg 0x7f08007e flat = {:?}", drawable_flat_color(rv, 0x7f08007e).map(|c| format!("{c:#x}")));
             eprintln!("tabtint 2131100991 entry = {:?}", res.entry_value(2131100991));
             if let Some(els) = res.document(0x7f08007e) {
@@ -4175,7 +4175,7 @@ mod chain_probe {
                         // reference: is it a document (drawable) or another entry?
                         if res.document(ev.data).is_some() {
                             chain.push(format!("->document {:#x}", ev.data));
-                            let rc2 = crate::jdk::vector::RCtx { res: &res, theme: 0x7f120146, depth: 0 };
+                            let rc2 = crate::jdk::vector::RCtx { res: &res, theme: 0x7f120146, layers: &[], depth: 0 };
                             let flat = crate::jdk::vector::drawable_flat_color(rc2, ev.data);
                             chain.push(format!("flat={flat:?}"));
                             break;
@@ -4195,7 +4195,7 @@ mod chain_probe {
         // cont.1111: flat-mine drawable 2131230842 (0x7f08007a) — the
         // android:background of style 0x7f12013b — plus the ripple
         // 2131230843 for comparison.
-        let rc1111 = crate::jdk::vector::RCtx { res: &res, theme: 0x7f120146, depth: 0 };
+        let rc1111 = crate::jdk::vector::RCtx { res: &res, theme: 0x7f120146, layers: &[], depth: 0 };
         for probe_res in [2131230842u32, 2131230843u32] {
             let flat = crate::jdk::vector::drawable_flat_color(rc1111, probe_res);
             eprintln!("flatmine {probe_res:#x} -> {flat:?}");
@@ -4270,7 +4270,7 @@ mod chain_probe {
         let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
         let res = crate::res::ApkResources::open(bytes).expect("open");
         use crate::jdk::vector::{drawable_shape_kind, RCtx};
-        let rv = RCtx { res: &res, theme: 0x7f120146, depth: 0 };
+        let rv = RCtx { res: &res, theme: 0x7f120146, layers: &[], depth: 0 };
         // 0x7f08007b — the ctl icon bg ripple
         assert_eq!(drawable_shape_kind(rv, 0x7f08007b), Some(1),
             "ctl icon bg ripple content must resolve shape=oval");
@@ -5047,7 +5047,7 @@ mod chain_probe {
         let path = format!("{home}/.ovelo/store/apks/8ecc3ec70a3e0fae47b4f9fb0205b82f497aea451fa8c88620168f3934a2dd59");
         let Ok(bytes) = std::fs::read(&path) else { eprintln!("apk missing"); return; };
         let res = crate::res::ApkResources::open(bytes).expect("open");
-        let rv = crate::jdk::vector::RCtx { res: &res, theme: 0, depth: 0 };
+        let rv = crate::jdk::vector::RCtx { res: &res, theme: 0, layers: &[], depth: 0 };
         for id in [0x7f080044u32, 0x7f080165] {
             eprintln!("res {id:#x} intrinsic={:?}", crate::jdk::vector::xml_intrinsic_size(rv, id));
         }
@@ -6186,7 +6186,7 @@ mod color_chain_probe {
             return;
         };
         let res = crate::res::ApkResources::open(bytes).expect("open");
-        let rv = crate::jdk::vector::RCtx { res: &res, theme: 0, depth: 0 };
+        let rv = crate::jdk::vector::RCtx { res: &res, theme: 0, layers: &[], depth: 0 };
         for (id, name) in [(0x7f020006u32, "white"), (0x7f020005u32, "roleri_logo")] {
             eprintln!("probe {name} file_path={:?}", res.file_path(id));
             match crate::jdk::vector::drawable_bitmap(rv, id) {
