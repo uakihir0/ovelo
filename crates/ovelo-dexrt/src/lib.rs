@@ -12093,12 +12093,57 @@ impl Vm {
             // z206-addendum: R8 renames MPAndroidChart fields in candle —
             // name-keyed census is unreliable. Enumerate ALL instance
             // fields with resolved names so the real layout is visible.
-            let dump: Vec<(u64, crate::value::V)> = match self.heap.get(view) {
-                Some(Obj::Instance { fields, .. }) => {
-                    fields.iter().map(|(f, v)| (*f, *v)).collect()
-                }
-                _ => Vec::new(),
+            // z208: enumerate via the canonical lane — walk the whole
+            // superclass chain's declared instance fields and read each
+            // through dense-slots-then-map, so renamed and dense-only
+            // fields are all visible with their true dex names.
+            let mut dump: Vec<(u64, crate::value::V)> = Vec::new();
+            let ci0 = match self.heap.get(view) {
+                Some(Obj::Instance { class_idx, .. }) => *class_idx,
+                _ => u64::MAX,
             };
+            let mut cur = ci0;
+            for _ in 0..32 {
+                if cur == u64::MAX { break }
+                let Some((cg, def)) = self.def_loc_of(cur) else { break };
+                let mut names: Vec<(u64, String)> = Vec::new();
+                if let Some(d) = self.dex_of(cg) {
+                    if let Ok(cd) = d.class_data_rc(def) {
+                        for f in &cd.instance_fields {
+                            if let Ok(fi) = d.field(f.field_idx) {
+                                if let Ok(fname) = d.string(fi.name_idx) {
+                                    names.push((gx(gd(cg), f.field_idx), fname.to_string()));
+                                }
+                            }
+                        }
+                    }
+                }
+                for (fraw, fname) in names {
+                    let cf = self.canon_field(fraw);
+                    let dense_hit = match self.heap.get(view) {
+                        Some(Obj::Instance { slots, .. }) if !slots.is_empty() => {
+                            self.slot_pos_of(ci0, cf).and_then(|(pos, _)| match self.heap.get(view) {
+                                Some(Obj::Instance { slots, .. }) => slots.get(pos as usize).copied(),
+                                _ => None,
+                            })
+                        }
+                        _ => None,
+                    };
+                    let stored = dense_hit.or_else(|| match self.heap.get(view) {
+                        Some(Obj::Instance { fields, .. }) => fields.get(&cf).copied(),
+                        _ => None,
+                    });
+                    if let Some(v) = stored {
+                        let skip = matches!(v, crate::value::V::I32(0) | crate::value::V::Ref(0));
+                        if !skip {
+                            dump.push((cf, v));
+                            let _ = fname;
+                        }
+                    }
+                }
+                if def.superclass_idx == u32::MAX { break }
+                cur = gx(gd(cg), def.superclass_idx);
+            }
             let mut parts = Vec::new();
             for (fraw, v) in dump.iter().take(80) {
                 let fname = self.dbg_field_name(*fraw);
@@ -12121,7 +12166,7 @@ impl Vm {
                 let crate::value::V::Ref(r) = v else { continue };
                 if *r == 0 { continue }
                 let cls = jdk::class_of(self, crate::value::V::Ref(*r));
-                if !(cls.starts_with("Lq3/") || cls.starts_with("Lz2/") || cls.starts_with("Li3/") || cls.starts_with("Lk3/")) { continue }
+                if !(cls.starts_with("Lq3/") || cls.starts_with("Lz2/") || cls.starts_with("Li3/") || cls.starts_with("Lk3/") || cls.starts_with("Lj3/") || cls.starts_with("Ljava/util/ArrayList;")) { continue }
                 let sub: Vec<(u64, crate::value::V)> = match self.heap.get(*r) {
                     Some(Obj::Instance { fields, .. }) => {
                         fields.iter().map(|(f, v)| (*f, *v)).collect()
@@ -12145,6 +12190,69 @@ impl Vm {
                 }
                 let fname = self.dbg_field_name(*fraw);
                 eprintln!("[chartsub] {fname} h{r} {cls}: {}", sp.join(" "));
+                // z208b second level: inside data/renderer candidates,
+                // follow ArrayList fields into elementData and count the
+                // non-null entries — the dataset/entry census.
+                for (sf, sv) in sub.iter().take(40) {
+                    let crate::value::V::Ref(al) = sv else { continue };
+                    if *al == 0 { continue }
+                    let acl = jdk::class_of(self, crate::value::V::Ref(*al));
+                    if acl != "Ljava/util/ArrayList;" { continue }
+                    let alsub: Vec<(u64, crate::value::V)> = match self.heap.get(*al) {
+                        Some(Obj::Instance { fields, .. }) => {
+                            fields.iter().map(|(f, v)| (*f, *v)).collect()
+                        }
+                        _ => Vec::new(),
+                    };
+                    // z208c: java.util.ArrayList is HOST-emulated —
+                    // the backing store is HostState::List, not a dex
+                    // elementData field. Read it directly (the raw-map
+                    // scan was pure artifact).
+                    let mut elems: Vec<u32> = Vec::new();
+                    if let Some(Obj::Host { state: crate::value::HostState::List(l), .. }) = self.heap.get(*al) {
+                        elems = l.iter().filter_map(|v| match v {
+                            crate::value::V::Ref(x) if *x != 0 => Some(*x),
+                            _ => None,
+                        }).collect();
+                    }
+                    let _ = alsub;
+                    let sfname = self.dbg_field_name(*sf);
+                    let mut einfo = Vec::new();
+                    for e in elems.iter().take(3) {
+                        let ecls = jdk::class_of(self, crate::value::V::Ref(*e));
+                        // count the entry element backbone if the element
+                        // is itself a dataset holding an entry list
+                        let mut esub_line = String::new();
+                        let esub: Vec<(u64, crate::value::V)> = match self.heap.get(*e) {
+                            Some(Obj::Instance { fields, .. }) => {
+                                fields.iter().map(|(f, v)| (*f, *v)).collect()
+                            }
+                            _ => Vec::new(),
+                        };
+                        for (_ef, ev) in &esub {
+                            if let crate::value::V::Ref(er) = ev {
+                                if *er != 0 {
+                                    let ercl = jdk::class_of(self, crate::value::V::Ref(*er));
+                                    if ercl == "Ljava/util/ArrayList;" {
+                                        let es2: Vec<(u64, crate::value::V)> = match self.heap.get(*er) {
+                                            Some(Obj::Instance { fields, .. }) => {
+                                                fields.iter().map(|(f, v)| (*f, *v)).collect()
+                                            }
+                                            _ => Vec::new(),
+                                        };
+                                        if let Some(Obj::Host { state: crate::value::HostState::List(l2), .. }) = self.heap.get(*er) {
+                                            let cnt = l2.iter().filter(|v| matches!(v, crate::value::V::Ref(x) if *x != 0)).count();
+                                            esub_line.push_str(&format!(" entries={cnt}"));
+                                        }
+                                        let _ = es2;
+                                    }
+                                }
+                            }
+                        }
+                        einfo.push(format!("h{e} {ecls}{esub_line}"));
+                    }
+                    eprintln!("[chartlist] {fname}.{sfname} n={} [{}]", elems.len(), einfo.join(", "));
+                }
             }
         }
         let ops = jdk::gfx::guest_draw_ops_raw(self, view, w, h);

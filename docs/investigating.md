@@ -90301,3 +90301,28 @@ fields map, keyed off the class's dense layout — then re-answer: does
 the chart hold a LineData-shaped reference and does the data carry
 entries. The write machinery itself (write_instance_field) canonicalizes
 through canon_field and dense layout — reads must mirror it exactly.
+
+### z209 — FINAL NARROWING: 27 entries exist in dex, but calcMinMax never sees them
+
+HostState-aware census (z208c fixed the artifact: java.util.ArrayList
+is host-emulated, backing = HostState::List — raw field scans were
+meaningless) on the populated candle chart:
+
+`Lh3/c;.e.Lj3/d;.i n=1 [h36625 Lj3/h; entries=1 entries=1 entries=27 entries=1]`
+
+The LineData holds ONE dataset (Lj3/h = LineDataSet) whose entry list
+carries **27 entries** — exactly matching AAPL 1d/15m (6.5h × 4/hr).
+The data pipeline is therefore COMPLETE end-to-end: network → gzip →
+moshi → viewmodel → fragment → dataset mutation — all correct. Yet the
+same data object's min/max fields sit at ±FLT_MAX construction
+defaults: calcMinMax never effectively iterated a single entry. The
+defect is now isolated to one of exactly two lanes: (a)
+notifyDataSetChanged/calcMinMax dex methods never execute (method lane
+death — silent exception or the invocation never dispatched), or (b)
+the dex-facing List accessors (size/iterator/get) on the host-emulated
+ArrayList return empty to dex callers even though HostState::List holds
+27 — a HOST-LIST-VS-DEX-VIEW divergence. (b) is testable in isolation:
+construct ArrayList in dex, add items, read size() back — a unit probe
+in collect.rs's test module settles it in one run. If (b) reproduces,
+it is a CROSS-CUTTING VM defect poisoning every dex iteration over
+host lists — plausibly implicated in half the z159-family symptoms.
