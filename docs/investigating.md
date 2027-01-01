@@ -90550,3 +90550,29 @@ in priority order: card gradient lane (affects every gradient-card
 material app), sparkline data lane, chip-tap verification on the
 detail screen. NOTE the detail screen itself is already close enough
 that fixing the gradient lane plausibly makes candle countable.
+
+### z219 — candle watchlist card pipeline fully decoded: coil+BlurTransformation background lane is the prime suspect
+
+Complete decode of item_quote_watchlist.xml + WatchlistAdapter.kt:
+- Card background is a VECTOR drawable (3 overlapping pink/purple
+  circles, quote_card_background.xml) loaded via COIL
+  `binding.background.load(R.drawable.quote_card_background) {
+  scale(Scale.FILL); transformations(BlurTransformation(ctx, 25F, 4F))
+  }` — the blur spreads the circles into the oracle's smooth gradient.
+  If coil's coroutine-driven load never completes in ovelo, the
+  ShapeableImageView stays empty → white cards → the WHITE symbol/
+  name/price texts become invisible (only the explicitly-colored ±%
+  texts survive) — exactly matching the observed defect.
+- Sparklines are MPAndroidChart LineCharts (CUBIC_BEZIER, no axes)
+  fed from `chart.chart.prices` — same z217 transform lane, no coil
+  involvement. The flat gray lines seen in the shot are either empty
+  data or degenerate rendering — needs a data-side probe.
+- Chip-tap test on the detail screen: ZERO pixel diff after tapping
+  the 1M chip (sampled 40689 pixels) — chip taps still dead (separate
+  input lane, distinct from the chart pipeline).
+- STUBDBG probe: no coil-related host-stub hits at all — coil either
+  runs silently in dex or dies silently inside dex coroutine
+  machinery (consistent with the z159 selective-coroutine master
+  lane). Coil is used by a large fraction of modern apps — if the
+  z159 lane is what kills coil, its cure is even higher leverage than
+  previously estimated.
