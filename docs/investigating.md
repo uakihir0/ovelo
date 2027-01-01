@@ -87455,3 +87455,20 @@ dex strings for the methods/fields that survive: "trimEnd" callers,
 BaseNote constructor refs) and methdump the actual getBaseNote bytecode,
 then match each invoke against observed runtime behavior. This is now
 pure reverse-engineering of one method — no more runtime theorizing.
+
+### z138d — resolution never hits for length: the read is never invoked at all
+
+OVELO_RSLVHIT=length probe: ZERO hits — no dex definition of length is
+ever resolved, so every length dispatch goes through resolution failure
+to call_builtin. Combined with zero Instance/Host-receiver invoke-miss
+lines for CharSequence.length, the only consistent conclusion: the
+invoke-interface length on the backing is never issued by guest code at
+all — R8's compiled getBaseNote does not perform the expected read shape
+(devirtualized, restructured, or the coroutine continuation executes a
+truncated/inlined variant). Runtime-side interception cannot be the
+defect: there is nothing to intercept. Next: structural dex analysis of
+the obfuscated getBaseNote (find via BaseNote ctor refs) OR test whether
+the coroutine state machine resumes the full method body by tracing the
+DAO-insert argument construction backwards. Note for probe design: all
+keydbg instrumentation for this lane is in place (strcall shapes,
+spanquery, getSpans, ivk-miss) — reuse before adding more.
