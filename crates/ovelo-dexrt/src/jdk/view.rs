@@ -102,12 +102,12 @@ const P_POPUP_OWNER: u32 = u32::MAX - 5012;
 /// Captured ListPopupWindow adapter — R8-proof because the setAdapter
 /// interception keys on the unminified declared method rather than the
 /// minified instance field name (z249).
-const P_LPW_ADAPTER: u32 = u32::MAX - 5013;
+const P_LPW_ADAPTER: u32 = u32::MAX - 653;
 /// Synthetic ListView answered for ListPopupWindow.getListView — the host
 /// popup lane replaces dex show(), so mDropDownList is never created
 /// dex-side; appcompat's tryShow dereferences the list unconditionally
 /// (z249).
-const P_LPW_LISTVIEW: u32 = u32::MAX - 5014;
+const P_LPW_LISTVIEW: u32 = u32::MAX - 654;
 const P_POPUP_POS: u32 = u32::MAX - 5013;
 /// Floating text-toolbar action mode: the rendered toolbar strip root
 /// and the dex callback, linked so `finish` tears the strip down.
@@ -4088,9 +4088,10 @@ fn grid_child_width_fixup(vm: &mut Vm, parent: u32) {
 /// non-popups, popups without both measurements, and full-screen-rescue
 /// (internal-anchor model) popups.
 fn enforced_popup_frame(vm: &Vm, h: u32) -> Option<(i32, i32, i32, i32)> {
-    if !matches!(pseudo_get(vm, h, P_POPUP_ROOT), Some(V::Ref(o)) if o == h) {
-        return None;
-    }
+    // The XY+RS pair only ever exists on roots the sweep deliberately
+    // pinned (wm.addView popups; the appcompat menu lane z250) — its
+    // presence is itself the enforcement intent, independent of how
+    // P_POPUP_ROOT is tagged for bookkeeping.
     let (px, py) = match pseudo_get(vm, h, P_POPUP_XY) {
         Some(V::I64(packed)) => ((packed >> 32) as i32, packed as i32),
         _ => return None,
@@ -40668,8 +40669,22 @@ fn list_popup_show(vm: &mut Vm, popup: u32) {
     // action-bar offsets do not shift the popup twice.
     let pl = pint(vm, parent, P_LEFT);
     let pt = pint(vm, parent, P_TOP);
+    // Pin the computed window position + size: dex-driven measure/layout
+    // passes re-hammer a full-width origin frame over the root every
+    // frame otherwise (z250 — the same enforcement wm.addView popups
+    // already use).
+    let packed_xy = (((x - pl) as i64 & 0xFFFF_FFFF) << 32) | ((y - pt) as i64 & 0xFFFF_FFFF);
+    pseudo_set(vm, root, P_POPUP_XY, V::I64(packed_xy));
+    let packed_rs = (((width) as i64 & 0xFFFF_FFFF) << 32) | ((height) as i64 & 0xFFFF_FFFF);
+    pseudo_set(vm, root, P_POPUP_RS, V::I64(packed_rs));
     frame_set(vm, root, x - pl, y - pt, x - pl + width, y - pt + height);
-    attach_at(vm, parent, V::Ref(root), None, false, None);
+    // Do NOT attach into the activity tree: the host layout pipeline
+    // re-layouts attached children, overwriting the computed popup frame
+    // with a full-width origin placement (z250). The root already carries
+    // P_POPUP_ROOT + P_WIN_OWNER, so the overlay pass composites it at
+    // its dex frame and the overlay input dispatch hit-tests it — the
+    // same lane genuine WindowManager popups use.
+    let _ = parent;
     vm.view_roots.retain(|r| *r != root);
     vm.view_roots.push(root);
     if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L40588 h{root} cls={:?}", crate::jdk::class_of(vm, V::Ref(root))); }
@@ -44881,7 +44896,7 @@ mod tests {
         pseudo_set(&mut vm, old_decor, P_WIN_OWNER, V::Ref(activity));
         vm.decor_roots.insert(activity, old_decor);
         vm.view_roots.push(old_decor);
-        if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L44734 h{old_decor} cls={:?}", crate::jdk::class_of(vm, V::Ref(old_decor))); }
+        if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L44734 h{old_decor} cls={:?}", crate::jdk::class_of(&vm, V::Ref(old_decor))); }
         // Appcompat tree: top group -> content frame (android.R.id.content).
         let top = vm.alloc_host("Landroidx/appcompat/widget/FitWindowsLinearLayout;", HostState::Empty);
         pseudo_set(&mut vm, top, P_IS_VIEW, V::I32(1));
@@ -44915,7 +44930,7 @@ mod tests {
         pseudo_set(&mut vm, decor, P_WIN_OWNER, V::Ref(activity));
         vm.decor_roots.insert(activity, decor);
         vm.view_roots.push(decor);
-        if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L44767 h{decor} cls={:?}", crate::jdk::class_of(vm, V::Ref(decor))); }
+        if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L44767 h{decor} cls={:?}", crate::jdk::class_of(&vm, V::Ref(decor))); }
         let cf = vm.alloc_host("Landroid/widget/FrameLayout;", HostState::Empty);
         pseudo_set(&mut vm, cf, P_IS_VIEW, V::I32(1));
         pseudo_set(&mut vm, cf, P_IS_GROUP, V::I32(1));
@@ -45133,7 +45148,7 @@ mod tests {
             pseudo_set(&mut vm, bg, k, V::I32(v));
         }
         vm.view_roots.push(bg);
-        if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L44984 h{bg} cls={:?}", crate::jdk::class_of(vm, V::Ref(bg))); }
+        if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L44984 h{bg} cls={:?}", crate::jdk::class_of(&vm, V::Ref(bg))); }
         // popup owner + overlay root covering part of the window
         let popup = bare_view(&mut vm);
         let root = bare_view(&mut vm);
@@ -45146,7 +45161,7 @@ mod tests {
         pseudo_set(&mut vm, root, P_POPUP_ROOT, V::Ref(popup));
         pseudo_set(&mut vm, popup, P_POPUP_ROOT, V::Ref(root));
         vm.view_roots.push(root);
-        if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L44996 h{root} cls={:?}", crate::jdk::class_of(vm, V::Ref(root))); }
+        if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L44996 h{root} cls={:?}", crate::jdk::class_of(&vm, V::Ref(root))); }
         assert!(vm.view_roots.contains(&root));
         // tap outside the popup (y150 is above its 209..431 span)
         let _ = dispatch_touch(&mut vm, 170, 150, 0).unwrap();
@@ -45188,7 +45203,7 @@ mod tests {
         let parent = bare_view(&mut vm);
         let child = bare_view(&mut vm);
         vm.view_roots.push(child);
-        if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L45037 h{child} cls={:?}", crate::jdk::class_of(vm, V::Ref(child))); }
+        if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L45037 h{child} cls={:?}", crate::jdk::class_of(&vm, V::Ref(child))); }
         pseudo_set(&mut vm, child, P_PARENT, V::Ref(parent));
         assert!(
             !key_scan_roots(&vm).contains(&child),
@@ -45210,7 +45225,7 @@ mod tests {
         let parent = bare_view(&mut vm);
         let child = bare_view(&mut vm);
         vm.view_roots.push(child);
-        if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L45058 h{child} cls={:?}", crate::jdk::class_of(vm, V::Ref(child))); }
+        if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L45058 h{child} cls={:?}", crate::jdk::class_of(&vm, V::Ref(child))); }
         add_child(&mut vm, parent, child);
         assert!(
             !vm.view_roots.contains(&child),
@@ -45250,7 +45265,7 @@ mod tests {
             pseudo_set(&mut vm, bg, k, V::I32(v));
         }
         vm.view_roots.push(bg);
-        if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L45097 h{bg} cls={:?}", crate::jdk::class_of(vm, V::Ref(bg))); }
+        if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L45097 h{bg} cls={:?}", crate::jdk::class_of(&vm, V::Ref(bg))); }
         let dialog = bare_view(&mut vm);
         let root = bare_view(&mut vm);
         pseudo_set(&mut vm, root, P_IS_VIEW, V::I32(1));
@@ -45263,7 +45278,7 @@ mod tests {
         pseudo_set(&mut vm, dialog, P_POPUP_ROOT, V::Ref(root));
         pseudo_set(&mut vm, dialog, P_DIALOG_CANCELABLE, V::I32(0));
         vm.view_roots.push(root);
-        if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L45109 h{root} cls={:?}", crate::jdk::class_of(vm, V::Ref(root))); }
+        if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L45109 h{root} cls={:?}", crate::jdk::class_of(&vm, V::Ref(root))); }
         // outside tap — the dialog must NOT detach
         let _ = dispatch_touch(&mut vm, 170, 150, 0).unwrap();
         assert!(
@@ -45318,14 +45333,14 @@ mod tests {
             pseudo_set(&mut vm, bg, k, V::I32(v));
         }
         vm.view_roots.push(bg);
-        if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L45163 h{bg} cls={:?}", crate::jdk::class_of(vm, V::Ref(bg))); }
+        if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L45163 h{bg} cls={:?}", crate::jdk::class_of(&vm, V::Ref(bg))); }
         // a zero-frame interactive view on a separate root — must never
         // win a tap that geometrically lands in the laid-out tree.
         let zr = bare_view(&mut vm);
         pseudo_set(&mut vm, zr, P_IS_VIEW, V::I32(1));
         pseudo_set(&mut vm, zr, P_CLICKABLE, V::I32(1));
         vm.view_roots.push(zr);
-        if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L45169 h{zr} cls={:?}", crate::jdk::class_of(vm, V::Ref(zr))); }
+        if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L45169 h{zr} cls={:?}", crate::jdk::class_of(&vm, V::Ref(zr))); }
         let _ = dispatch_touch(&mut vm, 170, 300, 0).unwrap();
         assert_ne!(
             vm.touch_gesture_target, zr,
@@ -45343,13 +45358,13 @@ mod tests {
             pseudo_set(&mut vm, bg, k, V::I32(v));
         }
         vm.view_roots.push(bg);
-        if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L45186 h{bg} cls={:?}", crate::jdk::class_of(vm, V::Ref(bg))); }
+        if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L45186 h{bg} cls={:?}", crate::jdk::class_of(&vm, V::Ref(bg))); }
         // zero-frame childless root — fallback candidate for unmeasured
         // trees (early-boot taps).
         let zr = bare_view(&mut vm);
         pseudo_set(&mut vm, zr, P_IS_VIEW, V::I32(1));
         vm.view_roots.push(zr);
-        if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L45191 h{zr} cls={:?}", crate::jdk::class_of(vm, V::Ref(zr))); }
+        if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L45191 h{zr} cls={:?}", crate::jdk::class_of(&vm, V::Ref(zr))); }
         // tap outside the laid-out root's small frame: nothing real
         // claims it, so the zero-frame root fallback must fire rather
         // than losing the tap entirely.
@@ -45387,7 +45402,7 @@ mod tests {
         pseudo_set(&mut vm, row, P_PARENT, V::Ref(list));
         add_child(&mut vm, list, row);
         vm.view_roots.push(list);
-        if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L45228 h{list} cls={:?}", crate::jdk::class_of(vm, V::Ref(list))); }
+        if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L45228 h{list} cls={:?}", crate::jdk::class_of(&vm, V::Ref(list))); }
 
         let _ = dispatch_touch(&mut vm, 50, 50, 0).unwrap();
         assert!(dispatch_touch(&mut vm, 50, 20, 2).unwrap());
@@ -45776,9 +45791,9 @@ mod tests {
         // Scan order is reverse insertion: the phantom must be consulted
         // first or the test cannot catch it swallowing the hit.
         vm.view_roots.push(real);
-        if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L45616 h{real} cls={:?}", crate::jdk::class_of(vm, V::Ref(real))); }
+        if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L45616 h{real} cls={:?}", crate::jdk::class_of(&vm, V::Ref(real))); }
         vm.view_roots.push(phantom);
-        if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L45617 h{phantom} cls={:?}", crate::jdk::class_of(vm, V::Ref(phantom))); }
+        if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L45617 h{phantom} cls={:?}", crate::jdk::class_of(&vm, V::Ref(phantom))); }
 
         // The return value is whether a dex listener consumed the event;
         // with host-only fixtures the observable is the focus side effect
@@ -45829,7 +45844,7 @@ mod tests {
         pseudo_set(&mut vm, child, P_PARENT, V::Ref(phantom));
         crate::jdk::view::testutil_push_child(&mut vm, phantom, child);
         vm.view_roots.push(phantom);
-        if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L45667 h{phantom} cls={:?}", crate::jdk::class_of(vm, V::Ref(phantom))); }
+        if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L45667 h{phantom} cls={:?}", crate::jdk::class_of(&vm, V::Ref(phantom))); }
         let _ = dispatch_touch(&mut vm, 50, 50, 0).unwrap();
         assert_eq!(
             pint(&vm, child, P_FOCUSED),
@@ -45867,7 +45882,7 @@ mod tests {
         let phantom = vm.alloc_instance_raw("Landroid/widget/EditText;").unwrap();
         pseudo_set(&mut vm, phantom, P_LISTENER, V::Ref(phantom));
         vm.view_roots.push(phantom);
-        if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L45704 h{phantom} cls={:?}", crate::jdk::class_of(vm, V::Ref(phantom))); }
+        if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L45704 h{phantom} cls={:?}", crate::jdk::class_of(&vm, V::Ref(phantom))); }
         let _ = dispatch_touch(&mut vm, 50, 50, 0).unwrap();
         assert_eq!(
             pint(&vm, phantom, P_FOCUSED),
@@ -46246,7 +46261,7 @@ mod tests {
         pseudo_set(&mut vm, state, P_TEXT, off);
         pseudo_set(&mut vm, row, P_PREFERENCE_STATE_VIEW, V::Ref(state));
         vm.view_roots.push(row);
-        if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L46082 h{row} cls={:?}", crate::jdk::class_of(vm, V::Ref(row))); }
+        if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L46082 h{row} cls={:?}", crate::jdk::class_of(&vm, V::Ref(row))); }
 
         assert!(!super::android::get_default_preference_boolean(
             &mut vm, "my_toggle", false
@@ -48868,7 +48883,7 @@ mod tests {
             pseudo_set(&mut vm, button, k, V::I32(v));
         }
         vm.view_roots.push(button);
-        if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L48703 h{button} cls={:?}", crate::jdk::class_of(vm, V::Ref(button))); }
+        if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L48703 h{button} cls={:?}", crate::jdk::class_of(&vm, V::Ref(button))); }
         let _ = dispatch_touch(&mut vm, 50, 50, 0).unwrap();
         assert_eq!(pint(&vm, button, P_PRESSED), 1);
         let _ = dispatch_touch(&mut vm, 50, 50, 1).unwrap();
@@ -48899,7 +48914,7 @@ mod tests {
         add_child(&mut vm, row, button);
         add_child(&mut vm, row, sibling);
         vm.view_roots.push(row);
-        if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L48733 h{row} cls={:?}", crate::jdk::class_of(vm, V::Ref(row))); }
+        if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L48733 h{row} cls={:?}", crate::jdk::class_of(&vm, V::Ref(row))); }
         let _ = dispatch_touch(&mut vm, 50, 50, 0).unwrap();
         assert_eq!(pint(&vm, button, P_PRESSED), 1);
         assert_eq!(pint(&vm, row, P_PRESSED), 0);
@@ -49785,9 +49800,9 @@ mod compound_drawable_layout_tests {
         let scrap = mk(&mut vm, 0, 0, 0, 0);
         let real = mk(&mut vm, 80, 610, 280, 658);
         vm.view_roots.push(scrap);
-        if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L49618 h{scrap} cls={:?}", crate::jdk::class_of(vm, V::Ref(scrap))); }
+        if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L49618 h{scrap} cls={:?}", crate::jdk::class_of(&vm, V::Ref(scrap))); }
         vm.view_roots.push(real);
-        if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L49619 h{real} cls={:?}", crate::jdk::class_of(vm, V::Ref(real))); }
+        if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L49619 h{real} cls={:?}", crate::jdk::class_of(&vm, V::Ref(real))); }
         let got = view_center_by_text_kind(&mut vm, "get started");
         assert_eq!(got.map(|(x, y, _)| (x, y)), Some((180, 634)));
     }
