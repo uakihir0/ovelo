@@ -90809,3 +90809,26 @@ extension printing the CHIP's dex-field state at toggle time, or
 methdbg on the k4/b methods (names a/e are single letters — methdbg
 needle matching on `k4/b;.e` exact-desc form) to see whether the
 group methods execute at all during the tap.
+
+### z227 — compound double-toggle FIXED: every listener-less compound widget in every app bounced on→off in one tap (cross-cutting interaction cure)
+
+Root cause found by brace-depth analysis of the performClick host
+interception: the arm toggled compound state TWICE — once in the
+AOSP-ordered block at the top (correct: toggle-then-dispatch, mirroring
+CompoundButton.performClick) and again in a legacy block just before
+the listener dispatch — a merge artifact. Every CheckBox/Switch/Chip/
+RadioButton without a click listener flipped on and immediately back
+off inside a single tap — settings toggles that can never stay on,
+chips that can never select. Evidence chain: candle chip tap produced
+tracker notifications I32(1) then I32(0) on the same chip with exactly
+one compound-toggle print and no dex setChecked calls — the only
+consistent explanation, confirmed by reading both sites. Fix: delete
+the second toggle. Verified: candle 1M chip now toggles ON and STAYS
+ON (single tracker(1) call); 3769+1 tests green; kk pin 12133 exact.
+REMAINING for candle period switching: the group machinery k4/b never
+executes (the chip's internal group-listener slot is unpopulated — the
+registration lane in this material version is chip-side, exact
+mechanism still open) so the app-level listener never fires even
+though the toggle now sticks. The registration investigation continues
+in z228, but z227 alone unblocks compound interactions across the
+whole app catalog.
