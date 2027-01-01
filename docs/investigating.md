@@ -87656,3 +87656,20 @@ Progress this round:
   family) — multi-hop/theme-attr resolution inside color_v /
   overlay_aware_style_color is the next dig point. fabdbg2 prints
   exist in style_attr_color for exactly this.
+
+### z143b — the final hop identified: ColorStateList XML resolution missing
+
+`resv` on birthdaydroid: 0x7f060097 =
+`color/mtrl_fab_icon_text_color_selector`, dtype 0x03 — a
+**ColorStateList XML resource**. style_attr_color's reference arm
+(overlay_aware_style_color / color_v / drawable_flat_color) has no
+lane that parses a color-selector XML and returns the resting state's
+color, so the whole FAB tint resolution dies here. NOTE the resolved
+attr 0x7f0403db may itself be the icon tint rather than backgroundTint
+— verify which attr the FAB fill actually uses (mtrl fab styles use
+`mtrl_fab_bg_color_selector` for backgroundTint). CONCRETE FIX LANE:
+teach style_attr_color/color_v to resolve color-selector XML resources
+to the resting color (parse the selector document, first item with no
+state spec or the default item). This lane is cross-cutting: every
+material widget whose fill is a selector color (FABs, chips, cards,
+material buttons in selector-tinted styles) currently renders tintless.
