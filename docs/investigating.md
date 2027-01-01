@@ -698,7 +698,21 @@ ONLY the four h3 headings — every `<ul>/<li>` list item is missing, the
 first two headings lost their emoji prefix, and the heading ORDER is
 scrambled vs the html source (Translations and Bug Fixes swapped).
 Either jsoup's tree build corrupts sibling structure under interpreted
-execution, or HtmlLinearizer drops/mangles list elements. Next probe:
+execution, or HtmlLinearizer drops/mangles list elements.
+
+CORRECTION 2 (same day): Navigation is NOT broken in virtuosity —
+tapview EDIT navigates to RoutineEditorFragment perfectly (pixel-faithful
+editor: name field, exercise rows, ADD EXERCISE). NavController.navigate
+works. The START lane is session-specific: either the session screen
+opens and instantly completes (elapsed-time/tick worker lane — plausible
+since the resume-card timestamp updated on exactly one run while the
+list reappeared), or the START-tap chain itself flakes before navigate.
+The "coroutines broken" theory is fully dead for this app: bottom-nav,
+EDIT navigation, dialogs, session writes, exercise loads all work.
+Remaining open: capture whether SessionFragment ever instantiates in the
+post-START window (fast shots show only the list — inconclusive because
+the chain flaked in that run and the timestamp never updated).
+ Next probe:
 FTDBG with a 5-minute post-tap wait to capture the final frame texts
 and determine whether li strings reach the raster canvas at all
 (upstream linearize loss vs downstream render loss).
