@@ -90760,3 +90760,36 @@ fix is single-sourcing the click dispatch for compound widgets — high
 cross-cutting value (every CheckBox/RadioButton/Switch/Chip in every
 app potentially double-toggles: settings checkboxes that won't stay
 checked are exactly this signature).
+
+### z226 — chip bounce root chain: dex ChipGroup.addView never executes — host inflation attach bypasses the group machinery
+
+Decoded the material internals with methdump (candle obfuscated but
+structure readable):
+- The chip's listener wrapper (c4/a.onCheckedChanged) consults the
+  group machinery (k4/b = material CheckableGroup) then forwards.
+- CheckableGroup methods a/e implement the checked-ids HashSet
+  bookkeeping with selection-required enforcement: after mutating the
+  set they call `setChecked` on chips whose actual state disagrees —
+  THE BOUNCE SOURCE: tracker(1) fires, group logic finds its internal
+  state inconsistent with reality, enforcement unchecks the chip,
+  tracker(0) — net zero. The dex group state is inconsistent because
+  it never learned its children properly.
+- METHDBG PROOF: zero executions of ChipGroup.addView/onViewAdded
+  across the entire boot (needles can't be R8-renamed — framework
+  overrides keep their names). ovelo's inflation attach DOES try the
+  dex 3-arg addView first (view.rs:31942) but falls back to host
+  attach when it errors or the child doesn't end up attached — the
+  zero-hit proves the dex path never runs for ChipGroup, so the
+  dex-internal checked-ids set is empty/inconsistent from the start.
+  Boot corroboration: all 6 chips receive setChecked(0) and none is
+  ever initially checked even though fragment_quote_details.xml:152
+  carries android:checked="true" — the inflation lane DOES mine the
+  attr into P_CHECKED (view.rs:31889) but without the dex group
+  machinery the selection never consolidates.
+NEXT (exact): instrument the inflation addView call site to log
+resolution/execution failure reasons for groups containing "Chip"
+children — determine whether call_virtual_sig errors (method not
+found? wrong sig after R8?) or executes-but-declines. The fix likely
+generalizes to every dex ViewGroup overriding addView for child
+tracking (material TextInputLayout family already noted in the
+comment — verify no regression there).
