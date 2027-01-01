@@ -13738,6 +13738,9 @@ fn scroller_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Option<Optio
             } else {
                 sy + ((fy - sy) as f32 * eased) as i32
             };
+            if crate::dbg_flag("OVELO_SCRDBG") {
+                eprintln!("[scrdbg] compute h{h} cx={cx} cy={cy} done={done}");
+            }
             spi(vm, h, P_SCR_CURR_X, cx);
             spi(vm, h, P_SCR_CURR_Y, cy);
             if done {
@@ -13748,7 +13751,13 @@ fn scroller_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Option<Optio
             }
             Some(Some(V::I32(1)))
         }
-        "getCurrX" => Some(Some(V::I32(pi(vm, h, P_SCR_CURR_X)))),
+        "getCurrX" => {
+            let cx = pi(vm, h, P_SCR_CURR_X);
+            if crate::dbg_flag("OVELO_SCRDBG") {
+                eprintln!("[scrdbg] getCurrX h{h} -> {cx}");
+            }
+            Some(Some(V::I32(cx)))
+        }
         "getCurrY" => Some(Some(V::I32(pi(vm, h, P_SCR_CURR_Y)))),
         "getFinalX" => Some(Some(V::I32(pi(vm, h, P_SCR_FINAL_X)))),
         "getFinalY" => Some(Some(V::I32(pi(vm, h, P_SCR_FINAL_Y)))),
