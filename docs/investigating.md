@@ -88930,3 +88930,25 @@ into z155), then test with the boot probe counting observer callbacks.
 This is a bounded, implementable lane — much narrower than the
 coroutine master-lane framing. Same check then applies to
 virtuosity/notally/glosso — census their dexes for LiveData vs flow.
+
+### z176 — postValue lane inventory + lexical-scan reliability warning
+
+Critical correction to z175's method: androidx ships INSIDE the app's
+dex and R8 obfuscates library class names — string census for
+arch-types (ArchTaskExecutor=0 etc.) is UNRELIABLE because the dex
+stores them obfuscated. The LiveData hits probably survive through
+kept API surface. What IS certain: `postValue` appears NOWHERE in the
+ovelo runtime source, and LiveData coverage in jdk/android.rs is a
+single mention — there is no host LiveData lane at all. Since LiveData
+is dex-bundled, its machinery runs as guest code on top of the
+Handler/Looper lanes — observer notification depends on: main-Looper
+runnable delivery (works — apps render), the lifecycle-active check
+`owner.getLifecycle().getCurrentState().isAtLeast(STARTED)` — which
+reads the LifecycleRegistry state machine — THE z155/z119 LANE AGAIN.
+The convergence holds but with a sharper edge: the rows lane most
+likely dies at the lifecycle-state read inside LiveData's observer
+wrapper, or at the postValue main-marshal runnable. Concrete first
+probe next segment: OVELO_METHDBG filter for the observer wrapper
+classes (Lf/-prefixed androidx.lifecycle包) during boot — do the
+observer onChanged bodies ever fire at all? If they fire with wrong
+data the lane is data-side; if never, it's activation/delivery.
