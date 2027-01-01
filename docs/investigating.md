@@ -89940,3 +89940,41 @@ Both z159 (chart) and the chip-icon/tint lanes must be fixed.
    therefore arise from DEFAULT resolution (material theme/chipStyle
    resolution lane) or dex state (isChecked) being wrong.
 5. Oracle-currency/format discrepancies recorded in z193.
+
+### z195 — phantom compound-checkbox chrome on material Chips (partially fixed)
+
+Candle choice chips rendered a phantom green rounded square + white check
+at the leading edge of every chip. Root cause chain, all verified:
+
+1. Candle's chips are `style="@style/Widget.Chip.Chart"` parented to
+   `Widget.MaterialComponents.Chip.Choice`; the compiled arsc parent
+   chain resolves perfectly (styleprobe/chainnames verified), and the
+   TypedArray cascade correctly resolves checkedIconVisible/
+   closeIconVisible/chipIconVisible to boolean FALSE (themedbg hits,
+   dt=0x12 data=0x0). Attribute resolution is NOT the defect.
+2. The phantom green square (#66BB6A) + white check is ovelo's HOST
+   compound-checkbox chrome lane (widget.rs): it fires for every view
+   whose class extends CompoundButton — and material Chip extends
+   AppCompatCheckBox. In real Android the CompoundButton button only
+   draws when mButtonDrawable is non-null; a Chip's constructor resolves
+   against chipStyle (never checkboxStyle), whose chain defines no
+   android:button, so the button stays null and nothing draws. ovelo
+   invented the chrome unconditionally.
+3. FIX LANDED (view.rs extraction): compound_checked is None for the
+   material chip family (`material/chip/Chip` assignable). Verified:
+   green squares gone, kk pin 12133 intact, tests 3768+1 green.
+
+REMAINING MYSTERY (open): a black-circle-with-pale-X icon (~20px) still
+renders at the leading edge of EVERY chip. Anatomy matches material's
+ic_mtrl_chip_checked_circle (dark circle + white check) — yet dex reads
+checkedIconVisible=false correctly, and showsCheckedIcon() additionally
+requires currentChecked. All chips show the icon although only 1D is
+android:checked=true in XML. Both guards (visibility AND checked state)
+would have to be wrong simultaneously, OR the icon is drawn by a lane
+outside ChipDrawable logic entirely. Chips also produce ZERO visual
+response to correctly-aimed taps (md5-identical shots) — possibly the
+same underlying state/click lane. Next probes: (a) verify P_CHECKED
+state per chip at runtime, (b) trace whether the dex close/checked icon
+drawable inflate at all (they shouldn't even be decoded if invisible),
+(c) check if the icon is the host lane's remaining artifact rather than
+dex content.

@@ -5439,6 +5439,8 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         || desc.contains("RadioButton")
         || desc.contains("Switch")
         || vm.extends_named(&desc, "CompoundButton");
+    let is_material_chip = desc.contains("material/chip/Chip")
+        || vm.assignable_desc(&desc, "Lcom/google/android/material/chip/Chip;");
     // AOSP ActionMenuItemView never displays text when the menu item
     // carries an icon — the title only appears when the item is
     // icon-less. Our text probe reads the stored title regardless of
@@ -6095,7 +6097,17 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         spinner_caret,
         ring,
         adapter_row: pseudo_get(vm, h, P_ADAPTER_ROW_PARENT).is_some(),
-        compound_checked: if is_compound {
+        compound_checked: if is_compound
+            // Material Chips extend AppCompatCheckBox but never carry a
+            // button drawable: their constructor resolves against
+            // chipStyle (not checkboxStyle), whose chain defines no
+            // android:button, so mButtonDrawable stays null and AOSP
+            // draws nothing. The host chrome lane must not invent the
+            // green checkbox on top — candle's choice chips rendered a
+            // phantom green box + check at the leading edge of every
+            // chip (z195).
+            && !is_material_chip
+        {
             Some(matches!(pseudo_get(vm, h, P_CHECKED), Some(V::I32(v)) if v != 0))
         } else {
             None
