@@ -89382,3 +89382,17 @@ boot-time vs post-tap invocations; if post-tap getCount returns 0 the
 adapter contents lane is the defect; if populate still never follows a
 nonzero count, the bail is elsewhere (mFirstLayout/mRestoredCurItem
 logic) — dump the pager's pseudo/instance fields for those flags.
+
+### z191g — adapter multiplicity anomaly
+
+getCount fires 32× post-tap but on FOUR distinct adapter instances
+(h16834678/h16831079/h33618553/h33613638 — class net.foucry.pilldroid.b).
+A single onboarding pager should hold ONE adapter. Either the pager
+re-creates adapters repeatedly (a lane re-instantiating fragments/
+pages each measure pass — the layout-churn theory of z191d gains
+weight) or multiple pagers exist. If populate DID run at boot but the
+pager state is being recreated wholesale every frame, the scroll/page
+state resets continuously — matching scrollTo-zero-forever. Next:
+count adapter `<init>` hits vs boot pages, and check whether the pager
+view handle itself changes across frames (view-tree churn family —
+compare the fragment re-scan race z155/z119).
