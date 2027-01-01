@@ -89350,3 +89350,19 @@ populate/setCurrentItemInternal — does the item-switch path even run;
 re-assert theory is confirmed and the defect is in populate's item
 resolution. The scrdbg instrumentation was reverted; re-add the same
 6-line print if needed.
+
+### z191e — getCurrX DOES fire; earlier zero was cold-boot flake
+
+Correction to z191d probe interpretation: getCurrX/getCurrY DO fire on
+the scroller host object (6 hits with the getCurr filter) — the
+zero-count run was a cold-boot tap flake. The full chain click →
+setCurrentItem → scroller start/compute/getCurrX is intact end-to-end.
+Remaining mystery narrows to: does scrollTo ever carry NONZERO values
+post-tap (the 117 zeros may predate the tap — layout traversals), and
+if so does populate() re-assert zero (the mCurItem-stays-0 theory)?
+The highest-information next probe is a timestamped or sequenced
+correlation: instrument (or methdbg-scan with line numbers) the exact
+post-tap window — or simplest: shot at 100ms intervals post-tap and
+check for transient intermediate frames. If intermediate frames never
+appear but the final state shows page 1 content, the SCROLL ANIMATION
+is broken but the item switch works — a much smaller defect.
