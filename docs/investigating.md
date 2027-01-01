@@ -91129,3 +91129,22 @@ through the chained reader. NEXT: eprintln at thread START (before the
 ureq call) to decide never-spawns vs hangs-mid-download; if it hangs,
 test ureq against the same URL in a unit test on this machine — that
 isolates runtime-environment vs ureq-behavior in one shot.
+
+### z241 — DownloadManager Request chaining root-caused and fixed: downloads now complete
+
+ROOT CAUSE: AOSP Request setters return `this` for chaining; ovelo
+returned void — the dex move-result-object read null, the next chained
+setter NPE'd, and the request never reached enqueue with uri/dest
+intact. THE SPAWN NEVER RAN — explains z240's missing thread-start.
+Fixed: all setter arms return the receiver.
+VERIFIED: escapepod feed download now completes end-to-end — 20,866,890
+bytes written to shared-storage temp, byte-exact with the host curl
+fetch. 3769+1 tests green.
+STILL OPEN for escapepod counting — import chain: DB podcasts count
+stays 0 and the app keeps logging "IDs of active downloads: 1" in a
+poll loop AFTER the download completed. Prime suspect: the query lane
+reports the download as still-active — check how query maps registry
+status (8=SUCCESSFUL must surface in the cursor STATUS column; the
+column ordering/naming in dm_cursor may mismatch what dex reads).
+Secondary: even when the status surfaces, the RSS parse of 20MB +
+Room import + collection refresh chain (z159 family) remains unverified.

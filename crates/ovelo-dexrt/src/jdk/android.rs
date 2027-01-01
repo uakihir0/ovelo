@@ -7998,7 +7998,7 @@ pub(crate) fn call(
                     let dv = jstr(vm, &t);
                     pseudo_set(vm, h, P_DM_DEST, dv);
                 }
-                Some(None)
+                Some(Some(args[0]))
             }
             "setDestinationInExternalFilesDir" | "setDestinationInExternalPublicDir" => {
                 // Resolve against the emulated shared-storage tree: the
@@ -8026,13 +8026,19 @@ pub(crate) fn call(
                     let dv = jstr(vm, &format!("file://{path}"));
                     pseudo_set(vm, h, P_DM_DEST, dv);
                 }
-                Some(None)
+                Some(Some(args[0]))
             }
+            // AOSP Request setters all return `this` for chaining — the
+            // dex does move-result-object after every call and continues
+            // the chain on the result. Returning void here left the
+            // result register null, the next chained setter NPE'd, and
+            // the request never reached enqueue with its uri/dest intact
+            // (z240: escapepod's feed download never even spawned).
             "setTitle" | "setDescription" | "setMimeType" | "setNotificationVisibility"
             | "setAllowedNetworkTypes" | "setAllowedOverMetered" | "setAllowedOverRoaming"
             | "setRequiresCharging" | "setRequiresDeviceIdle" | "setVisibleInDownloadsUi"
             | "allowScanningByMediaScanner" | "addRequestHeader" | "setRequiresWifi"
-            | "setShowWhenRunning" => Some(None),
+            | "setShowWhenRunning" => Some(Some(args[0])),
             _ => None,
         }
     } else if class == "Landroid/app/DownloadManager$Query;" {
@@ -41015,6 +41021,9 @@ fn download_manager_call(
                     );
                 }
                 std::thread::spawn(move || {
+                    if crate::dbg_flag("OVELO_DLDBG") {
+                        eprintln!("[dldbg] id{id} thread start uri={uri} dest={dest_path}");
+                    }
                     let outcome = (|| -> Result<(i64, i64), String> {
                         let resp = ureq::get(&uri)
                             .header("Accept-Encoding", "gzip")
