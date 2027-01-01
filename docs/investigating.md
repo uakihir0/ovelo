@@ -89081,3 +89081,21 @@ under a doubled translated path data/files/data/local/ovelo/databases/
 translation anchor itself is suspect. Cross-cutting: any app copying
 large asset databases on first run (offline dictionary/db cohort) hit
 this exact silent void-write.
+
+### z182 — SearchView query-listener owner mismatch (FIXED)
+
+The query listener is registered on the SearchView CONTAINER
+(`searchView.setOnQueryTextListener`), but typed text commits into the
+inner `SearchView$SearchAutoComplete` editor — notify/submit looked the
+listener up on the text-receiving handle itself and never found it, so
+typing into any androidx SearchView never fired the app's query
+callbacks. Fix: walk the parent chain (up to 12 levels) to the ancestor
+carrying P_SEARCH_QUERY_LISTENER in both notify_search_query_changed and
+submit_search_query. Verified via keydbg on esperantajvortaroj: editor
+is SearchAutoComplete, enter/edit events reach it correctly. NOTE: the
+app's own post-submit chain still does not emit the search query —
+TextWatchers do fire correctly (onTextChanged/afterTextChanged ok) and
+the submit/editor-action path reaches dex, but no SQL follows. The
+remaining gap is downstream (coroutine dispatch or androidx-internal
+machinery) — open. Cross-cutting expectation: apps whose search logic
+lives directly in onQueryTextChange/Submit now fire correctly.

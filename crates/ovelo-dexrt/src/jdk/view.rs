@@ -34599,13 +34599,37 @@ fn is_edit_text(vm: &Vm, h: u32) -> bool {
         || vm.extends_named(&desc, "EditText")
 }
 
+/// The query listener is registered on the SearchView CONTAINER, but
+/// typed text commits into the inner SearchAutoComplete editor — the
+/// notification must walk the parent chain to the ancestor actually
+/// carrying the listener or typing into any androidx SearchView never
+/// fires the app's query callbacks (esperantajvortaroj z182).
+fn search_listener_owner(vm: &Vm, view: u32) -> u32 {
+    let mut h = view;
+    for _ in 0..12 {
+        if h == 0 {
+            return 0;
+        }
+        if let Some(V::Ref(listener)) = pseudo_get(vm, h, P_SEARCH_QUERY_LISTENER) {
+            if listener != 0 {
+                return h;
+            }
+        }
+        h = view_parent(vm, h);
+    }
+    0
+}
+
 fn notify_search_query_changed(vm: &mut Vm, view: u32, text: V) {
     if !is_search_view(vm, view) {
         return;
     }
-    if let Some(V::Ref(listener)) = pseudo_get(vm, view, P_SEARCH_QUERY_LISTENER) {
-        if listener != 0 {
-            let _ = vm.call_virtual(listener, "onQueryTextChange", &[text]);
+    let owner = search_listener_owner(vm, view);
+    if owner != 0 {
+        if let Some(V::Ref(listener)) = pseudo_get(vm, owner, P_SEARCH_QUERY_LISTENER) {
+            if listener != 0 {
+                let _ = vm.call_virtual(listener, "onQueryTextChange", &[text]);
+            }
         }
     }
 }
@@ -34615,7 +34639,11 @@ fn submit_search_query(vm: &mut Vm, view: u32) -> bool {
         return false;
     }
     let text = pseudo_get(vm, view, P_TEXT).unwrap_or(V::Ref(0));
-    match pseudo_get(vm, view, P_SEARCH_QUERY_LISTENER) {
+    let owner = search_listener_owner(vm, view);
+    if owner == 0 {
+        return false;
+    }
+    match pseudo_get(vm, owner, P_SEARCH_QUERY_LISTENER) {
         Some(V::Ref(listener)) if listener != 0 => matches!(
             vm.call_virtual(listener, "onQueryTextSubmit", &[text]),
             Ok(Some(v)) if i32v(v) != 0
