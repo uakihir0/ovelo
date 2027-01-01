@@ -89171,3 +89171,21 @@ are now spread into elements before joining. The detail view renders
 the full article text matching sqlite content exactly; app counted
 #2158. Cross-cutting: every TextUtils.concat user (a common androidx
 and app-level text-assembly idiom).
+
+### z186 — mhworlddatabase: list healed by z165-z185 chain; icons/details pinned
+
+Post z165-z185 the monster list POPULATES (Acidic Glavenus…Barroth
+with correct Brute/Elder-Wyvern subtitles, LARGE/SMALL tabs) and
+list-tap navigates to the detail chrome (SUMMARY/DAMAGE/MASTER RANK/
+HIGH RANK tabs). Two residual lanes: (1) ALL monster icons render as
+black squares. Ground-truth analysis rules out red herrings: db monster
+ids match asset ids exactly (1-52,100-104,111-140,142-146); only id 141
+lacks an asset in the apk itself — the `[E/MHWorldAssetUtil] Failed to
+load asset file monsters/141.png: Does not exist` log is EXPECTED
+behavior even on real devices. The defect: assets that DO exist still
+render black — either the AssetManager-inputstream bitmap decode lane
+or the ImageView draw lane for asset bitmaps (network bitmaps render
+fine — dailywallpapers — so the break is asset-specific). (2) detail
+SUMMARY content empty — the selective post-input coroutine master lane
+(z159 family). App NOT counted: black icons violate pixel fidelity and
+detail content is the core function.
