@@ -88952,3 +88952,19 @@ probe next segment: OVELO_METHDBG filter for the observer wrapper
 classes (Lf/-prefixed androidx.lifecycle包) during boot — do the
 observer onChanged bodies ever fire at all? If they fire with wrong
 data the lane is data-side; if never, it's activation/delivery.
+
+### z177 — LiveData machinery RUNS; value-dispatch is the suspect
+
+TRACE_CALL on the boot: LiveData is unobfuscated in it.diab and the
+machinery is alive — LifecycleBoundObserver.b (onStateChanged) fires
+12x, setValue (`LiveData.b` — identified by its assertMainThread call
+`LiveData.a(String)`) fires repeatedly, 8 LiveData instances construct.
+KEY ANOMALY: `LiveData$c;.a(Z) -> LiveData.c()` returns Some(Ref(0)) —
+NULL — c is the dispatch/getter path answering nothing. Next: decode
+the exact single-letter obfuscated methods against androidx LiveData
+source (a/b/c on the outer class + inner class $c.a) using the dex
+method signatures via methdump — then determine whether
+dispatchingValue ever runs for the entries LiveData and whether
+onChanged reaches the fragment observer. The machinery being alive
+means the fix may be small — possibly the assertMainThread/mMainThread
+comparison or the version-counter gate inside dispatchingValue.
