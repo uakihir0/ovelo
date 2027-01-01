@@ -1699,7 +1699,14 @@ pub(crate) fn call(
             }
             _ => Ok(None),
         },
-        "Landroid/text/SpannableString;"
+        // CharSequence itself: kotlin stdlib text processing (trimEnd et
+        // al.) iterates through invoke-interface `CharSequence.length/
+        // charAt` — keyed on the INTERFACE descriptor, not the runtime
+        // class, so without this arm every dex-side read of an Editable
+        // silently missed interception and read nothing (notally's save
+        // lane, z138).
+        "Landroid/text/CharSequence;"
+        | "Landroid/text/SpannableString;"
         | "Landroid/text/SpannableStringBuilder;"
         | "Landroid/text/Spannable;"
         | "Landroid/text/Spanned;"
@@ -1829,9 +1836,14 @@ fn spannable_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             strbuf_write(vm, this, t);
             Some(None)
         }
-        "length" => Some(Some(
-            V::I32(ovelo_dex::utf16_units(&cs_text(vm, this)).len() as i32),
-        )),
+        "length" => {
+            if crate::hotflags().keydbg {
+                eprintln!("[keydbg] spanned-read h{this} len={}", ovelo_dex::utf16_units(&cs_text(vm, this)).len());
+            }
+            Some(Some(
+                V::I32(ovelo_dex::utf16_units(&cs_text(vm, this)).len() as i32),
+            ))
+        }
         "charAt" => {
             let t = cs_text(vm, this);
             let units = ovelo_dex::utf16_units(&t);

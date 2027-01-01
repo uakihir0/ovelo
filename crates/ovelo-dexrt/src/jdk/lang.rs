@@ -1926,7 +1926,29 @@ fn string_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
         pseudo_set(vm, h, P_DATA, copy);
         return Ok(Some(None));
     }
-    let t = sv(vm, args[0]).unwrap_or_default();
+    // Lane-aware fallback: dex-allocated Editable/Spannable receivers
+    // carry their text in the P_DATA pseudo lane `sv` cannot see — every
+    // kotlin-stdlib CharSequence traversal (trimEnd et al., dispatched
+    // through java/lang/CharSequence) read "" and persistence lanes saved
+    // empty content (notally z138). cs_text covers Obj::Str and host
+    // StrBuf identically, so this only changes behavior where sv failed.
+    let t = sv(vm, args[0]).unwrap_or_else(|| match args[0] {
+        V::Ref(h) if h != 0 => {
+            let lane = crate::jdk::text::cs_text(vm, h);
+            if crate::hotflags().keydbg {
+                eprintln!("[keydbg] strlane h{h} name={name} len={}", lane.len());
+            }
+            lane
+        }
+        _ => String::new(),
+    });
+    if crate::hotflags().keydbg && matches!(name, "length" | "charAt" | "toString") {
+        if let V::Ref(rh) = args[0] {
+            if matches!(vm.heap.get(rh), Some(Obj::Instance { .. })) {
+                eprintln!("[keydbg] strread h{rh} {name} len={}", t.len());
+            }
+        }
+    }
     let r: Option<V> = match name {
         "length" => Some(V::I32(if t.is_ascii() {
             // Vectorized byte-length fast path — the dominant case.

@@ -87377,3 +87377,35 @@ Next probe: instrument instantiation count of the model class itself
 a single boot and single save, the lazy/store lane is broken). This is
 the highest-value open runtime question: viewModels() duplication would
 silently corrupt EVERY modern MVVM app's persistence lane.
+
+### z138 — notally save lane: dex-side interface reads of the backing NEVER execute
+
+Evidence chain (all keydbg-instrumented, binary-verified probes):
+- insert backing IS the factory product (handles match), mutations land
+  in its P_DATA lane, and the view proves cs_text visibility
+- `sv`/s_d reads P_DATA for Instance receivers, so a read through
+  string_call WOULD see the content — yet string_call instrumentation
+  shows ZERO length/charAt/toString invocations on ANY Instance receiver
+  across entire sessions, even though getBaseNote must iterate the body
+  (kotlin trimEnd is inline — direct invoke-interface length/charAt on
+  the backing). Conclusion: the read never executes at all.
+- Since rows ARE inserted with correct timestamps, getBaseNote completes
+  — so execution either never reaches the trimEnd line (upstream order:
+  getFilteredSpans(body) runs FIRST — its spanned.getSpans() cascade is
+  the prime suspect for silent-null corruption of the control flow) or
+  R8-compiled control flow diverges from source. methdump is blind
+  because the release build is R8-obfuscated (NotallyModel class name
+  not present as-is).
+- Landed correct-regardless fixes this segment: (1) string_call now
+  falls back to lane-aware cs_text when sv fails (previously read "");
+  (2) editable-factory product handle print. Both keydbg-gated or
+  semantics-preserving.
+- Next step: resolve the obfuscated class/method names for getBaseNote
+  and trace its actual execution (or instrument spannable_call getSpans
+  family) — OR construct a minimal dex probe reproducing
+  invoke-interface length() on a dex-allocated SpannableStringBuilder
+  and verify whether the call reaches the host surface at all. If it
+  does not, the interpreter's invoke-interface resolution-failure path
+  is the cross-cutting defect — it would affect every dex-side read of
+  framework-interface methods on dex-allocated framework instances
+  (Editable, Spannable, and potentially many more).
