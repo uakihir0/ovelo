@@ -91106,3 +91106,12 @@ collection-refresh chain (z159 family again).
 NEXT PROBE: check ~/.ovelo download dest files after an add probe —
 file present+nonempty means the download lane is fine and the defect
 is downstream; absent means ureq/network first.
+
+Addendum z239: post-broadcast filesystem census — collection_database
+exists with correct Room schema (podcasts/episodes tables) but
+podcasts count = 0. The import never completes. No downloaded feed
+file found in the app data or shared storage — the download itself is
+the prime suspect now: either ureq fails in the worker thread (TLS/
+sandbox) or the enqueue's destination was never valid. NEXT: instrument
+the worker outcome (eprintln in the thread on success/failure with the
+error) and reprobe — one shot decides download-lane vs downstream.
