@@ -87695,6 +87695,30 @@ Framework-filtered parallel sweep harness: `/tmp/psweep2.py` probes all truly-un
 
 Yield assessment after ~160 probes: easy fruit is exhausted. Remaining nonblank renders are dominated by (a) network-dependent error states correctly rendered (playdeals "Something went wrong"), (b) root/system-service-dependent shells (privacyflip renders pixel-faithful material settings but toggles untappable-precise and core needs root; shelter needs work profile), (c) onboarding flows with text-in-white-box rendering defects (pilldroid), (d) toolbar-only shells with dead content lanes (droidshows, comaphone). Counted this wave: Watt #2154 (installed-apps inspector, list→detail verified). Next high-value targets remain the cross-cutting lanes: pmk worker-thread resume, fragment remove-op overlap, mnemosyne/coroutine content.
 
+### z150 — jackson databind lanes: generic reflection fixed, instantiation lane identified
+
+**Fix landed**: `Field.getGenericType` now returns the true declared
+type (a ParameterizedType for `List<Row>`) by parsing the field's
+`dalvik.annotation.Signature` via `generic_type_value`, instead of
+always answering with the erased raw class. jackson-databind resolves
+collection element types through exactly this call; the erased answer
+silently degrades every element to LinkedHashMap. Cross-cutting for
+ALL bean-databind apps. Tests 3768 green.
+
+**whohere is NOT yet fixed — deeper lane identified**: dex scan shows
+`Ljava/util/List<Lio/hoppe...` does NOT appear as a signature string
+(R8-stripped or never emitted), TypeReference is absent entirely, but
+`constructType`/`getTypeFactory`/`JavaType` ARE present — the app
+constructs types explicitly. Yet elements still come out LinkedHashMap
+and `check-cast LinkedHashMap -> Question` still fires. The true
+remaining lane is jackson's INSTANTIATION of kotlin data classes:
+jackson needs constructor parameter-name discovery (kotlin module or
+java-parameters metadata) or a no-arg constructor; without it,
+databind element binding has no correct path regardless of type
+resolution. NEXT STEP: probe exactly which readValue/constructType
+overload executes and what JavaType jackson builds from it (REFDBG
+trace of getTypeFactory/constructType calls during the load window).
+
 ### z149 — post-perf re-sweep: boot-render yield unchanged (124/205), confirming the residual pool is lane-bound not perf-bound; next perf sample clean
 
 Full 205-app parallel re-sweep with the z147+z148 binary: shot yield

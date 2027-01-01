@@ -401,6 +401,15 @@ fn method_signature(vm: &Vm, midx: crate::GIdx) -> Option<String> {
     signature_text(vm, cg, &items)
 }
 
+/// Field `dalvik.annotation.Signature` — carries the declared generic
+/// type (`Ljava/util/List<Lcom/example/Row;>;`) that erasure removes
+/// from the field descriptor. Bean databinding (jackson et al) resolves
+/// element types through it.
+fn field_signature(vm: &Vm, fidx: crate::GIdx) -> Option<String> {
+    let (cg, items) = vm.field_annotation_items(fidx);
+    signature_text(vm, cg, &items)
+}
+
 /// Parse a method `Signature` into reflective parameter types plus its
 /// return type. The erased proto remains the fallback when a method has
 /// no generic signature or the signature is malformed.
@@ -9396,7 +9405,7 @@ fn reflect_call(
             };
             Some(Some(V::I32(if f & bit != 0 { 1 } else { 0 })))
         }
-        "getType" | "getReturnType" | "getGenericType" => {
+        "getType" | "getReturnType" => {
             // Method mirror → declared return type; Field mirror (P_DATA
             // carries the field index) → declared field type.
             let seeded = match pseudo_get(vm, h, P_RETDESC) {
@@ -9411,6 +9420,38 @@ fn reflect_call(
                 })
                 .or(seeded);
             Some(Some(class_obj(vm, d.unwrap_or_else(|| OBJ.into()))))
+        }
+        "getGenericType" => {
+            // Field.getGenericType returns the DECLARED type with its
+            // type parameters — a ParameterizedType for `List<Row>`,
+            // not the erased `List` class. jackson-databind resolves
+            // collection element types through exactly this call:
+            // answering with the erased class silently degrades every
+            // deserialized element to LinkedHashMap and the app's own
+            // check-cast to the data class then blows up downstream
+            // (whohere "Loading…" stall, z150). Fall back to the erased
+            // class only when the field carries no Signature.
+            let fidx = match pseudo_get(vm, h, P_DATA) {
+                Some(V::I64(f)) => Some(f as crate::GIdx),
+                _ => None,
+            };
+            let generic = fidx.and_then(|f| {
+                field_signature(vm, f).map(|sig| {
+                    let mut pos = 0usize;
+                    generic_type_value(vm, &sig, &mut pos)
+                })
+            });
+            if let Some(v) = generic {
+                if !matches!(v, V::Ref(0)) {
+                    Some(Some(v))
+                } else {
+                    let d = fidx.and_then(|f| vm.field_type_desc(f));
+                    Some(Some(class_obj(vm, d.unwrap_or_else(|| OBJ.into()))))
+                }
+            } else {
+                let d = fidx.and_then(|f| vm.field_type_desc(f));
+                Some(Some(class_obj(vm, d.unwrap_or_else(|| OBJ.into()))))
+            }
         }
         "getGenericReturnType" => {
             let mut out = meth_idx(vm, h)
