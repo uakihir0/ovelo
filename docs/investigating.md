@@ -84115,6 +84115,18 @@ target/debug/ovelo into ~/harvest/oprobe after building). Findings:
 - org.asdtm.fas / io.github.jqssun.displayextend / org.woheller69
   .audio_analyzer — render+navigate but network/root/mic dependent.
 
+UPDATE (z161 era): on a quiet machine (after killing zombie sweep
+oprobes) the etar save chain fired insert=1 again with the event chip
+drawing — supporting the theory that a large share of the historic
+etar/virtuosity probe flake is ENVIRONMENTAL (CPU saturation), not the
+z155 lifecycle race. Also confirmed: the event-time timezone math is
+correct — an event created at 23:42+1h renders in the early-morning rows
+of the next day with the view auto-scrolled to it. Remaining etar
+fidelity defects: (a) hour-label gutter and day header vanish in the
+scrolled state (clipping/translation lane — they render fine unscrolled),
+(b) chip title text never visible, (c) chip-tap detail navigation
+unverified.
+
 ### z160 — etar probe collapse: triple-activity boot chain (pinned, open)
 
 After z158 landed, etar probes collapsed from 2/2 insert successes to
