@@ -5178,6 +5178,39 @@ pub(crate) fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &
             }
         }
     }
+    // Framework-superclass interface dispatch (z164): androidx libraries
+    // type future references as the `java.util.concurrent.Future`
+    // INTERFACE and invoke through it — the dex chain walk from the
+    // concrete receiver (a dex FutureTask subclass like appcompat's
+    // PrecomputedTextFutureTask) stops at the framework boundary, the
+    // silent lane answered the RECEIVER itself, and the consumer's
+    // check-cast of the "result" detonated (it.diab z163: measure died
+    // in every pass, RecyclerView step machine corrupted downstream).
+    // When the receiver's chain reaches the host-emulated FutureTask,
+    // forward the interface surface to that lane.
+    if matches!(name, "get" | "isDone" | "isCancelled" | "cancel")
+        && class.starts_with("Ljava/util/concurrent/")
+    {
+        if let Some(V::Ref(h)) = args.first().copied() {
+            if h != 0 && matches!(vm.heap.get(h), Some(Obj::Instance { .. })) {
+                let mut desc = class_of(vm, V::Ref(h));
+                let mut reaches = false;
+                for _ in 0..10 {
+                    if desc == "Ljava/util/concurrent/FutureTask;" {
+                        reaches = true;
+                        break;
+                    }
+                    match vm.super_desc(&desc) {
+                        Some(sup) => desc = sup,
+                        None => break,
+                    }
+                }
+                if reaches {
+                    return collect::call(vm, "Ljava/util/concurrent/FutureTask;", name, sig, args);
+                }
+            }
+        }
+    }
     // UUID implements these object operations from its 128-bit value in
     // the collections module; the generic identity/object-id versions
     // would make equal UUIDs and serialized UUID strings unusable.

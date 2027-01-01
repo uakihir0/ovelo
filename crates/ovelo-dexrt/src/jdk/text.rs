@@ -6,6 +6,12 @@
 
 use super::*;
 
+/// PrecomputedText.Params payload keys — seeded by
+/// TextView.getTextMetricsParams, read by the Params getters.
+pub(crate) const P_PCT_PAINT: u32 = u32::MAX - 4896;
+pub(crate) const P_PCT_TD: u32 = u32::MAX - 4897;
+pub(crate) const P_PCT_BREAK: u32 = u32::MAX - 4898;
+pub(crate) const P_PCT_HYPH: u32 = u32::MAX - 4899;
 /// Collator strength pseudo key (java Collator.PRIMARY..IDENTICAL round-trip).
 const P_COLLATOR_STRENGTH: u32 = u32::MAX - 7051;
 /// Collator decomposition-mode pseudo key.
@@ -1582,6 +1588,37 @@ pub(crate) fn call(
             // with no mutation is the correct result for text without
             // links, and link rendering is a deeper lane either way.
             "addLinks" => Some(Some(V::I32(0))),
+            _ => None,
+        }),
+        "Landroid/text/PrecomputedText$Params;" => Ok(match name {
+            // Platform precompute params — seeded by
+            // TextView.getTextMetricsParams with the view's real paint
+            // and direction. appcompat copies them into the androidx
+            // Params.Builder on every measure; stubbed answers (the
+            // z163 lane) poisoned the whole precompute chain.
+            "getTextPaint" => Some(Some(match args.first().copied() {
+                Some(V::Ref(h)) => pseudo_get(vm, h, P_PCT_PAINT).unwrap_or(V::Ref(0)),
+                _ => V::Ref(0),
+            })),
+            "getTextDirection" => Some(Some(match args.first().copied() {
+                Some(V::Ref(h)) => pseudo_get(vm, h, P_PCT_TD).unwrap_or(V::Ref(0)),
+                _ => V::Ref(0),
+            })),
+            "getBreakStrategy" => Some(Some(V::I32(match args.first().copied() {
+                Some(V::Ref(h)) => match pseudo_get(vm, h, P_PCT_BREAK) {
+                    Some(V::I32(i)) => i,
+                    _ => 1,
+                },
+                _ => 1,
+            }))),
+            "getHyphenationFrequency" => Some(Some(V::I32(match args.first().copied() {
+                Some(V::Ref(h)) => match pseudo_get(vm, h, P_PCT_HYPH) {
+                    Some(V::I32(i)) => i,
+                    _ => 0,
+                },
+                _ => 0,
+            }))),
+            "<init>" => Some(None),
             _ => None,
         }),
         "Landroid/text/TextDirectionHeuristic;" | "Landroid/text/TextDirectionHeuristics;" => {

@@ -1624,6 +1624,7 @@ pub(crate) fn call(
     {
         sparse_call(vm, class, name, args)?
     } else if class == "Ljava/util/concurrent/FutureTask;"
+        || class == "Ljava/util/concurrent/Future;"
         || class == "Ljava/util/concurrent/RunnableFuture;"
         || class == "Ljava/util/concurrent/ScheduledFuture;"
         || class == "Ljava/util/concurrent/RunnableScheduledFuture;"

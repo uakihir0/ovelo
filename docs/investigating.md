@@ -88445,3 +88445,36 @@ locale-derived one. This eliminates the whole stub family in one shot
 for every appcompat app — precompute futures are the default text path
 in modern appcompat, so this lane affects virtually every uncounted
 app's text fidelity, not just it.diab.
+
+### z164 — Future.get interface invoke: interpreter fixed, AOT lane still bypasses
+
+LANDED (3768 green): (1) TextView.getTextMetricsParams + all four
+PrecomputedText$Params getters implemented with the view's real
+paint/FIRSTSTRONG_LTR — the stub lane is gone; (2) `Future` added to
+the collect.rs future lane condition; (3) universal() z164 lane
+forwards Future interface methods to the host FutureTask lane when the
+receiver chain reaches it.
+
+EVIDENCE TIMELINE: with all three in place, NO_AOT=1 runs show ZERO
+check-cast failures and zero layout-step exceptions — the interpreter
+path is FIXED. Normal (AOT-enabled) runs still show 13 CCEs — the
+AOT-compiled onMeasure frame's invoke-interface never consults the
+interpreter cascade. The receiver-return (Some(Ref(4005))) is produced
+inside the compiled lane's resolution. Excluding kind 4 from the tier-3
+fast lane did NOT fix it (and broke three pinned lane tests — REVERTED;
+the lane is proven-correct for dex-implemented interfaces). The miss is
+specific to FRAMEWORK-BOUNDARY interface resolution inside compiled
+frames: dex implementation pinned tests pass, but a dex receiver whose
+implementation lives in the host-emulated FutureTask never reaches the
+host lane.
+
+NEXT SEGMENT EXACT STEPS: (1) read how the AOT typed trampoline
+resolves kind-4 invokes beyond the tier-3 fast lane — find where an
+abstract interface method midx gets executed as a frame (the receiver
+in the result slot smells like a codeless-frame fallback returning
+register 0); (2) the fix likely belongs in resolve_virtual's
+fallback=true path — `resolve_defined` must not treat abstract/no-code
+interface declarations as valid implementations when the receiver chain
+reaches a host-emulated class, OR the interface resolution must consult
+the host lanes before accepting the phantom. it.diab count blockers
+after this: chart rasterization verification, then pkgcheck+count.

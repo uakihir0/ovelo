@@ -13783,6 +13783,62 @@ pub(crate) fn call(
             };
             Some(Some(V::Ref(ph)))
         }
+        // TextView.getTextMetricsParams — appcompat's precompute pipeline
+        // copies these params into PrecomputedTextCompat.Params on every
+        // measure. The shell answer poisoned the whole chain (z163):
+        // seed a real params object carrying the view's own paint and a
+        // FIRSTSTRONG_LTR direction heuristic.
+        "getTextMetricsParams" if pseudo_get(vm, this, P_IS_VIEW).is_some() => {
+            const P_TM_PARAMS: u32 = u32::MAX - 4900;
+            let memo = match pseudo_get(vm, this, P_TM_PARAMS) {
+                Some(V::Ref(h)) if h != 0 => Some(h),
+                _ => None,
+            };
+            if let Some(existing) = memo {
+                Some(Some(V::Ref(existing)))
+            } else {
+                // Reuse the view's memoized paint exactly as getPaint does.
+                let ph = match pseudo_get(vm, this, P_TEXTPAINT) {
+                    Some(V::Ref(h)) if h != 0 => h,
+                    _ => {
+                        let ph = vm.alloc_host("Landroid/text/TextPaint;", HostState::Empty);
+                        let color = match pseudo_get(vm, this, P_TCOLOR) {
+                            Some(V::I32(c)) => c,
+                            _ => 0xFF00_0000u32 as i32,
+                        };
+                        let size = match pseudo_get(vm, this, P_TSIZE) {
+                            Some(V::F32(f)) if f > 0.0 => f,
+                            _ => 14.0,
+                        };
+                        pseudo_set(vm, ph, crate::jdk::gfx::PK_COLOR, V::I32(color));
+                        pseudo_set(vm, ph, crate::jdk::gfx::PK_TSIZE, V::F32(size));
+                        pseudo_set(vm, this, P_TEXTPAINT, V::Ref(ph));
+                        ph
+                    }
+                };
+                // FIRSTSTRONG_LTR heuristic through the same typed-host lane
+                // the sfield singletons use (isRtl reads the StrBuf name).
+                let td_key = "Landroid/text/TextDirectionHeuristic;#FIRSTSTRONG_LTR";
+                let tdh = match vm.fw_singletons.get(td_key) {
+                    Some(&h) => h,
+                    None => {
+                        let h = vm.alloc_host(
+                            "Landroid/text/TextDirectionHeuristic;",
+                            HostState::StrBuf("FIRSTSTRONG_LTR".to_string()),
+                        );
+                        vm.fw_singletons.insert(td_key.to_string(), h);
+                        h
+                    }
+                };
+                let pm = vm.alloc_host("Landroid/text/PrecomputedText$Params;", HostState::Empty);
+                pseudo_set(vm, pm, crate::jdk::text::P_PCT_PAINT, V::Ref(ph));
+                pseudo_set(vm, pm, crate::jdk::text::P_PCT_TD, V::Ref(tdh));
+                pseudo_set(vm, pm, crate::jdk::text::P_PCT_BREAK, V::I32(1));
+                pseudo_set(vm, pm, crate::jdk::text::P_PCT_HYPH, V::I32(0));
+                pseudo_set(vm, this, P_TM_PARAMS, V::Ref(pm));
+                Some(Some(V::Ref(pm)))
+            }
+        }
         // AOSP drawChild invokes the child's internal draw pass and
         // returns whether it drew. The shell answer (false) dropped the
         // child entirely — custom ViewGroup subclasses (sudoku board)
