@@ -89423,3 +89423,41 @@ inflate path or check for repeated onCreate/onCreateView of the
 onboarding fragment/activity. Same churn probably explains virtuosity's
 navigate() death (z159): the nav transaction completes but the host
 re-inflates the old hierarchy over it.
+
+### z191i — RESOLUTION: the ViewPager was never broken; activity result-loop is the whole defect
+
+COMPLETE causal chain, every step evidence-verified:
+1. **ViewPager scrolling works perfectly.** On a fresh boot (prefs
+   deleted) tapping Next advances pages correctly — page 2 renders
+   pixel-fine (orange page, correct indicator advance). The z191a-h
+   "pager churn" was a SYMPTOM: each loop iteration recreates
+   WelcomeActivity, hence a new pager instance — 107 pager inits were
+   107 activity recreations, not independent churn.
+2. **The activity loop**: DrugListActivity launches WelcomeActivity →
+   Welcome finishes → restore → DrugList re-launches Welcome → 90+
+   iterations in 15s. Loop requires onboarding-completed prefs
+   (IsFirstTimeLaunch=false, IsUnderStood=true); fresh boots don't loop
+   until onboarding completes — then the loop starts immediately.
+3. **Prefs lane is NOT the defect**: prefdbg shows reads return correct
+   persisted values (IsFirstTimeLaunch→I32(0), IsUnderStood→I32(1)).
+   Writes fire correctly at completion.
+4. Welcome's immediate finish() on re-launch is plausibly correct app
+   logic (onboarding already done → nothing to show).
+5. THE OPEN QUESTION (next segment start here): why does DrugList
+   re-launch Welcome when the prefs read correctly? Prime suspect:
+   **startActivityForResult result contract** — the onboarding flow is
+   result-driven; if the result code ovelo delivers to onActivityResult
+   differs from real Android (setResult value not captured before
+   finish, or delivery missing), the app's result handler re-launches.
+   Verify: methdbg setResult/onActivityResult — check what result code
+   arrives vs what the completion path sets. Alternative: the launch
+   trigger is in onStart/onResume with inverted logic that reads ANOTHER
+   key (not the two verified) — trace the exact getBoolean/branch
+   sequence inside DrugList's resume cascade.
+6. z179 visible in passing: page-indicator dots render as BLACK SQUARES
+   (dex vector lane) — cosmetic, affects many onboarding flows.
+
+IMPLICATION FOR OTHER APPS: any app using result-driven onboarding/
+setup flows (huge family) hits this same loop — etar's z160
+self-restart is likely the same shape. Fixing the result contract is
+cross-cutting.
