@@ -90124,3 +90124,18 @@ candle's remaining suspects are now moshi chart-model parse and the
 updateChart render lane. NOTE the test initially failed for a test-
 artifact reason (zlib-framed input fed to a raw inflater) — the lane
 itself handled both framings correctly once fed valid streams.
+
+### z201 — candle: no fatal exceptions in the chart pipeline; cancellation traces are lifecycle-normal
+
+TRACE_THROW+THROWDBG over a full detail-view session: only
+flow-abort control flow (first()/take operators — normal), coil
+RequestDelegate cancellations (image lifecycle — normal), and
+"w1 was cancelled" JobCancellation propagation. NO parse/mapper/render
+fatal exception. The chart pipeline dies SILENTLY — consistent with:
+(a) moshi parse succeeding but producing null/empty series fields
+    (nullable nested arrays in the chart model — timestamp/close/etc),
+(b) chartMapper.dataToEntity returning null -> Resource.Error emit, or
+(c) StateFlow emit never observed by the fragment collect.
+MPAndroidChart render itself is proven healthy (it.diab z170 data
+markers). NEXT PROBE: dump the decompressed chart json in-situ (okhttp
+tee lane) or trace moshi JsonReader primitives for the chart model.
