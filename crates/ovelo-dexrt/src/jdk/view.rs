@@ -40569,7 +40569,20 @@ fn list_popup_show(vm: &mut Vm, popup: u32) {
     pseudo_set(vm, root, P_IS_VIEW, V::I32(1));
     pseudo_set(vm, root, P_IS_GROUP, V::I32(1));
     pseudo_set(vm, root, P_ORIENTATION, V::I32(1));
-    pseudo_set(vm, root, P_BGCOLOR, V::I32(0xff2b2b2bu32 as i32));
+    // Popup surfaces follow the theme: material light themes put dark
+    // menu text on a white popup, dark themes invert — the previously
+    // hardcoded dark surface rendered light-theme menus dark-on-dark
+    // (usbDeviceEnumerator overflow, z252).
+    let popup_bg = if vm
+        .apk_res
+        .as_ref()
+        .is_some_and(|res| crate::res::theme_chain_is_dark(res, vm.theme_id))
+    {
+        0xff2b2b2bu32 as i32
+    } else {
+        0xfffafafau32 as i32
+    };
+    pseudo_set(vm, root, P_BGCOLOR, V::I32(popup_bg));
     pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(popup));
     if crate::hotflags().popdbg { eprintln!("[popdbg] tag root line19787 h{}", root); }
     pseudo_set(vm, root, P_WIN_OWNER, V::Ref(vm.cur_activity));
@@ -40844,7 +40857,20 @@ fn spinner_dropdown_show(vm: &mut Vm, spinner: u32) {
     pseudo_set(vm, root, P_IS_VIEW, V::I32(1));
     pseudo_set(vm, root, P_IS_GROUP, V::I32(1));
     pseudo_set(vm, root, P_ORIENTATION, V::I32(1));
-    pseudo_set(vm, root, P_BGCOLOR, V::I32(0xff2b2b2bu32 as i32));
+    // Popup surfaces follow the theme: material light themes put dark
+    // menu text on a white popup, dark themes invert — the previously
+    // hardcoded dark surface rendered light-theme menus dark-on-dark
+    // (usbDeviceEnumerator overflow, z252).
+    let popup_bg = if vm
+        .apk_res
+        .as_ref()
+        .is_some_and(|res| crate::res::theme_chain_is_dark(res, vm.theme_id))
+    {
+        0xff2b2b2bu32 as i32
+    } else {
+        0xfffafafau32 as i32
+    };
+    pseudo_set(vm, root, P_BGCOLOR, V::I32(popup_bg));
     pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(spinner));
     if crate::hotflags().popdbg { eprintln!("[popdbg] tag root line20001 h{}", root); }
     if let Some(ctx) = pseudo_get(vm, spinner, P_CONTEXT) {

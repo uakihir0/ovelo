@@ -91356,3 +91356,15 @@ Non-fatal (the item action fires first; host dismiss lane closes the
 surface) but leaves dex menu-close bookkeeping incomplete. Correct fix
 lane: when the superclass walk hits a framework class with no dex def,
 fall through to host method dispatch for android.* framework members.
+
+### z252 — popup surface follows theme darkness
+The popup lanes hardcoded a dark surface; light-theme menus rendered
+dark-on-dark (unreadable). Now keyed on theme_chain_is_dark: light
+themes get the material light surface, dark themes keep dark. Verified
+on usbDeviceEnumerator: overflow menu readable (Update DBs/Debug/About,
+dark text on light surface, correct anchored position).
+
+### z251c-confirm — close cascade clean
+After the onPanelClosed framework-default arm, the full menu cycle
+(open → row tap → item action → close) runs with zero vmerr noise and
+repeat cycles render identically.
