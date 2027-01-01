@@ -34437,7 +34437,19 @@ fn fragment_attach(vm: &mut Vm, fm: u32, frag: u32, container_id: i32, tag: V) {
     // simplemobiletools ordering hazard), which is safe because
     // performRestore has already run by the time injectIfNeededIn
     // commits the fragment.
-    if pseudo_get(vm, frag, P_FRAG_OAC_FIRED).is_none() {
+    // z260: suppress the synchronous fire while ANY activity onCreate is
+    // still executing. The inject commit sits inside the super-class
+    // onCreate on old androidx — ahead of the outer performRestore — so a
+    // synchronous onActivityCreated dispatches ON_CREATE into the owner
+    // registry before savedstate's initialization-stage check reads it
+    // ("Restarter must be created only during owner's initialization
+    // stage", 14/385 sweep apps). Real Android caps the fragment at the
+    // manager's state (still pre-CREATED mid-onCreate); the deferred flush
+    // delivers onActivityCreated right after the activity completes its
+    // create dispatch, which matches the platform ordering for both the
+    // performRestore check and the consume chains.
+    let defer_oac = vm.oncreate_depth > 0;
+    if !defer_oac && pseudo_get(vm, frag, P_FRAG_OAC_FIRED).is_none() {
         let r = vm.call_virtual_rt(frag, "onActivityCreated", &[V::Ref(0)]);
         if crate::hotflags().fragdbg {
             eprintln!("[fragdbg] sync-oac h{frag} -> {}", match &r {

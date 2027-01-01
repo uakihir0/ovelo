@@ -5589,6 +5589,17 @@ pub nav_bar_color: Option<u32>,
     /// androidx initialization-stage invariant (Recreator requires
     /// INITIALIZED) and with it the whole savedstate restore chain.
     pub activity_stage: HashMap<u32, i32>,
+    /// Depth of activity `onCreate` dispatch currently executing. Fragment
+    /// commits inside onCreate must NOT receive onActivityCreated
+    /// synchronously — real Android caps fragment lifecycle progression at
+    /// the manager's state, which only reaches CREATED when the activity's
+    /// performCreate completes. ovelo's synchronous fire let legacy
+    /// ReportFragment dispatch ON_CREATE into the activity registry before
+    /// performRestore ran (the inject commit sits in the SUPER onCreate on
+    /// old androidx, ahead of the outer performRestore), and savedstate's
+    /// initialization-stage check killed the whole onCreate chain (z260 —
+    /// 14/385 sweep apps).
+    pub oncreate_depth: u32,
     /// Theme resource selected while each activity is foregrounded.
     pub activity_themes: HashMap<u32, u32>,
     /// Full cumulative style stack selected while each activity is
@@ -6420,6 +6431,7 @@ impl Vm {
             provider_authorities: HashMap::new(),
             activity_menu_created: hashbrown::HashSet::new(),
             activity_stage: HashMap::new(),
+            oncreate_depth: 0,
             pending_runnables: std::collections::VecDeque::new(),
             pending_recreate: Vec::new(),
             pending_frag_tx: Vec::new(),
@@ -18112,14 +18124,20 @@ impl Vm {
                                     }
                                     _ => format!("{v:?}"),
                                 };
+                                let caller = self
+                                    .stack
+                                    .last()
+                                    .map(|m| self.describe_method(*m))
+                                    .unwrap_or_default();
                                 eprintln!(
-                                    "[methdbg] {}.{} staticdirect a0={} a1={} a2={} a3={}",
+                                    "[methdbg] {}.{} staticdirect a0={} a1={} a2={} a3={} <- {}",
                                     &ms.0[1..ms.0.len().min(90)],
                                     ms.1,
                                     args.first().map(fmtv).unwrap_or_default(),
                                     args.get(1).map(fmtv).unwrap_or_default(),
                                     args.get(2).map(fmtv).unwrap_or_default(),
                                     args.get(3).map(fmtv).unwrap_or_default(),
+                                    caller,
                                 );
                             }
                         }
@@ -18415,8 +18433,13 @@ impl Vm {
                                     let d3 = args.get(3).map(dec).unwrap_or_default();
                                     let d4 = args.get(4).map(dec).unwrap_or_default();
                                     let d5 = args.get(5).map(dec).unwrap_or_default();
+                                    let caller = self
+                                        .stack
+                                        .last()
+                                        .map(|m| self.describe_method(*m))
+                                        .unwrap_or_default();
                                     eprintln!(
-                                        "[methdbg] {}.{} recv={} a1={} a1s={} a2={} a3={} a4={} a5={}",
+                                        "[methdbg] {}.{} recv={} a1={} a1s={} a2={} a3={} a4={} a5={} <- {}",
                                         &ms.0[1..ms.0.len().min(90)],
                                         ms.1,
                                         rdesc,
@@ -18425,7 +18448,8 @@ impl Vm {
                                         d2,
                                         d3,
                                         d4,
-                                        d5
+                                        d5,
+                                        caller,
                                     );
                                     // cont.1751: observation-drop gate
                                     // probe — print the receiver

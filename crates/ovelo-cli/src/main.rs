@@ -2027,9 +2027,15 @@ fn run_activity_cbs(vm: &mut ovelo_dexrt::Vm, this: u32, callbacks: &[String]) {
                 vm.experimental_reset_attached_flags();
             }
         }
+        if cb == "onCreate" {
+            vm.oncreate_depth += 1;
+        }
         let r = vm
             .call_virtual(this, cb, first_args)
             .inspect_err(|e| println!("callback {cb} crashed: {e}"));
+        if cb == "onCreate" {
+            vm.oncreate_depth = vm.oncreate_depth.saturating_sub(1);
+        }
         if cb == "onCreate" {
             // cont.10549r NEGATIVE RESULT: draining the main queue in
             // this gap (theory: fragment transactions should execute
