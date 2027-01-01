@@ -89621,3 +89621,22 @@ with Next repeatedly instead of Skip, watch for the add-drug page,
 complete it, then verify count>0 and the loop dying naturally. If the
 add-drug page blocks on the reference-db copy lane, THAT is the real
 defect to fix — and it's a small, standard asset-copy lane.
+
+### z191p — onboarding is a 10-page FEATURE TOUR, not a wizard; loop confirmed post-completion
+
+Full walkthrough probe: all 10 pages render pixel-fine and advance
+correctly ("Orange background, neutral face" themed humor page,
+"Treatment suspended" grey page — indicator dots advance per page).
+The pages are informational only — no add-drug wizard inside. After
+the final page the activity completes and the loop immediately
+re-launches Welcome at page 0 (probe with 11 rapid Next taps ends
+back on page 0). The escape path is therefore strictly: complete
+onboarding → main screen → user adds first drug → count>0. Whether
+real Android loops for zero-drug users remains unknown without the
+oracle — but the loop being possibly-correct app behavior doesn't
+matter for counting: the countability bar is the add-drug flow, which
+the loop makes untestable by continuously re-covering the main screen.
+PRAGMATIC WORKAROUND for verification: seed one drug row manually
+(loop dies), then test the add-drug flow end-to-end (Plus → search →
+select → schedule → confirm) — that path exercises everything the
+count review needs without requiring the loop question to be resolved.
