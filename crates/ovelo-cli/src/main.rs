@@ -1837,17 +1837,32 @@ fn pop_finished_activity(vm: &mut ovelo_dexrt::Vm, this: &mut u32) -> bool {
     // dex-side cleanup silently never execute (cont.1623). Runs once per
     // activity; the tick loop revisits finishing roots every frame.
     let finished_now = *this;
-    let first_pass =
-        ovelo_dexrt::pseudo_get(vm, finished_now, ovelo_dexrt::P_TEARDOWN_DONE).is_none();
+    // AOSP finish() is asynchronous: the teardown cascade is delivered on
+    // later main-loop iterations, so work a dex finish() override posts to
+    // the main dispatcher FIRST (notally launches its save coroutine
+    // inside finish()) drains before onDestroy cancels lifecycleScope.
+    // Running the whole cascade in the detection pass killed every
+    // save-on-finish coroutine before its first drain (z139). Count the
+    // finishing visits: onPause on the first, onStop/onDestroy only after
+    // the coroutine chain has had its drain window.
+    let visits = match ovelo_dexrt::pseudo_get(vm, finished_now, ovelo_dexrt::P_TEARDOWN_DONE) {
+        Some(ovelo_dexrt::V::I32(n)) => n + 1,
+        _ => 1,
+    };
+    ovelo_dexrt::pseudo_set(
+        vm,
+        finished_now,
+        ovelo_dexrt::P_TEARDOWN_DONE,
+        ovelo_dexrt::V::I32(visits),
+    );
+    let first_pass = visits == 1;
     if first_pass {
-        ovelo_dexrt::pseudo_set(
-            vm,
-            finished_now,
-            ovelo_dexrt::P_TEARDOWN_DONE,
-            ovelo_dexrt::V::I32(1),
-        );
         let pause = ["onPause".to_string()];
         run_activity_cbs(vm, finished_now, &pause);
+    }
+    let teardown_due = visits >= 10;
+    if !teardown_due {
+        return false;
     }
     while let Some(prev) = vm.activity_back.pop() {
         if !vm.is_finishing(prev) {
@@ -1909,7 +1924,7 @@ fn pop_finished_activity(vm: &mut ovelo_dexrt::Vm, this: &mut u32) -> bool {
     // frames before the exit request is acted on). First pass only —
     // the tick loop revisits the finishing root every frame until the
     // exit lands, and onDestroy must not re-run.
-    if first_pass {
+    if teardown_due {
         let teardown_rest = ["onStop".to_string(), "onDestroy".to_string()];
         run_activity_cbs(vm, finished_now, &teardown_rest);
     }
@@ -3930,9 +3945,18 @@ vm.probe_eval_webview(&js);
                     // Finishing the root activity terminates an Android
                     // application unless a started/foreground service is
                     // keeping the process alive (music players rely on
-                    // exactly that notification-only lifetime).
-                    eprintln!("[exitdbg] root activity finishing with no services — requesting exit");
-                    w.request_exit();
+                    // exactly that notification-only lifetime). The exit
+                    // must wait out the teardown deferral window: work a
+                    // dex finish() override posts first (save-on-finish
+                    // coroutines) drains exactly in these frames (z139).
+                    let draining = matches!(
+                        ovelo_dexrt::pseudo_get(vm, *this, ovelo_dexrt::P_TEARDOWN_DONE),
+                        Some(ovelo_dexrt::V::I32(n)) if n < 10
+                    );
+                    if !draining {
+                        eprintln!("[exitdbg] root activity finishing with no services — requesting exit");
+                        w.request_exit();
+                    }
                 }
             }
             // One lock for the whole tick — drain_runnables, GC and

@@ -87472,3 +87472,43 @@ the coroutine state machine resumes the full method body by tracing the
 DAO-insert argument construction backwards. Note for probe design: all
 keydbg instrumentation for this lane is in place (strcall shapes,
 spanquery, getSpans, ivk-miss) — reuse before adding more.
+
+### z139 — finish() must run virtually: the save-on-finish root cause
+
+z138d concluded the trimEnd reads were "never invoked by guest code" and
+blamed R8 compilation shape. Wrong direction: the reads never happened
+because **saveNote never ran at all**.
+
+The chain, evidenced end to end:
+
+1. notally (like most save-on-finish apps) overrides `finish()`:
+   `lifecycleScope.launch { model.saveNote(); super.finish() }` — the
+   save is a coroutine launched from the finish override.
+2. The host interception for `onBackPressed` flagged `P_FINISHED`
+   **directly**, never dispatching `finish()` virtually. AOSP's default
+   `onBackPressed()` calls `finish()` — a virtual call, so dex overrides
+   must run. Bypassing it meant saveNote was never launched in ANY
+   save-on-finish app (cross-cutting).
+3. After fixing the dispatch, a second defect surfaced: teardown
+   (onDestroy) ran on the same tick as the finish, cancelling
+   lifecycleScope before the save coroutine (Room insert on
+   Dispatchers.IO) could drain. Fixed by deferring teardown across
+   ~10 main-loop visits (P_TEARDOWN_DONE visit counter), giving the
+   cooperative drain queue time to complete the insert.
+4. Regression in the first deferral implementation: the tick treated
+   `pop_finished_activity` returning false as root-exit and killed the
+   app within the deferral window. Fixed by gating exit on the draining
+   state.
+
+Verification (input script: FAB tap → type text → back key):
+- sqldbg shows `INSERT OR REPLACE INTO BaseNote` with the typed body
+  ("SaveWorks9" / "RoundTrip2").
+- sqlite3 on the app database confirms the rows.
+- **Visual roundtrip**: after pop-back, the list renders the saved
+  notes with correct relative timestamps; reopen works.
+- Regression pins: kaesekaestchen start screen unchanged visually;
+  lib tests 3768 + cli 17 all green.
+
+Impact: every app that persists state from a finish()/onBackPressed
+override (the standard Android save-on-exit pattern) benefits, not just
+notally.

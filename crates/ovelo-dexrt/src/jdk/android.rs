@@ -23681,7 +23681,18 @@ fn context_call(
                 // navigation a no-op in Fossify apps.
                 "onBackPressed" => {
                     if let V::Ref(h) = args[0] {
-                        pseudo_set(vm, h, view::P_FINISHED, V::I32(1));
+                        // AOSP: the platform default onBackPressed() calls
+                        // finish() — a VIRTUAL call, so dex overrides run.
+                        // notally (and every save-on-finish app) overrides
+                        // finish() to persist state in a coroutine; flagging
+                        // the activity finished directly bypassed the whole
+                        // lane — nothing ever saved (z139). Dispatch finish
+                        // virtually; the host finish arm flags P_FINISHED
+                        // when no dex override intercepts first.
+                        let _ = vm.call_virtual(h, "finish", &[]);
+                        if !view::is_finishing(vm, h) {
+                            pseudo_set(vm, h, view::P_FINISHED, V::I32(1));
+                        }
                     }
                     Some(None)
                 }
