@@ -88800,3 +88800,18 @@ data, the entire z162/z168 owner-draw investigation collapses into a
 data-coverage artifact and it.diab needs only the entry-rows check
 before counting. This probe is the cheapest decisive experiment and
 should run FIRST next segment.
+
+### z169 — entry form renders at high fidelity post-z165/z167; seeding probe partial
+
+The multi-entry seeding probe caught the entry form mid-flow: it
+renders BEAUTIFULLY now — timestamp row with clock icon, Food slider
+with fork-icon + blue accent track, full keypad — all pixel-credible.
+The z165/z167 chain visibly improved form rendering fidelity across
+the board. The seeding itself did not complete (script timing: digit
+"7" landed but the sequence desynced — 500ms gaps too tight / form
+transitions slower). The sparse-data chart hypothesis remains OPEN.
+Corrected coordinates for next attempt: main FAB (205,791) NOT
+(383,560) — the latter is the confirm FAB. Next probe should use
+larger deltas (900ms+) per digit and verify each form state.
+IMPORTANT: count integrity — it.diab still needs chart+rows verified
+per the user's pixel-fidelity bar before pkgcheck.
