@@ -87688,3 +87688,8 @@ XML) → resting color → z141's tint composite paints the circle in the
 theme accent with the white icon intact. Verified visually: birthdaydroid
 FAB is now the correct blue accent square with the white person-add icon.
 Regression: 3768 lib tests green, kaesekaestchen visually unchanged.
+
+### z144 — blank-white lane attribution: mostly cross-platform frameworks
+
+Systematic attribution of the blank-white-rendering uncounted pool: zip-scanned all 405 unc apks for framework signatures. Result: **51 Flutter** (libflutter.so), **8 React Native** (libreactnativejni/libhermes), **4 Godot**, leaving **322 genuinely view-based** apps. Observed examples: sudaku's leaf view `Lc0/l` IS Flutter's embedding renderer surface (`a(Lio/flutter/embedding/engine/renderer/h;)` method in classdump) — the blank screen is faithful behavior for a Flutter app whose native engine never runs. These lanes require native-code execution, out of dex-runtime scope: deferred. Consequence for harvesting: probe-only-shot sweeps must pre-filter by zip signature or half the pool wastes probe cycles. `/tmp/viewbased.txt` (322 pkgs) is the filtered probe list. React Native failure signature for the record: `couldn't find DSO to load: libandroid.so` via facebook soloader (breathly).
+
