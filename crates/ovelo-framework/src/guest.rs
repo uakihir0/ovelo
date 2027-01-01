@@ -2946,7 +2946,13 @@ impl GuestUi {
             };
             let frame = vm.dex_view_frame(overlay_root);
             let view: Box<dyn Drawable> = match frame {
-                Some((l, t, r, b)) => {
+                // A zero-area frame has nowhere legitimate to draw either —
+                // the presenter measure-scrap menuview carries a real
+                // `Some((0,0,0,0))` frame and so slipped past the frameless
+                // guard below, compositing its menu-item content at the
+                // window origin (z244: usbDeviceEnumerator/lift appbar icon
+                // duplication).
+                Some((l, t, r, b)) if r > l && b > t => {
                     let (pl, pt) =
                         abs_origin(vm, &self.views, vm.dex_parent(overlay_root));
                     Box::new(WindowAbsView {
@@ -2960,8 +2966,9 @@ impl GuestUi {
                 // window origin (cont.1362-1363: the (0,20) ghost item —
                 // the presenter measure-scrap menuview composites as a
                 // frameless overlay after appcompat propagation tags the
-                // toolbar internals as popup roots).
-                None => {
+                // toolbar internals as popup roots). Zero-area `Some`
+                // frames fall through here via the guard on the arm above.
+                _ => {
                     if viewdbg() {
                         eprintln!("[viewdbg] overlay root h{overlay_root} frameless — skipped");
                     }

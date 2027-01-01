@@ -91209,3 +91209,18 @@ ConstraintLayout frames churn/disagree with rendering (hit-test sees
 the button at y210-258, render shows it at ~117, dumpview printed
 130-178) — the constraint measurement lane produces unstable frames;
 cross-cutting for all ConstraintLayout apps.
+
+### z245 — zero-area overlay frames composite at the window origin (fix: guarded)
+
+The measure-scrap menuview duplication (z244) resolved: the scrap
+carries a real `Some((0,0,0,0))` frame, so it slipped past the
+frameless-overlay guard (which only matched `None`) and composited its
+menu-item content unpositioned at the window origin — the duplicated
+appbar icons in usbDeviceEnumerator/lift. Guarded the overlay-pass
+WindowAbsView arm with `r > l && b > t` so zero-area frames fall
+through to the frameless skip. Verified: usb appbar now renders a
+single back arrow, correct title and proper refresh/overflow icons,
+and the vendor-db dialog shows as an opaque panel. kk pin 12133 exact,
+3769+1 green. Remnant: a small clipboard-ish icon still renders at
+the top-left corner — a 1x1-frame scrap passes the area guard;
+narrowing the guard or fixing WindowAbsView clipping is the follow-up.
