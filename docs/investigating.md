@@ -88700,3 +88700,24 @@ getChildCount is dex-answered but children() is host-walked, the
 bridge must materialize dex-attached children into the host lane
 at draw time. z162's MPAndroidChart owner-draw rasterization comes
 after the children become visible.
+
+### z168a — correction: children render fine; ONLY the owner-draw chart is blank
+
+The z168 "invisible children" reading was an awk depth-filter artifact
+of my own grep — the dump shows the full item tree laid out correctly:
+h2746 trend view (355,0,411,56), the "78" MaterialTextView
+(151,56,259,168 — RENDERS), "Last value" (136,168,275,191 — RENDERS),
+CardView (16,207,395,403) containing **`OverviewGraphView` at frame
+2,2,377,194 — nonzero, visible, and completely blank**. So the ENTIRE
+remaining it.diab defect is the z162 MPAndroidChart owner-draw lane: a
+custom View subclass whose onDraw rasterizes the chart through canvas
+calls the host paint lane drops. One more caveat: the RecyclerView
+shows only the overview item (nc=2 incl. scrap) — entry rows below may
+be a further adapter-lane issue, visible only after scrolling or after
+the chart draws. NEXT concrete steps: (1) methdump
+Lit/diab/overview/ui/graph/OverviewGraphView; onDraw — list the exact
+canvas invokes; (2) probe which canvas calls the host lane drops
+(drawLines/drawPath/drawTextOnPath with path effects or dash paths are
+the classic MPAndroidChart killers — check PathEffect/DashPathEffect
+support and canvas clip-matrix composition); (3) fix that lane, verify
+the chart rasterizes, then entries, then pkgcheck+count #2157.
