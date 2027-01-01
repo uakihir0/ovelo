@@ -90347,3 +90347,26 @@ WHICH field receives the 27-list reference and compare against the
 mValues slot position; if they differ, the dense-layout write lane is
 the root cause (cross-cutting: every dex object with dense slots is a
 corruption candidate — explains half the z159 family in one blow).
+
+### z211 — candle updateChart source anatomy + ftrace negative: setValues iput never observed
+
+candle source (read directly): `dataset?.apply { values = chart.prices;
+notifyDataSetChanged() }` — kotlin property syntax compiles to
+`LineDataSet.setValues(List)` — the iput happens INSIDE setValues, and
+ftrace DOES capture constructor iputs on the same object class, so a
+setValues execution would be visible. OVELO_TRACE_FIELD=Lj3/h run: the
+only Ref write is `iput .z <- Ref in <init>` (constructor storing the
+initial entries — .z is the mValues candidate); NO post-init Ref write
+appears, and fragment writes (.D/.E/.F float configs) trace only from
+onViewCreated. Two readings remain open because the probe window may
+have ended before data arrival (cold-boot rule — single negative
+untrusted): (a) updateChart ran but setValues never dispatched —
+consistent with the census's 27-entry list sitting in a NON-.z slot
+(wrong-slot write lane), or (b) the run simply never reached data
+arrival. DECISIVE NEXT PROBE: single combined run — OVELO_TRACE_FIELD
++ OVELO_CHARTCENSUS with a 30s window — correlate: if census shows 27
+entries AND no .z-targeted Ref write ever appears, the wrong-slot
+write lane is proven in one shot. ALSO: check whether the dataset
+object handle in census == the constructor's object (instance split
+would resurface in a subtler form: fragment mutates a dataset the
+chart no longer references).
