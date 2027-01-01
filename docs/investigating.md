@@ -91003,3 +91003,23 @@ resolves, whether P_WINDOW_FLAGS exists — one targeted eprintln in
 dialog_dim_state or a census probe. ALSO still open: the opaque panel
 background — independent of dim, the dialog decor needs
 apply_window_background equivalent.
+
+### z234 — FLAG_DIM_BEHIND seeded for dialog windows: scrim rendering live
+
+DIMDBG probe gave the decisive fact: escapepod's Find Podcast dialog
+window object EXISTS but flags=0x0 — no FLAG_DIM_BEHIND. AOSP seeds the
+flag from the dialog theme's backgroundDimEnabled at window creation,
+never through dex addFlags. Fix: dialog_window seeds 0x2 when the
+window has no flags yet (dex clearFlags still overrides). VERIFIED:
+escapepod dialog now renders with full-window dim scrim, dialog buttons
+gain proper surfaces — matches AOSP. 3769+1 tests green.
+REMAINING half of the dialog lane: the PANEL itself is still
+transparent — the underlying screen content bleeds through the dialog
+body. Needs the window background applied to the dialog decor/panel
+root — apply_window_background currently only runs for activity decors
+(view.rs:37792/37878). NEXT: when the dialog show path installs its
+content root, apply the themed window background (rounded floating
+surface) to the panel root. Also open: verify pin harness — the ad-hoc
+python qcolor measurement reads PNG-filtered scanlines raw and is
+MEANINGLESS (do not trust 4042-type numbers from it; kk visual check
+shows normal settled menu).

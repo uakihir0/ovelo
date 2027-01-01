@@ -37722,6 +37722,17 @@ pub(crate) fn dialog_window(vm: &mut Vm, dialog: u32) -> Option<u32> {
     if pseudo_get(vm, w, P_LISTENER).is_none() {
         pseudo_set(vm, w, P_LISTENER, V::Ref(dialog));
     }
+    // AOSP dialog themes (Theme.Dialog, Theme.AppCompat.Dialog,
+    // MaterialAlertDialogTheme) all carry `backgroundDimEnabled=true` —
+    // PhoneWindow applies FLAG_DIM_BEHIND from that theme attribute at
+    // window creation, not from dex code, so no addFlags call ever
+    // reaches the interception for ordinary alert dialogs (z233:
+    // escapepod's Find Podcast window had flags=0x0 and rendered
+    // without the scrim). Seed the flag at creation; a dex clearFlags
+    // still overrides honestly.
+    if pseudo_get(vm, w, P_WINDOW_FLAGS).is_none() {
+        pseudo_set(vm, w, P_WINDOW_FLAGS, V::I32(0x2));
+    }
     Some(w)
 }
 
