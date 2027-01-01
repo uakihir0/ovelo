@@ -89143,7 +89143,7 @@ NoSuchMethodException is a normal androidx reflection probe. Next probe:
 instrument ta_lookup for the entries attr id specifically — print the
 flattened value type/data during the preference inflate.
 
-### z185 — esperantajvortaroj detail view renders array identity string (pinned, open)
+### z185 — esperantajvortaroj detail view renders array identity string — FIXED (TextUtils.concat varargs)
 
 With z184 fixed the search chain runs end-to-end (type hundo → enter →
 sqlite query → correct Esperanto definitions in the results list,
@@ -89161,3 +89161,13 @@ incoming object type/identity when the value is an array instance,
 then walk back the producer. App NOT counted yet: the detail view is
 the dictionary's reading surface, so core function is incomplete
 despite the working search.
+
+
+Resolution: `TextUtils.concat(CharSequence...)` is varargs — the dex
+caller passes ONE array object, and the lane stringified the array
+itself (`v_to_s` on the array produces the identity string) instead of
+concatenating its elements. Fixed in android.rs: arrays in concat args
+are now spread into elements before joining. The detail view renders
+the full article text matching sqlite content exactly; app counted
+#2158. Cross-cutting: every TextUtils.concat user (a common androidx
+and app-level text-assembly idiom).
