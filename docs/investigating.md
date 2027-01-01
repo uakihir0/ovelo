@@ -87212,3 +87212,33 @@ onboarding screen itself.
 
 hugassist: blank white screen, RESET-only view tree — camera-dependent,
 not countable. cycleapp: blank boot. viewcarousel: custom-layout collapse.
+
+### z134 — notally save-empty root cause: shared-Editable contract broken
+
+Evidence chain: typing lands in the dex tree (`insert h35358 text="Ab"
+routed=true`), watchers fire (watchers=1 via doAfterTextChanged), Room
+works (new rows DO appear — 4 Empty notes in BaseNote table), but every
+saved note has title='' body=''.
+
+Root cause (upstream source verified): notally's editor is an ACTIVITY
+(TakeNote/NotallyActivity). The body EditText installs
+`setEditableFactory` returning `model.body` — the Editable object IS the
+model, and saveNote() writes that object. Ovelo's input pseudo-edit lane
+mutates a local char vector and commits by MINTING A NEW text object
+through host setText (`pseudo_set(P_TEXT)`), never mutating the
+underlying dex Editable. getText() reads P_TEXT so the UI is consistent,
+but the captured model.body object stays empty forever — the save writes
+the empty original.
+
+Fix direction (deferred — cost/benefit poor for low-effort, generality
+limited to apps sharing Editable instances by identity): track the
+backing dex Editable when the editable-factory path installs one, and
+apply matching in-place mutations (dex replace/insert/delete) on commit,
+not just object-minting. Input path is critical and regression-prone.
+
+The title field has the same defect through a second path: the watcher
+fires, but `model.title = text.trim()` — the watcher RECEIVES the new
+text so title sync should actually work; empty title in db suggests the
+watcher did not fire for the title field in practice (probe tapped body)
+or finish()/saveNote coroutine did not complete the UPDATE (back-key
+navigation path unverified — the row insert proves only the open-path).
