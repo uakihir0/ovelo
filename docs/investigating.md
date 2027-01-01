@@ -88870,3 +88870,18 @@ priority: the z159 navigate-resume investigation's continuation —
 trace WHY worker→main continuation resumption selects/never fires for
 these lanes (the maininline experiment notes at lib.rs:19224+ are the
 starting point).
+
+### z173 — negative: OVELO_MAININLINE does not repair the rows lane
+
+With MAININLINE=1 (inline main-dispatcher resumption) the boot dump is
+identical: RecyclerViewExt nc=2, total views 17 — the diffed entry list
+still never arrives. The resumption-lane defect is therefore NOT the
+HandlerContext inline-dispatch ordering the maininline experiment
+targets; the collection/diff lane dies elsewhere. This narrows the z159
+master lane: the worker-side continuation either never completes (the
+DiffUtil diff itself dies mid-execution on the background executor —
+check worker drain evidence) or the completion posts to a queue that
+never drains. Distinguish next by tracing the androidx ArchTaskExecutor/
+DefaultTaskExecutor lanes — DiffUtil uses ArchTaskExecutor, NOT kotlinx
+directly, so the kotlinx dispatcher work may be irrelevant here: check
+whether ArchTaskExecutor's delegate/execute lane is implemented at all.
