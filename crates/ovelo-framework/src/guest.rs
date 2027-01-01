@@ -394,7 +394,19 @@ impl Drawable for WindowAbsView {
         self.inner.layout(self.rect.0, self.rect.1);
     }
     fn draw(&mut self, c: &mut ovelo_ui::Canvas) {
+        // Popup windows clip to their window bounds on device — without
+        // the clip, undersized frames (the 1x1 measure-scrap family)
+        // still paint their full natural-sized content at the origin
+        // (z245 remnant).
+        c.save();
+        c.clip_rect(ovelo_ui::Rect {
+            x: self.rect.0,
+            y: self.rect.1,
+            x1: self.rect.2,
+            y1: self.rect.3,
+        });
         self.inner.draw(c);
+        c.restore();
     }
     fn invalidate(&mut self) {
         self.inner.invalidate();

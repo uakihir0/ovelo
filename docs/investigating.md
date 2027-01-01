@@ -91224,3 +91224,15 @@ and the vendor-db dialog shows as an opaque panel. kk pin 12133 exact,
 3769+1 green. Remnant: a small clipboard-ish icon still renders at
 the top-left corner — a 1x1-frame scrap passes the area guard;
 narrowing the guard or fixing WindowAbsView clipping is the follow-up.
+
+### z245b — WindowAbsView clips popup content to the window frame
+
+Popup windows clip to their bounds on device; the overlay pass drew
+the materialized content unclipped, so undersized frames (the 1x1
+measure-scrap family) still painted full natural-sized content at the
+window origin. Wrapped the inner draw in save/clip_rect/restore.
+Verified: usb appbar remnant shrinks to a small clipped artifact,
+escapepod dialog unchanged (scrim + opaque panel intact), kk pin
+12133 exact. The remaining artifact is the upstream registration lane
+(z244 NEXT): measure-scrap instances should never become popup-tagged
+roots at all.
