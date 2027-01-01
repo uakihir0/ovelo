@@ -89886,3 +89886,57 @@ Prioritized attack order by count-EV:
    missing; LiveData.postValue confirmed NEVER firing there — the
    simplest possible reproduction of the master lane).
 3. virtuosity/coroutine-resume lanes as secondary references.
+
+### z193 — candle oracle comparison (f-droid screenshots archived)
+
+Oracle fetched from f-droid (`phoneScreenshots/01-04`), archived durably at
+~/harvest/oracle/candle/. The quote screen (03) is the comparison reference
+for the detail page. Defect list, oracle vs ovelo render (2027-01-01 probe):
+
+1. **Chart missing entirely** — oracle shows white line chart with date
+   axis (01/18-06/06) + touch tooltip; ovelo renders empty pink. Data lane
+   z159 (historical-prices coroutine).
+2. **Phantom chip icons** — oracle timeframe chips (1D 2W 1M YTD 1Y MAX)
+   are plain pink pills with white text, NO icons. ovelo renders every
+   chip with a green rounded-square icon containing a black filled circle
+   with a magenta X inside. These icons should not exist at all — either
+   a MaterialChip checked/close icon erroneously materialized on every
+   chip, or a custom layout ImageView populated with a wrongly-tinted
+   vector. NOT a vector-shape defect (the shapes render — circle and X
+   are visible) — an existence/tint defect.
+3. **Price chip colors wrong** — oracle +8.16/+1.27% chips: light-green
+   bg tint with darker green text (positive). ovelo: pinkish-gray bg with
+   pink text. Negative-positive tint lane (z188-adjacent: chip tintlist
+   state resolution).
+4. **Missing currency prefix** — oracle $652.81/$628.37 vs ovelo
+   337.33/339.94 — currency symbol formatting (locale/DecimalFormat
+   lane, minor).
+5. Stat cards (Open/Day's Range/52wk/Volume) match oracle structure and
+   values credibly — the MVP layout is correct.
+6. Timeframe chip count: oracle 6 chips fit; ovelo shows 5th truncated —
+   width/measure squeeze (minor).
+
+Counting verdict: NOT countable — chart is the primary content of the
+screen, and phantom icons + wrong chip colors violate pixel fidelity.
+Both z159 (chart) and the chip-icon/tint lanes must be fixed.
+
+### z194 — candle chip interaction + icon composition evidence
+
+1. Chip taps produce ZERO pixel change (md5-identical shots) even when
+   aimed inside dumpview-printed frames — checked-state lane or chip
+   click lane dead. Input script completes; no click dispatch evidence.
+2. Zoomed icon anatomy (8x nearest): black circle containing light
+   check/X-crossing strokes, on a green rounded-square backing — size
+   ~20px inside a 36px chip, positioned at the trailing end. This is
+   consistent with Material's CLOSE icon (black circle + X) family, or a
+   badly composited checked-icon. Vector PATH rendering itself works —
+   the shapes are crisp — z179's "shape collapse" framing is WRONG for
+   candle; the defect is existence/tint composition, not path rendering.
+3. ChipGroup children are nc=0 owner-drawn Chips — no child ImageViews;
+   icons are drawn by the material Chip draw routine itself, meaning the
+   visibility decision is made in dex library code reading attrs/state.
+4. No closeIconVisible/checkedIcon/chipIcon attribute strings exist in
+   ANY candle layout XML — the app never sets them. The phantom icons
+   therefore arise from DEFAULT resolution (material theme/chipStyle
+   resolution lane) or dex state (isChecked) being wrong.
+5. Oracle-currency/format discrepancies recorded in z193.
