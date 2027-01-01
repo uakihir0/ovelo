@@ -91250,3 +91250,17 @@ NEXT: dumpview usb with the current binary; if h3516 persists as a
 zero-frame root, trace its registration site (the view_roots.push
 census at view.rs 10978/18030/37897/38196/39069/39214/39320/40281/
 40314/40588) with a one-off eprintln — compile cost is the only cost.
+
+### z247 — scrap registration root-caused: inflate_res registers every inflated root
+
+root-push instrumentation (permanent, OVELO_POPDBG=1) on usbDeviceEnumerator:
+both ActionMenuItemView instances — the legitimate in-tree h3564 AND the
+scrap h3516 — register at view.rs inflate_res, which pushes EVERY inflated
+root into view_roots by design ("appcompat builds its own decor tree
+dex-side, so findViewById must reach content never attached through our
+synthetic decor"). The registration is therefore intentional and correct;
+the defect family is purely composite-side, already mitigated by z245
+(zero-area guard) + z245b (clipping). The remaining small remnant at the
+window origin is either a nonzero-frame scrap or the kp587 in-tree
+double-draw family — diminishing returns; parked. The root-push
+instrumentation is reusable for any future popup/composite investigation.
