@@ -40561,9 +40561,9 @@ fn list_popup_show(vm: &mut Vm, popup: u32) {
     if count == 0 {
         return;
     }
-    let width = match lpw_field(vm, popup, "width") {
-        V::I32(w) if w > 0 => w,
-        _ => 384,
+    let (width, width_defaulted) = match lpw_field(vm, popup, "width") {
+        V::I32(w) if w > 0 => (w, false),
+        _ => (384, true),
     };
     let root = vm.alloc_host("Landroid/widget/LinearLayout;", HostState::Empty);
     pseudo_set(vm, root, P_IS_VIEW, V::I32(1));
@@ -40637,7 +40637,7 @@ fn list_popup_show(vm: &mut Vm, popup: u32) {
     if crate::hotflags().touchdbg {
         eprintln!("[touchdbg] listpopup measuring rows={rows}");
     }
-    let spec_w = 0x4000_0000i32 | width;
+    let spec_w = (if width_defaulted { 0x8000_0000u32 as i32 } else { 0x4000_0000i32 }) | width;
     let _ = vm.call_virtual(root, "measure", &[V::I32(spec_w), V::I32(0)]);
     // AOSP list rows carry android:minHeight=?listPreferredItemHeight
     // (~48dp) from the popup theme; the host measure pipeline does not
@@ -40655,6 +40655,21 @@ fn list_popup_show(vm: &mut Vm, popup: u32) {
         }
     }
     let measured_height = (pint(vm, root, P_MEAS_H) & 0x00ff_ffff).max(rows * 48);
+    // AOSP measures popup content AT_MOST and shrinks the window to the
+    // widest row — a defaulted width otherwise renders an oversized
+    // surface that spills past the screen edge (z253: the 384px fallback
+    // is wider than the visible window once positioned).
+    let width = if width_defaulted {
+        let mut widest = 0i32;
+        for row_v in children(vm, root) {
+            if let V::Ref(row_h) = row_v {
+                widest = widest.max(pint(vm, row_h, P_MEAS_W) & 0x00ff_ffff);
+            }
+        }
+        if widest > 0 { widest.min(width) } else { width }
+    } else {
+        width
+    };
 
     let anchor = match lpw_field(vm, popup, "anchor") {
         V::Ref(h) if h != 0 => h,

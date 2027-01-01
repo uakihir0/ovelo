@@ -91368,3 +91368,9 @@ dark text on light surface, correct anchored position).
 After the onPanelClosed framework-default arm, the full menu cycle
 (open → row tap → item action → close) runs with zero vmerr noise and
 repeat cycles render identically.
+
+### z253 — popup width shrinks to content
+Defaulted popup widths measured rows EXACTLY at the 384px fallback,
+forcing oversized surfaces. Now defaulted widths measure AT_MOST and
+the window shrinks to the widest row; the right edge lands flush with
+the anchor instead of spilling past the screen.
