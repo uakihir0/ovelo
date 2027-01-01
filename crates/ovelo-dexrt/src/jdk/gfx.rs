@@ -2315,6 +2315,12 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                 }
                 if let Some((cmds, fill_type)) = path_clone(vm, ph) {
                     let paint = ps(vm, args);
+                    if crate::hotflags().pathdbg {
+                        eprintln!("[pathdbg] paint argb={:08x} grad={} shader_present={}",
+                            paint.argb as u32,
+                            paint.gradient.is_some(),
+                            matches!(pseudo_get(vm, match args.get(2).copied() { Some(V::Ref(ph2)) => ph2, _ => 0 }, PK_SHADER), Some(V::Ref(x)) if x != 0));
+                    }
                     rec(
                         vm,
                         this,
@@ -5948,6 +5954,17 @@ fn capture_gradient(vm: &mut Vm, class: &str, this: u32, args: &[V]) {
         Some(v @ V::Ref(_)) => pseudo_set(vm, this, PK_GRAD_COLORS, v),
         Some(v @ V::I32(_)) => pseudo_set(vm, this, PK_GRAD_COLORS, v),
         _ => {}
+    }
+    if crate::hotflags().measdbg {
+        let cols = match pseudo_get(vm, this, PK_GRAD_COLORS) {
+            Some(V::Ref(ah)) if ah != 0 => match vm.heap.get(ah) {
+                Some(Obj::Array { data, .. }) => data.iter().take(4).map(|x| format!("{:08x}", i32v(*x) as u32)).collect::<Vec<_>>().join(","),
+                _ => "arr?".into(),
+            },
+            Some(V::I32(i)) => format!("scalar {i:08x}"),
+            _ => "none".into(),
+        };
+        eprintln!("[measdbg] grad-colors h{this} {cols}");
     }
     if let Some(v) = args.get(rest + 1).copied() {
         pseudo_set(vm, this, PK_GRAD_POS, v);

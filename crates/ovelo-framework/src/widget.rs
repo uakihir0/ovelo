@@ -1672,6 +1672,29 @@ fn affine_pt(m: [f32; 6], x: f32, y: f32) -> (f32, f32) {
     (m[0] * x + m[1] * y + m[2], m[3] * x + m[4] * y + m[5])
 }
 
+/// Inverse of the 2x3 affine — device → user space for shader
+/// evaluation. A degenerate (zero-determinant) matrix inverts to the
+/// identity: shader fills then evaluate in device space, which is
+/// wrong-but-visible rather than nothing.
+fn affine_inv(m: [f32; 6]) -> [f32; 6] {
+    let det = m[0] * m[4] - m[1] * m[3];
+    if det.abs() < 1e-9 {
+        return [1.0, 0.0, 0.0, 0.0, 1.0, 0.0];
+    }
+    let ia = m[4] / det;
+    let ib = -m[1] / det;
+    let ic = -m[3] / det;
+    let id = m[0] / det;
+    [
+        ia,
+        ib,
+        -(ia * m[2] + ib * m[5]),
+        ic,
+        id,
+        -(ic * m[2] + id * m[5]),
+    ]
+}
+
 fn affine_scale(m: [f32; 6]) -> f32 {
     (((m[0] * m[0] + m[3] * m[3]).sqrt() + (m[1] * m[1] + m[4] * m[4]).sqrt()) / 2.0).max(0.0001)
 }
@@ -1907,7 +1930,45 @@ fn replay_guest_ops(c: &mut Canvas, ops: &[ovelo_dexrt::CanvasOp]) {
                 }
                 let col = paint(p);
                 if p.style != 1 {
-                    c.fill_polys_f32(&contours, fill_type % 2 == 1, *fill_type >= 2, col);
+                    if let Some(g) = p.gradient {
+                        // Shader fill: evaluate the gradient per device
+                        // pixel, mapping back into shader user space
+                        // through the inverse of the replay affine — the
+                        // dexrt scanline lane already does this for
+                        // bitmap canvases; the guest surface replay
+                        // filled flat black without it (randomix
+                        // BlobBackgroundView silhouette, z151).
+                        let inv = affine_inv(mat);
+                        let paint_a = ((p.draw_argb() as u32) >> 24) as f32 / 255.0;
+                        c.fill_polys_f32_shaded(&contours, fill_type % 2 == 1, *fill_type >= 2, move |px, y| {
+                            let (ux, uy) = affine_pt(inv, px as f32 + 0.5, y as f32 + 0.5);
+                            let t = if g.kind == 2 {
+                                let dx = ux - g.geo[0];
+                                let dy = uy - g.geo[1];
+                                let r = g.geo[2];
+                                if r > 0.0 { (dx * dx + dy * dy).sqrt() / r } else { 1.0 }
+                            } else {
+                                let dx = g.geo[2] - g.geo[0];
+                                let dy = g.geo[3] - g.geo[1];
+                                let len2 = dx * dx + dy * dy;
+                                if len2 > 0.0 {
+                                    ((ux - g.geo[0]) * dx + (uy - g.geo[1]) * dy) / len2
+                                } else {
+                                    1.0
+                                }
+                            };
+                            let base = g.color_at(t) as u32;
+                            let a = (((base >> 24) & 0xff) as f32 * paint_a).round() as u8;
+                            Color::from_srgb8(
+                                ((base >> 16) & 0xff) as u8,
+                                ((base >> 8) & 0xff) as u8,
+                                (base & 0xff) as u8,
+                                a,
+                            )
+                        });
+                    } else {
+                        c.fill_polys_f32(&contours, fill_type % 2 == 1, *fill_type >= 2, col);
+                    }
                 }
                 if p.style != 0 {
                     let w = p.stroke_w.max(1.0) as i32;

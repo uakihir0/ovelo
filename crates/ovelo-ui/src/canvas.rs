@@ -541,6 +541,28 @@ impl<'a> Canvas<'a> {
             .fill_polys_f32(&contours, even_odd, inverse, self.scaled_color(p.color));
     }
 
+    /// Per-pixel shaded variant of `fill_polys_f32` — the shade closure
+    /// receives DEVICE coordinates (after this canvas's translation is
+    /// applied), matching the surface contract.
+    pub fn fill_polys_f32_shaded(
+        &mut self,
+        contours: &[Vec<f32>],
+        even_odd: bool,
+        inverse: bool,
+        shade: impl Fn(i32, i32) -> crate::Color,
+    ) {
+        let contours: Vec<Vec<f32>> = contours
+            .iter()
+            .map(|pts| {
+                pts.chunks(2)
+                    .flat_map(|xy| [xy[0] + self.dx as f32, xy[1] + self.dy as f32])
+                    .collect()
+            })
+            .collect();
+        self.surf
+            .fill_polys_f32_shaded(&contours, even_odd, inverse, shade);
+    }
+
     /// Fill multiple contours together, preserving holes.
     pub fn fill_polys(&mut self, contours: &[Vec<i32>], even_odd: bool, inverse: bool, p: Paint) {
         if p.clear {

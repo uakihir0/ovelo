@@ -553,6 +553,101 @@ impl Surface {
     /// vertices matter at icon sizes: rounding them first can collapse the
     /// small opposing loops in morphing vector paths and changes their
     /// winding topology.
+    /// Per-pixel shaded variant of `fill_polys_f32`: same scanline
+    /// coverage, but the pixel color comes from `shade(x, y)` in device
+    /// coordinates — the guest-canvas gradient lane (randomix blob
+    /// backgrounds and every custom-view shader fill).
+    pub fn fill_polys_f32_shaded(
+        &mut self,
+        contours: &[Vec<f32>],
+        even_odd: bool,
+        inverse: bool,
+        shade: impl Fn(i32, i32) -> Color,
+    ) {
+        let mut min_y = f32::INFINITY;
+        let mut max_y = f32::NEG_INFINITY;
+        for pts in contours {
+            if !pts.iter().all(|v| v.is_finite()) {
+                continue;
+            }
+            for y in pts.iter().skip(1).step_by(2) {
+                min_y = min_y.min(*y);
+                max_y = max_y.max(*y);
+            }
+        }
+        if !min_y.is_finite() {
+            return;
+        }
+        let clip = *self.clips.last().unwrap();
+        let min_y = (min_y.floor() as i32).max(clip.y);
+        let max_y = (max_y.ceil() as i32).min(clip.y1 - 1);
+        for y in min_y..=max_y {
+            let yf = y as f32 + 0.5;
+            let mut xs: Vec<(f32, i32)> = Vec::new();
+            for pts in contours {
+                let n = pts.len() / 2;
+                if n < 3 || !pts.iter().all(|v| v.is_finite()) {
+                    continue;
+                }
+                for i in 0..n {
+                    let (x1, y1) = (pts[2 * i], pts[2 * i + 1]);
+                    let j = (i + 1) % n;
+                    let (x2, y2) = (pts[2 * j], pts[2 * j + 1]);
+                    if y1 <= yf && y2 > yf {
+                        xs.push((x1 + (yf - y1) * (x2 - x1) / (y2 - y1), 1));
+                    } else if y2 <= yf && y1 > yf {
+                        xs.push((x1 + (yf - y1) * (x2 - x1) / (y2 - y1), -1));
+                    }
+                }
+            }
+            xs.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+            let mut inside = inverse;
+            let mut winding = 0i32;
+            let mut at = 0usize;
+            let mut span_start = inside.then_some(clip.x as f32 - 0.5);
+            while at < xs.len() {
+                let x = xs[at].0;
+                let was_inside = inside;
+                let mut delta = 0i32;
+                let mut crossings = 0i32;
+                while at < xs.len() && xs[at].0 == x {
+                    delta += xs[at].1;
+                    crossings += 1;
+                    at += 1;
+                }
+                if even_odd {
+                    if crossings % 2 != 0 {
+                        inside = !inside;
+                    }
+                } else {
+                    winding += delta;
+                    inside = (winding != 0) != inverse;
+                }
+                if !was_inside && inside {
+                    span_start = Some(x);
+                } else if was_inside && !inside {
+                    if let Some(lx) = span_start.take() {
+                        let (l, r) = ((lx - 0.5).ceil() as i32, (x - 0.5).floor() as i32);
+                        for px in l.max(clip.x)..=r.min(clip.x1 - 1) {
+                            let c = shade(px, y);
+                            self.src_over(px, y, c);
+                        }
+                    }
+                }
+            }
+            if inverse && inside {
+                if let Some(lx) = span_start {
+                    let x = clip.x1 as f32 + 0.5;
+                    let (l, r) = ((lx - 0.5).ceil() as i32, (x - 0.5).floor() as i32);
+                    for px in l.max(clip.x)..=r.min(clip.x1 - 1) {
+                        let c = shade(px, y);
+                        self.src_over(px, y, c);
+                    }
+                }
+            }
+        }
+    }
+
     pub fn fill_polys_f32(
         &mut self,
         contours: &[Vec<f32>],

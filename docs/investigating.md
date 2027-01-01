@@ -87706,6 +87706,35 @@ therefore defective-by-build; deprioritized as not-an-ovelo-defect
 evidence-wise. z150 fix stays: correct in itself and cross-cutting for
 APKs whose signatures survived.
 
+### z151 — guest-replay gradient fills: randomix black-silhouette lane cured
+
+**Root cause chain (fully verified end to end)**: randomix's decorative
+BlobBackgroundView blobs rendered as opaque BLACK silhouettes. Measured
+facts in order: (1) theme resolution is correct — the RadialGradient
+constructor captures the true Material3 container colors
+(8cb9cbff/51e1c8f8 lavender/pink with proper alphas); (2) Paint.setShader
+is intercepted and paint_state at drawPath carries grad=true; (3) the
+dexrt scanline bitmap fill evaluates gradients per-pixel correctly.
+The defect was in the SECOND rendering lane: `replay_guest_ops`
+(ovelo-framework widget.rs) — the guest-surface replay that actually
+composites custom-view ops on screen — filled every `CanvasOp::Path`
+with the paint's flat base color (default black), ignoring
+`paint.gradient` entirely. Both lanes render every custom drawPath, so
+the correct soft blob hid UNDER an opaque black copy of the same
+contour.
+
+**Fix**: `Surface::fill_polys_f32_shaded` + `Canvas::fill_polys_f32_shaded`
+— scanline coverage identical to the flat fill, per-pixel color from a
+device-space shade closure. The replay Path arm evaluates the gradient
+through the inverse replay affine (affine_inv helper) replicating
+paint_argb_at's radial/linear math and paint-alpha scaling. Verified:
+blobs render as soft lavender/pink organic shapes exactly matching the
+app's design; review-dialog dismissal, multiline text input, tab bar
+all verified working in randomix. Tests 3768+49 green, kaesekaestchen
+pin unchanged. Cross-cutting: every custom view drawing shader-filled
+paths (gradient shadows, sweep gauges, chart fills) through the guest
+surface lane.
+
 ### z150 — jackson databind lanes: generic reflection fixed, instantiation lane identified
 
 **Fix landed**: `Field.getGenericType` now returns the true declared
