@@ -90605,3 +90605,28 @@ Pixel-level diff against archived oracle (resized to logical space):
 NOT countable per the pixel-fidelity directive. Attack order by
 leverage: card corner-radius lane (cross-cutting), chip-shape lane
 (z195c completion), then currency formatting.
+
+### z221 — candle opsdbg census: chart content renders through a Bitmap composite lane; card bodies produce NO captured dex ops
+
+Detail-screen opsdbg findings:
+- LineChart captures: ops=10 {"Bitmap": 1, "Text": 6, "other": 3} —
+  the axis labels render as direct text ops but the bezier CONTENT
+  line appears in the capture only as a single Bitmap op: the chart's
+  content is rasterized through a bitmap-bound canvas composite, not
+  direct path ops. It works, but this shape of pipeline matters for
+  any further chart debugging — path-level ops will never appear in
+  per-view captures for this library.
+- TickerView (robinhood ticker) captures confirm the digit-scroll
+  animation machinery runs (chars drawn at ±42px scroll offsets) —
+  but NUL characters are being drawn as part of the columns
+  (T(0,16,\0)) — cosmetic-only since NULs render nothing.
+- CRITICAL: no captures exist at all for the MaterialCardView stat
+  cards — the card bodies never enter the dex op-capture lane. The
+  white card rectangles visible on screen are therefore drawn either
+  by the host background-fill fallback (cardBackgroundColor solid) or
+  by a background-drawable path that bypasses capture. The sharp
+  corners strongly suggest the host solid-fill path: if the dex
+  MaterialShapeDrawable actually executed, its rounded-rect path
+  would produce rounded output. NEXT PROBE: find who draws the card
+  fill — trace whether MaterialShapeDrawable.draw ever executes in
+  dex (invoke trace on the helper family) vs the host fallback.
