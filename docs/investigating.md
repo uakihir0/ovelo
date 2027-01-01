@@ -88334,3 +88334,53 @@ content across the uncounted pool.
 Next: find the host layout-driver invocation site for dex onLayout
 and check whether it guards re-entrancy (search view.rs for the
 onLayout virtual dispatch in the measure/layout pass).
+
+### z163c — TRUE root cause: ClassCastException inside dispatchLayoutStep2, it.diab = PrecomputedTextCompat lane
+
+Interleaved methdbg+throw trace (PTY) — decisive sequencing:
+
+```
+pass1: dispatchLayout → Step1 → Step2 → ClassCastException INSIDE step2+0026
+       → propagates out, pass1 dies before step2's step-flag assignment
+pass2+: dispatchLayout → Step3 directly (adapter updates consumed in pass1)
+       → assertLayoutStep(STEP_ANIMATIONS) fails: "one of 100 but it is 10"
+       — a downstream artifact, NOT the real defect
+```
+
+The entire RecyclerView step-machine corruption is downstream of ONE
+defect: `ClassCastException: check-cast Lf/h/j/b$b; -> Lf/h/j/b` raised
+during text measurement in pass1's step2 (onLayoutChildren → item
+measure → AppCompatTextView.onMeasure → PrecomputedTextCompat.create).
+`Lf/h/j/b` IS minified PrecomputedTextCompat: methdump of
+`b.a(CharSequence, b$a)` shows the textbook create() body —
+Params(a) igets (TextPaint/BreakStrategy/Hyphenation/TextDirection) →
+StaticLayout.Builder.obtain().setBreakStrategy().setHyphenationFrequency()
+.setTextDirection().build() → `new b(CharSequence, b$a, [I)`.
+
+KEY PUZZLE for next segment: method a() itself contains NO check-cast
+to b/b$b (only an Integer cast in the index loop). The vm-throw
+origin is attributed to a() — meaning the failing check-cast executes
+while a() is the top dex frame: either inside host-emulated machinery
+(StaticLayout.Builder.build or the TextDirectionHeuristic path) that
+re-enters dex, or the exception object identity is confused. `b$a` =
+Params, `b$b` = probably PrecomputedTextCompat's other nested class
+(the future-task or a params builder). Prime hypotheses:
+1. StaticLayout$Builder.build() host emulation returns/mis-types an
+   object and a downstream dex check-cast in <init> or a() mis-fires
+   — verify what ovelo's StaticLayout.Builder lane actually implements
+   (obtain/setTextDirection/build) — grep jdk/text.rs.
+2. ovelo check-cast semantics: object IS b but ovelo's class-of reports
+   b$b — class-identity confusion across the minified nested classes
+   (they share the outer prefix — a string-prefix class matching bug
+   would confuse exactly these!). CHECK: how extends_named/assignable
+   matches `Lf/h/j/b` vs `Lf/h/j/b$b` — if any lane does prefix or
+   outer-class stripping, an instance of b could misclassify as b$b
+   or vice versa.
+3. TextDirectionHeuristic resolution: setTextDirection takes the
+   heuristic from Params — if the heuristic object is host-fabricated
+   with the wrong class the chain types break downstream.
+
+Next probe: dump `Lf/h/j/b;.<init>` and `Lf/h/j/b$b` methods; check
+jdk/text.rs StaticLayout.Builder emulation completeness; inspect what
+object type actually flows into the cast site (TRACE the check-cast
+failure with the object handle's true class).
