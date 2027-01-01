@@ -154,7 +154,8 @@ fn drawable_bitmap_impl(
     if let Some(hit) = DRAW_CACHE.with(|c| c.borrow().get(&key).cloned()) {
         return hit;
     }
-    if crate::dbg_flag("OVELO_RASTERDBG") {
+    let rdb = crate::dbg_flag("OVELO_RASTERDBG");
+    if rdb {
         eprintln!("[rasterdbg] rasterize res={res_id:#x} theme={:#x}", rv.theme);
     }
     let out = render_shape(rv, res_id)
@@ -240,6 +241,15 @@ fn drawable_bitmap_impl(
             }
             Some((w, h, Rc::new(pixels)))
         });
+    if rdb {
+        match &out {
+            Some((w,h,px)) => {
+                let op = px.chunks(4).filter(|c| c[3] > 0).count();
+                eprintln!("[rasterdbg] result res={res_id:#x} {w}x{h} opaque={op}/{}", px.len()/4);
+            }
+            None => eprintln!("[rasterdbg] result res={res_id:#x} FAILED"),
+        }
+    }
     if crate::dbg_flag("OVELO_OPSDBG") {
         if let Some((w, h, rgba)) = &out {
             if *w >= 48 && *h >= 48 {
@@ -1949,9 +1959,32 @@ fn render_vector_els(rv: RCtx<'_>, els: &[ovelo_apk::manifest::Element]) -> Opti
             }
             let n = (s * s) as u32;
             let d = (y * out_w as usize + x) * 4;
-            out[d] = (r / n) as u8;
-            out[d + 1] = (g / n) as u8;
-            out[d + 2] = (b / n) as u8;
+            // Alpha-weighted rgb: a half-covered white edge subpixel mix
+            // is white at partial alpha, never grey — averaging raw rgb
+            // against the transparent black of empty subpixels darkens
+            // every antialiased edge and defeats uniformity detection
+            // downstream (the tinted-glyph composite lane, z141).
+            // rgb averages over the COVERED subpixels only: the hi
+            // buffer stores non-premultiplied colors, so antialiased
+            // edge subpixels already carry full rgb at partial alpha —
+            // dividing by the whole box count drags transparent black
+            // into every edge (grey-fringed glyphs defeating the tint
+            // composite's uniformity gate, z141). Alpha alone averages
+            // over the full box, which is what carries coverage.
+            // paint() blends PREMULTIPLIED (rgb scaled by coverage
+            // alpha), so the box sums un-premultiply: rgb = sum*255/asum.
+            // Interior pixels yield the exact fill color and antialiased
+            // edges keep that color at partial alpha — never the grey
+            // fringe that raw averaging produced (z141).
+            if a > 0 {
+                out[d] = ((r * 255) / a).min(255) as u8;
+                out[d + 1] = ((g * 255) / a).min(255) as u8;
+                out[d + 2] = ((b * 255) / a).min(255) as u8;
+            } else {
+                out[d] = 0;
+                out[d + 1] = 0;
+                out[d + 2] = 0;
+            }
             out[d + 3] = (a / n) as u8;
         }
     }

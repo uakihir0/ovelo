@@ -87561,3 +87561,30 @@ construction counts for the torch ImageView class across boot —
 if construction happens more than once, recreation is confirmed and
 the fix lane is state carry-over across recreation (or preventing
 spurious recreation).
+
+### z141 — vector-as-background: the full root chain, fixed
+
+simplemobiletools.flashlight's torch/bright/strobe icons are vector
+drawables assigned as `android:background` with NO src anywhere and no
+programmatic setImage* — the image IS the background, tinted by state.
+The rendering failure had THREE stacked causes, all fixed:
+
+1. **paint() blends premultiplied, but the SSAA box-downsample averaged
+   raw rgb against transparent black** — every antialiased edge pixel
+   came out grey instead of fill-color-at-partial-alpha. Interior
+   pixels stayed correct, so glyphs rendered but fringed, and any
+   downstream uniformity test failed. Fixed by un-premultiplying the
+   box sums (rgb = sum·255/asum).
+2. **The solid background-color fill painted OVER the background
+   image** in draw_view_background — a View has exactly one background
+   drawable in AOSP, so the color lane is always either a duplicate
+   flattening or the tint the app applied to the same drawable. When
+   the image is uniform-colored, the color now composites through the
+   image alpha (SRC_IN tint semantics) and the solid fill is skipped;
+   multi-colored authentic art drops the flattening-artifact color.
+3. Result: torch tap toggles the icon grey→blue through the app's real
+   camera-torch state machine — interaction verified, icons faithful.
+
+Cross-cutting: every app using vector drawables as view backgrounds
+with runtime tinting (simplemobiletools family, material icon buttons)
+hits this lane.

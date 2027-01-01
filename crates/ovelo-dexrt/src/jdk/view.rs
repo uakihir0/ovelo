@@ -12276,7 +12276,7 @@ pub(crate) fn call(
             let image = args.get(1).copied().unwrap_or(V::I32(0));
             if crate::hotflags().imgdbg2 {
                 let vc = class_of(vm, V::Ref(this));
-                if vc.contains("Image") {
+                if vc.contains("Image") || std::env::var_os("OVELO_IMGDBG2_ALL").is_some() {
                     let dd = match image {
                         V::Ref(dh) if dh != 0 => {
                             let dc = class_of(vm, V::Ref(dh));

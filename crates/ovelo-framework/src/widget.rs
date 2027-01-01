@@ -104,6 +104,28 @@ fn release_hit(view: &mut View, x: i32, y: i32) -> bool {
     true
 }
 
+/// True when the view's background color was consumed as the
+/// background image's tint in `draw_view_background` and the solid
+/// fill must be skipped. Mirrors the composite condition exactly:
+/// image present, color present, and the image is uniform-colored.
+fn tinted_bg_image_skip_fill(view: &View) -> bool {
+    let (Some((_iw, _ih, px)), Some(_bg)) = (&view.background_image, view.background) else {
+        return false;
+    };
+    let mut uni: Option<(u8, u8, u8)> = None;
+    for ch in px.chunks(4) {
+        if ch[3] > 128 {
+            let rgb = (ch[0], ch[1], ch[2]);
+            match uni {
+                None => uni = Some(rgb),
+                Some(prev) if prev != rgb => return false,
+                _ => {}
+            }
+        }
+    }
+    uni.is_some()
+}
+
 fn draw_view_background(c: &mut Canvas, view: &View) {
     let s = view.measured;
     let rect = {
@@ -142,18 +164,76 @@ fn draw_view_background(c: &mut Canvas, view: &View) {
                 let opq = px.chunks(4).filter(|ch| ch[3] > 0).count() * 100 / (px.len() / 4).max(1);
                 eprintln!("[filldbg] bgimage at={},{} {}x{} src={}x{} opq={}%", rect.x, rect.y, s.w, s.h, iw, ih, opq);
             }
-            c.draw_image(
-                rect.x,
-                rect.y,
-                (rect.x1 - rect.x) as usize,
-                (rect.y1 - rect.y) as usize,
-                *iw as usize,
-                *ih as usize,
-                px,
-            );
+            // A solid background color must never paint OVER the image:
+            // a View has exactly one background drawable in AOSP, so the
+            // color lane is always either a duplicate flattening or the
+            // tint the app applied to the same drawable. When the image
+            // is uniform-colored (white glyph masks, shape rasters),
+            // composite the color through the image's alpha — SRC_IN
+            // tint semantics — which yields the correct paint for both
+            // the glyph case (torch icons tinted by state) and the
+            // shape case (white rounded masks tinted by theme). A
+            // multi-colored image is authentic art: the color is a
+            // flattening artifact and is dropped entirely.
+            let tinted: Option<Vec<u8>> = view.background.and_then(|bg| {
+                let mut uni: Option<(u8, u8, u8)> = None;
+                for ch in px.chunks(4) {
+                    if ch[3] > 128 {
+                        let rgb = (ch[0], ch[1], ch[2]);
+                        match uni {
+                            None => uni = Some(rgb),
+                            Some(prev) if prev != rgb => return None,
+                            _ => {}
+                        }
+                    }
+                }
+                uni?;
+                let mut out = px.as_ref().clone();
+                for ch in out.as_chunks_mut::<4>().0 {
+                    if ch[3] > 0 {
+                        ch[0] = bg.r;
+                        ch[1] = bg.g;
+                        ch[2] = bg.b;
+                    }
+                }
+                Some(out)
+            });
+            if std::env::var_os("OVELO_BGCOMPDBG").is_some() {
+                let mut colors = std::collections::BTreeMap::new();
+                for ch in px.chunks(4) {
+                    if ch[3] > 128 {
+                        *colors.entry((ch[0], ch[1], ch[2])).or_insert(0usize) += 1;
+                    }
+                }
+                let top: Vec<String> = colors.iter().take(6).map(|(c, n)| format!("{:02x}{:02x}{:02x}x{}", c.0, c.1, c.2, n)).collect();
+                eprintln!("[bgcomp] img {}x{} tinted={} bg={:?} colors={:?}", iw, ih, tinted.is_some(), view.background.map(|c|(c.r,c.g,c.b)), top);
+            }
+            if let Some(tpx) = &tinted {
+                c.draw_image(
+                    rect.x,
+                    rect.y,
+                    (rect.x1 - rect.x) as usize,
+                    (rect.y1 - rect.y) as usize,
+                    *iw as usize,
+                    *ih as usize,
+                    tpx,
+                );
+            } else {
+                c.draw_image(
+                    rect.x,
+                    rect.y,
+                    (rect.x1 - rect.x) as usize,
+                    (rect.y1 - rect.y) as usize,
+                    *iw as usize,
+                    *ih as usize,
+                    px,
+                );
+            }
         }
     }
-    if let Some(bg) = view.background {
+    if tinted_bg_image_skip_fill(view) {
+        // consumed as the image tint above — see the composite comment.
+    } else if let Some(bg) = view.background {
         if std::env::var_os("OVELO_FILLDBG").is_some() && bg.r == 243 && bg.g == 237 && bg.b == 247 {
             eprintln!("[filldbg] lavenderfill at={},{} {}x{} measured={}x{}", rect.x, rect.y, s.w, s.h, view.measured.w, view.measured.h);
         }
