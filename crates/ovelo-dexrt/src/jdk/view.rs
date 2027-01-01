@@ -50014,8 +50014,23 @@ mod abc_dialog_inflation_tests {
 /// scrim falls back to the platform-default 0.32 only then, matching the
 /// effective value virtually every framework dialog ends up with.
 pub fn dialog_dim_state(vm: &mut Vm, dialog: u32) -> Option<(i32, f32)> {
-    let w = window_of(vm, dialog)?;
+    let dimdbg = crate::dbg_flag("OVELO_DIMDBG");
+    let w = match window_of(vm, dialog) {
+        Some(w) => w,
+        None => {
+            if dimdbg {
+                eprintln!(
+                    "[dimdbg] dialog h{dialog} class={} window_of=None",
+                    class_of(vm, V::Ref(dialog))
+                );
+            }
+            return None;
+        }
+    };
     let flags = pseudo_get(vm, w, P_WINDOW_FLAGS).map(i32v).unwrap_or(0);
+    if dimdbg {
+        eprintln!("[dimdbg] dialog h{dialog} window h{w} flags={flags:#x}");
+    }
     if flags & 0x2 == 0 {
         return None;
     }
