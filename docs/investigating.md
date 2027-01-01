@@ -89536,3 +89536,28 @@ z159 lane itself.
 
 ALSO ESTABLISHED: sqlite multi-db layout — app uses prescription.db
 (table drug) AND prescriptions (table prescriptions + room_master).
+
+### z191l — open questions for next segment (precise state)
+
+1. With the manually seeded drug table (14439 rows) boot reaches
+   onPostResume + "dispatch done — opening window" in ~20-35s but the
+   main surface never renders a shot within 45s — either the interpreter
+   grinding 14k-row loads or z159 blocking the load chain. First probe:
+   SQLDBG on the seeded boot — if SELECTs against drug fire continuously
+   the load is running (slow, optimize/await); if they never fire, z159.
+2. UNRESOLVED DESIGN QUESTION: is the reference db access lazy
+   (copy-on-first-search) rather than boot-time seeding? Evidence for
+   lazy: no boot-time asset open, no copy attempt, no error. If lazy,
+   there is NO boot seeding defect — the count=0 state is correct for a
+   fresh user, and the real android first-use path is: onboarding → user
+   adds first drug (count>0) → loop never starts. THEN the countable
+   path is exactly: complete onboarding → add-drug flow → verify the
+   asset copy fires THEN (watch databases/ for drugs.db appearing) →
+   count>0 → loop dead. Test with input script: Skip → tap Plus →
+   search a med name → select → confirm.
+3. createFromAsset IS present in the dex (1 hit) — the copy machinery
+   is Room's, so the host lane needed is just asset-open + file copy
+   (z181 family — possibly already fixed!). If the lazy copy fires but
+   Room validation fails on schema (drugs table in asset vs drug entity
+   — the names DIFFER, suspicious), validation errors would surface in
+   the db open lane — watch for them.
