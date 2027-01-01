@@ -90889,3 +90889,17 @@ State after z222+z227+z228 (all landed, tests green, pin exact):
   investigation); escapepod renders its correct Get Started empty
   state (interaction verification for counting still open);
   virtuosity/mhworlddatabase confirmed already counted via pkgcheck.
+
+### z230 — escapepod dialog verification: interaction works, transparency defect confirmed as shape-drawable lane
+
+Probe: tap "Add podcast" (frame center 148,40) → Find Podcast dialog
+opens with title, input field, Cancel/Add buttons — interaction chain
+functional. Defects confirmed against z190 note: dialog surface is
+transparent (underlying Get Started screen bleeds through), no scrim.
+Root lane identified: material dialog/chip/card backgrounds are dex
+shape drawables (rounded-corner shapes themed through attrs + stateful
+CSLs) that the host lane cannot paint — the SAME lane as candle's
+missing chip backgrounds (z229a). A general themed-shape-drawable
+resolution+painting lane would lift dialogs, chips, cards across all
+material apps. This is now the top visual-fidelity fish. z134 covered
+simple cases only; the gap is shape+selector+theme-attr composition.
