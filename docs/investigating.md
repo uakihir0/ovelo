@@ -90648,3 +90648,34 @@ scan — the pink background bleeds through in a quarter-circle arc at
 each corner). kk pin 12133 exact; 3769+1 tests green. Cross-cutting:
 every material card in every app (recycler cards, dialog cards,
 settings cards) gains correct rounding.
+
+### z223 — candle chip-tap lane positioned: ChipGroup checked-change propagation chain
+
+Zero-code bisect results:
+- `clickview 1M` reports hit=false repeatedly — view_click_by_text's
+  scan never matches: chips qualify as clickable ONLY through
+  P_LISTENER/P_CLICKABLE pseudofields (the `desc.contains("Button")`
+  string test misses Chip by construction since it matches the class
+  NAME not the superclass chain — Chip extends AppCompatCheckBox).
+  Harness-level gap, possibly mirroring the real defect.
+- Raw-coordinate taps at the correct composed position (215,598) and
+  at the raw-frame position (215,18) both produce ZERO pixel diff —
+  hit-testing reaches neither interpretation, or the click fires but
+  nothing propagates.
+- SOURCE-VERIFIED wiring (QuoteDetailsFragment.initPeriodChoices):
+  candle uses `ChipGroup.setOnCheckedChangeListener` — NOT per-chip
+  click listeners. The chain is: tap → Chip.performClick →
+  CompoundButton toggle → ChipGroup checked-state tracking →
+  listener → viewModel.setPeriod → refetch+redraw. The suspect lane
+  is therefore the dex CompoundButton-toggle/ChipGroup-propagation
+  machinery, not click registration. NEXT PROBE: instrument whether
+  the chip's performClick/toggle executes at all on tap (invoke
+  trace on the dex toggle path), then whether ChipGroup's
+  onCheckedChanged fires. If toggle executes but ChipGroup never
+  fires, the lane is shared with every radio-group/checkbox-preference
+  interaction in all apps — high cross-cutting value.
+- Also documented: all 6 chips EXIST in the view tree including MAX
+  (group-relative frame x=444..535 — entirely outside the 411-wide
+  group's clip — the squeeze is a chip-width measurement excess:
+  frames show 78-91px widths for 17-30px text widths plus 24px
+  padding; real chips are tighter).
