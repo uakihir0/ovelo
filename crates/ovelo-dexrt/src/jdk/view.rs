@@ -41171,7 +41171,19 @@ fn content_carries_decor(
         return false;
     }
     let desc = class_of(vm, V::Ref(h));
-    if desc.contains("FitWindowsLinearLayout") || desc.contains("ContentFrameLayout") {
+    if (desc.contains("FitWindowsLinearLayout") || desc.contains("ContentFrameLayout"))
+        // Presence alone is not decor: the appcompat layout only counts
+        // as self-decorating when the inflation lane actually applied a
+        // paintable background to it. usbDeviceEnumerator's vendor dialog
+        // inflates FitWindowsLinearLayout with no background ever landing
+        // on it, the guard suppressed the panel seed, and the dialog
+        // composited fully transparent (z261). The apk.editor case the
+        // presence-guard protected carries a real painted decor, so
+        // requiring paint preserves it.
+        && (pseudo_get(vm, h, P_BGCOLOR).is_some()
+            || pseudo_get(vm, h, P_BGRES).is_some()
+            || matches!(pseudo_get(vm, h, P_BACKGROUND_DRAWABLE), Some(V::Ref(d)) if d != 0))
+    {
         return true;
     }
     children(vm, h)
