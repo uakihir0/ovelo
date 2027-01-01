@@ -9284,10 +9284,19 @@ pub(crate) fn call(
                 super::android::actionbar_select_tab(vm, popup, pos);
             } else if let V::Ref(listener) = lpw_field(vm, popup, "listener") {
                 if listener != 0 {
+                    // The dex chain casts the parent to AdapterView and
+                    // reads its adapter — pass the popup's synthetic
+                    // ListView (wired with the real adapter in
+                    // list_popup_show), not the LinearLayout content root
+                    // which is not an AdapterView at all (z251b).
+                    let parent = match pseudo_get(vm, popup, P_LPW_LISTVIEW) {
+                        Some(v @ V::Ref(h)) if h != 0 => v,
+                        _ => root,
+                    };
                     let _ = vm.call_virtual(
                         listener,
                         "onItemClick",
-                        &[root, row, V::I32(pos), V::I64(pos as i64)],
+                        &[parent, row, V::I32(pos), V::I64(pos as i64)],
                     );
                 }
                 // AOSP menu popups dismiss once an item is invoked — the
@@ -40596,6 +40605,21 @@ fn list_popup_show(vm: &mut Vm, popup: u32) {
     if rows == 0 {
         return;
     }
+
+    // z251b: the dex item-click chain (MenuPopup.onItemClick) reads
+    // parent.getAdapter() and casts it to MenuAdapter — hand the popup's
+    // synthetic ListView the real adapter so the chain reaches
+    // performItemAction instead of NPEing on a null receiver.
+    let lv = match pseudo_get(vm, popup, P_LPW_LISTVIEW) {
+        Some(V::Ref(h)) if h != 0 => h,
+        _ => {
+            let lv = vm.alloc_host("Landroid/widget/ListView;", HostState::Empty);
+            pseudo_set(vm, lv, P_IS_VIEW, V::I32(1));
+            pseudo_set(vm, popup, P_LPW_LISTVIEW, V::Ref(lv));
+            lv
+        }
+    };
+    pseudo_set(vm, lv, P_ADAPTERVIEW_ADAPTER, V::Ref(adapter));
 
     if crate::hotflags().touchdbg {
         eprintln!("[touchdbg] listpopup measuring rows={rows}");
