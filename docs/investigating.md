@@ -87165,3 +87165,29 @@ the APK at all), and ResourceBundle.getBundle in ovelo only ever loaded
 Result: notally rows render "9 minutes ago" verbatim. PrettyTime is the
 standard relative-time library — every feed/notes/chat app using it
 benefits. Debug: OVELO_RBDBG=1 prints wanted key vs available rows.
+
+### z133 — re-sweep endgame: pool characterization and pmk display lane
+
+Full 405-app re-sweep (z131) plus manual review of all 94 mid-tier
+captures: the uncounted pool is dominated by (a) server/account-dependent
+apps, (b) error dialogs and frozen loaders, (c) deep-layout breakage
+(viewcarousel's carousel demo renders scattered oversized icons — a
+custom-layout lane, not countable), (d) genuinely close apps blocked by
+one defect each. Positive candidates verified individually: cycleapp
+(blank boot), viewcarousel (layout collapse) — neither countable.
+
+**pmk (com.cax.pmk.ext) display lane mapped**: the MK-61 display is NOT a
+worker-thread lane — the emulator worker IS running and setting text.
+`com.cax.pmk.widget.AutoScaleTextView` (frame 0,0,411,168, ts=46.6) holds
+`/ / / / / / / / / / / / //` — slash placeholders that the bundled
+`assets/fonts/digital-7-mod.ttf` seven-segment font renders as digits.
+createFromAsset/register_custom_font exists; on ovelo NOTHING renders in
+the display region — neither segments nor fallback-font slashes — so the
+failure is at draw time (custom-face glyph resolution, text color, or the
+view's canvas scaling), not at font registration. Next probe: determine
+whether ANY custom-font text renders anywhere; check paint color
+resolution for the display text.
+
+Keychain modal (fixed in z131-era): historically may have corrupted
+input-probe evidence session-wide; negative interaction verdicts recorded
+before the fix are suspect.
