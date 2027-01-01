@@ -87512,3 +87512,32 @@ Verification (input script: FAB tap → type text → back key):
 Impact: every app that persists state from a finish()/onBackPressed
 override (the standard Android save-on-exit pattern) benefits, not just
 notally.
+
+### z140 — flashlight icon lane: images never assigned (partial forensics)
+
+simplemobiletools.flashlight (store version_code=64, R8-obfuscated:
+appcompat classes reduced to `Landroidx/appcompat/widget/p` etc):
+the torch toggle and the two small action squares render as empty dark
+backgrounds — the icon bitmaps are missing. Forensic chain so far:
+
+- viewdump: the ImageViews (h2742 torch 180x180, h2787/h2920 60x60)
+  have **img=0 — P_IMAGE never set at all**.
+- XML src/srcCompat seeding never fired for them either.
+- methdbg: `setImageDrawable` fired only 3 times in the whole boot,
+  all for OTHER views (nav/overflow), each with a host-class
+  `Landroid/graphics/drawable/VectorDrawable;` argument — so vector
+  inflation + delivery CAN work in this app; the torch views simply
+  never receive any image.
+- rasterdbg: 18 rasterizations attempted at boot.
+- Upstream current master is Compose, but store v64 is still
+  View-based — upstream layout/archaeology needed for v64-era source.
+
+Hypotheses to discriminate next: (a) the images are assigned through a
+lane we do not intercept (e.g. appcompat's tint-aware ImageViewCompat
+wrapping or a dex-side `setImageResource` that resolves but the methdbg
+filter hid because receiver class is obfuscated — NOTE the imgdbg2
+class filter `contains("Image")` fails for obfuscated receivers, so
+negative imgset evidence is meaningless here); (b) the stateful torch
+icon is a StateListDrawable/selector assigned as `android:src` and the
+XML attr seeding misses selector-valued src attrs. Cheap discriminator:
+decompile v64 layout binary XML and read the actual attrs.
