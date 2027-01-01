@@ -84059,6 +84059,21 @@ appears (race: the chain-intact probe or the ordinal read can lose
 against an early scan tick) — the ordering hardening is incomplete and
 the flake lane is open.
 
+### z160 — etar probe collapse: triple-activity boot chain (pinned, open)
+
+After z158 landed, etar probes collapsed from 2/2 insert successes to
+0/3 with zero input-script completion. Log evidence: THREE activities
+chain through onCreate/onResume in sequence at boot, the second
+stops+destroys right as the third resumes — either a spurious
+config-change recreate lane or a wrong redirect, and the input script's
+9s+ taps land on a rebuilding/destroyed activity. Binary identical to
+the 2/2 window — timing-dependent. Unknown: whether the third activity
+is a legit etar intent chain (aosp calendar launches AllInOneActivity
+through a shortcut activity) or an ovelo recreation defect. This
+boot-chain instability — not the save machinery — is now the primary
+etar blocker; it also explains part of the historic 1-in-3 insert
+flake attributed to the z155 race.
+
 ### z158 — ContentUris.appendId missing + instances whenbyday julian window
 
 Two chained calendar/media lane defects, both cross-cutting:
