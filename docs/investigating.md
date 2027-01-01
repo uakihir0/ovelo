@@ -91416,3 +91416,17 @@ resolution-failure re-dispatch loop for host-receiver interface invokes
 (universal fallback re-entering virtual dispatch), or the dex-side
 setIndex notification chain. Next isolation: methdbg the setIndex/dismiss
 sequence ordering, then trace which frame the depth accumulates in.
+
+### z254d — aat recursion isolated to the setIndex write chain
+Methdbg: the row click → PopupRowClickListener → dex
+SolidIndexListDialog.onClick fires once, then
+`SolidIndexList.setIndex(1)` (correct index!) enters and never returns
+— `DialogInterface.dismiss` never even starts. setIndex body:
+validate(I) → SolidInteger.setValue → StorageInterface.writeInteger.
+The depth recursion lives in the validate/write notification chain —
+prime suspect: cyclic dependent-preference revalidation (units ping
+weight/distance units) that on device terminates via value-unchanged
+short-circuits — pointing at a SharedPreferences read-back or
+change-detection fidelity gap in the host prefs lane (cross-cutting
+if confirmed). aat verification otherwise green: menu navigation,
+preference rendering, checkbox toggles, dialog item rendering.
