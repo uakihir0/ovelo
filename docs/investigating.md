@@ -90196,3 +90196,28 @@ in onDraw; it may be a capture artifact or a cached-layer lane.
 NEXT PROBE: op-type detail dump (extend opsdbg details for the chart
 class) — identify what the Bitmap op blits and what the 3 "other" ops
 are (Nested display-list? Rect? Path?). If Nested, expand and count.
+
+### z205 — candle chart: capture lane exonerated; the dex renderers never issue their draw calls
+
+ops anatomy stable across runs: `Bitmap:1 + other:3` (other = the
+save/clip/restore scaffolding), err=false, texts=0. Verified in
+jdk/gfx.rs that the canvas interception covers drawRect(2009),
+drawCircle(2152), drawLine(2182), drawLines/drawPoints(2197),
+drawText family(2244), drawPath(2307), drawBitmap(2340) — so the
+capture lane would record every op MPAndroidChart issues. It records
+none of them: the dex-side onDraw runs to completion while its
+renderers emit NOTHING — no grid drawLines, no axis drawTexts, no line
+drawPath. Therefore the gates inside the dex chart code itself
+evaluate false. MPAndroidChart v3.1.0 source fetched (external-docs
+directive): ChartAnimator(listener) ctor-injected listener invalidates
+the chart — animation lane fully consistent with z203 evidence.
+Remaining gate suspects inside dex execution: (a) mData null or empty
+at draw time despite fragment assignment (dex field write/read lane on
+generics — LineData/LineDataSet stored through generic-typed fields),
+(b) renderer objects missing/misconfigured, (c) XBounds/computed
+min-max all NaN so loops exit (Transformer/value-matrix lanes use
+float math on dex fields — a field-read width slip would yield NaN
+bounds), (d) dataSet.isVisible() false. NEXT PROBE: field-scan the
+chart instance at capture time (mData non-null? mRenderer non-null?
+mXBounds values?) — a single dumpview-style census of the dex object
+graph answers all four at once.

@@ -3441,6 +3441,8 @@ impl GuestUi {
                             ovelo_dexrt::CanvasOp::Rect { .. } => "Rect",
                             ovelo_dexrt::CanvasOp::Circle { .. } => "Circle",
                             ovelo_dexrt::CanvasOp::Line { .. } => "Line",
+                            ovelo_dexrt::CanvasOp::RoundRect { .. } => "RoundRect",
+                            ovelo_dexrt::CanvasOp::Oval { .. } => "Oval",
                             _ => "other",
                         })
                         .or_default() += 1;
