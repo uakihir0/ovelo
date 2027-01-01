@@ -2539,6 +2539,9 @@ pub(crate) fn call(
         if let Some(V::Ref(h)) = args.first().copied() {
             let desc = class_of(vm, V::Ref(h));
             if vm.assignable_desc(&desc, "Landroid/app/IntentService;") {
+                if crate::hotflags().contentdbg {
+                    eprintln!("[content] IntentService dispatch desc={desc}");
+                }
                 // IntentService queues work onto a worker and stops when a
                 // start request is fully handled. The runtime scheduler is
                 // cooperative, so run the unit synchronously here and mirror
@@ -22532,6 +22535,9 @@ fn context_call(
                         h
                     }
                 };
+                if crate::hotflags().contentdbg {
+                    eprintln!("[content] startService desc={desc} h={sh}");
+                }
                 cancel_service_destroy(vm, sh);
                 vm.service_started.insert(sh);
                 vm.service_seq += 1;
@@ -22544,6 +22550,9 @@ fn context_call(
                 );
                 Some(sh)
             })();
+            if crate::hotflags().contentdbg && svc.is_none() {
+                eprintln!("[content] startService resolution FAILED");
+            }
             // The return must be a real ComponentName — callers check-cast
             // it to Comparable (ComponentName implements Comparable), and
             // handing back the raw intent token (a java.lang.Class mirror

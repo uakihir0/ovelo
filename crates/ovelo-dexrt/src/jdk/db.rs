@@ -1506,12 +1506,17 @@ pub(crate) fn calendar_cursor(vm: &mut Vm, uri: &str, projection: &[String]) -> 
                 // Day-index/minute-of-day layout fields: the AOSP-calendar
                 // week/day chips position purely off these — zero lands the
                 // block in Julian day 0 outside the visible week even though
-                // the row exists (z154).
-                let epoch_days = e.dtstart.div_euclid(86_400_000);
+                // the row exists (z154). The real provider computes them in
+                // the event's local timezone — UTC math shifts the chip a
+                // column sideways for every non-UTC guest (z157).
+                let tzoff = crate::jdk::time::host_tz_offset_ms(e.dtstart);
+                let local_start = e.dtstart + tzoff;
+                let local_end = e.dtend + tzoff;
+                let epoch_days = local_start.div_euclid(86_400_000);
                 let start_day = epoch_days + 2_440_588;
-                let start_min = e.dtstart.rem_euclid(86_400_000) / 60_000;
-                let end_day = e.dtend.div_euclid(86_400_000) + 2_440_588;
-                let end_min = e.dtend.rem_euclid(86_400_000) / 60_000;
+                let start_min = local_start.rem_euclid(86_400_000) / 60_000;
+                let end_day = local_end.div_euclid(86_400_000) + 2_440_588;
+                let end_min = local_end.rem_euclid(86_400_000) / 60_000;
                 let mut row: Vec<V> = Vec::new();
                 for col in INST_COLS {
                     row.push(match *col {
