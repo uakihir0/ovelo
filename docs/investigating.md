@@ -87602,3 +87602,20 @@ adopted image pixels actually are (imgdraw transfer stats), (b) why
 the circle shape background is absent — the FAB bg is a
 shape/ripple in material theming, possibly the same tint-composite
 lane now miscategorizing.
+
+### z142b — birthdaydroid FAB: bitmap exists, transfer never happens
+
+imgset evidence: `h2294 FAB setImageDrawable <- BitmapDrawable 48x48` —
+the bitmap object has real dimensions at assignment time. P_IMAGE is
+correctly set (img=1 in viewdump). Yet the guest.rs transfer print
+never fires for the FAB across the whole boot (AppCompatImageView
+48x48 transfers DO fire — the contact avatars). Fork for next probe:
+(a) view_content_image returns Some but uniform_rounded_silhouette
+drops it — unlikely, a plus glyph has low coverage; (b) the
+overrides_draw suppression gate misfires because extends_named fails
+to walk the mixed dex/host hierarchy up to ImageView for this class;
+(c) the extracted pixels are fully transparent (vector rasterized to
+an empty bitmap — path parse failure family), making the transfer
+irrelevant anyway. Cheapest discriminator: print the is_image_view /
+overrides_draw gate values and opaque pixel count for the FAB handle
+in the census lane.
