@@ -88682,3 +88682,21 @@ indexOf(cs, ch, from) in a loop (CSV parsers, markdown renderers,
 syntax highlighters, every java.text/regex-adjacent hand parser) was
 one newline away from a permanent 100%-CPU wedge. This was a
 VM-killing defect hiding behind a stub-looking one-line answer.
+
+### z168 — it.diab items LAYOUT now (post-z167), children invisible to host
+
+Post-z167 boot dumpview: RecyclerViewExt at frame 0,0,411,843 has
+nc=2; its first child `LinearLayout h2738 frame=0,0,411,419 nc=4`
+EXISTS with nonzero height — the measure/layout passes now complete
+(the z165+z167 chain fixed what the CCE was masking). The remaining
+blankness: the item's 4 children never PRINT in the dump at all —
+the host `children()` lane does not expose them even though nc=4 —
+the classic dex-side attach vs host-side child-list split (same
+family as the scroll-container bridge of PR #157). The item content
+(chart + entry rows) is attached through dex ViewGroup machinery the
+host rasterizer/dump cannot see. NEXT: trace how nc is counted
+(getChildCount — dex or host?) versus what children() walks — if
+getChildCount is dex-answered but children() is host-walked, the
+bridge must materialize dex-attached children into the host lane
+at draw time. z162's MPAndroidChart owner-draw rasterization comes
+after the children become visible.
