@@ -84080,6 +84080,30 @@ the correct day column) for the first time — insert+rows=1 verified in
 hour-label gutter rendering fidelity in the scrolled state, lifecycle
 flake in the save chain (z155/z156 lanes), detail-view open on chip tap.
 
+### z159 — the master lane: selective post-tap coroutine loads never start (pinned, open)
+
+virtuosity (ca.ramzan.virtuosity) is the cleanest reproduction of the
+lane that blocks mnemosyne/glosso/pocket_plan/etar-save and most of the
+remaining uncounted pool:
+
+- Main screen renders pixel-faithful; Room reads work fine at boot:
+  `SELECT * FROM routine_table` rows=2, the per-routine exercise-name
+  JOIN (`routine_exercise_table JOIN exercise_table … WHERE routineId = ?`)
+  returns rows with correct names and correct bind args.
+- START tap opens the "Clear current session?" confirmation dialog;
+  RESUME tap navigates to the practice screen — navigation and dialogs work.
+- The practice screen then shows "No exercises found" and the dbdbg log
+  shows ZERO additional queries after the tap: the second-stage data load
+  the navigation should trigger never even starts. No exceptions anywhere.
+
+Boot-time coroutine loads execute; tap-handler-triggered second-stage
+loads (across many apps) silently never run. This is the highest-value
+open lane: virtually every remaining uncounted view-based app dies here.
+Next steps: trace the RESUME click listener into its coroutine launch
+(lifecycleScope.launch / viewModelScope) and compare against the working
+boot-time launch — dispatcher, scope cancellation state (z139 teardown
+timing?), or the repeatOnLifecycle/flow-collection lane are the suspects.
+
 ### z156 — etar save never reaches the resolver: the AsyncQueryService queue lane (pinned, open)
 
 Endgame of the etar save chain, fully traced: Done hits correctly
