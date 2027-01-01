@@ -89250,3 +89250,22 @@ measure policy). Interaction unverified (squeeze blocks counting
 regardless). Evidence: docs/app-screenshots/app-openbooksdownloader-squeeze.png.
 Next probe: cmpmeasure example on this apk — compare the width
 constraint the text composable receives vs its parent column width.
+
+### z190 — harvest status post-z185: pool triage (reference)
+
+Fresh probes with the z184/z185 binary: mhworlddatabase list healed
+(z186) but detail empty + icons black; escapepod renders beautiful
+onboarding + working Add-podcast dialog + settings, but dialog
+transparency defect, upper settings rows black-circle/invisible-text
+(z187 family), core podcast-add unverified; pilldroid oracle-inverted
+white-rectangle lane (z188); openmoneybox stuck "Parsing data...";
+aksharam needs online data-file download that fails; wudict needs
+native libwudict.so server (dead); minutemaze Vulkan (dead);
+asciitext.lite is an IME (uncountable in ovelo's model); speaker
+renders rich multi-line text but is a Bluetooth-audio utility
+(uncountable without bluetooth); openbooksdownloader tap-to-detail
+does not navigate (Compose navigation lane) atop the squeeze (z189).
+The uncounted pool's remaining rich apps are ALL deep-lane-bound:
+compose-layout/navigation, invisible-text visual lanes, selective
+coroutine master lane. There is no low-hanging fruit left — count
+progress now requires the deep lanes directly.
