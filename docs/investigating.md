@@ -84059,6 +84059,32 @@ appears (race: the chain-intact probe or the ordinal read can lose
 against an early scan tick) — the ordering hardening is incomplete and
 the flake lane is open.
 
+### z156 — etar save never reaches the resolver: the AsyncQueryService queue lane (pinned, open)
+
+Endgame of the etar save chain, fully traced: Done hits correctly
+(touchdbg-verified on the MaterialTextView), the title reads back fine
+(keydbg: getText -> "TestMeeting"), the form closes — and NO applyBatch
+ever fires. Reason: AOSP calendar never calls resolver.applyBatch from
+the UI thread. saveEvent hands the ContentProviderOperation batch to
+`AsyncQueryService.startBatch`, which enqueues an OperationInfo and
+starts a background SERVICE (AsyncQueryServiceHelper.queueOperation →
+context.startService) — the batch only reaches the resolver inside the
+service's worker. The service lane is therefore the gate for every
+AOSP-lineage write path (calendar events, contacts edits, the whole
+delete/share/backup family in these apps). ovelo emulates startService
+→ onStartCommand, but the chain dies somewhere before the batch
+executes — no throw, no crash, silent. This is the next high-value
+cross-cutting lane: any app doing IntentService-style background writes
+hits it. Prerequisites now DONE and committed: calendar provider
+applyBatch replay + registry + observer notify (z154), lifecycle
+scan-fire measurement matrix (z155). Remaining etar-specific unknowns
+after the service lane lands: event chip color/text fidelity in
+DayView's owner-drawn canvas (chip paints white-ish without title text
+even when the data chain completes — HSVToColor verifiably never fires,
+so the Event load or the displayColor readback inside it still breaks;
+mNoColorColor green ruled out — white matches neither path, suspect the
+chip fill paint/alpha plumbing in the owner-drawn lane).
+
 ### z155 addendum — the lifecycle scan-fire race resists simple gates (negative results)
 
 Measured matrix on etar's EditEventFragment save chain (~25s probes,
