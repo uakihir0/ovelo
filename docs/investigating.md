@@ -88739,3 +88739,27 @@ during the it.diab boot frame walk; the prime suspects in order:
 drawLines(float[]) batch form, PathEffect/DashPathEffect, clipRect
 interactions with the chart content offset, and the paint style
 STROKE/FILL confusion in the renderer draw loop.
+
+### z168c — chart RENDERERS RUN; canvas ops fire but never composite
+
+TRACE_CALL evidence: the MPAndroidChart renderer `Lg/b/a/a/k/g;.a(Canvas)`
+invokes Canvas.drawPath AND Canvas.drawBitmap during the boot frame —
+the whole library draw pipeline executes (the dex side is healthy post
+z165/z167). Yet the chart region stays blank. Therefore the defect is
+in the HOST owner-draw compositing bridge: the canvas handed to the
+chart's onDraw records ops (rec() fires) but the recording never makes
+it into the displayed surface — OR the ops are recorded against a
+transform/clip that discards them. The classic suspects in order:
+(1) the owner-draw canvas is a recording canvas that nothing replays
+into the real surface (check how drive_dex_layout_pass/the rasterizer
+harness replays recorded ops for owner-drawn custom views — bitmap
+cache vs direct surface); (2) the canvas restore count mismatch —
+MPAndroidChart save/clip/restore heavily, a clip never popped shrinks
+the clip to empty; (3) drawBitmap with a shader-less bitmap — the
+chart renders value labels into bitmaps first. Next concrete step:
+instrument the rec()-replay path — count recorded ops per canvas and
+compare with replayed ops per surface at frame time; if recording is
+nonzero and replay zero, the bridge is broken at handoff (canvas
+identity mismatch — the canvas instance given to onDraw is not the one
+the rasterizer drains). THE PAYOFF: MPAndroidChart is the standard
+chart library — fixing compositing repairs the entire chart-app family.
