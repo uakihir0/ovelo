@@ -88836,3 +88836,20 @@ so the query mechanism partially works; the adapter lane may filter by
 date range or need a refresh trigger). NEXT: methdump the overview
 fragment/adapter submit path, check for a diff-util/AsyncListDiffer
 lane — androidx list submission is a known coroutine-heavy lane.
+
+### z171 — scroll probe: chart accumulates points, rows confirmed absent
+
+Post-swipe shot: a SECOND data mark appeared in the chart (cyan dot at
+bottom-left ~30,397 alongside the blue marker) — the chart pipeline
+actively renders new entries as they arrive. The entry rows below the
+card remain absent regardless of scroll — confirming the adapter item
+count never exceeds the overview item (nc=2 incl. scrap). Since reads
+provably work (Last value updates), the defect is specifically in the
+list lane: either the adapter's data class differs (a ListAdapter/
+AsyncListDiffer lane the coroutine diff never completes for) or the
+fragment observes a separate flow whose collection never resumes
+(z159 selective-coroutine family). it.diab functional surface is now
+~90% verified: entry input, keypad, form, persistence, reads, chart
+rasterization — only the row list blocks count. Recommended next-segment
+approach: TRACE_CALL for the adapter's submitList/getItemCount plus
+dumpview after scroll to see whether item count ever exceeds 2.
