@@ -99,6 +99,15 @@ pub const P_IMAGE: u32 = u32::MAX - 27;
 /// ListPopupWindow/row position carried by synthetic row listeners.
 pub const P_POPUP_ROOT: u32 = u32::MAX - 5011;
 const P_POPUP_OWNER: u32 = u32::MAX - 5012;
+/// Captured ListPopupWindow adapter — R8-proof because the setAdapter
+/// interception keys on the unminified declared method rather than the
+/// minified instance field name (z249).
+const P_LPW_ADAPTER: u32 = u32::MAX - 5013;
+/// Synthetic ListView answered for ListPopupWindow.getListView — the host
+/// popup lane replaces dex show(), so mDropDownList is never created
+/// dex-side; appcompat's tryShow dereferences the list unconditionally
+/// (z249).
+const P_LPW_LISTVIEW: u32 = u32::MAX - 5014;
 const P_POPUP_POS: u32 = u32::MAX - 5013;
 /// Floating text-toolbar action mode: the rendered toolbar strip root
 /// and the dex callback, linked so `finish` tears the strip down.
@@ -40420,6 +40429,63 @@ fn lpw_field(vm: &Vm, popup: u32, logical: &str) -> V {
             return v;
         }
     }
+    if logical == "adapter" {
+        if let Some(v @ V::Ref(h)) = pseudo_get(vm, popup, P_LPW_ADAPTER) {
+            if h != 0 {
+                return v;
+            }
+        }
+    }
+    V::Ref(0)
+}
+
+/// R8 renames appcompat's own methods (setAdapter is not a framework
+/// override, unlike show/dismiss), so the interception cannot key on
+/// them (z249). Instead scan the popup's instance fields for the
+/// adapter: `getCount` implements the android.widget.Adapter interface
+/// and therefore survives minification — a field whose object answers
+/// it with a positive count IS the adapter.
+fn scan_popup_adapter(vm: &mut Vm, popup: u32) -> V {
+    let mut candidates: Vec<u32> = Vec::new();
+    if let Some(Obj::Instance { fields, .. }) = vm.heap.get(popup) {
+        for v in fields.values() {
+            if let V::Ref(h) = v {
+                if *h != 0 && !candidates.contains(h) {
+                    candidates.push(*h);
+                }
+            }
+        }
+    }
+    if crate::hotflags().popdbg {
+        let kind = match vm.heap.get(popup) {
+            Some(Obj::Instance { fields, .. }) => format!("Instance nf={}", fields.len()),
+            Some(Obj::Host { .. }) => "Host".to_string(),
+            Some(_) => "other".to_string(),
+            None => "missing".to_string(),
+        };
+        eprintln!(
+            "[popdbg] scan_popup_adapter popup h{popup} {} {kind} cands={}",
+            crate::jdk::class_of(vm, V::Ref(popup)),
+            candidates.len()
+        );
+    }
+    for h in candidates {
+        if matches!(vm.heap.get(h), Some(Obj::Instance { .. })) {
+            let r = vm.call_virtual(h, "getCount", &[]);
+            if crate::hotflags().popdbg {
+                eprintln!(
+                    "[popdbg] scan cand h{h} {} getCount={:?}",
+                    crate::jdk::class_of(vm, V::Ref(h)),
+                    r.as_ref().ok().and_then(|o| o.as_ref()).map(|v| i32v(*v))
+                );
+            }
+            if let Ok(Some(n)) = r {
+                if i32v(n) > 0 {
+                    return V::Ref(h);
+                }
+            }
+        }
+    }
     V::Ref(0)
 }
 
@@ -40438,7 +40504,10 @@ fn list_popup_show(vm: &mut Vm, popup: u32) {
     list_popup_dismiss(vm, popup);
     let adapter = match lpw_field(vm, popup, "adapter") {
         V::Ref(h) if h != 0 => h,
-        _ => return,
+        _ => match scan_popup_adapter(vm, popup) {
+            V::Ref(h) if h != 0 => h,
+            _ => return,
+        },
     };
     let mut count = vm
         .call_virtual(adapter, "getCount", &[])
@@ -43126,9 +43195,66 @@ pub(crate) fn register_menu_overrides(vm: &mut Vm) {
         "()V",
         popup_dismiss,
     );
+    // Release builds minify the appcompat instance fields, so the
+    // adapter lookup by field name is guesswork (z249: usb overflow
+    // menu died silently because `i`/`mAdapter` neither matched).
+    // setAdapter is invoked through the declared type with its
+    // unminified name — capture the adapter into a pseudo instead.
+    for cls in [
+        "Landroidx/appcompat/widget/ListPopupWindow;",
+        // The overflow menu's concrete popup class — dex invokes
+        // setAdapter through the DECLARED receiver type, which for
+        // StandardMenuPopup is MenuPopupWindow, not the superclass.
+        "Landroidx/appcompat/view/menu/MenuPopupWindow;",
+    ] {
+        let _ = vm.register_host(
+            cls,
+            "setAdapter",
+            "(Landroid/widget/ListAdapter;)V",
+            Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
+                if let (Some(V::Ref(this)), Some(V::Ref(adapter))) =
+                    (a.first().copied(), a.get(1).copied())
+                {
+                    pseudo_set(vm, this, P_LPW_ADAPTER, V::Ref(adapter));
+                }
+                Ok(None)
+            })) as HostCall,
+        );
+    }
     let mk = |f: fn(&mut Vm, &[V]) -> ovelo_error::Result<Option<V>>| -> HostCall {
         Rc::new(RefCell::new(f))
     };
+    // appcompat's StandardMenuPopup.tryShow calls popup.show() and then
+    // unconditionally dereferences popup.getListView() (setOnKeyListener).
+    // The host lane replaces dex show(), so the dex mDropDownList is
+    // never built — answer a stable synthetic ListView instead; the
+    // adapter assignment then completes and the second show() finds it
+    // (z249: overflow menus across appcompat apps).
+    for cls in [
+        "Landroidx/appcompat/widget/ListPopupWindow;",
+        "Landroidx/appcompat/view/menu/MenuPopupWindow;",
+    ] {
+        let _ = vm.register_host(
+            cls,
+            "getListView",
+            "()Landroid/widget/ListView;",
+            Rc::new(RefCell::new(|vm: &mut Vm, a: &[V]| {
+                let this = match a.first().copied() {
+                    Some(V::Ref(h)) if h != 0 => h,
+                    _ => return Ok(None),
+                };
+                if let Some(v @ V::Ref(h)) = pseudo_get(vm, this, P_LPW_LISTVIEW) {
+                    if h != 0 {
+                        return Ok(Some(v));
+                    }
+                }
+                let lv = vm.alloc_host("Landroid/widget/ListView;", HostState::Empty);
+                pseudo_set(vm, lv, P_IS_VIEW, V::I32(1));
+                pseudo_set(vm, this, P_LPW_LISTVIEW, V::Ref(lv));
+                Ok(Some(V::Ref(lv)))
+            })) as HostCall,
+        );
+    }
     // FragmentManager pauses fragment state progression behind androidx
     // special effects. Those effects normally finish through view
     // animation/transition callbacks that this runtime does not reproduce,

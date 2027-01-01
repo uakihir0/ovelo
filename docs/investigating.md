@@ -91279,3 +91279,27 @@ could additionally suppress first-show popups whose frames are still
 zero at composite time — when this lane is picked up, verify whether
 the popup root exists-but-zero-frame vs never-created (popdbg root-push
 lines discriminate; menu popups arrive through wm.addView L10978).
+
+### z249 — overflow menu lane root-caused end-to-end and unblocked
+
+Full chain (usbDeviceEnumerator, unminified appcompat): input lane was
+always perfect (z248) — the failure was inside StandardMenuPopup.tryShow:
+`popup.show()` (host-intercepted) → `popup.getListView()` → null → NPE at
+setOnKeyListener, killing the chain before the menu materialized. Dex
+evidence (methdump): this appcompat version calls `setAdapter(mAdapter)`
+AFTER the first show() ("set the adapter as late as possible, and then
+call show again to update" — androidx-main source confirms the pattern),
+so (a) adapter-scanning at first-show time is structurally empty and
+(b) mDropDownList is only ever created inside dex show() — which the host
+lane replaces. Fix: intercept getListView on ListPopupWindow/MenuPopupWindow
+to answer a stable synthetic ListView. The NPE chain then completes:
+setOnKeyListener lands on the synthetic list, setAdapter runs, the second
+show() re-enters the host lane with the adapter populated. VERIFIED: the
+overflow menu opens rendering real items (Update DBs/Debug/About).
+Investigative dead ends recorded: lpw_field minified-name guessing was
+never the issue for unminified apps; scan_popup_adapter (getCount probe)
+is correct but structurally empty at first-show (kept — it covers versions
+that set the adapter pre-show). REMAINING (menu visual lanes): the popup
+renders at the window origin instead of anchored below the overflow button
+(anchor positioning lane), dark-on-dark text, missing popup background/
+elevation/padding. Menu ITEM TAP verification is the next interaction step.
