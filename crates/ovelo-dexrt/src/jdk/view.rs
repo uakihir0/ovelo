@@ -661,6 +661,12 @@ const P_EDIT_TEXT_OBJ: u32 = u32::MAX - 5038;
 const P_EDIT_FACTORY: u32 = u32::MAX - 5498;
 /// CompoundButton/RadioGroup `OnCheckedChangeListener`.
 const P_CHECK_LISTENER: u32 = 0xFFFD_FFD3;
+/// Registered `ViewGroup.OnHierarchyChangeListener` — material
+/// ChipGroup's PassThroughHierarchyChangeListener registers its
+/// checked-state tracker on each chip through this callback; without
+/// the dispatch the dex-internal group machinery never learns its
+/// children (z228).
+const P_HIERARCHY_LISTENER: u32 = 0xFFFD_FFA7;
 /// Set while a checked-change callback is on the dex stack.
 const P_CHECK_BROADCAST: u32 = 0xFFFD_FFD2;
 const P_SCROLL_X: u32 = 0xFFFD_FFD9;
@@ -12729,7 +12735,8 @@ pub(crate) fn call(
         | "setOnKeyListener"
         | "setOnEditorActionListener"
         | "setOnAttachStateChangeListener"
-        | "addOnAttachStateChangeListener" => {
+        | "addOnAttachStateChangeListener"
+        | "setOnHierarchyChangeListener" => {
             let key = match name {
                 "setOnLongClickListener" => P_LONG_LISTENER,
                 "setOnFocusChangeListener" => P_FOCUS_LISTENER,
@@ -12738,6 +12745,7 @@ pub(crate) fn call(
                 "setOnAttachStateChangeListener" | "addOnAttachStateChangeListener" => {
                     P_ATTACH_LISTENER
                 }
+                "setOnHierarchyChangeListener" => P_HIERARCHY_LISTENER,
                 _ => P_LISTENER,
             };
             let listener = args.get(1).copied().unwrap_or(V::Ref(0));
@@ -36625,6 +36633,17 @@ pub(crate) fn attach_at(
         // the child and the solver leaves its widget at 0,0,0,0.
         if notify {
             let _ = vm.call_virtual_rt(parent, "onViewAdded", &[V::Ref(ch)]);
+        }
+        // AOSP ViewGroup.addView dispatch: a registered hierarchy
+        // listener hears every child attach. Material ChipGroup's
+        // PassThroughHierarchyChangeListener wires its checked-state
+        // tracker into each chip here — without the callback the
+        // dex-internal CheckableGroup machinery stays empty and every
+        // chip tap dies after the toggle (z228).
+        if let Some(V::Ref(hl)) = pseudo_get(vm, parent, P_HIERARCHY_LISTENER) {
+            if hl != 0 {
+                let _ = vm.call_virtual(hl, "onChildViewAdded", &[V::Ref(parent), V::Ref(ch)]);
+            }
         }
         // App content lands under the `android.R.id.content` frame —
         // whether via our Window.setContentView or appcompat's dex-side

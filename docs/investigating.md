@@ -90832,3 +90832,32 @@ mechanism still open) so the app-level listener never fires even
 though the toggle now sticks. The registration investigation continues
 in z228, but z227 alone unblocks compound interactions across the
 whole app catalog.
+
+### z228 — hierarchy-change listener dispatch: material group machinery ALIVE — candle period switching works end-to-end (cross-cutting)
+
+Root cause of the dead chip propagation after z227: ovelo never
+implemented `ViewGroup.OnHierarchyChangeListener` — neither capturing
+`setOnHierarchyChangeListener` nor dispatching `onChildViewAdded` at
+attach time. Material ChipGroup registers its checked-state tracker
+into each chip exactly through this callback
+(PassThroughHierarchyChangeListener), so the dex-internal
+CheckableGroup machinery never learned its children: after the
+(z227-fixed) toggle stuck, the tracker ran but the group-consultation
+branch was always skipped. Implementation: capture the setter into a
+new pseudo (P_HIERARCHY_LISTENER) through the existing
+listener-capture arm + dispatch `onChildViewAdded(parent, child)`
+beside the existing `onViewAdded` virtual in attach_at. NOTE: removal
+dispatch (onChildViewRemoved) remains unimplemented — follow-up.
+VERIFIED END-TO-END on candle: tapping the 1M chip now produces the
+complete chain — tracker(1) → CheckableGroup methods executing in
+order (single-selection unchecks the previously selected chip with
+its own correct tracker(0) notification) → viewModel propagation →
+network refetch → chart re-render: the axis labels switch from
+intraday times (06:40…) to monthly dates (12/04…) and the price line
+replots — 1501 px diff. The boot probe also shows androidx
+CoordinatorLayout hierarchy listeners now firing — behavior/
+dependency wiring across every CoordinatorLayout app gains the
+callback lane too. 3769+1 tests green; kk pin 12133 exact.
+Combined z227+z228 impact: every compound widget now holds state and
+every material selection group propagates — settings checkboxes,
+radio groups, chip groups, filter rows across the entire catalog.
