@@ -24595,7 +24595,13 @@ fn send_lifecycle_events(vm: &mut Vm, registry: u32, frag: u32, driver_gate: i32
     // apps (cont.10549z155). The scan's compensation is for broken
     // chains; intact chains must be left alone until they leave
     // INITIALIZED themselves.
-    if driver_gate < 0 && cur_ord == 1 {
+    // cont.10549z155-addendum: the ordinal read itself is part of the
+    // race — when it is unreadable (-1) the scan cannot know whether the
+    // dex attach already ran, and firing blind re-creates the exact
+    // invariant break the guard exists for. Intact chains self-drive in
+    // the overwhelmingly common case (z91); conservatively skip whenever
+    // the ordinal is INITIALIZED *or* unreadable.
+    if driver_gate < 0 && (cur_ord == 1 || cur_ord == -1) {
         if crate::jdk::pseudo_get(vm, frag, P_FRAG_CHAIN_INTACT).map(crate::jdk::i32v) == Some(1) {
             return;
         }
