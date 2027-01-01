@@ -16685,7 +16685,22 @@ fn textutils_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
             Some(Some(arr(vm, STRING, vs)))
         }
         "concat" => {
-            let t: String = args.iter().map(|v| v_to_s(vm, *v)).collect();
+            // concat(CharSequence...) is VARARGS: the caller passes one
+            // array object, not spread arguments. Stringifying the array
+            // itself produced `[Ljava.lang.CharSequence;@hash` as the
+            // whole text — esperantajvortaroj's entry detail view
+            // rendered exactly that instead of the article (z185).
+            let mut parts: Vec<V> = Vec::new();
+            for v in args {
+                match v {
+                    V::Ref(h) if *h != 0 => match vm.heap.get(*h) {
+                        Some(Obj::Array { data, .. }) => parts.extend(data.iter().copied()),
+                        _ => parts.push(*v),
+                    },
+                    _ => parts.push(*v),
+                }
+            }
+            let t: String = parts.iter().map(|v| v_to_s(vm, *v)).collect();
             Some(Some(jstr(vm, &t)))
         }
         "substring" => {
