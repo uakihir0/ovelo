@@ -90180,3 +90180,19 @@ path variant. NEXT PROBE: capture the chart's 4 ops in detail
 should emit (grid + axis + line path + fill path); if drawPath ops
 are absent even when data exists, the dex Path construction lane is
 broken; if present but invisible, the path rasterization lane is.
+
+### z204 — candle chart capture anatomy: 4 ops = 1 Bitmap + 3 other, err=false, texts=0
+
+opsdbg on the populated LineChart: `ops=4 hist={"Bitmap":1,"other":3}
+texts=0`. A populated MPAndroidChart LineChart emits dozens of canvas
+calls in reality (grid, axis lines, 6+ x labels, the cubic line path,
+the fill path). err=false means the dex onDraw COMPLETED — it did not
+throw mid-draw — so the dex deliberately produced only these ops:
+either (a) every renderer gate evaluates false (renderer objects null
+or misconfigured in dex), or (b) the real content lives inside nested
+display-list/bitmap lanes the histogram collapses. The single Bitmap op
+is itself suspicious — MPAndroidChart does not normally blit bitmaps
+in onDraw; it may be a capture artifact or a cached-layer lane.
+NEXT PROBE: op-type detail dump (extend opsdbg details for the chart
+class) — identify what the Bitmap op blits and what the 3 "other" ops
+are (Nested display-list? Rect? Path?). If Nested, expand and count.
