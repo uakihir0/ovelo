@@ -87588,3 +87588,17 @@ The rendering failure had THREE stacked causes, all fixed:
 Cross-cutting: every app using vector drawables as view backgrounds
 with runtime tinting (simplemobiletools family, material icon buttons)
 hits this lane.
+
+### z142 — birthdaydroid FAB lane (open forensics)
+
+Post-z141 state: contact rows improved (person placeholder avatars now
+render, age badges visible though misplaced left-overlapping), but the
+FAB remains a blank white square — BOTH its circle shape background
+and its plus icon are missing. viewdump: the FAB has img=1 (P_IMAGE
+set) so the image data exists — the defect is downstream of adoption,
+unlike the flashlight lane. Distinct from notally's FAB which renders
+its checkbox correctly. Next discriminators: (a) what the FAB's
+adopted image pixels actually are (imgdraw transfer stats), (b) why
+the circle shape background is absent — the FAB bg is a
+shape/ripple in material theming, possibly the same tint-composite
+lane now miscategorizing.
