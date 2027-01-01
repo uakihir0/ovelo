@@ -91320,3 +91320,17 @@ still reaches it through the overlay input path (the same path menu row
 taps need anyway — the compressed-row hit-frame caveat in list_popup_show
 is the next lane after positioning). All z249/z250 work is behind the
 same cross-cutting unlock: overflow menus in every appcompat app.
+
+### z251 — menu rows: positioned composite verified; row hit-testing is the next lane
+
+After z250 the overflow menu composites at the correct anchored position
+(usb: right-aligned dropdown below the appbar, rows Update DBs/Debug/About
+visible). A tap aimed at a row center does NOT trigger — input lane for
+overlay-positioned rows: rows are laid out root-relative at (0,0) inside
+the popup root while the root composites window-absolute at the pinned
+position; the hit-test walk must translate by the same anchor. Investigate
+guest.rs:2614 overlay input dispatch — verify whether it offsets row
+frames by the root's pinned XY. ALSO NOTED: the appbar back-arrow
+duplication reappears in some shots — the z245 zero-frame suppression
+does not cover whatever path double-composites the nav button; the
+duplication is intermittent across probes (cold-boot variance?).
