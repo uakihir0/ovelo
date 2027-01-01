@@ -89757,3 +89757,34 @@ putBoolean). The completion write is therefore inside the prefs-helper
 API, called from some lifecycle site. NEXT: findcall for `l3/q;.c` and
 `l3/q;.d` invocations to find the caller chain — expect a fragment or
 the onboarding activity; then trace why that caller runs at boot.
+
+### z191v — manifest facts + the real-android-can't-loop argument
+
+Manifest: WelcomeActivity parentActivityName=DrugListActivity, no
+launchMode — standard launch semantics; no manifest-level loop
+prevention. ARGUMENT FOR A REAL OVELO DEFECT EXISTING: the app has
+real users and a working f-droid listing — if every real-Android user
+looped after onboarding the app would be unusable/dead. Therefore real
+Android does NOT loop, therefore SOME runtime input still differs.
+All verified-equal inputs: prefs reads/writes/apply-flush (correct
+even on absent file), notification service non-null, intent target
+class correct, control flow identical by construction. REMAINING
+UNVERIFIED INPUTS: (a) finish/teardown TIMING — ovelo's 10-visit
+teardown deferral may interlock with the launch cadence differently
+than real Android's async finish (in real Android the activity-record
+removal is immediate; the loop may depend on the deferred teardown
+never letting the back stack drain — CHECK: does vm.activity_back
+accumulate duplicate DrugList entries across iterations? The re-push
+guard `!vm.is_finishing(*this)` fires per launch — h153 is never
+finishing — so EVERY Welcome launch re-pushes DrugList! The back
+stack grows unboundedly and the restore always finds it — but real
+Android has the same structure... unless in real Android finish()
+of Welcome doesn't restore DrugList's launch because the task
+stack is managed differently — Welcome is launched ON TOP, finishes,
+and Android returns to the PREVIOUS instance WITHOUT re-running
+the full onStart launch cascade — hmm — no, onRestart/onStart do
+re-run. STILL OPEN.), (b) the spurious-finish question inverted:
+maybe in real Android Welcome NEVER finishes even post-completion
+because the completion path uses a DIFFERENT exit (startActivity
+to DrugList with CLEAR_TOP + no finish) — verify what the completion
+handler does beyond the writes.
