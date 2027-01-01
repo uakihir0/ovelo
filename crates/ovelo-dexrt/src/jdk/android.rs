@@ -9185,6 +9185,26 @@ pub(crate) fn call(
                     if let Ok(Some(v)) = vm.call_virtual_rt(ph, "query", &provider_args) {
                         cursor = v;
                     }
+                } else if authority == "com.android.calendar" {
+                    // The CalendarContract provider is a SYSTEM service —
+                    // devices answer its queries with valid cursors even
+                    // when empty. Null instead makes AOSP-lineage handlers
+                    // early-return before their outstanding-query
+                    // bookkeeping, wedging the screen in its loading state
+                    // forever (etar's new-event form, z154). Route through
+                    // the same seeded-provider lane as direct resolver
+                    // queries: one writable local calendar, registry-backed
+                    // events — so the create→display loop closes.
+                    let proj: Vec<String> = match args.get(4).copied() {
+                        Some(V::Ref(ah)) if ah != 0 => match vm.heap.get(ah) {
+                            Some(Obj::Array { data, .. }) => {
+                                data.iter().filter_map(|v| sv(vm, *v)).collect()
+                            }
+                            _ => Vec::new(),
+                        },
+                        _ => Vec::new(),
+                    };
+                    cursor = db::calendar_cursor(vm, &uri, &proj);
                 }
                 // onQueryComplete(int token, Object cookie, Cursor) — the
                 // dex subclass override is the whole point of the class.
@@ -9543,57 +9563,11 @@ pub(crate) fn call(
                     // loop closes exactly as on a real device. ContentValues
                     // is a host map-backed bean: scan its entries by key.
                     let values = args.get(2).copied().unwrap_or(V::Ref(0));
-                    let mut title = String::new();
-                    let mut location = String::new();
-                    let mut description = String::new();
-                    let mut dtstart = 0i64;
-                    let mut dtend = 0i64;
-                    let mut all_day = 0i64;
-                    let mut calendar_id = 1i64;
-                    if let V::Ref(vh) = values {
-                        if let Some(Obj::Host {
-                            state: HostState::Map(m),
-                            ..
-                        }) = vm.heap.get(vh)
-                        {
-                            let entries: Vec<(Option<String>, V)> = m
-                                .iter()
-                                .map(|(k, v)| (sv(vm, *k), *v))
-                                .collect();
-                            for (k, v) in entries {
-                                match k.as_deref() {
-                                    Some("title") => title = sv(vm, v).unwrap_or_default(),
-                                    Some("eventLocation") => {
-                                        location = sv(vm, v).unwrap_or_default()
-                                    }
-                                    Some("description") => {
-                                        description = sv(vm, v).unwrap_or_default()
-                                    }
-                                    Some("dtstart") => dtstart = i64v(v),
-                                    Some("dtend") => dtend = i64v(v),
-                                    Some("allDay") => all_day = i64v(v),
-                                    Some("calendar_id") => calendar_id = i64v(v),
-                                    _ => {}
-                                }
-                            }
-                        }
-                    }
-                    let id = {
-                        let mut reg = db::calendar_registry().lock().unwrap();
-                        reg.0 += 1;
-                        let id = reg.0;
-                        reg.1.push(db::CalEvent {
-                            id,
-                            title,
-                            location,
-                            description,
-                            dtstart,
-                            dtend,
-                            all_day,
-                            calendar_id,
-                        });
-                        id
-                    };
+                    let pairs = content_values_pairs(vm, values);
+                    let id = cal_insert_pairs(vm, &pairs);
+                    cal_notify_change(vm, &format!(
+                        "content://com.android.calendar/events/{id}"
+                    ));
                     // Uri-typed return — the resolver contract hands back a
                     // Uri, not a String; mint the host Uri bean.
                     let uh = host(vm, "Landroid/net/Uri;", HostState::StrBuf(format!("content://com.android.calendar/events/{id}")));
@@ -9785,6 +9759,103 @@ pub(crate) fn call(
                     let _ = vm.call_virtual(oh, "onChange", &[sc]);
                 }
                 Some(None)
+            }
+            "applyBatch" => {
+                // CalendarContract lane (z154): apps built on the AOSP
+                // calendar lineage never call resolver.insert directly —
+                // the save path is ContentProviderOperation batch replay.
+                // Walk the recorded ops and apply inserts/updates to the
+                // in-session registry. Results come back as a typed array —
+                // callers index into it positionally.
+                let authority = sv(vm, args.get(1).copied().unwrap_or(V::Ref(0)))
+                    .unwrap_or_default();
+                let ops: Vec<V> = match args.get(2).copied() {
+                    Some(V::Ref(ah)) if ah != 0 => match vm.heap.get(ah) {
+                        Some(Obj::Array { data, .. }) => data.clone(),
+                        Some(Obj::Host { state: HostState::List(l), .. }) => l.clone(),
+                        _ => Vec::new(),
+                    },
+                    _ => Vec::new(),
+                };
+                let is_cal = authority.contains("com.android.calendar");
+                if crate::hotflags().contentdbg {
+                    eprintln!("[content] applyBatch authority={authority} nops={}", ops.len());
+                }
+                let mut results: Vec<V> = Vec::new();
+                for op in ops {
+                    let V::Ref(oh) = op else { continue };
+                    let ty = match pseudo_get(vm, oh, CPO_TYPE) { Some(V::I32(t)) => t, _ => 0 };
+                    let op_uri = pseudo_get(vm, oh, CPO_URI).and_then(|v| sv(vm, v)).unwrap_or_default();
+                    let mut pairs: Vec<(String, V)> = Vec::new();
+                    if let Some(vo) = pseudo_get(vm, oh, CPO_VALUES_OBJ) {
+                        pairs.extend(content_values_pairs(vm, vo));
+                    }
+                    if let Some(vs) = pseudo_get(vm, oh, CPO_VALUES).and_then(|v| sv(vm, v)) {
+                        for pair in vs.split('\x01').collect::<Vec<_>>().chunks(2) {
+                            if let [k, val] = pair {
+                                pairs.push((k.to_string(), crate::jdk::jstr(vm, val)));
+                            }
+                        }
+                    }
+                    let mut res_uri = V::Ref(0);
+                    let mut res_count = 0i32;
+                    if is_cal && ty == 1 && op_uri.contains("/events") {
+                        if crate::hotflags().contentdbg {
+                            eprintln!("[content] applyBatch insert events pairs={}", pairs.len());
+                        }
+                        let id = cal_insert_pairs(vm, &pairs);
+                        let inserted_uri =
+                            format!("content://com.android.calendar/events/{id}");
+                        res_uri = host(
+                            vm,
+                            "Landroid/net/Uri;",
+                            HostState::StrBuf(inserted_uri.clone()),
+                        );
+                        cal_notify_change(vm, &inserted_uri);
+                        res_count = 1;
+                    } else if is_cal && ty == 2 && op_uri.contains("/events") {
+                        // update — apply onto the registry row when present.
+                        let rowid: i64 = op_uri
+                            .rsplit('/')
+                            .next()
+                            .and_then(|t| t.parse().ok())
+                            .unwrap_or(0);
+                        let mut reg = db::calendar_registry().lock().unwrap();
+                        if let Some(e) = reg.1.iter_mut().find(|e| e.id == rowid) {
+                            for (k, v) in &pairs {
+                                match k.as_str() {
+                                    "title" => e.title = sv(vm, *v).unwrap_or_default(),
+                                    "eventLocation" => {
+                                        e.location = sv(vm, *v).unwrap_or_default()
+                                    }
+                                    "description" => {
+                                        e.description = sv(vm, *v).unwrap_or_default()
+                                    }
+                                    "dtstart" => e.dtstart = crate::jdk::unbox_slot(vm, *v).map(|i| match i { V::I64(x)=>x, V::I32(x)=>x as i64, _=>0 }).unwrap_or(0),
+                                    "dtend" => e.dtend = crate::jdk::unbox_slot(vm, *v).map(|i| match i { V::I64(x)=>x, V::I32(x)=>x as i64, _=>0 }).unwrap_or(0),
+                                    "allDay" => e.all_day = crate::jdk::unbox_slot(vm, *v).map(|i| match i { V::I64(x)=>x, V::I32(x)=>x as i64, _=>0 }).unwrap_or(0),
+                                    _ => {}
+                                }
+                            }
+                            res_count = 1;
+                        }
+                    }
+                    let r = host(
+                        vm,
+                        "Landroid/content/ContentProviderResult;",
+                        HostState::Empty,
+                    );
+                    if let V::Ref(rh) = r {
+                        pseudo_set(vm, rh, CPO_URI, res_uri);
+                        pseudo_set(vm, rh, CPO_COUNT, V::I32(res_count));
+                    }
+                    results.push(r);
+                }
+                Some(Some(arr(
+                    vm,
+                    "Landroid/content/ContentProviderResult;",
+                    results,
+                )))
             }
             "isSyncActive"
             | "getSyncAutomatically"
@@ -40970,6 +41041,115 @@ fn download_manager_call(
     .map(Some))
 }
 
+
+/// Apply one calendar events-insert given flattened (key, value) pairs —
+/// shared by the resolver insert lane and applyBatch op replay (z154).
+fn cal_insert_pairs(vm: &mut Vm, pairs: &[(String, V)]) -> i64 {
+    // ContentValues stores boxed Long/Integer objects — a raw i64v reads
+    // them as zero, which once landed every saved event at epoch 0
+    // (1970) and the week view clipped it outside the visible range.
+    fn cvlong(vm: &Vm, v: V) -> i64 {
+        match v {
+            V::I64(x) => x,
+            V::I32(x) => x as i64,
+            other => crate::jdk::unbox_slot(vm, other)
+                .map(|inner| match inner {
+                    V::I64(x) => x,
+                    V::I32(x) => x as i64,
+                    _ => 0,
+                })
+                .unwrap_or(0),
+        }
+    }
+    let mut title = String::new();
+    let mut location = String::new();
+    let mut description = String::new();
+    let mut dtstart = 0i64;
+    let mut dtend = 0i64;
+    let mut all_day = 0i64;
+    let mut calendar_id = 1i64;
+    let mut evtz = String::new();
+    for (k, v) in pairs {
+        match k.as_str() {
+            "title" => title = sv(vm, *v).unwrap_or_default(),
+            "eventLocation" => location = sv(vm, *v).unwrap_or_default(),
+            "description" => description = sv(vm, *v).unwrap_or_default(),
+            "dtstart" => dtstart = cvlong(vm, *v),
+            "dtend" => dtend = cvlong(vm, *v),
+            "allDay" => all_day = cvlong(vm, *v),
+            "calendar_id" => calendar_id = cvlong(vm, *v),
+            "eventTimezone" => evtz = sv(vm, *v).unwrap_or_default(),
+            _ => {}
+        }
+    }
+    let _ = evtz;
+    if crate::hotflags().contentdbg {
+        let keys: Vec<String> = pairs
+            .iter()
+            .map(|(k, v)| format!("{k}={v:?}"))
+            .collect();
+        eprintln!(
+            "[content] cal_insert title={title} dtstart={dtstart} dtend={dtend} | {}",
+            keys.join(" ")
+        );
+    }
+    let mut reg = db::calendar_registry().lock().unwrap();
+    reg.0 += 1;
+    let id = reg.0;
+    reg.1.push(db::CalEvent {
+        id,
+        title,
+        location,
+        description,
+        dtstart,
+        dtend,
+        all_day,
+        calendar_id,
+    });
+    id
+}
+
+/// Fire content observers for a calendar mutation — on a real device the
+/// CalendarProvider notifyChange's inside insert/update, and CursorLoader
+/// chains requery off exactly that signal. Without it the week view keeps
+/// its pre-insert snapshot forever (z154).
+fn cal_notify_change(vm: &mut Vm, uri: &str) {
+    let targets: Vec<u32> = vm
+        .content_observers
+        .iter()
+        .filter(|(u, _, desc)| {
+            u.is_empty()
+                || uri == *u
+                || (*desc && uri.starts_with(u.as_str()))
+                || uri.starts_with(&format!("{u}/"))
+        })
+        .map(|(_, o, _)| *o)
+        .collect();
+    if crate::hotflags().contentdbg {
+        eprintln!("[content] cal_notify uri={uri} targets={}", targets.len());
+    }
+    for oh in targets {
+        let _ = vm.call_virtual(oh, "onChange", &[V::I32(0)]);
+    }
+}
+
+/// Read (key, value) pairs out of a ContentValues-shaped host object.
+fn content_values_pairs(vm: &mut Vm, values: V) -> Vec<(String, V)> {
+    if let V::Ref(vh) = values {
+        if let Some(Obj::Host {
+            state: HostState::Map(m),
+            ..
+        }) = vm.heap.get(vh)
+        {
+            return m
+                .iter()
+                .filter_map(|(k, v)| sv(vm, *k).map(|ks| (ks, *v)))
+                .collect();
+        }
+    }
+    Vec::new()
+}
+
 // ContentProviderOperation batch-builder recording keys (5320-5324):
 // uri, op type, encoded value pairs, selection, expected count.
 const CPO_URI: u64 = u32::MAX as u64 - 5320;
@@ -40977,6 +41157,7 @@ const CPO_TYPE: u64 = u32::MAX as u64 - 5321;
 const CPO_VALUES: u64 = u32::MAX as u64 - 5322;
 const CPO_SEL: u64 = u32::MAX as u64 - 5323;
 const CPO_COUNT: u64 = u32::MAX as u64 - 5324;
+const CPO_VALUES_OBJ: u64 = u32::MAX as u64 - 5325;
 
 fn cpo_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
     match name {
@@ -41069,7 +41250,14 @@ fn cpob_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
             pseudo_set(vm, h, CPO_SEL, ss);
             Some(Some(V::Ref(h)))
         }
-        "withValues" | "withSelectionArgs" | "withValueBackReferences" => Some(Some(V::Ref(h))),
+        "withValues" => {
+            // Bulk-merge path — AOSP copies the map in; keeping the handle
+            // preserves every typed value for applyBatch (stringifying
+            // would lose the long timestamps the calendar contract needs).
+            pseudo_set(vm, h, CPO_VALUES_OBJ, args.get(1).copied().unwrap_or(V::Ref(0)));
+            Some(Some(V::Ref(h)))
+        }
+        "withSelectionArgs" | "withValueBackReferences" => Some(Some(V::Ref(h))),
         "withYieldAllowed" => {
             pseudo_set(vm, h, CPO_COUNT, V::I32(-1));
             Some(Some(V::Ref(h)))
@@ -41082,7 +41270,7 @@ fn cpob_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V>> {
         "build" => {
             let ov = host(vm, "Landroid/content/ContentProviderOperation;", HostState::Empty);
             if let V::Ref(op) = ov {
-                for k in [CPO_URI, CPO_TYPE, CPO_VALUES, CPO_SEL, CPO_COUNT] {
+                for k in [CPO_URI, CPO_TYPE, CPO_VALUES, CPO_SEL, CPO_COUNT, CPO_VALUES_OBJ] {
                     if let Some(v) = pseudo_get(vm, h, k) {
                         pseudo_set(vm, op, k, v);
                     }

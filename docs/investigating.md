@@ -84043,6 +84043,59 @@ artifact from the crash state also cleared (icon + title render correctly).
 Regression gates k9/LibreSudoku/tremotesf all 0 crashes; dexrt suite 3762
 pass (1 pre-existing env failure).
 
+### z155 — scan-fired lifecycle must never preempt intact androidx attach chains
+
+The "Restarter must be created only during owner's initialization stage"
+crash killing every dynamic fragment in modern androidx apps (etar's
+EditEventFragment, cont.10549z155): the scan-fired lifecycle drive could
+push a fragment's registry off INITIALIZED before the dex attach chain
+ran, breaking androidx.savedstate's performAttach invariant. Proof of
+attribution: OVELO_NO_SCANFIRE=1 makes the crash count drop to zero.
+Fix: when the registry is still INITIALIZED and the fragment's
+savedstate chain resolves intact (P_FRAG_CHAIN_INTACT), the scan drive
+refuses to fire — the dex chain owns the train. Crashes went to zero on
+happy-path runs, but a flaky variant remains where the crash still
+appears (race: the chain-intact probe or the ordinal read can lose
+against an early scan tick) — the ordering hardening is incomplete and
+the flake lane is open.
+
+### z154 — CalendarContract provider: applyBatch replay, seeded rows, boxed-value unboxing
+
+Etar (AOSP-lineage calendar) end-to-end event creation. Chain of
+defects, each fatal:
+
+1. AsyncQueryHandler.startQuery returned a null cursor for the
+   unregistered com.android.calendar system authority — AOSP handlers
+   early-return on null before decrementing outstanding-query counters,
+   wedging the form in "Loading…" forever. Devices always answer with
+   valid (possibly empty) cursors. Fix: route startQuery through the
+   same db::calendar_cursor lane as direct resolver queries.
+2. The save path never calls resolver.insert — AOSP calendar uses
+   ContentProviderOperation batch replay (applyBatch), which fell into
+   the generic catch-all null. Implemented op replay for the calendar
+   authority: recorded builder pairs + the withValues ContentValues
+   handle (new CPO_VALUES_OBJ slot) applied into the in-session
+   registry; updates patch the row.
+3. Instances expansion lacked the event-join columns the real contract
+   carries (title/displayColor/…) and zeroed startDay/startMinute —
+   the week view positions chips purely off Julian-day/minute-of-day
+   fields, so even a correct row landed in day 0. Computed properly.
+4. ROOT CAUSE of the invisible event: ContentValues values are boxed
+   Long/Integer objects (HostState::Slot) — raw i64v read them as 0,
+   so dtstart/dtend were epoch 0 and the week filter clipped the event
+   out of range. Unbox via unbox_slot before reading. Lesson: any
+   ContentValues lane must treat values as boxed slots, never raw V —
+   audit other provider lanes for the same trap.
+5. Insert now fires registered content observers (cal_notify_change) as
+   the real provider does — though etar's reload turned out to come
+   from the activity-resume loader restart (observers registered: 0).
+
+Result: form opens with the local calendar, typing works, Done saves
+into the registry, re-queried instances rows=1, and the event chip
+appears AT THE CORRECT week position (Thu 9:30–10:30 PM). Remaining
+defect: the chip renders nearly white-on-white with no title text —
+the owner-drawn chip rect/text lane inside DayView's onDraw is the
+open fidelity lane. NOT counted yet by the pixel bar.
 ### z100 — getFontMetricsInt no-arg overload returned int, not object
 
 etar's week view died inside `DayView.<init>` with `refv I32(9)` — an

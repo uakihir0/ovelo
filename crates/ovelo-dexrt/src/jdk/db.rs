@@ -1405,6 +1405,9 @@ pub(crate) fn calendar_cursor(vm: &mut Vm, uri: &str, projection: &[String]) -> 
         "dirty",
         "deleted",
     ];
+    // The instances table is a JOIN of events+instances in the real
+    // contract — readers project title/color/location straight off the
+    // instance cursor, so the expansion must carry the event columns too.
     const INST_COLS: &[&str] = &[
         "_id",
         "event_id",
@@ -1414,6 +1417,16 @@ pub(crate) fn calendar_cursor(vm: &mut Vm, uri: &str, projection: &[String]) -> 
         "endDay",
         "startMinute",
         "endMinute",
+        "title",
+        "eventLocation",
+        "description",
+        "allDay",
+        "eventColor",
+        "displayColor",
+        "eventTimezone",
+        "calendar_id",
+        "dtstart",
+        "dtend",
     ];
     let path = uri
         .strip_prefix("content://com.android.calendar/")
@@ -1490,15 +1503,33 @@ pub(crate) fn calendar_cursor(vm: &mut Vm, uri: &str, projection: &[String]) -> 
                 if e.dtend < qs || e.dtstart > qe {
                     continue;
                 }
+                // Day-index/minute-of-day layout fields: the AOSP-calendar
+                // week/day chips position purely off these — zero lands the
+                // block in Julian day 0 outside the visible week even though
+                // the row exists (z154).
+                let epoch_days = e.dtstart.div_euclid(86_400_000);
+                let start_day = epoch_days + 2_440_588;
+                let start_min = e.dtstart.rem_euclid(86_400_000) / 60_000;
+                let end_day = e.dtend.div_euclid(86_400_000) + 2_440_588;
+                let end_min = e.dtend.rem_euclid(86_400_000) / 60_000;
                 let mut row: Vec<V> = Vec::new();
                 for col in INST_COLS {
                     row.push(match *col {
                         "_id" => V::I64(e.id),
                         "event_id" => V::I64(e.id),
-                        "begin" => V::I64(e.dtstart),
-                        "end" => V::I64(e.dtend),
-                        "startDay" | "endDay" => V::I64(0),
-                        "startMinute" | "endMinute" => V::I64(0),
+                        "begin" | "dtstart" => V::I64(e.dtstart),
+                        "end" | "dtend" => V::I64(e.dtend),
+                        "startDay" => V::I64(start_day),
+                        "endDay" => V::I64(end_day),
+                        "startMinute" => V::I64(start_min),
+                        "endMinute" => V::I64(end_min),
+                        "title" => jstr(vm, &e.title),
+                        "eventLocation" => jstr(vm, &e.location),
+                        "description" => jstr(vm, &e.description),
+                        "allDay" => V::I32(e.all_day as i32),
+                        "eventColor" | "displayColor" => V::I32(-6643),
+                        "eventTimezone" => jstr(vm, "UTC"),
+                        "calendar_id" => V::I64(e.calendar_id),
                         _ => V::Ref(0),
                     });
                 }
@@ -1530,6 +1561,12 @@ pub(crate) fn calendar_cursor(vm: &mut Vm, uri: &str, projection: &[String]) -> 
         }
         (projection.to_vec(), nr)
     };
+    if crate::hotflags().contentdbg {
+        eprintln!(
+            "[content] calendar_cursor table={table} rows={} uri={uri}",
+            out_rows.len()
+        );
+    }
     let col_v: Vec<V> = out_cols.iter().map(|c| jstr(vm, c)).collect();
     let col_arr = arr(vm, STRING, col_v);
     let row_refs: Vec<V> = out_rows.into_iter().map(|r| arr(vm, OBJ, r)).collect();

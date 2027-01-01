@@ -24584,6 +24584,22 @@ fn send_lifecycle_events(vm: &mut Vm, registry: u32, frag: u32, driver_gate: i32
     if cur_ord == -1 && unreadable_guard {
         return;
     }
+    // z155: for a fragment whose savedstate chain is intact (unobfuscated
+    // androidx), NEVER scan-fire events while the registry is still
+    // INITIALIZED — the dex attach chain drives the full train itself,
+    // and any host-fired ON_CREATE landing before dex attach flips the
+    // registry off INITIALIZED, so androidx's performAttach invariant
+    // ("Restarter must be created only during owner's initialization
+    // stage") throws and the fragment dies mid-attach — etar's
+    // EditEventFragment and every dynamic fragment in modern androidx
+    // apps (cont.10549z155). The scan's compensation is for broken
+    // chains; intact chains must be left alone until they leave
+    // INITIALIZED themselves.
+    if driver_gate < 0 && cur_ord == 1 {
+        if crate::jdk::pseudo_get(vm, frag, P_FRAG_CHAIN_INTACT).map(crate::jdk::i32v) == Some(1) {
+            return;
+        }
+    }
     // Never run ahead of the host driver's lifecycle-callback
     // progression for this activity: scan-fired events that precede the
     // matching dex callback invert the androidx initialization-stage
