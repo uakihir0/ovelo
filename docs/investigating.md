@@ -89461,3 +89461,47 @@ IMPLICATION FOR OTHER APPS: any app using result-driven onboarding/
 setup flows (huge family) hits this same loop — etar's z160
 self-restart is likely the same shape. Fixing the result contract is
 cross-cutting.
+
+### z191j — FINAL PIN: the relaunch is the LAST instruction of DrugListActivity.onStart, guarded by the prescription-db notification rebuild
+
+methdump decoding (correct 3-arg invocation — class and name are
+SEPARATE args; passing "Class;.method" as one arg silently yields
+nothing, cost a probe cycle):
+- onStart: builds MedicineDatabase/PrescriptionDatabase singletons,
+  re-creates the pager adapter `net.foucry.pilldroid.b`, iterates ALL
+  prescriptions building notification objects n3/b (the `goto/16` loop
+  insns 42-165), then the tail: `getSystemService`(NotificationManager)
+  → cancelAll → new Intent(context, target-class) →
+  **startActivity at insn 190 → return-void**. It fires once per
+  onStart — exactly the loop cadence (each restore re-runs onStart).
+- THE GUARD: `if-eqz` at insn 178 on the getSystemService result, plus
+  the prescription-count iteration. In real Android the same bytecode
+  runs — so the branch INPUTS must differ in ovelo. The inputs are:
+  (a) the prescription database count/query results — empty db on
+  first run vs seeded; (b) NotificationManager service null-ness;
+  (c) the adapter.x() path. NOTE: ovelo's sqlite/Room lanes have known
+  selective-coroutine gaps (z159) — a count query returning 0/garbage
+  here would invert the first-run experience.
+- const-string/const-class operand resolution in methdump is garbage
+  (AGENTS.md) — the actual target class at insn 185 prints as junk
+  `Landroid/widget/TextView;.setImeHintLocales` — but circumstantially
+  the target IS WelcomeActivity (every loop launch prints Welcome).
+- The z161 result-contract theory is DEAD: startActivityForResult/
+  onActivityResult/setResult all zero-hit — plain startActivity.
+- Prefs lane fully exonerated: reads return correct persisted values
+  (prefdbg), the putBoolean-per-iteration is Welcome's own completion
+  write, not the guard.
+
+NEXT SEGMENT STARTS HERE: trace the runtime values feeding the
+insns 76-178 guard chain in-loop — specifically `m3/c.a()` (the
+prescription count query, interface lane — suspect zero/garbage return
+from the sqlite lane) and the iteration bounds. If the count reads 0
+while the onboarding completion seeded rows (or vice versa), the db
+lane is the root; otherwise the NotificationManager null-ness branch
+is. Cheapest probe: OVELO_SQLDBG + methdbg 'm3/c;.a' in one run.
+
+CROSS-CUTTING NOTE: this entire investigation arc (z191a-j) shows the
+debug-value of end-to-end causal chains: 8 of 9 initial hypotheses
+(pager/scroller/populate/prefs/result-contract) were exonerated with
+evidence. The real defect family is small: db-count correctness in
+selective-coroutine conditions.
