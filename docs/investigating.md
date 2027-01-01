@@ -89561,3 +89561,21 @@ ALSO ESTABLISHED: sqlite multi-db layout — app uses prescription.db
    Room validation fails on schema (drugs table in asset vs drug entity
    — the names DIFFER, suspicious), validation errors would surface in
    the db open lane — watch for them.
+
+### z191m — refined guard analysis: count-only guard is impossible, service-null inversion suspected
+
+Logic proof: if the onStart launch guard were purely `count(drug)==0`,
+REAL Android would loop identically for every user who skips onboarding
+without adding a drug — a published app can't ship that. Therefore the
+guard has a second input that differs between real Android and ovelo.
+The only other branch input in the tail is the
+`getSystemService`(NotificationManager) → check-cast → `if-eqz` chain
+at insns 172-178: if the branch launches when the service read is
+NULL/failed-cast, real Android (non-null) never launches while ovelo
+would launch whenever the service lane returns null or the check-cast
+type-confuses. NEXT PROBE: decode the if-eqz jump target from the raw
+insns bytes (methdump prints raw hex) to determine branch direction,
+then verify what getSystemService("notification") returns in ovelo —
+null vs non-null — and whether the check-cast target class matches.
+ALTERNATIVE cheap decisive probe: methdbg getSystemService in-loop and
+inspect the receiver type consistency.
