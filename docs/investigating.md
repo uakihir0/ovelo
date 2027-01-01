@@ -90114,3 +90114,13 @@ healthy for candle. Remaining suspects in order:
    (grid+labels should be dozens) — capture may itself be lossy.
 NEXT PROBE: inflate-lane content logging, or a standalone gzip fixture
 test in dexrt (InflaterInputStream roundtrip on multi-block gzip).
+
+### z200 — inflater lane exonerated for the okio pattern (streamed-chunk test landed)
+
+streamed_inflate_across_chunked_setinput: chunked setInput+inflate
+pumping across chunk boundaries round-trips correctly for both zlib
+and raw-deflate framings (3769+1 green). The gzip theory weakens —
+candle's remaining suspects are now moshi chart-model parse and the
+updateChart render lane. NOTE the test initially failed for a test-
+artifact reason (zlib-framed input fed to a raw inflater) — the lane
+itself handled both framings correctly once fed valid streams.

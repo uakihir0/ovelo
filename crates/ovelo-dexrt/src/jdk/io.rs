@@ -67808,6 +67808,101 @@ mod nowrap_fuzz_tests {
         }
     }
 
+    /// okio's GzipSource usage pattern: input arrives in network-sized
+    /// chunks — the inflater is fed with repeated setInput calls as
+    /// needsInput flips true, and inflate is pumped across the chunk
+    /// boundaries. The stream must survive the chunked re-feeding:
+    /// java semantics are that setInput replaces the unconsumed input
+    /// window, so the runtime must carry stream state across the swaps.
+    #[test]
+    fn streamed_inflate_across_chunked_setinput() {
+        use crate::V;
+        let (bytes, _ix) = ovelo_dex::testdex::build(&[ovelo_dex::testdex::C {
+            ext: false,
+            class: "LT;",
+            sup: None,
+            ifaces: &[],
+            sfields: &[],
+            ifields: &[],
+            methods: vec![],
+        }]);
+        let mut vm = crate::Vm::new(ovelo_dex::DexFile::open(bytes).unwrap()).unwrap();
+        const I: &str = "Ljava/util/zip/Inflater;";
+        // A payload with real compressibility structure — like json.
+        let pat: &[u8] = b"{\"close\":123.45,\"volume\":12345678},";
+        let payload: Vec<u8> = (0..4000u32)
+            .map(|i| pat[(i % pat.len() as u32) as usize])
+            .collect();
+        let compress_with = |zlib: bool| -> Vec<u8> {
+            use flate2::Compression;
+            use std::io::Write as _;
+            if zlib {
+                let mut e = flate2::write::ZlibEncoder::new(Vec::new(), Compression::new(6));
+                e.write_all(&payload).unwrap();
+                e.finish().unwrap()
+            } else {
+                let mut e = flate2::write::DeflateEncoder::new(Vec::new(), Compression::new(6));
+                e.write_all(&payload).unwrap();
+                e.finish().unwrap()
+            }
+        };
+        // Skip the 2-byte zlib header? No — Inflater(nowrap=false) reads
+        // zlib framing, which is what okhttp-harvested gzip bodies look
+        // like after okio strips the gzip wrapper (raw deflate — but
+        // nowrap=true; test BOTH framings).
+        for nowrap in [true, false] {
+            let compressed = compress_with(!nowrap);
+            let inf = crate::jdk::host(&mut vm, I, crate::value::HostState::Empty);
+            let ic = crate::jdk::call(&mut vm, I, "<init>", "(Z)V", &[inf, V::I32(nowrap as i32)]);
+            assert!(ic.is_ok(), "ctor nowrap={nowrap}");
+            let mut got: Vec<u8> = Vec::new();
+            let mut cursor = 0usize;
+            let chunk = 512usize;
+            // okio pattern: feed a chunk, pump inflate until it yields
+            // nothing more, feed the next.
+            let mut guard = 0;
+            while cursor < compressed.len() && guard < 500 {
+                guard += 1;
+                let end = (cursor + chunk).min(compressed.len());
+                let piece: Vec<u8> = compressed[cursor..end].to_vec();
+                cursor = end;
+                let carr = crate::jdk::arr(&mut vm, "B", piece.iter().map(|b| V::I32(*b as i32)).collect());
+                let _ = crate::jdk::call(&mut vm, I, "setInput", "([B)V", &[inf, carr]);
+                loop {
+                    guard += 1;
+                    if guard > 5000 {
+                        panic!("pump runaway nowrap={nowrap}");
+                    }
+                    let iout = crate::jdk::arr(&mut vm, "B", vec![V::I32(0); 1024]);
+                    let ir = crate::jdk::call(&mut vm, I, "inflate", "([B)I", &[inf, iout]);
+                    let m = match ir {
+                        Ok(Some(Some(v))) => crate::jdk::i32v(v) as usize,
+                        other => panic!("inflate err nowrap={nowrap}: {}", other.is_err()),
+                    };
+                    if m == 0 {
+                        break;
+                    }
+                    if let V::Ref(h) = iout {
+                        if let Some(crate::Obj::Array { data, .. }) = vm.heap.get(h) {
+                            got.extend(data.iter().take(m).map(|v| (crate::jdk::i32v(*v) & 0xff) as u8));
+                        }
+                    }
+                    if got.len() >= payload.len() {
+                        break;
+                    }
+                }
+            }
+            assert_eq!(
+                got.len(),
+                payload.len(),
+                "streamed inflate nowrap={nowrap}: got {} of {}",
+                got.len(),
+                payload.len()
+            );
+            assert_eq!(got, payload, "streamed inflate bytes nowrap={nowrap}");
+        }
+    }
+
 }
 #[cfg(test)]
 mod urlenc_pyoracle_tests {
