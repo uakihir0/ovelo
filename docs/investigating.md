@@ -89296,3 +89296,19 @@ click listener body (setCurrentItem call chain dying silently), or
 probe: METHDBG filter setCurrentItem/onClick on a PTY-wrapped run to
 see whether the listener body even fires; if it fires and calls
 setCurrentItem, instrument ViewPager's scroll state machine.
+
+### z191b — ViewPager scroller lane: scrollTo always x=0 (pinned deep)
+
+Chain proven so far: Next tap → click listener fires →
+setCurrentItem(1) invoked on the ViewPager → computeScroll runs 11
+times (animation frames post and iterate) → but every scrollTo call on
+the pager carries a1=I32(0) — the scroll position NEVER leaves zero
+across 117 scrollTo calls. So the failure is inside the scroller
+position computation: either (a) OverScroller.startScroll gets dx=0 —
+e.g. the pager's dex-side width reads 0 in the scroll-distance
+calculation (though dumpview reports the frame at 411), or (b) the
+time-based interpolation never advances the position. Next probe:
+METHDBG startScroll to capture (startX, dx) arguments, and if dx is
+nonzero, instrument OverScroller.computeScrollOffset's time inputs.
+Cross-cutting: every legacy ViewPager app — huge family — plus any
+dex Scroller/OverScroller user (custom scroll animations).
