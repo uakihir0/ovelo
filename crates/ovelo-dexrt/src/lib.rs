@@ -12115,6 +12115,37 @@ impl Vm {
                 parts.push(format!("{fname}={desc}"));
             }
             eprintln!("[chartdump] h{view} {}", parts.join(" "));
+            // z207 recursion: dump one level into renderer/data
+            // candidates so entry-list and xbounds state is visible.
+            for (fraw, v) in dump.iter().take(80) {
+                let crate::value::V::Ref(r) = v else { continue };
+                if *r == 0 { continue }
+                let cls = jdk::class_of(self, crate::value::V::Ref(*r));
+                if !(cls.starts_with("Lq3/") || cls.starts_with("Lz2/") || cls.starts_with("Li3/") || cls.starts_with("Lk3/")) { continue }
+                let sub: Vec<(u64, crate::value::V)> = match self.heap.get(*r) {
+                    Some(Obj::Instance { fields, .. }) => {
+                        fields.iter().map(|(f, v)| (*f, *v)).collect()
+                    }
+                    _ => Vec::new(),
+                };
+                let mut sp = Vec::new();
+                for (sf, sv) in sub.iter().take(40) {
+                    let fname = self.dbg_field_name(*sf);
+                    let desc = match sv {
+                        crate::value::V::Ref(r2) if *r2 != 0 => {
+                            format!("ref h{r2} {}", jdk::class_of(self, crate::value::V::Ref(*r2)))
+                        }
+                        crate::value::V::Ref(_) => "null".to_string(),
+                        crate::value::V::I32(i) => format!("i{i}"),
+                        crate::value::V::F32(f) => format!("f{f}"),
+                        crate::value::V::I64(l) => format!("l{l}"),
+                        _ => "other".to_string(),
+                    };
+                    sp.push(format!("{fname}={desc}"));
+                }
+                let fname = self.dbg_field_name(*fraw);
+                eprintln!("[chartsub] {fname} h{r} {cls}: {}", sp.join(" "));
+            }
         }
         let ops = jdk::gfx::guest_draw_ops_raw(self, view, w, h);
         // Capture-time stretch detector: a small bitmap op recorded with

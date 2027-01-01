@@ -90282,3 +90282,22 @@ object is the wrong shape (values never copied in). NEXT PROBE:
 recursive census — dump fields of the z2/a data candidate and its
 entry-list backbone, plus the q3/e renderer's xbounds ints. The probe
 infrastructure is in place (read_ref helper), extend one level.
+
+### z208 — census lane itself is unreliable: dense-slot shadowing means the fields HashMap is incomplete evidence
+
+chartsub recursion revealed Lz2/a is a VIEW BINDING object (fields:
+[Landroid/view/View; array, TextViews, FragmentContextWrapper) — not
+chart data; Lq3/e carries Matrix+[F — the Transformer, not renderer.
+No data-shaped or renderer-shaped refs appeared in the chart's fields
+map. BUT value.rs documents "Dense slot storage shadowing `fields`"
+(cont.8226): declared instance fields live in the dense slot array and
+the HashMap only carries what the write lane mirrors there — the census
+lane reads ONLY the HashMap, so any dense-only field (most plausibly
+including the data/renderer references) is invisible to it. BOTH z206
+and z207 negative evidences are therefore unreliable as written.
+NEXT PROTOCOL: rewrite the census to use the canonical read path
+(aot_read_instance_field / the same lane iget uses) instead of the raw
+fields map, keyed off the class's dense layout — then re-answer: does
+the chart hold a LineData-shaped reference and does the data carry
+entries. The write machinery itself (write_instance_field) canonicalizes
+through canon_field and dense layout — reads must mirror it exactly.
