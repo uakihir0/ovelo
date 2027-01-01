@@ -91303,3 +91303,20 @@ that set the adapter pre-show). REMAINING (menu visual lanes): the popup
 renders at the window origin instead of anchored below the overflow button
 (anchor positioning lane), dark-on-dark text, missing popup background/
 elevation/padding. Menu ITEM TAP verification is the next interaction step.
+
+### z250 — menu popup position lane: attach-into-tree defeats the computed frame
+
+popdbg positioning inputs are now CORRECT (anchor=h3455 ar=411 abottom=72
+width=196 xoff=-4 yoff=1 → x=211 y=73), but viewdump shows the popup root
+still at frame=0,0,411,144 — full width at the origin. Mechanism:
+list_popup_show computes the correct x/y and frame_sets them, but then
+`attach_at(parent)` inserts the root INTO the activity content tree —
+the host layout pipeline re-measures/re-layouts it as a normal child,
+stretching it full-width and pinning it at the parent's origin. FIX
+DIRECTION: mimic the dialog/wm.addView lane — do NOT attach into the
+activity tree; keep the root independent, tag it so the overlay pass
+composites it at its dex frame (WindowAbsView), and verify row hit-testing
+still reaches it through the overlay input path (the same path menu row
+taps need anyway — the compressed-row hit-frame caveat in list_popup_show
+is the next lane after positioning). All z249/z250 work is behind the
+same cross-cutting unlock: overflow menus in every appcompat app.

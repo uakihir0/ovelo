@@ -40617,15 +40617,18 @@ fn list_popup_show(vm: &mut Vm, popup: u32) {
         _ => 0,
     };
     let (ww, wh) = vm.window_size;
-    let ar = if anchor != 0 {
-        pint(vm, anchor, P_RIGHT)
+    // P_RIGHT/P_TOP are parent-relative — the overflow button's parent
+    // chain (ActionMenuView inside the toolbar) offsets them far from
+    // the window-absolute position the popup composites at, so menus
+    // clamped to the origin (z249 follow-up). Use the absolute origin;
+    // the anchor's own extent gives the right/bottom edges.
+    let (ar, abottom, at) = if anchor != 0 {
+        let (ax, ay) = abs_origin_for_dispatch(vm, anchor);
+        let aw = pint(vm, anchor, P_RIGHT) - pint(vm, anchor, P_LEFT);
+        let ah = pint(vm, anchor, P_BOTTOM) - pint(vm, anchor, P_TOP);
+        (ax + aw, ay + ah, ay)
     } else {
-        ww
-    };
-    let at = if anchor != 0 {
-        pint(vm, anchor, P_TOP)
-    } else {
-        wh
+        (ww, wh, wh)
     };
     let xoff = match lpw_field(vm, popup, "xoff") {
         V::I32(v) => v,
@@ -40637,8 +40640,14 @@ fn list_popup_show(vm: &mut Vm, popup: u32) {
     };
     let max_h = if at > 0 { at + yoff.max(0) } else { wh }.max(96);
     let height = measured_height.min(max_h).min(wh);
+    if crate::hotflags().popdbg {
+        eprintln!("[popdbg] listpopup pos anchor=h{anchor} ar={ar} abottom={abottom} width={width} xoff={xoff} yoff={yoff} mh={measured_height}");
+    }
+    // Dropdown anchoring: the popup opens below the anchor, right edges
+    // aligned (gravity end) — not above it.
     let x = (ar - width + xoff).clamp(0, (ww - width).max(0));
-    let y = (at - height + yoff).clamp(0, (wh - height).max(0));
+    let y = (abottom + yoff).clamp(0, (wh - height).max(0));
+    let _ = at;
     let compressed = measured_height > height;
     let _ = vm.call_virtual(
         root,
