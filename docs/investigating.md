@@ -90679,3 +90679,51 @@ Zero-code bisect results:
   group's clip — the squeeze is a chip-width measurement excess:
   frames show 78-91px widths for 17-30px text widths plus 24px
   padding; real chips are tighter).
+
+### z224 — chip-tap deep trace: hit-test/performClick/compound-toggle ALL FIRE — defect is downstream in dex-internal propagation
+
+TOUCHDBG trace of a correct tap (215,598) on the 1M chip:
+`hit h34716 Chip` → dex onTouchEvent runs → performClick fires
+(listener=None, correct — candle uses no per-chip listeners) →
+`compound-toggle h34716` executes. The input pipeline is COMPLETELY
+HEALTHY for chips; the deadness is downstream. Analysis chain:
+1. candle wires `ChipGroup.setOnCheckedChangeListener` (source-
+   verified). In material, the group registers a CheckedStateTracker
+   on each chip through a library-internal path
+   (`setOnCheckedChangeListenerInternal` — zero hits in candle's dex
+   string table because R8 renames library internals).
+2. The host compound-toggle emulation updates the P_CHECKED pseudo
+   and calls notify_checked_listener — which fires only listeners
+   captured into P_CHECK_LISTENER by the name-keyed
+   `setOnCheckedChangeListener` interception. Material's internal
+   tracker registration (a) uses a renamed/obfuscated method name in
+   R8'd apps and (b) may not even route through the framework setter
+   (material keeps a separate internal listener slot on Chip), so the
+   tracker is invisible to the host either way.
+3. The app-level group listener registration itself is also an
+   R8-renamed dex method — the name-keyed interception cannot capture
+   it: the listener object lives only in dex fields.
+KEY INSIGHT for the fix design: the entire toggle→tracker→group→
+listener chain is DEX-INTERNAL code — if dex execution of the toggle
+path were complete, no host involvement would be needed at all. The
+host toggle emulation is required only because CompoundButton is a
+framework class. Candidate fix lanes in order of preference:
+  (a) after the host toggle, invoke the chip's dex `setChecked`/
+  toggle-adjacent virtuals so dex-side listener dispatch runs —
+  requires understanding which dex methods the material chip chain
+  uses (methdump the obfuscated Chip class methods that reference
+  checked state);
+  (b) host-modeled ChipGroup propagation mirroring the RadioGroup
+  lane — but blocked on the invisibility of both the tracker AND the
+  app listener registrations;
+  (c) capture-on-any-name: when any dex method with signature
+  `(Landroid/widget/CompoundButton;L...OnCheckedChangeListener;)V`-
+  shape is invoked on a compound descendent, treat it as a listener
+  registration — signature-keyed rather than name-keyed, R8-proof.
+  THIS IS THE PREFERRED LANE — signature shapes survive obfuscation.
+NOTE also: even a working toggle would produce limited visual
+confirmation today because chip backgrounds don't render (z220 item
+1) — the checked-state tint change would be invisible; and the chart
+refetch depends on the coroutine network lane. Chip-toggle
+verification must therefore trace viewModel.setPeriod execution, not
+pixels.
