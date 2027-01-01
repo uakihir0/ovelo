@@ -91189,3 +91189,23 @@ probes are deprioritized — the DownloadManager lane fixes (z239/z241/
 z243) are banked cross-cutting wins; other DM-consumer apps will show
 the benefit more cheaply. Import chain suspects recorded: cursor row
 materialization fidelity, R8-obfuscated parse lane, z159 coroutine.
+
+### z244 — appbar icon duplication root-caused to scrap menuview orphan roots
+
+Evidence (usbDeviceEnumerator viewdump): the toolbar's ActionMenuView
+correctly contains h3564 Refresh item view, but a SECOND instance
+h3516 (same id 0x7f0800f5 "Refresh") exists as a ROOT-level view with
+frame 0,0,0,0 — the menu presenter's measure-scrap copy. It renders at
+the window origin (the duplicate back-arrow/clipboard-ish icons seen
+near x~10 in usb+lift appbars). The frameless-overlay skip
+(guest.rs:2961) apparently doesn't cover it — either because it's a
+view_roots member compositing through the main root pass rather than
+the overlay pass, or because its frame is non-zero at composite time
+and zeroed later. NEXT: trace where the scrap instance enters
+view_roots (view.rs addView paths — grep h3516-style registrations
+with popdbg/vtdbg) — the correct fix is preventing scrap registration,
+not compositing filters. ALSO NOTED: lift button taps miss because the
+ConstraintLayout frames churn/disagree with rendering (hit-test sees
+the button at y210-258, render shows it at ~117, dumpview printed
+130-178) — the constraint measurement lane produces unstable frames;
+cross-cutting for all ConstraintLayout apps.
