@@ -87541,3 +87541,23 @@ negative imgset evidence is meaningless here); (b) the stateful torch
 icon is a StateListDrawable/selector assigned as `android:src` and the
 XML attr seeding misses selector-valued src attrs. Cheap discriminator:
 decompile v64 layout binary XML and read the actual attrs.
+
+### z140b — flashlight icons: layout has NO src, programmatic lane lost
+
+Binary-XML archaeology on store v64 (AndResGuard-obfuscated resource
+names): `res/18.xml` is the main layout — plain `ImageView` elements
+with `background`/`padding`/`contentDescription` but **no `src` or
+`srcCompat` attribute anywhere**. Icons are therefore assigned 100%
+programmatically. Combined with z140's evidence (setImageDrawable
+fires 3 times at boot but only for receivers whose handles do not
+match the final tree's torch views h2742/h2787/h2920), the leading
+hypothesis is now the **view-recreation state-loss lane**: images may
+be assigned correctly during early boot, but the final views are
+later recreations (config-change/appcompat re-inflation) that never
+receive the programmatic state again. Alternative: the assignment
+travels a lane invisible to methdbg (obfuscated receiver classes
+defeat the name filter both ways). Next discriminator: trace view
+construction counts for the torch ImageView class across boot —
+if construction happens more than once, recreation is confirmed and
+the fix lane is state carry-over across recreation (or preventing
+spurious recreation).
