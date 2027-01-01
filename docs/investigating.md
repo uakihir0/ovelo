@@ -90247,3 +90247,19 @@ constructor chain aborts early (silent exception in init) or the same
 write-lane divergence. NEXT PROBE: trace iput/write_instance_field for
 mData/mRenderer handles vs the captured view handle — one run
 discriminates all three mechanisms.
+
+### z206-addendum — census artifact risk: R8 renaming evidence in candle's dex
+
+Dex string census on candle's classes.dex: `mData` present (N hits) but
+`mRenderer` ZERO hits — MPAndroidChart internals are at least partially
+R8-renamed in this build, so the chartcensus NULLs may be pure
+artifact (find_field_by_name("mRenderer") can never hit a renamed
+field). The z206 instance-split theory is therefore NOT yet evidenced.
+The solid fact chain remains z204/z205: onDraw completes (err=false)
+emitting only scaffolding ops — the gate logic inside the dex renderers
+evaluates false. NEXT SEGMENT PROTOCOL: (1) fielddump the actual Chart
+class in candle's apk to get the REAL field names, (2) point the census
+at those names (or walk ALL instance fields and print name/value pairs
+regardless of name), (3) only then revive or kill the instance-split
+theory. Note grep on binary dex undercounts; proper census is per
+string-table entry.
