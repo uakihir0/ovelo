@@ -87695,6 +87695,33 @@ Framework-filtered parallel sweep harness: `/tmp/psweep2.py` probes all truly-un
 
 Yield assessment after ~160 probes: easy fruit is exhausted. Remaining nonblank renders are dominated by (a) network-dependent error states correctly rendered (playdeals "Something went wrong"), (b) root/system-service-dependent shells (privacyflip renders pixel-faithful material settings but toggles untappable-precise and core needs root; shelter needs work profile), (c) onboarding flows with text-in-white-box rendering defects (pilldroid), (d) toolbar-only shells with dead content lanes (droidshows, comaphone). Counted this wave: Watt #2154 (installed-apps inspector, list→detail verified). Next high-value targets remain the cross-cutting lanes: pmk worker-thread resume, fragment remove-op overlap, mnemosyne/coroutine content.
 
+### z146 — pmk (МК-61): the emulator core was never broken; slow-mode sleep cadence was the whole defect
+
+**Verdict: pmk fully works.** The IK1302 microcode emulation executes
+correctly on the worker-thread lane end-to-end. The long investigation
+thread (EOFException red herring, "core never updates display") reduced
+to exactly one fact: **the app defaults to slow-speed mode**
+(`DEFAULT_SPEED_MODE = 1`), in which `step()` calls `Thread.sleep(1)`
+after every 42-tick batch — 23,520 sleeps per step. A 1ms worker sleep
+reparks and resumes on the drain cadence (~16ms vsync beats at best),
+so emulation runs at roughly 1/16 real speed or worse: power-on's
+hundreds of thousands of ticks stretch into minutes, and the display
+stays blank for the entire probe window. Tapping the indicator
+(`onIndicatorTouched`) toggles speed mode; in fast mode (speed_mode=0,
+no sleeps) the power-on sequence completes in seconds and digit keys
+echo immediately in correct seven-segment green (verified 1,2,3,4 →
+`123344.` — digits double because a tap spans multiple scan cycles,
+faithful to hardware scanning).
+
+**Cross-cutting lesson:** any app that paces its worker loop with
+short `Thread.sleep` calls (game loops, audio engines, emulators)
+runs at a fraction of intended speed — the worker sleep/unpark round
+trip costs a full drain cycle regardless of the requested duration.
+Candidates for a throughput fix: batch-park sleeps shorter than the
+beat quantum (treat sleep <16ms as a yield that reschedules within the
+same beat), or run worker quanta inside the beat until the due time.
+This is the single largest known performance-fidelity lane now.
+
 ### z144 — blank-white lane attribution: mostly cross-platform frameworks
 
 Systematic attribution of the blank-white-rendering uncounted pool: zip-scanned all 405 unc apks for framework signatures. Result: **51 Flutter** (libflutter.so), **8 React Native** (libreactnativejni/libhermes), **4 Godot**, leaving **322 genuinely view-based** apps. Observed examples: sudaku's leaf view `Lc0/l` IS Flutter's embedding renderer surface (`a(Lio/flutter/embedding/engine/renderer/h;)` method in classdump) — the blank screen is faithful behavior for a Flutter app whose native engine never runs. These lanes require native-code execution, out of dex-runtime scope: deferred. Consequence for harvesting: probe-only-shot sweeps must pre-filter by zip signature or half the pool wastes probe cycles. `/tmp/viewbased.txt` (322 pkgs) is the filtered probe list. React Native failure signature for the record: `couldn't find DSO to load: libandroid.so` via facebook soloader (breathly).
