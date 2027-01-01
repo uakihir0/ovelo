@@ -89701,3 +89701,36 @@ What remains SOLID (flake-independent, repeated across many probes):
   through it (shots between loop iterations are possible — the main
   screen IS interactive in the gaps; input injection lands on whatever
   is foreground though — the cover activity eats taps).
+
+### z191s — control flow decoded: the launch is truly unconditional; the premature completion-write is the one proven ovelo-specific anomaly
+
+Full branch-target reconstruction of onStart (194 units): the ONLY
+return-void is at 193 — AFTER the startActivity. Every control path
+converges on the launch; the if-eqz at 178 only gates cancelAll. Real
+Android executes the identical launch on every onStart — so the
+difference cannot be in this method's control flow at all.
+
+Since the bytecode is identical, the behavioral difference must be in
+the INPUTS the runtime feeds it — and exactly one proven ovelo-specific
+input anomaly exists: **the premature completion write**. On a fresh
+boot with zero interaction, ovelo's very first dex activity (log lines
+11-12) writes IsFirstTimeLaunch=false AND IsUnderStood=true BEFORE any
+UI appears. In real Android those writes can only happen inside the
+onboarding completion handler. The premature write means: whatever
+triggers the completion handler in ovelo at startup (spurious click
+synthesis? a lifecycle/fragment callback firing out of order? a
+pager-end event firing on initialization?) is the root defect. With
+correct write timing the entire downstream loop logic may be identical
+in both worlds yet never trigger: on a real first boot Welcome reads
+IsUnderStood=false and STAYS — no finish, no restore, no loop.
+
+NEXT SEGMENT — concrete: find WHO runs the completion handler at boot.
+The writes are adjacent (lines 11-12) — one code path writes both.
+methdump/findcall the method referencing both strings (they sit in the
+same dex method), then trace its caller at boot — prime suspects: a
+fragment onAttach/onCreateView firing for a page that was never shown
+(the pager materializes ALL pages at once — z-era host materialization
+lanes! — if the LAST onboarding page's fragment lifecycle fires at
+startup and the completion write lives in that fragment's lifecycle,
+the pager over-materialization IS the root cause — cross-cutting with
+every fragment/lifecycle-timing app).
