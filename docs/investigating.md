@@ -90221,3 +90221,29 @@ bounds), (d) dataSet.isVisible() false. NEXT PROBE: field-scan the
 chart instance at capture time (mData non-null? mRenderer non-null?
 mXBounds values?) — a single dumpview-style census of the dex object
 graph answers all four at once.
+
+### z206 — BREAKTHROUGH: chart mData AND mRenderer both NULL at capture time — instance-identity split is the unified suspect
+
+New OVELO_CHARTCENSUS lane (guest_draw_ops_raw censuses the dex object
+graph: mData / mRenderer / mDataSets / elementData sizes) prints on the
+populated candle LineChart: `data=NULL renderer=NULL`. mData null alone
+explains the entire symptom chain — MPAndroidChart onDraw's first gate
+`if (mData == null) return` exits before any renderer op, err stays
+false, and capture records only the 4 scaffolding ops (z204/z205). BUT
+z202 proved updateChart COMPLETED (no_data vis=8 requires it), and
+updateChart assigns `lineChart.data = lineData` BEFORE touching noData
+— a completed updateChart means the write executed on SOME object.
+Contradiction resolves only one way: the object the fragment writes to
+is NOT the object the view tree captures — INSTANCE-IDENTITY SPLIT, the
+same family as it.diab's z168 LiveData observer split. Prime mechanism
+suspects: (a) view-binding findViewById lane resolving a different
+instance than the inflated tree node, (b) the view tree re-creating the
+chart view after binding captured the original reference, (c) field
+write resolution diverging by declaring class (write through subclass
+reference lands in a different slot than read through base — a canon
+slip). ALSO unexplained: mRenderer null despite LineChart.init()
+assigning it unconditionally in the constructor chain — either the
+constructor chain aborts early (silent exception in init) or the same
+write-lane divergence. NEXT PROBE: trace iput/write_instance_field for
+mData/mRenderer handles vs the captured view handle — one run
+discriminates all three mechanisms.

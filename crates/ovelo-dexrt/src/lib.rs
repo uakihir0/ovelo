@@ -12029,6 +12029,68 @@ impl Vm {
         if cd.contains("material/chip/Chip") {
             return Vec::new();
         }
+        if cd.contains("charting/charts/") && crate::dbg_flag("OVELO_CHARTCENSUS") {
+            // z205 census: which MPAndroidChart fields are populated in
+            // the dex object — mData null / mRenderer null / data-set
+            // sizes — the renderer-gate investigation's ground truth.
+            let read_ref = |vm: &mut Self, obj: u32, fname: &str| -> Option<u32> {
+                let ci = match vm.heap.get(obj) {
+                    Some(Obj::Instance { class_idx, .. }) => *class_idx,
+                    _ => return None,
+                };
+                let fid = vm.find_field_by_name(ci, fname, false, None)?;
+                match vm.heap.get(obj) {
+                    Some(Obj::Instance { fields, .. }) => match fields.get(&fid).copied() {
+                        Some(crate::value::V::Ref(r)) if r != 0 => Some(r),
+                        _ => None,
+                    },
+                    _ => None,
+                }
+            };
+            let data = read_ref(self, view, "mData");
+            let rend = read_ref(self, view, "mRenderer");
+            let mut line = format!(
+                "[chartcensus] h{view} data={} renderer={}",
+                data.map(|d| format!("h{d}")).unwrap_or("NULL".into()),
+                rend.map(|r| format!("h{r}")).unwrap_or("NULL".into()),
+            );
+            if let Some(dh) = data {
+                line.push_str(&format!(" datacls={}", jdk::class_of(self, crate::value::V::Ref(dh))));
+                if let Some(sets) = read_ref(self, dh, "mDataSets") {
+                    if let Some(Obj::Instance { .. }) = self.heap.get(sets) {
+                        // ArrayList mData -> elementData array length census
+                        if let Some(ed) = read_ref(self, sets, "elementData") {
+                            let items: Vec<crate::value::V> = match self.heap.get(ed) {
+                                Some(Obj::Array { data, .. }) => data.clone(),
+                                _ => Vec::new(),
+                            };
+                            let n = items
+                                .iter()
+                                .filter(|v| matches!(v, crate::value::V::Ref(r) if *r != 0))
+                                .count();
+                            line.push_str(&format!(" sets={n}"));
+                            if let Some(crate::value::V::Ref(ds)) = items.iter().copied().find(|v| matches!(v, crate::value::V::Ref(r) if *r != 0)) {
+                                for fname in ["mEntries", "mValues"] {
+                                    if let Some(ent) = read_ref(self, ds, fname) {
+                                        if let Some(Obj::Instance { .. }) = self.heap.get(ent) {
+                                            if let Some(ee) = read_ref(self, ent, "elementData") {
+                                                let ei: Vec<crate::value::V> = match self.heap.get(ee) {
+                                                    Some(Obj::Array { data, .. }) => data.clone(),
+                                                    _ => Vec::new(),
+                                                };
+                                                let m = ei.iter().filter(|v| matches!(v, crate::value::V::Ref(r) if *r != 0)).count();
+                                                line.push_str(&format!(" {fname}={m}"));
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            eprintln!("{line}");
+        }
         let ops = jdk::gfx::guest_draw_ops_raw(self, view, w, h);
         // Capture-time stretch detector: a small bitmap op recorded with
         // a hugely stretched dst means the capture ran against a
