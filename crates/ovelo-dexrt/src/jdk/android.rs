@@ -1246,10 +1246,32 @@ fn send_install_result(vm: &mut Vm, session_id: i32, pkg: &str, status: i32, msg
 }
 
 fn send_action_broadcast(vm: &mut Vm, action: &str, intent: V) {
-    let receivers = vm.broadcast_receivers.clone();
-    for (receiver, ctx, actions) in receivers {
-        if actions.iter().any(|a| a == action) {
-            let _ = vm.call_virtual(receiver, "onReceive", &[V::Ref(ctx), intent]);
+    // AOSP posts sendBroadcast to the main handler — receivers run after
+    // the current dispatch unwinds, never synchronously inside the send.
+    // Synchronous delivery re-entered receivers that re-broadcast in
+    // response (event cascades like aat's data-changed fan-out) and
+    // recursed the interpreter stack without bound (z257). Re-sends from
+    // within a receiver therefore land at the queue tail — exactly the
+    // ordering AOSP's serialized handler produces. The cap keeps a
+    // genuinely non-settling cascade from growing memory without bound;
+    // 4096 concurrent broadcasts is far beyond any real backlog.
+    if vm.pending_broadcasts.len() < 4096 {
+        vm.pending_broadcasts.push((action.to_string(), intent));
+    }
+}
+
+/// Pump one batch of queued broadcasts — called from the frame loop
+/// drain alongside coil/jobs/loaders. Broadcasts enqueued while this
+/// batch delivers wait for the next pass, which is what lets cascades
+/// settle the way they do under AOSP's looper.
+pub(crate) fn drain_broadcasts(vm: &mut Vm) {
+    let batch: Vec<(String, V)> = std::mem::take(&mut vm.pending_broadcasts);
+    for (action, intent) in batch {
+        let receivers = vm.broadcast_receivers.clone();
+        for (receiver, ctx, actions) in receivers {
+            if actions.iter().any(|a| *a == action) {
+                let _ = vm.call_virtual(receiver, "onReceive", &[V::Ref(ctx), intent]);
+            }
         }
     }
 }

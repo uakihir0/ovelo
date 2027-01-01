@@ -4678,6 +4678,13 @@ pub struct Vm {
     /// Sticky broadcasts by action — sendStickyBroadcast retains the
     /// intent so later registerReceiver calls observe it.
     pub(crate) sticky_broadcasts: HashMap<String, V>,
+    /// Queued (action, intent) broadcasts awaiting delivery. AOSP's
+    /// sendBroadcast posts a handler message — receivers run after the
+    /// current dispatch completes. Synchronous delivery re-entered
+    /// receivers that re-broadcast in response (event cascades like
+    /// aat's data-changed fan-out), recursing the interpreter stack
+    /// without bound (z257).
+    pub(crate) pending_broadcasts: Vec<(String, V)>,
     /// PackageInstaller session id → package name.
     pub(crate) install_sessions: HashMap<i32, String>,
     /// Live interpreter call depth — unbounded guest or builtin
@@ -6297,6 +6304,7 @@ impl Vm {
             installed_apk_updated_at_ms: std::collections::BTreeMap::new(),
             broadcast_receivers: Vec::new(),
             sticky_broadcasts: HashMap::new(),
+            pending_broadcasts: Vec::new(),
             install_sessions: HashMap::new(),
             depth: 0,
             stack: Vec::new(),
@@ -10695,6 +10703,7 @@ impl Vm {
             jdk::http::drain_coil(self);
             jdk::android::drain_jobs(self);
             jdk::android::drain_loaders(self);
+            jdk::android::drain_broadcasts(self);
             jdk::android::drain_frag_tx(self);
             jdk::android::drain_animators(self);
             jdk::view::drain_toasts(self);
