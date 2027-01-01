@@ -12090,6 +12090,31 @@ impl Vm {
                 }
             }
             eprintln!("{line}");
+            // z206-addendum: R8 renames MPAndroidChart fields in candle —
+            // name-keyed census is unreliable. Enumerate ALL instance
+            // fields with resolved names so the real layout is visible.
+            let dump: Vec<(u64, crate::value::V)> = match self.heap.get(view) {
+                Some(Obj::Instance { fields, .. }) => {
+                    fields.iter().map(|(f, v)| (*f, *v)).collect()
+                }
+                _ => Vec::new(),
+            };
+            let mut parts = Vec::new();
+            for (fraw, v) in dump.iter().take(80) {
+                let fname = self.dbg_field_name(*fraw);
+                let desc = match v {
+                    crate::value::V::Ref(r) if *r != 0 => {
+                        format!("ref h{r} {}", jdk::class_of(self, crate::value::V::Ref(*r)))
+                    }
+                    crate::value::V::Ref(_) => "null".to_string(),
+                    crate::value::V::I32(i) => format!("i{i}"),
+                    crate::value::V::F32(f) => format!("f{f}"),
+                    crate::value::V::I64(l) => format!("l{l}"),
+                    _ => "other".to_string(),
+                };
+                parts.push(format!("{fname}={desc}"));
+            }
+            eprintln!("[chartdump] h{view} {}", parts.join(" "));
         }
         let ops = jdk::gfx::guest_draw_ops_raw(self, view, w, h);
         // Capture-time stretch detector: a small bitmap op recorded with

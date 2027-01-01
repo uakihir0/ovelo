@@ -90263,3 +90263,22 @@ at those names (or walk ALL instance fields and print name/value pairs
 regardless of name), (3) only then revive or kill the instance-split
 theory. Note grep on binary dex undercounts; proper census is per
 string-table entry.
+
+### z207 — census vindicated/killed: chart instance IS populated — renderer-internal gates are the only remaining suspect
+
+Full field enumeration (name-independent) on the captured candle
+LineChart: the object carries refs at obfuscated names — `.f0=ref
+Lq3/e;` (renderer candidate), `.E=ref Lz2/a;` (data candidate),
+`.p0=[F` float-array transform buffer, Paint/RectF/AttributeSet all
+present. mData/mRenderer NULLs in z206 were pure R8-renaming artifact
+(dex string census: mRenderer/mDataSets/mEntries/mValues all zero hits
+in candle's dex). The instance-split theory is DEAD for candle: the
+captured view object IS the configured instance. Therefore the zero-op
+draw comes from INSIDE the renderer family: either the data object's
+entry list is empty in dex (write lane of the entries collection —
+moshi-built prices → Entry objects → LineDataSet entries list), or the
+transformer/xbounds float math yields degenerate ranges, or the data
+object is the wrong shape (values never copied in). NEXT PROBE:
+recursive census — dump fields of the z2/a data candidate and its
+entry-list backbone, plus the q3/e renderer's xbounds ints. The probe
+infrastructure is in place (read_ref helper), extend one level.
