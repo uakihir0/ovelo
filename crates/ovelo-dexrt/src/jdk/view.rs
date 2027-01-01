@@ -2855,7 +2855,16 @@ pub(crate) fn view_content_image(
                 // them (navigation drawer items, material menu rows).
                 let amiv = (cd_scan.contains("ActionMenuItemView")
                     || vm.assignable_desc(&cd_scan, "Landroid/widget/TextView;"))
-                    && !material_button;
+                    && !material_button
+                    // Material Chips draw entirely through their own
+                    // ChipDrawable — its closeIcon/checkedIcon/chipIcon
+                    // fields are internal state populated from the style
+                    // unconditionally (icon drawables resolve even when
+                    // *IconVisible reads false), so the field scan lifted
+                    // ic_mtrl_chip_close_circle onto every candle choice
+                    // chip as a phantom leading icon (z195).
+                    && !cd_scan.contains("material/chip/Chip")
+                    && !vm.assignable_desc(&cd_scan, "Lcom/google/android/material/chip/Chip;");
                 if crate::hotflags().imgdbg2 {
                     eprintln!("[micon] h{h} scan-gate amiv={amiv} icon_only={icon_only}");
                 }

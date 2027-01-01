@@ -89978,3 +89978,27 @@ state per chip at runtime, (b) trace whether the dex close/checked icon
 drawable inflate at all (they shouldn't even be decoded if invisible),
 (c) check if the icon is the host lane's remaining artifact rather than
 dex content.
+
+### z195b — field-scan exclusion reveals the REAL chip draw state
+
+Excluding material Chips from the TextView-family instance-field scan
+(the scan had lifted ChipDrawable's internal closeIcon field onto the
+view image slot — those drawables resolve unconditionally from the style
+regardless of *IconVisible) removed the phantom icon lane AND switched
+rendering to dex replay — exposing the true dex draw state:
+
+- dex onDraw for a Chip emits ~4 ops including a drawRoundRect fill of
+  the whole pill — rendered BLACK (chip surface/background CSL resolves
+  wrong in the dex draw path — dex-side ColorStateList lane) and a
+  drawBitmap/drawPath for ic_mtrl_chip_close_circle — the dex
+  ChipDrawable itself believes the close icon is visible.
+- TADBG proves NO accessor ever reads the *IconVisible attrs for these
+  chips (zero getBoolean/getInt hits on 0x7f0400e1/0xb6/0xc1) — this
+  bundled material version derives visibility through a different lane
+  (likely getIndex/hasValue enumeration or non-attr logic), so the
+  false-resolution evidence doesn't reach it.
+- net visual: pills now render black + icon (the icon draw IS dex
+  content). Correctness direction is right (icon fields are not view
+  image content); the surfaced black pill + dex-visible icon are the
+  REAL remaining defects — dex-side CSL state resolution and the dex
+  visibility-derivation lane, both journaled for next attack.
