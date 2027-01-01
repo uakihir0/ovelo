@@ -84059,6 +84059,27 @@ appears (race: the chain-intact probe or the ordinal read can lose
 against an early scan tick) — the ordering hardening is incomplete and
 the flake lane is open.
 
+### z158 — ContentUris.appendId missing + instances whenbyday julian window
+
+Two chained calendar/media lane defects, both cross-cutting:
+
+1. `ContentUris.appendId(Uri.Builder, long)` was entirely unimplemented —
+   the catchall returned null and the id never entered the path. Every
+   AOSP-lineage app that builds windowed uris (calendar instances, media
+   store per-track lookups) silently lost the appended segment: etar's
+   instances query went out as bare `instances/when` and only the
+   windowless fallback kept rows flowing at all.
+2. Once the append worked, rows dropped to 0: the window values are
+   JULIAN DAYS (~2.4M) not epoch millis — the `whenbyday` contract.
+   Values under 1e11 are now treated as julian days and converted to
+   local-tz midnight millis (endDay inclusive).
+
+With both fixes etar's week view DRAWS THE EVENT CHIP (colored block in
+the correct day column) for the first time — insert+rows=1 verified in
+2/2 probe runs. Remaining etar gaps before counting: chip title text,
+hour-label gutter rendering fidelity in the scrolled state, lifecycle
+flake in the save chain (z155/z156 lanes), detail-view open on chip tap.
+
 ### z156 — etar save never reaches the resolver: the AsyncQueryService queue lane (pinned, open)
 
 Endgame of the etar save chain, fully traced: Done hits correctly

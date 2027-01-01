@@ -12270,6 +12270,26 @@ pub(crate) fn call(
                     HostState::StrBuf(format!("{base}{sep}{id}")),
                 )))
             }
+            // appendId(Uri.Builder, long) — the Instances time-window uri
+            // (content://com.android.calendar/instances/when/<begin>/<end>)
+            // is built with this; missing it silently drops the whole
+            // window (etar's events then query a windowless uri).
+            "appendId" => {
+                if let V::Ref(bh) = args[0] {
+                    let id = i64v(*args.get(1).unwrap_or(&V::I64(0)));
+                    let t = uri_builder_read(vm, bh);
+                    let mut parts = uri_builder_parts(&t);
+                    if !parts.path.is_empty() && !parts.path.ends_with('/') {
+                        parts.path.push('/');
+                    }
+                    if parts.path.is_empty() && !parts.authority.is_empty() {
+                        parts.path.push('/');
+                    }
+                    parts.path.push_str(&id.to_string());
+                    uri_builder_write(vm, bh, uri_builder_compose(&parts));
+                }
+                Some(Some(args[0]))
+            }
             // parseId(Uri) — AOSP reads the LAST path segment: -1 when
             // the URI has no segment, NumberFormatException when the
             // segment exists but isn't numeric.

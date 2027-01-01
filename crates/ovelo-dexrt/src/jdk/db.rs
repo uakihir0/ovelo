@@ -1490,7 +1490,7 @@ pub(crate) fn calendar_cursor(vm: &mut Vm, uri: &str, projection: &[String]) -> 
             // instances/when/<startMs>/<endMs> — expand the registry's
             // non-recurring events overlapping the queried window.
             let segs: Vec<&str> = path.split('/').collect();
-            let (qs, qe) = if segs.len() >= 4 {
+            let (mut qs, mut qe) = if segs.len() >= 4 {
                 (
                     segs[2].parse::<i64>().unwrap_or(0),
                     segs[3].parse::<i64>().unwrap_or(i64::MAX),
@@ -1498,6 +1498,20 @@ pub(crate) fn calendar_cursor(vm: &mut Vm, uri: &str, projection: &[String]) -> 
             } else {
                 (0, i64::MAX)
             };
+            // instances/whenbyday carries JULIAN DAYS (AOSP calendar apps
+            // query through CONTENT_BY_DAY_URI with julian start/end) while
+            // instances/when carries epoch millis — small values (~2.4M)
+            // are julian, millis are ~1e12. Convert julian-day boundaries
+            // to the local-tz midnight millis they cover.
+            if qs > 0 && qs < 100_000_000_000 {
+                let day_ms = (qs - 2_440_588) * 86_400_000;
+                let tzoff = crate::jdk::time::host_tz_offset_ms(day_ms.max(0));
+                qs = (qs - 2_440_588) * 86_400_000 - tzoff;
+                if qe < 100_000_000_000 {
+                    // endDay is INCLUSIVE in the whenbyday contract.
+                    qe = (qe + 1 - 2_440_588) * 86_400_000 - tzoff - 1;
+                }
+            }
             let snap: Vec<CalEvent> = calendar_registry().lock().unwrap().1.clone();
             for e in &snap {
                 if e.dtend < qs || e.dtstart > qe {
