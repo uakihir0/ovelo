@@ -89396,3 +89396,30 @@ state resets continuously — matching scrollTo-zero-forever. Next:
 count adapter `<init>` hits vs boot pages, and check whether the pager
 view handle itself changes across frames (view-tree churn family —
 compare the fragment re-scan race z155/z119).
+
+### z191h — DECISIVE: pager instance churn, not scroll failure
+
+Census probe (methdbg `ViewPager;.`) on pilldroid onboarding, 18s window:
+- **setAdapter fires 108 times** — once per layout pass, impossible in
+  real Android where the adapter is installed once in onCreate.
+- **Multiple pager instances alive**: scrollTo receiver handles climb
+  h3351 → h6550 → h9076 → h11601 — new ViewPager objects keep being
+  born; each fresh pager starts at scroll 0 and gets discarded.
+- populate/pageScrolled DO run — under R8-renamed names `q`(673×)/
+  `s`(218×): earlier "populate never runs" zero-hit was a renaming
+  artifact, not a defect signal. R8 renames PRIVATE methods even in
+  androidx classes; only overrides keep their names. methdbg zero-hit
+  evidence is meaningless for private dex methods.
+- scrollTo host lane receives only zeros CONSISTENTLY because each
+  animation step starts on a fresh-reset pager whose populate reasserts
+  scrollTo(0,0) — the churn resets state faster than the 200ms
+  animation can complete.
+
+ROOT CAUSE IS UPSTREAM: whatever recreates the pager/fragment tree
+every frame (fragment re-scan race z155/z119 family, or a host
+materializer re-inflating the content view). Next: count ViewPager
+`<init>` hits and find what re-inflates — instrument the fragment
+inflate path or check for repeated onCreate/onCreateView of the
+onboarding fragment/activity. Same churn probably explains virtuosity's
+navigate() death (z159): the nav transaction completes but the host
+re-inflates the old hierarchy over it.
