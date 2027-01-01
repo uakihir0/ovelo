@@ -5028,9 +5028,14 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
             if bgdbg && pseudo_get(vm, h, P_BGRES).is_some() {
                 eprintln!("[bgdbg] h{h} {desc} bgres_arm present");
             }
-            drawable_color.or_else(|| match pseudo_get(vm, h, P_BGRES) {
-                Some(v) => color_v(vm, v),
-                None => attr_find(vm, h, "background")
+            // z143: the tint/style/ctor chain must ALSO run when P_BGRES
+            // holds a non-color drawable (ripple/shape/vector): real
+            // Android applies backgroundTint OVER the ripple — a FAB's
+            // accent fill lives exactly there. Previously a Some-but-
+            // non-color P_BGRES swallowed the whole chain and the FAB
+            // family painted tintless white.
+            let bg_attr_chain = || {
+                attr_find(vm, h, "background")
                     .and_then(|v| color_v(vm, v))
                     .or_else(|| {
                         // MaterialButton XML carries backgroundTint directly —
@@ -5175,7 +5180,11 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
                                     .and_then(|tint| style_attr_color(vm, style, tint))
                                     .or_else(|| style_attr_color(vm, style, 0x0101_00d4))
                             })
-                    }),
+                    })
+            };
+            drawable_color.or_else(|| match pseudo_get(vm, h, P_BGRES) {
+                Some(v) => color_v(vm, v).or_else(&bg_attr_chain),
+                None => bg_attr_chain(),
             })
         }
     };

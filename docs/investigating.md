@@ -87635,3 +87635,24 @@ the same tint-composite family as z141 but through the FAB's
 ripple/shape background path rather than a plain vector background.
 Next: trace what bg color the FAB view carries (bg mined color) and
 why it isn't the theme accent.
+
+### z143 — FAB accent tint: resolution chain pinpointed to the color-res hop
+
+Progress this round:
+- z142c established the FAB image paints fine — the missing piece is
+  the accent circle: bg_color=None for the FAB.
+- Structural fix landed: the bg-color chain's entire
+  backgroundTint/style/ctor fallback was nested inside the `None` arm
+  of `match P_BGRES` — a Some-but-non-color P_BGRES (ripple/shape res)
+  swallowed the whole chain. Restructured so the fallback runs in both
+  arms (compiles clean, but the FAB bg is STILL None — so P_BGRES was
+  never the blocker for this view; chain runs and finds nothing).
+- bgdbg forensics: the FAB themed widget style resolves
+  (0x7f1202b1) and style_attr_color finds backgroundTint
+  (attr 0x7f0403db) = reference to **color res 0x7f060097**. The
+  failure is the final hop: resolving 0x7f060097 to an actual color.
+  That entry is almost certainly either a ColorStateList XML or an
+  arsc color that itself references a theme attr (colorSecondary
+  family) — multi-hop/theme-attr resolution inside color_v /
+  overlay_aware_style_color is the next dig point. fabdbg2 prints
+  exist in style_attr_color for exactly this.
