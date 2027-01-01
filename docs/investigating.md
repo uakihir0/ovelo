@@ -87283,3 +87283,26 @@ correctly, but the db row still saves empty. Evidence collected:
   the watcher sync `model.title = text.trim()` should have persisted
   SOMETHING even pre-z135 — strong evidence the failure is downstream of
   the model, in the coroutine/Room-write lane, not the input lane.
+
+### z136 — notally save chain fully mapped: one visibility gap remains
+
+Decisive experiments (clean probe series ntA-ntH):
+- saveNote DOES run and complete: a brand-new note inserted row id=5/6 —
+  the lifecycleScope coroutine+Room write lane is NOT the blocker.
+- z135 verified engaging end-to-end: `newEditable factory -> true` —
+  the backing editable IS the factory-produced object (model.body).
+- The tap-focus lane is irrelevant noise: input follows focus, and taps
+  were hitting the title field (no factory) in earlier probes.
+
+THE FINAL GAP (precise): strbuf_write mutates the backing editable in
+lanes invisible to dex code — HostState::StrBuf for host objects, P_DATA
+pseudo for dex-allocated instances. notally's save reads the editable
+through kotlin stdlib (`trimEnd().toString()`) — dex-level charsequence
+access — and text.rs documents "strbuf_write bypasses dex-visible state
+BY DESIGN": dex `toString` on a dex-allocated builder cannot see P_DATA.
+So the mutation lands but the dex read-side of the SAME object still
+sees the pristine empty state. Fix direction: unify the storage so
+mutations are visible to dex-executed reads — either make every access
+interception-complete (charAt/length/toString all lane-aware for any
+Editable receiver, including dex Instances of framework classes) or
+write mutations into genuinely dex-visible fields.
