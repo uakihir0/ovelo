@@ -89210,3 +89210,26 @@ same widget-style-indirection question applies to textAppearance
 resolution however. Next probe: dump which defStyleAttr the host
 passes when inflating MaterialToolbar/CardView text in pilldroid, and
 trace the reference hop into the widget style.
+
+### z188 — pilldroid spurious white rectangles: oracle inversion (pinned)
+
+Oracle (f-droid screenshot, saved as docs/app-screenshots/oracle-pilldroid-onboarding.png):
+blue full-bleed background, pill image directly on blue, WHITE text
+"Bienvenue dans Pilldroid" + subtitle directly on blue — NO cards or
+white rectangles anywhere. ovelo renders the same layout but with
+spurious white rectangles behind the pill image, the title strip, the
+subtitle strip and the page-indicator strip — making the (correctly!)
+white text invisible white-on-white. The white TEXT COLOR IS CORRECT —
+the rectangles are the defect. BGDBG ground truth: every
+MaterialTextView/LinearLayout in the page resolves bg_color=None
+correctly; ViewPager carries the blue; outermost ViewGroup is material3
+off-white #FEF7FF. So the rectangles are NOT view backgrounds. Two
+live hypotheses: (1) the text strips ARE the glyph runs rasterized as
+solid white blocks (font/glyph lane — but button text renders fine,
+arguing against); (2) MaterialTextView/ShapeableImageView material3
+shape-appearance lane painting white fills where real android draws
+nothing. The tintlist resting=0xffffffff resolution on every
+MaterialTextView is suspicious but only a tint — real android applies
+it over a background that does not exist. Next probe: rasterize-level —
+dump the actual CanvasOp stream for the page and identify which op
+paints the rectangles (fill vs glyph run).
