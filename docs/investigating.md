@@ -87706,6 +87706,55 @@ therefore defective-by-build; deprioritized as not-an-ovelo-defect
 evidence-wise. z150 fix stays: correct in itself and cross-cutting for
 APKs whose signatures survived.
 
+### z153 — framework-superclass virtual dispatch: the editable-extraction lane
+
+**Symptom**: randomix roulette options never became chips — tapping the
+insert button did nothing visible; the text field kept accumulating text.
+
+**Root-cause chain** (three independent defects stacked):
+
+1. `Vibrator.areEffectsSupported` fell through unimplemented and the
+   default empty array made the dex `verdicts[0]` read fault
+   `aget idx 0 len 0` — the click chain (vibrate → playSound → insert)
+   aborted in `vibrate()` before any real work. Fixed by returning a
+   length-mirrored array of VIBRATOR_EFFECT_SUPPORT_NO. NOTE: instance
+   methods carry the receiver in args[0] — the first fix attempt read
+   args[0] as the int array and changed nothing; always check the
+   receiver-in-args convention before trusting a negative probe.
+2. Hit-testing was never the problem — `performClick` fired all along;
+   earlier "unhandled" readings were tap coordinates aimed with
+   downscaled-thumbnail pixels instead of logical coordinates. LOGICAL
+   WIDTH IS 411 on the phone-aspect window: scale thumbnail coords by
+   ~1.29 before scripting taps, or read the touchdbg accumulated frames
+   directly.
+3. The decisive defect: material textfields install emoji2's editable
+   factory, so the backing editable is a DEX INSTANCE of an obfuscated
+   class extending the framework `SpannableStringBuilder`. Kotlin
+   compiles `editable.toString()` to an `Ljava/lang/Object;`-keyed
+   invoke, and the dex chain walk stops at the framework boundary — the
+   framework superclass's override never ran, so every extraction
+   degraded to the identity string `s80@<hash>` (observed verbatim in
+   the chip). Fixed in the universal object fallback (jdk/mod.rs,
+   beside the Point precedent): for toString/length/charAt/subSequence
+   on a dex instance whose chain reaches a framework spannable class,
+   answer from the receiver's text lane (cs_text). Plus: the
+   input_editable_object copyback now mirrors view content into the
+   P_DATA pseudo lane for dex-instance backings (only HostState::StrBuf
+   backings were synced before).
+
+**Cross-cutting**: appcompat/emoji2 material textfields are the default
+in modern apps — any app reading its own EditText content (login forms,
+search boxes, note editors, chip/token inputs) hit this lane whenever
+the factory product is a dex subclass instance. Object-keyed virtual
+dispatch missing framework-superclass overrides is a general semantic
+gap; this fix covers the CharSequence surface, other methods may need
+the same treatment as evidence appears.
+
+**Verification**: randomix full chain — type "pizza"/"sushi", insert
+chips (correct text, field clears), tap wheel, spin animation, result
+"pizza" displayed in oracle-faithful layout. Counted #2156.
+
+
 ### z152 — theme-overlay layers missing from the vector/drawable rasterizer lane
 
 **Symptom**: randomix's roulette wheel (`roulette_main_vector_animation`,

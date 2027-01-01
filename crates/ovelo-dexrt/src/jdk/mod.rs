@@ -5115,6 +5115,69 @@ pub(crate) fn universal(vm: &mut Vm, class: &str, name: &str, sig: &str, args: &
             }
         }
     }
+    // Framework-superclass virtual-dispatch fidelity (z153): kotlin
+    // compiles `editable.toString()` as an Object-keyed invoke; the dex
+    // chain walk from a dex INSTANCE (e.g. emoji2's SpannableBuilder —
+    // material textfields install its editable factory) stops at the
+    // framework boundary, so the override the framework superclass
+    // declares (SpannableStringBuilder.toString and the CharSequence
+    // reads) never ran and every text extraction degraded to the
+    // identity string. AOSP resolution finds the framework override —
+    // answer the CharSequence surface from the receiver's text lane.
+    if matches!(name, "toString" | "length" | "charAt" | "subSequence") {
+        if let Some(V::Ref(h)) = args.first().copied() {
+            if h != 0 && matches!(vm.heap.get(h), Some(Obj::Instance { .. })) {
+                let mut desc = class_of(vm, V::Ref(h));
+                let mut spannable = false;
+                for _ in 0..10 {
+                    if matches!(
+                        desc.as_str(),
+                        "Landroid/text/SpannableStringBuilder;"
+                            | "Landroid/text/SpannableString;"
+                            | "Landroid/text/SpannedString;"
+                    ) {
+                        spannable = true;
+                        break;
+                    }
+                    match vm.super_desc(&desc) {
+                        Some(sup) => desc = sup,
+                        None => break,
+                    }
+                }
+                if spannable {
+                    let t = text::cs_text(vm, h);
+                    return Ok(Some(Some(match name {
+                        "toString" => jdynstr(vm, &t),
+                        "length" => V::I32(ovelo_dex::utf16_units(&t).len() as i32),
+                        "charAt" => {
+                            let ci = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+                            let units = ovelo_dex::utf16_units(&t);
+                            if ci < 0 || ci as usize >= units.len() {
+                                V::I32(0)
+                            } else {
+                                V::I32(units[ci as usize] as i32)
+                            }
+                        }
+                        _ => {
+                            // subSequence(start, end) — java indexes UTF-16
+                            // units; walk the scalar chars tracking unit
+                            // positions so astral characters slice right.
+                            let units = ovelo_dex::utf16_units(&t);
+                            let bi = i32v(args.get(1).copied().unwrap_or(V::I32(0))).max(0) as usize;
+                            let ei = i32v(args.get(2).copied().unwrap_or(V::I32(0))).max(0) as usize;
+                            let sb = bi.min(units.len());
+                            let eb = ei.min(units.len()).max(sb);
+                            let mut out = String::new();
+                            for w in &units[sb..eb] {
+                                out.push(char::from_u32(*w as u32).unwrap_or('\u{fffd}'));
+                            }
+                            jdynstr(vm, &out)
+                        }
+                    })));
+                }
+            }
+        }
+    }
     // UUID implements these object operations from its 128-bit value in
     // the collections module; the generic identity/object-id versions
     // would make equal UUIDs and serialized UUID strings unusable.

@@ -34285,7 +34285,11 @@ fn input_editable_object(vm: &mut Vm, view: u32) -> V {
                     let cs = jdynstr(vm, &text);
                     let r = vm.call_virtual(fact, "newEditable", &[cs]);
                     if crate::hotflags().keydbg {
-                        eprintln!("[keydbg] newEditable factory h{fact} -> {:?}", r.as_ref().ok().and_then(|o| *o));
+                        let prod_cls = match r.as_ref().ok().and_then(|o| *o) {
+                            Some(V::Ref(ph)) if ph != 0 => vm.dbg_class_of(ph),
+                            _ => "?".to_string(),
+                        };
+                        eprintln!("[keydbg] newEditable factory h{fact} cls={} -> prod cls={prod_cls}", vm.dbg_class_of(fact));
                     }
                     if let Ok(Some(v @ V::Ref(fh))) = r {
                         if fh != 0 {
@@ -34317,6 +34321,16 @@ fn input_editable_object(vm: &mut Vm, view: u32) -> V {
         }) = vm.heap.get_mut(h)
         {
             *buf = text;
+        } else if matches!(vm.heap.get(h), Some(Obj::Instance { .. })) {
+            // Dex-instance backing (factory products like emoji2's
+            // SpannableBuilder subclassing the framework builder): no
+            // HostState exists to copy into, but the P_DATA pseudo lane
+            // is where strbuf_write carries dex-instance text and what
+            // cs_text reads — mirror the view's authoritative content
+            // there so dex-side getText().toString() extraction sees the
+            // typed text (randomix chip-insert lane, z153).
+            let js = crate::jdk::jstr(vm, &text);
+            pseudo_set(vm, h, P_DATA, js);
         }
     }
     editable

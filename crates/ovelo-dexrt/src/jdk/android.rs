@@ -6539,6 +6539,26 @@ pub(crate) fn call(
             "areAllPrimitivesSupported" | "areAllEffectsSupported" | "arePrimitivesSupported" => {
                 Some(Some(V::I32(0)))
             }
+            "areEffectsSupported" => {
+                // AOSP returns one support verdict per queried effect —
+                // the array length must mirror the input or dex-side
+                // `verdicts[0]` reads fault AIOOBE and the caller's
+                // vibration/click chain aborts before its real work
+                // (randomix insert-button chain died exactly here, z153).
+                // No vibrator exists on this host: report every effect
+                // unsupported (VIBRATOR_EFFECT_SUPPORT_NO = 2) so apps
+                // fall through to their plain-vibrate or no-op path.
+                // Instance method: args[0] is the vibrator receiver, the
+                // queried effect array is args[1].
+                let len = match args.get(1) {
+                    Some(V::Ref(ah)) => match vm.heap.get(*ah) {
+                        Some(Obj::Array { data, .. }) => data.len(),
+                        _ => 0,
+                    },
+                    _ => 0,
+                };
+                Some(Some(vm.alloc_array("I", vec![V::I32(2); len])))
+            }
             "hasVibrator" => Some(Some(V::I32(0))),
             "hasAmplitudeControl" => Some(Some(V::I32(0))),
             _ => None,
