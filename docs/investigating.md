@@ -88853,3 +88853,20 @@ fragment observes a separate flow whose collection never resumes
 rasterization — only the row list blocks count. Recommended next-segment
 approach: TRACE_CALL for the adapter's submitList/getItemCount plus
 dumpview after scroll to see whether item count ever exceeds 2.
+
+### z172 — adapter lane inventory: ListAdapter+DiffUtil confirmed in dex
+
+it.diab dex scan: ListAdapter referenced (2x), DiffUtil (1x), no
+AsyncListDiffer — the entry rows flow through androidx ListAdapter
+whose diff computation runs on the androidx background executor, then
+posts the result back. This is precisely the z159 selective-coroutine
+master lane (worker-thread completion → main-thread continuation
+resumption). It explains the exact symptom: the FIRST item (overview
+card) is static/synchronously bound so it always renders, while the
+diffed entry list never arrives. Counting it.diab therefore blocks on
+the SAME master lane as virtuosity/notally/glosso/pocket_plan — the
+highest-leverage remaining target in the whole project. Next-segment
+priority: the z159 navigate-resume investigation's continuation —
+trace WHY worker→main continuation resumption selects/never fires for
+these lanes (the maininline experiment notes at lib.rs:19224+ are the
+starting point).
