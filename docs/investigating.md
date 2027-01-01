@@ -90443,3 +90443,27 @@ R8-renamed override chains (notifyDataChanged resolves to a base
 empty implementation — silent missing-override). The narrowest next
 probe: extend chartsub for the dataset object to print ALL its float
 fields — one line answers whether dataset-level calcMinMax ran.
+
+### z215 — PINPOINTED: dataset-level calcMinMax is PERFECT; only the ChartData-level aggregation never happens — silent invocation death in the chart-level notify chain
+
+Dataset float census: `.p=f338.72 .q=f335.57` (exact plausible day
+high/low), `.r/.s` correct timestamp range — dataset-level calcMinMax
+RAN CORRECTLY. This simultaneously exonerates: the iterator lane (the
+27-entry enhanced-for inside DataSet.calcMinMax demonstrably iterates!),
+entry x/y reads, and the whole data pipeline. Yet ChartData (Lj3/d)
+min/max stay at ±FLT_MAX construction defaults forever. The render
+pipeline consumes ChartData-level min/max through
+BarLineChartBase.notifyDataSetChanged's viewport computation — ±MAX
+yields degenerate transform math, NaN/offscreen paths, empty chart:
+every observed fact explained. The failure is therefore exactly one
+invocation: the chart-level notify chain (chart.notifyDataSetChanged →
+mData aggregation) either never dispatches or silently no-ops, WHILE
+the dataset-level notification in the same kotlin apply block works.
+No exception can be propagating (animateX in the same block completes).
+NEXT PROBE: methdump the obfuscated call chain — resolve which dex
+method ids `data.notifyDataChanged()` and `chart.notifyDataSetChanged()`
+compile to in the fragment, then trace those exact method ids at the
+invoke funnel (not by name — R8-proof). Whatever swallows it is the
+same silent-dex-invocation-death family long suspected across z159 —
+this is the first instance with the defect isolated to a single
+invocation boundary with all inputs proven correct.

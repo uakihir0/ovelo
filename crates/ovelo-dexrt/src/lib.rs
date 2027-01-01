@@ -12275,7 +12275,20 @@ impl Vm {
                                 }
                             }
                         }
-                        einfo.push(format!("h{e} {ecls}{esub_line}"));
+                        // z214: dataset-level min/max are the rendering
+                        // gates — print every float/int field of the
+                        // dataset object itself alongside the entries.
+                        let mut dfl = Vec::new();
+                        for (df, dv) in esub.iter().take(60) {
+                            match dv {
+                                crate::value::V::F32(f) => {
+                                    let dn = self.dbg_field_name(*df);
+                                    dfl.push(format!("{dn}=f{f}"));
+                                }
+                                _ => {}
+                            }
+                        }
+                        einfo.push(format!("h{e} {ecls}{esub_line} FLOATS[{}]", dfl.join(" ")));
                     }
                     eprintln!("[chartlist] {fname}.{sfname} n={} [{}]", elems.len(), einfo.join(", "));
                 }
