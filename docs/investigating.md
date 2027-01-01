@@ -87409,3 +87409,27 @@ Evidence chain (all keydbg-instrumented, binary-verified probes):
   is the cross-cutting defect — it would affect every dex-side read of
   framework-interface methods on dex-allocated framework instances
   (Editable, Spannable, and potentially many more).
+
+### z138b — interface reads truly never execute on the backing; dispatch discrimination
+
+RSLVDBG probe (no rebuild needed): `invoke-miss CharSequence.length`
+fires constantly but ONLY with `recv=other=Discriminant(2)` = Obj::Str
+receivers (normal string traffic noise). The Instance-gated print in the
+same resolution-failure arm fired ZERO times — no invoke-interface read
+on any dex-instance receiver ever reaches the resolution-failure path.
+getSpans/getSpanStart/getSpanEnd ARE implemented in spannable_call, so
+the getFilteredSpans suspect is weakened. Two surviving explanations:
+(a) execution never reaches the trimEnd line — meaning getBaseNote's
+control flow diverges before it yet the insert still completes (perhaps
+silent-zero loops short-circuit: if getSpans-type calls answer benign
+defaults the entity builds with empty values and no read ever happens —
+note length() reads inside getFilteredSpans' iteration would ALSO be
+zero-count if the spans list is empty, consistent with everything);
+(b) invoke-interface on framework-instance receivers resolves through
+host registration (host_named) into a stub that answers default-zero
+without reaching string_call — the registration surface needs auditing
+for length/charAt coverage. Probe direction: print in spannable_call's
+getSpans/getSpanEnd arms during the save window — if they fire, path (a)
+is confirmed and the killer sits inside the span cascade; if they never
+fire either, getBaseNote itself never executes as compiled and the
+coroutine lane resumes a truncated continuation.
