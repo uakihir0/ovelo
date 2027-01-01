@@ -16696,8 +16696,36 @@ fn textutils_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> 
         }
         "indexOf" => {
             let t = sv(vm, args[0]).unwrap_or_default();
-            let n = sv(vm, args[1]).unwrap_or_default();
-            Some(Some(V::I32(t.find(&n).map(|i| i as i32).unwrap_or(-1))))
+            // Two families share the name: (cs, needle-string) and the
+            // char-scan (cs, char, [start, [end]]) — AOSP's
+            // TextUtils.indexOf(CharSequence, char, int, int) is the
+            // workhorse of every paragraph scanner (PrecomputedTextCompat
+            // splits newline positions with it). Answering with the
+            // string search for the char form read the int char as an
+            // empty needle — `find("")` is always 0, the scan never
+            // advances, and the caller loops forever at 100% CPU
+            // (it.diab z166: the precompute callable never completed).
+            if matches!(args.get(1), Some(V::I32(_))) {
+                let units = ovelo_dex::utf16_units(&t);
+                let ch = i32v(args.get(1).copied().unwrap_or(V::I32(0))) as u32;
+                let start = i32v(args.get(2).copied().unwrap_or(V::I32(0))).max(0) as usize;
+                let end = match args.get(3) {
+                    Some(v) => (i64v(*v) as i64).max(0) as usize,
+                    None => units.len(),
+                }
+                .min(units.len());
+                let mut hit = -1i32;
+                for (i, u) in units.iter().enumerate().take(end).skip(start) {
+                    if *u as u32 == ch {
+                        hit = i as i32;
+                        break;
+                    }
+                }
+                Some(Some(V::I32(hit)))
+            } else {
+                let n = sv(vm, args[1]).unwrap_or_default();
+                Some(Some(V::I32(t.find(&n).map(|i| i as i32).unwrap_or(-1))))
+            }
         }
         "ellipsize" | "commaEllipsize" | "stringOrSpannedString" => Some(args.first().copied()),
         "copy" | "getChars" => {

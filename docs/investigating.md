@@ -88660,3 +88660,25 @@ forever inside the callable, exactly matching the inline-run never
 completing). Quick verification: trace TextUtils.indexOf args/results
 on the it.diab boot. If the loop is the mechanism, the hang predates
 z165 — it just never ran before because the future never executed.
+
+### z167 — TextUtils.indexOf char-variant infinite loop KILLED (the true z166 mechanism)
+
+Confirmed and fixed: dex calls `TextUtils.indexOf(CharSequence, char,
+int, int)` — the 4-arg char scan — but the host arm only implemented
+the (cs, needle-string) form, reading the int char as an empty needle.
+`find("")` is 0 forever, so PrecomputedTextCompat.create's newline scan
+never advanced and the callable spun at 100% CPU inside the interpreter
+(the dex-level sample shape). The char variant now scans UTF-16 units
+with exact start/end semantics. Result: it.diab boots to a stable frame
+with zero CPU spin — the VM survives the whole precompute+layout
+pipeline end to end for the first time. The entry card is still blank
+(the deeper RecyclerView item-layout lane — chart rasterization —
+remains, same as z162/z163 analysis), but every layer through the
+precompute now executes. Tests 3768 green, kaesekaestchen unchanged.
+
+Cross-cutting impact: the paragraph scan is in EVERY appcompat
+precompute — and more importantly any app scanning text with
+indexOf(cs, ch, from) in a loop (CSV parsers, markdown renderers,
+syntax highlighters, every java.text/regex-adjacent hand parser) was
+one newline away from a permanent 100%-CPU wedge. This was a
+VM-killing defect hiding behind a stub-looking one-line answer.
