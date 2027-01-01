@@ -84099,10 +84099,26 @@ remaining uncounted pool:
 Boot-time coroutine loads execute; tap-handler-triggered second-stage
 loads (across many apps) silently never run. This is the highest-value
 open lane: virtually every remaining uncounted view-based app dies here.
-Next steps: trace the RESUME click listener into its coroutine launch
-(lifecycleScope.launch / viewModelScope) and compare against the working
-boot-time launch — dispatcher, scope cancellation state (z139 teardown
-timing?), or the repeatOnLifecycle/flow-collection lane are the suspects.
+
+CORRECTION/REFINEMENT (fragdbg probe): virtuosity uses the Navigation
+component, and NO practice-destination fragment class ever instantiates —
+only RoutineListFragment appears in the whole log. The "No exercises
+found" screen is likely an in-fragment validation alert that ABORTS
+navigation, not a navigated screen: the resume flow validates the
+routine's exercises IN MEMORY and finds zero, even though the db holds
+them (the JOIN names query returns rows=4 with correct binds). The
+full-entity exercise load (Room @Relation style:
+`SELECT * FROM exercise_table …` or the all-columns junction query)
+NEVER appears in dbdbg even at boot — only the name-only projection
+runs. So the open question narrows to: why does the relation/entity
+query never execute (or return rows that map to an empty list) while
+the name-projection query on the same tables works? Suspects:
+(a) Room @Relation prefetch running on an executor lane that never
+drains, (b) cursor→entity row mapping silently dropping rows
+(column type reads), (c) a flow transformation lane. Next probe:
+dbdbg at boot WITHOUT any tap — enumerate every query; if the
+entity-select is absent even at boot the lane is the Room relation
+prefetch itself.
 
 ### z156 — etar save never reaches the resolver: the AsyncQueryService queue lane (pinned, open)
 
