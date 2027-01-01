@@ -24293,6 +24293,12 @@ fn context_call(
         | "onProvideAssistContent"
         | "onProvideAssistData"
         | "onStateNotSaved"
+        // invoke-super of the panel callback: R8 keeps the androidx
+        // activity-side override but the intermediate androidx-core
+        // ComponentActivity genuinely has no onPanelClosed body — real
+        // resolution continues into the framework Activity default,
+        // which is empty (z251c: menu close cascades died unresolved).
+        | "onPanelClosed"
         | "onTopResumedActivityChanged" => {
             // Reached only via invoke-super — direct calls resolve to
             // the guest override first, and host-side lifecycle delivery
