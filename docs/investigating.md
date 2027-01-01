@@ -90861,3 +90861,31 @@ callback lane too. 3769+1 tests green; kk pin 12133 exact.
 Combined z227+z228 impact: every compound widget now holds state and
 every material selection group propagates — settings checkboxes,
 radio groups, chip groups, filter rows across the entire catalog.
+
+### z229 — segment state: chip interaction chain complete; remaining candle blockers and lane status
+
+State after z222+z227+z228 (all landed, tests green, pin exact):
+- Candle detail screen: chart renders, period switching works
+  end-to-end with correct re-fetch and re-render, stat cards rounded.
+- REMAINING candle counting blockers in priority order:
+  (a) chip backgrounds render as plain text — no translucent rounded
+  chip shape (z195c suppression removed the artifacts but the host
+  lane doesn't paint ChipDrawable shapes; needs either dex CSL
+  row-resolution fix or host chip-shape painting);
+  (b) coil+BlurTransformation card backgrounds absent on watchlist/
+  overview — white-on-white invisible text (z159-coroutine-adjacent);
+  (c) sparklines in cards render flat/degenerate;
+  (d) missing "$" prefix on prices; (e) MAX chip squeezed off;
+  (f) boot-time initial chip selection consolidation unverified
+  (android:checked mining writes P_CHECKED but group-consolidation
+  path untested post-z228).
+- z227 verification note: compound toggle now sticks — but watch for
+  regression surface in apps that RELIED on the double-toggle
+  cancelling (none known; tests+pin green).
+- onChildViewRemoved dispatch still unimplemented — material
+  unregistration path incomplete (chip removal would leak tracker
+  state); low priority since removals are rare in practice.
+- Re-sweep notes: unlauncher boots blank (dead lane, needs separate
+  investigation); escapepod renders its correct Get Started empty
+  state (interaction verification for counting still open);
+  virtuosity/mhworlddatabase confirmed already counted via pkgcheck.
