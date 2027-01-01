@@ -11706,6 +11706,10 @@ pub(crate) fn call(
             Some(None)
         }
         "setOnCheckedChangeListener" => {
+            if std::env::var_os("OVELO_CHKDBG").is_some() {
+                eprintln!("[chkdbg] setOnCheckedChangeListener h{this} {} listener={:?}",
+                    class_of(vm, V::Ref(this)), args.get(1).copied());
+            }
             pseudo_set(
                 vm,
                 this,
@@ -12946,6 +12950,12 @@ pub(crate) fn call(
                 if compound {
                     if crate::hotflags().touchdbg {
                         eprintln!("[touchdbg] compound-toggle h{this} desc={desc}");
+                    }
+                    if std::env::var_os("OVELO_CHKDBG").is_some() {
+                        eprintln!("[chkdbg] toggle h{this} checked={} listener={:?} parent={:?}",
+                            pint(vm, this, P_CHECKED),
+                            pseudo_get(vm, this, P_CHECK_LISTENER),
+                            pseudo_get(vm, this, P_PARENT));
                     }
                     let checked = pint(vm, this, P_CHECKED);
                     let radio = desc.contains("RadioButton")

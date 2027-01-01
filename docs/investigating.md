@@ -90727,3 +90727,36 @@ confirmation today because chip backgrounds don't render (z220 item
 refetch depends on the coroutine network lane. Chip-toggle
 verification must therefore trace viewModel.setPeriod execution, not
 pixels.
+
+### z225 — chip bounce isolated: double-toggle — tracker fires ON then OFF on the SAME chip per tap
+
+Decisive methdbg evidence chain:
+1. Listener capture WORKS: all 6 chips show
+   `setOnCheckedChangeListener` registrations in P_CHECK_LISTENER
+   (the material internal chain does funnel into the framework-named
+   method — z224 lane-c worry partially moot).
+2. Tap reaches everything: hit-test correct, performClick fires,
+   compound-toggle executes, tracker `onCheckedChanged` RUNS — twice:
+   `I32(1)` then `I32(0)` on the SAME chip handle. The chip bounces
+   on→off within a single tap — net effect zero, so the group never
+   sees a stable new selection and `setPeriod` never fires after the
+   tap (methdbg-ordered proof: the only setPeriod line is the boot-
+   time DAY_1 init BEFORE the chip tap).
+3. Exactly ONE host `compound-toggle` print per tap — but TWO tracker
+   notifications: the second flip does not come from the host toggle
+   lane. Prime suspect: the dex Chip.onTouchEvent path ALSO triggers
+   the click/toggle internally (double-dispatch — host performClick
+   emulation plus dex touch handling each flip once).
+4. BOOT-TIME ANOMALY also recorded: all 6 chips receive
+   `Chip.setChecked(I32(0))` during initialization — NO chip is ever
+   initially checked in ovelo, though the oracle shows 1D selected at
+   boot. The initial-checked attribution lane is broken independently
+   (xml app:checkedChip / checked attr / programmatic init chain) —
+   possibly the SAME group-state propagation lane.
+NEXT: methdump the obfuscated-but-named Chip class toggle/performClick
+methods to confirm the double-dispatch; inspect where dex onTouchEvent
+funnels into performClick for compound descendants. If confirmed, the
+fix is single-sourcing the click dispatch for compound widgets — high
+cross-cutting value (every CheckBox/RadioButton/Switch/Chip in every
+app potentially double-toggles: settings checkboxes that won't stay
+checked are exactly this signature).
