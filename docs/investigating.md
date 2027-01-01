@@ -88239,3 +88239,29 @@ complete unreliably on it.diab even on a quiet machine; shot-only
 scripts at t=9s succeed. The script clock appears tied to runtime
 readiness rather than process spawn — generous margins (30s+ total)
 are needed and even then taps inside the entry dialog chain flake.
+
+### z163 — RecyclerView layout-step state machine: "Layout state should be one of 100 but it is 10"
+
+it.diab's blank overview card root-caused one level deeper: the dex
+RecyclerView throws `IllegalStateException: Layout state should be one
+of 100 but it is 10` from `RecyclerView$a0.a(I)V` (+002a), propagating
+through dispatchLayoutStep3 → dispatchLayout → onLayout, three times per
+session. Bits: 100b=4=STEP_ANIMATIONS expected, 10b=2=STEP_LAYOUT
+actual — androidx's dispatchLayoutStep3 asserts the step flag advanced,
+meaning the dex layout pass never transitioned through the AOSP
+measure/layout state sequence. ovelo's host-driven layout invokes dex
+onLayout without the surrounding pre/post layout-step bookkeeping, so
+any RecyclerView asserting internal step state dies mid-layout and its
+item content (the MPAndroidChart card) never attaches — the white card
+shell renders because it is the item background, but the chart inside
+is never laid out/drawn.
+
+This is a cross-cutting RecyclerView lane — every modern app's list/
+grid content depends on the dex RecyclerView surviving its own state
+machine. Fix direction: either emulate the step flags (set STEP_LAYOUT
+→ STEP_ANIMATIONS transitions around the dex dispatchLayout invocation)
+or neutralize the assertion by satisfying its precondition ordering.
+
+Companion defect (separate): ClassCastException check-cast Lf/h/j/b$b
+→ Lf/h/j/b inside AppCompatTextView.onMeasure (text/emoji lane) also
+propagates through ConstraintLayout measure — visible in the same run.
