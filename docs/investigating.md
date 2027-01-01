@@ -88408,3 +88408,40 @@ the top dex frame. Implications for next segment:
   intercept never seeding P_FT_TASK. Whether that path produces a
   wrong-typed object flowing into the cast is the next probe: trace
   which handle sits at the cast site and what class it truly carries.
+
+### z163e — hierarchy confirmed + the getTextMetricsParams stub lane
+
+supchk (new example tool, dex superclass dumper) on it.diab:
+```
+Lf/h/j/b;    extends Object        = PrecomputedTextCompat
+Lf/h/j/b$a;  extends Object        = Params
+Lf/h/j/b$b;  extends FutureTask    = PrecomputedTextFutureTask (CONFIRMED)
+Lf/h/j/b$b$a; extends Object       = the captured-argument Callable
+```
+
+The cast-site object genuinely IS a future-task instance — no
+class-identity confusion. Open mechanism: how the future object flows
+where the create() result belongs. Leading theory: setText received the
+future object itself as the text (a get()-substitution or the appcompat
+consume lane miscarrying), and a later measure pass's
+`(PrecomputedTextCompat) getText()` cast fires — OR the callable's
+captured-field reads deliver wrong objects into create().
+
+CRITICAL COMPANION EVIDENCE (STUBDBG): appcompat's precompute pipeline
+is built entirely on stubs in ovelo:
+```
+[stub-shell-named] TextView.getTextMetricsParams()Landroid/text/PrecomputedText$Params;
+[stub] PrecomputedText$Params.getTextPaint/getTextDirection/getBreakStrategy/getHyphenationFrequency — ALL STUBBED
+```
+Even if the cast mechanism were fixed, the precomputed text would be
+garbage. CONCRETE FIX LANE (next segment): implement
+TextView.getTextMetricsParams returning a REAL host-side
+PrecomputedText.Params carrying the view's actual TextPaint (typeface,
+size, density scale) plus the four Params getters
+(getTextPaint/getTextDirection/getBreakStrategy/getHyphenationFrequency).
+BreakStrategy=1(BREAK_STRATEGY_HIGH_QUALITY)/hyphenation=0 are safe
+defaults; TextDirectionHeuristic should be FIRSTSTRONG_LTR or the
+locale-derived one. This eliminates the whole stub family in one shot
+for every appcompat app — precompute futures are the default text path
+in modern appcompat, so this lane affects virtually every uncounted
+app's text fidelity, not just it.diab.
