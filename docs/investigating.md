@@ -89282,3 +89282,17 @@ P_BACKGROUND_DRAWABLE / xml background attr / existing bg_color).
 pilldroid onboarding now matches the f-droid oracle pixel-closely:
 white title/subtitle directly on blue, pill image unbacked. kaesekaestchen
 pin 12133 exact, randomix rendering unchanged, tests 3769 green.
+
+### z191 — pilldroid ViewPager page-change lane (pinned)
+
+Post-z188 the onboarding renders oracle-perfect, but neither the Next
+button tap nor a swipe advances the pager. Evidence: dumpview shows
+ViewPager frame=0,0,411,891 nc=2 — TWO page children materialize
+(pages exist); touchdbg shows the tap hit-chain reaching the
+MaterialButton marked [L] (listener present). So input lands correctly
+and content exists — the break is downstream in either (a) the dex
+click listener body (setCurrentItem call chain dying silently), or
+(b) the ViewPager scroll/page-change mechanics (swipe path). Next
+probe: METHDBG filter setCurrentItem/onClick on a PTY-wrapped run to
+see whether the listener body even fires; if it fires and calls
+setCurrentItem, instrument ViewPager's scroll state machine.
