@@ -12242,7 +12242,8 @@ impl Vm {
                                         };
                                         if let Some(Obj::Host { state: crate::value::HostState::List(l2), .. }) = self.heap.get(*er) {
                                             let cnt = l2.iter().filter(|v| matches!(v, crate::value::V::Ref(x) if *x != 0)).count();
-                                            esub_line.push_str(&format!(" entries={cnt}"));
+                                            let efn = self.dbg_field_name(*_ef);
+                                            esub_line.push_str(&format!(" {efn}:entries={cnt}"));
                                         }
                                         let _ = es2;
                                     }

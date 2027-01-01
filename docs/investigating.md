@@ -90392,3 +90392,30 @@ list (chartlist already prints field names — the four lists' names
 discriminate instantly: if the 27-list is in .z, lane (A) dies and the
 defect is purely calcMinMax execution; if in any other field, lane (A)
 is proven). One probe, binary outcome.
+
+### z213 — RESOLUTION: the 27 entries sit in Lj3/e;.o — the write lane is exonerated, calcMinMax execution is the sole remaining suspect
+
+Field-attributed census: `Lj3/b;.a:entries=1 Lj3/b;.b:entries=1
+Lj3/e;.o:entries=27 Lj3/h;.z:entries=1`. The 27-entry prices list lives
+in `.o` declared on `Lj3/e` — the DataSet-level ancestor in the
+LineDataSet hierarchy — exactly where DataSet.mValues must live (the
+write went to the CORRECT declaring class, not a subclass shadow).
+Meanwhile `.z` on Lj3/h (LineDataSet itself) holds a 1-entry list —
+the constructor's initial placeholder — which is NOT mValues but some
+LineDataSet-specific field. The wrong-slot hypothesis (z212 lane A) is
+DEAD: values placement is correct, no instance split, data correct.
+The defect is therefore purely in the EXECUTION of the calcMinMax
+chain: either notifyDataSetChanged/notifyDataChanged never actually
+invoke calcMinMax in dex (invocation death — silent exception swallowed
+upstream), or the enhanced-for iteration `for (T e : mValues)` over the
+host-emulated ArrayList yields nothing to dex callers despite
+HostState::List holding 27 (iterator-lane divergence), or the per-entry
+getX/getY float reads collapse so every comparison is false (less
+likely — would produce 0.0 min/max, not ±MAX defaults). NEXT PROBE:
+methdbg is unreliable for renamed methods — instead instrument the VM:
+count invocations of any method named like calcMinMax/notifyData on
+Lj3/-family receivers via the invoke funnel, or simpler — read the
+Entry objects' x/y fields directly in the census (extend one more
+level: first entry's float fields). If entries carry sane x/y and
+iteration is fine, the invocation chain is dead — and THAT would be
+the same silent-dex-method-death family suspected across z159.
