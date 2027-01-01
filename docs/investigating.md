@@ -91048,3 +91048,18 @@ Escapepod counting verification state: dialog renders correctly
 type a feed URL → Add → podcast appears in collection → episode list →
 playback. The dialog input field interaction is unverified (probe
 timing defeated twice — rerun with 32s+ wall time).
+
+### z237 — escapepod: text input verified working; Add flow outcome open
+
+VERIFIED: full input chain — tap Add podcast → dialog opens → tap field
+→ type 40-char feed URL → text appears in field with clear-X affordance
+(screenshot /tmp/esc9.png evidence). After tapping Add (322,491): the
+dialog DISMISSES (positive sign — the add was accepted, not cancelled)
+but the collection stays at the Get Started empty state 10s later.
+Open branches: (a) feed fetch/network lane slow or broken — probe with
+OVELO_NETDBG for the simplecast fetch; (b) the add completed but the
+collection refresh lane (z159-coroutine family — Room/flow emissions)
+doesn't fire; (c) the fetch itself failed silently. NEXT: netdbg probe
+with 60s wall time, shots at 15/30/50s after Add. If fetch succeeds but
+UI doesn't update it's the z159 master lane again — escapepod uses
+Room+StateFlow for the collection.
