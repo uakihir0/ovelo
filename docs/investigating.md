@@ -88763,3 +88763,26 @@ nonzero and replay zero, the bridge is broken at handoff (canvas
 identity mismatch — the canvas instance given to onDraw is not the one
 the rasterizer drains). THE PAYOFF: MPAndroidChart is the standard
 chart library — fixing compositing repairs the entire chart-app family.
+
+### z168d — MPAndroidChart barely draws: the renderer invocation set is nearly empty
+
+Full-method census during boot: lineTo/cubicTo on android.graphics.Path
+NEVER fire (moveTo hits are all Cursor.moveToFirst noise). Canvas draw
+calls in the whole boot: drawRoundRect x3 (card backgrounds), drawPath
+x1 (ph=3134 with cmds=0 — legitimately empty, not a mutation-lane
+defect), drawBitmap x1. So the "owner-draw lane drops ops" theory is
+WRONG — the library simply never issues the drawing commands. The
+renderer `Lg/b/a/a/k/g;.a(Canvas)` (k/g = charting/renderer/... — the
+axis or grid renderer) runs but renders almost nothing. This re-frames
+the defect UPSTREAM: MPAndroidChart renders only what its DATA +
+measurement model tells it to — the line renderer skips drawing when
+the chart has no visible data range or the transformer produces empty
+buffers. Suspects: (a) the chart's data never loads — entries query
+returns rows but the chart DataSet construction dies silently (same
+coroutine/loader lane family as the missing entry rows); (b)
+ViewportHandler/transformer math reads canvas/matrix values the host
+stub zeroes, collapsing every coordinate to the same point so nothing
+visible emits. Next step: check whether LineDataSet entry count is
+nonzero at draw time — instrument the data getters or check the app
+db flow into the chart. THE CARD ITSELF now proves measure/layout end
+to end; it.diab is very close.
