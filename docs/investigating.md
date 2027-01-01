@@ -90532,3 +90532,21 @@ debugging lesson recorded across z206-z216: three successive census
 artifacts (R8 renaming, dense-slot shadowing, HostState backing) meant
 every negative field read was unreliable — final resolution came from
 source-level overload analysis, not heap inspection.
+
+### z218 — candle post-z217 fidelity audit: detail screen near-oracle; watchlist/overview cards have gradient+invisible-text lane
+
+Post-fix audit against archived f-droid oracles: the DETAIL screen is
+near-oracle (line chart, axes, stats cards all correct). The watchlist
+tab (tab navigation verified working) shows: correct ±% values with
+correct red/green coloring, but (a) cards render plain white instead
+of the pink-purple gradient — and since ticker/name/price texts are
+white-on-gradient by design, they are invisible on the white cards
+(the ±% survive because they carry explicit colors) — a gradient-
+background lane defect; (b) sparkline slots show thin flat gray lines
+— sparkline datasets render degenerate or empty; (c) app bar/title
+structure diverges from oracle ("Wat..." truncated title in a pink
+appbar vs oracle's inline large title, no appbar). Counting blockers
+in priority order: card gradient lane (affects every gradient-card
+material app), sparkline data lane, chip-tap verification on the
+detail screen. NOTE the detail screen itself is already close enough
+that fixing the gradient lane plausibly makes candle countable.
