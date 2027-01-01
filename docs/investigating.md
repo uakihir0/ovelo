@@ -89788,3 +89788,54 @@ maybe in real Android Welcome NEVER finishes even post-completion
 because the completion path uses a DIFFERENT exit (startActivity
 to DrugList with CLEAR_TOP + no finish) — verify what the completion
 handler does beyond the writes.
+
+### z191w — WelcomeActivity.onCreate fully decoded: ovelo executes it CORRECTLY — the paradox deepens in an instructive way
+
+methdump decode:
+```
+5:  new l3/q (prefs helper)
+10: a()Z — read IsFirstTimeLaunch
+14: if-nez → skips finish when TRUE
+16: finish()         — fires only when NOT first launch
+22: c(false)         — consume the first-launch flag (correct design)
+27: b()Z — read IsUnderStood
+32: if-nez → skips j0 when true
+34: j0()             — onboarding pages setup
+39: d(Z)             — write completion flag
+```
+ovelo's observed behavior MATCHES this logic exactly in both worlds'
+first boot: a()=true → no finish, onboarding shows. Post-completion:
+a()=false → immediate finish. Completion handler p0: q.c(false) +
+startActivity(DrugList) + finish() — a NEW DrugList instance on top.
+
+THE PARADOX, precisely: real Android executing this identical logic
+should loop identically (new DrugList → onStart → unconditional tail
+launch → Welcome → a()=false → finish → repeat). Since the app verifiably
+works for real users, ONE of the premises must break in real Android.
+Candidate resolutions in order of plausibility:
+1. **In real Android, the re-launched Welcome's finish() does not
+   trigger a fresh onStart launch cascade because the RESUMED DrugList
+   instance is the ORIGINAL one** — real Android's task/activity record
+   keeps the original DrugList (never destroyed) and the completion's
+   startActivity(DrugList) with default flags creates a SECOND instance
+   — hmm — same structure.
+2. THE STRONGEST REMAINING CANDIDATE: real Android processes
+   startActivity from onStart DIFFERENTLY in one crucial way — when an
+   activity is resumed and its onStart immediately launches a new
+   activity, the launch is real — but the KEY: in real Android the loop
+   would drain the battery/CPU visibly; the app would be review-bombed.
+   Since it isn't, the inescapable conclusion: **in real Android the
+   tail-launch region is NOT reached** — which means the static reading
+   "all paths converge" is wrong — the units 42-165 region must contain
+   a control-flow path that skips the tail: specifically the
+   prescriptions-iteration loop, when the db query returns rows, exits
+   through a path that returns before 167 — and when it returns ZERO
+   rows (fresh install), reaches the tail. Then the real-android first
+   boot: count=0 → tail → launch Welcome ONCE → user completes → adds
+   drugs/prescriptions during onboarding?? — hmm — but onboarding is a
+   feature tour without drug adding... UNLESS completion p0's
+   startActivity(DrugList) passes an extra or the new DrugList's db
+   state differs. THIS REMAINS THE OPEN QUESTION — but it is now
+   narrowed to a single yes/no: does control reach 167 only when the
+   iteration is empty? Verify by checking the jump into 167 at unit
+   40's exact guard — decode units 20-42 fully next segment.
