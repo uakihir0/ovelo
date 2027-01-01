@@ -91394,3 +91394,13 @@ materialization. Isolation: boot/pref-tap/dialog-open all baseline-clean
 (2 milestones); only the row click recurses. Next: METHDBG-filtered trace
 of the onClick chain; suspect the interface-dispatch resolution of the
 listener re-entering itself or dismiss tearing the tree mid-dispatch.
+
+### z255 — kk pin divergence: measurement suspect, render correct
+The kaesekaestchen boot pin reads ~2818 qcolors (stable across boots)
+vs the 12133 pin — yet the rendered menu screen is visually complete
+and correct (logo, both player modes, field slider, PLAY). Hypothesis:
+the 12133 pin captured a noisier boot state (compositing artifacts or
+a transient first-run dialog inflated the unique-color count); the
+current stable render is the cleaner one. OPEN: verify against the
+oracle before recalibrating the pin; none of z251-z254 plausibly touch
+Compose boot rendering.
