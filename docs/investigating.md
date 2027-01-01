@@ -89366,3 +89366,19 @@ post-tap window — or simplest: shot at 100ms intervals post-tap and
 check for transient intermediate frames. If intermediate frames never
 appear but the final state shows page 1 content, the SCROLL ANIMATION
 is broken but the item switch works — a much smaller defect.
+
+### z191f — populate never runs: the item-switch dies in setCurrentItemInternal
+
+methdbg DOES trace matching dex method entries (setCurrentItem
+appeared — it is dex-internal), so the ZERO hits for `populate` are
+meaningful: ViewPager.populate never runs post-tap. In AOSP,
+setCurrentItemInternal bails before populate() only when
+`mAdapter == null || mAdapter.getCount() <= 0` (or the not-first-layout
+smooth-scroll path short-circuits). Since two pages DID materialize at
+boot, the adapter/count was nonzero at layout time — so either the
+adapter object reads differently at tap time (identity/field lane),
+or getCount() answer changed. Next probe: methdbg getCount — compare
+boot-time vs post-tap invocations; if post-tap getCount returns 0 the
+adapter contents lane is the defect; if populate still never follows a
+nonzero count, the bail is elsewhere (mFirstLayout/mRestoredCurItem
+logic) — dump the pager's pseudo/instance fields for those flags.
