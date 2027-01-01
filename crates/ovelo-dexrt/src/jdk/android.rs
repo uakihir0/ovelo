@@ -27320,12 +27320,27 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
         }
         ("Landroid/content/res/TypedArray;", "getTextArray" | "getIntArray") => {
             // An @array/ reference decodes through the arsc item map.
-            let items = ta_index(vm, args)
+            if crate::dbg_flag("OVELO_ARRDBG") {
+                if let Some((h, i)) = ta_index(vm, args) {
+                    let lk = view::ta_lookup(vm, h, i);
+                    eprintln!("[arrdbg] {name} idx={i} lookup={lk:?}");
+                }
+            }
+            // java: a resolved @array/ reference yields the array even
+            // when it is EMPTY — null means the attribute was absent.
+            // Resource shrinkers rewire statically-unused array attrs to
+            // a shared `@array/empty` placeholder (esperantajvortaroj's
+            // shrinked MultiSelectListPreference, z184); handing back
+            // null instead of a zero-length array NPEs androidx's
+            // constructor at `entryValues.length` and aborts the whole
+            // preference inflation chain.
+            let resolved_id = ta_index(vm, args)
                 .and_then(|(h, i)| view::ta_lookup(vm, h, i))
                 .and_then(|v| match v {
                     V::I32(id) if (id as u32) >> 24 == 0x7f => Some(id as u32),
                     _ => None,
-                })
+                });
+            let items = resolved_id
                 .and_then(|id| {
                     ta_index(vm, args)
                         .map(|(h, _)| h)
@@ -27333,8 +27348,11 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
                         .map(|r| r.array_items(id))
                 })
                 .unwrap_or_default();
-            if items.is_empty() {
+            if resolved_id.is_none() {
                 return Ok(Some(Some(V::Ref(0))));
+            }
+            if items.is_empty() {
+                return Ok(Some(Some(arr(vm, OBJ, Vec::new()))));
             }
             let vals: Vec<V> = if name == "getTextArray" {
                 items
