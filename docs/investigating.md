@@ -89746,3 +89746,14 @@ page's fragment — over-materialized at startup by the host pager
 lanes), then trace what invokes it at boot before any interaction.
 That invocation timing is the defect: the completion handler must only
 fire on user completion.
+
+### z191u — writer methods located in the obfuscated prefs helper family
+
+Dex offset→method mapping: both const-string refs for IsUnderStood land
+in the `l3/p` and `l3/q` method families (q.a/q.b/q.c/q.d and
+p.c/p.d/p.e ranges) — the app's R8-obfuscated SharedPreferences helper,
+matching the earlier findcall hits (l3/q.c and l3/q.d invoke
+putBoolean). The completion write is therefore inside the prefs-helper
+API, called from some lifecycle site. NEXT: findcall for `l3/q;.c` and
+`l3/q;.d` invocations to find the caller chain — expect a fragment or
+the onboarding activity; then trace why that caller runs at boot.
