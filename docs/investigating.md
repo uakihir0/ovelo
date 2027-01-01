@@ -89099,3 +89099,23 @@ the submit/editor-action path reaches dex, but no SQL follows. The
 remaining gap is downstream (coroutine dispatch or androidx-internal
 machinery) — open. Cross-cutting expectation: apps whose search logic
 lives directly in onQueryTextChange/Submit now fire correctly.
+
+### z183 — esperantajvortaroj submit-chain deep trace (pinned, open)
+
+Full chain trace after the z182 fix: hardware enter → dispatchKeyEvent →
+appcompat onKeyDown → SearchView$h.onEditorAction → SearchView.U internal
+submit → the app's registered listener `SearchActivity$e.b` RECEIVES the
+query string "hundo" correctly → `SearchActivity.e0` staticdirect runs →
+then the chain dies after getResources/getApplicationInfo with zero SQL
+emitted and no new activity started. TextWatchers also fire correctly
+(count=2, ok). So the input/notification lanes are now PROVEN clean
+end-to-end and the remaining failure is inside the app's post-callback
+search execution — the same selective post-input execution shape as the
+candle chart lane: callbacks fire, but the work they launch never
+produces effects. This is the z159 master-lane remainder now that
+virtuosity's navigate() is healed. Since callbacks DO run, suspicion
+shifts to what the callback bodies need: coroutine dispatch lanes
+(Dispatchers.Default/IO worker handoff or the continuation-resume lane),
+or Room's generated-dao executor. Next probe: instrument the executor
+handoff — does a Runnable/continuation posted from a watcher context
+to a worker executor ever run its body post-z137?
