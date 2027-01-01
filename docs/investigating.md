@@ -89020,3 +89020,38 @@ lane as z141's host-vector fixes — this is the parallel dex-side
 implementation. Deferred in favor of counting-pipeline leverage: the
 defect is confined to trend arrows; everything else in it.diab is
 pixel-credible. Revisit after the re-sweep harvest.
+
+### z180 — full shot-only re-sweep of the uncounted pool (z165-z178 chain in place)
+
+385 apps boot-shot swept (no input injection, 5-way parallel): 113 render
+rich content (qc>=100), 83 blank, 189 produced no shot at all inside 13s
+under parallel load (a contention-skewed cohort — includes genuinely
+crashing apps AND slow-booting ones; not yet triaged further).
+Cross-checking the rich renderers against pkgcheck: the large majority
+are already counted — the z165-z178 chain visibly IMPROVED already-counted
+apps (virtuosity's NavController.navigate() now FIRES — z159 lane partially
+healed; practice screen reached, timer ticks, pause toggles play/pause
+correctly — verified end-to-end 2027-01-01).
+
+New-candidate triage of CLEAN rich renderers:
+- com.cosmos.candle — STRONGEST: real network stock data end-to-end
+  (AAPL quote 337.33, open/range/volume), card-tap detail navigation works.
+  Remaining defects: the MPAndroidChart LineChart (frame present 411x394,
+  vis=0) never draws — historical-data coroutine lane (app uses
+  kotlinx/coroutines+retrofit, no rxjava) — the z159 selective-coroutine
+  family; chip-row icons render wrong drawables.
+- com.nima.openbooksdownloader — Compose app loading REAL cover images
+  over network, but text columns squeezed narrow (Compose layout lane).
+- dev.danjackson.speaker — full text UI renders, but interactive items
+  are zero-frame menu entries — weak.
+- io.hoppe.whohere, in.digistorm.aksharam, me.sujanpoudel.playdeals —
+  network/data-download dependent, stall at loading/error states.
+- com.paranoid.privacylock + openbooksdownloader share a narrow-text-column
+  squeeze defect shape, but dev.danjackson.speaker renders multi-line text
+  correctly — NOT a universal text-measure defect; layout-specific.
+
+CONCLUSION: the pool's remaining uncounted apps need either the
+selective-coroutine/Flow master lane (candle chart, pocket_plan content,
+mnemosyne) or network/service prerequisites. The z159 family is the
+highest-leverage remaining target; virtuosity's healed navigate() proves
+the z165-z178 chain already closed part of it.
