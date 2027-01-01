@@ -89233,3 +89233,20 @@ MaterialTextView is suspicious but only a tint — real android applies
 it over a background that does not exist. Next probe: rasterize-level —
 dump the actual CanvasOp stream for the page and identify which op
 paints the rectangles (fill vs glyph run).
+
+### z189 — openbooksdownloader: richest uncounted app, Compose text-squeeze lane (pinned)
+
+Post z165-z185 the app renders real network content at qc 36886:
+O'Reilly cover images decode correctly (300x428 intrinsics), hamburger
+chrome correct, cards laid out cover-left/text-right. THE blocker is
+the Compose text-squeeze lane: every text column is capped to a narrow
+width so titles wrap character-by-character ("Securit y as Code",
+"Financi ng Invest ment in Times of High Public Debt"). Images are
+unaffected — consistent with a density/constraint mismatch in the
+Compose text measurement lane specifically (dev.danjackson.speaker
+renders multi-line text fine, so the lane is not universal — possibly
+specific to text inside width-constrained card columns or a specific
+measure policy). Interaction unverified (squeeze blocks counting
+regardless). Evidence: docs/app-screenshots/app-openbooksdownloader-squeeze.png.
+Next probe: cmpmeasure example on this apk — compare the width
+constraint the text composable receives vs its parent column width.
