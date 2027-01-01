@@ -91087,3 +91087,22 @@ check how other system broadcasts are fanned out in android.rs);
 Room-insert→UI lane is next (z159 family).
 This lane is cross-cutting: EVERY app that downloads files through the
 system DownloadManager (podcast apps, browsers, updaters) hits it.
+
+### z239 — DownloadManager completion broadcast implemented; escapepod still stalls downstream
+
+IMPLEMENTED: drain_download_completions — worker threads flip registry
+status; the main-loop drain now fires ACTION_DOWNLOAD_COMPLETE with
+extra_download_id per finished download, exactly the AOSP contract.
+Cross-cutting for every DownloadManager user. 3769+1 tests green.
+HONEST VERIFICATION STATUS: escapepod still shows the empty state after
+the add — the broadcast alone doesn't complete the chain. Remaining
+suspects in order: (a) the download itself fails — ureq in the worker
+thread may not reach the network or TLS-fails; UNVERIFIED whether the
+two pre-fetch validation connections even succeed; probe: log status
+transitions in the drain or check the dest file on disk after a probe;
+(b) escapepod doesn't listen for the broadcast — it may poll Query or
+use a content-provider/observer lane; (c) the RSS parse/Room-insert/
+collection-refresh chain (z159 family again).
+NEXT PROBE: check ~/.ovelo download dest files after an add probe —
+file present+nonempty means the download lane is fine and the defect
+is downstream; absent means ureq/network first.

@@ -40910,6 +40910,7 @@ struct DlRec {
     total: i64,
     local_uri: String,
     uri: String,
+    notified: bool,
 }
 
 fn download_registry() -> &'static std::sync::Mutex<(i64, std::collections::HashMap<i64, DlRec>)> {
@@ -40917,6 +40918,41 @@ fn download_registry() -> &'static std::sync::Mutex<(i64, std::collections::Hash
         std::sync::Mutex<(i64, std::collections::HashMap<i64, DlRec>)>,
     > = std::sync::OnceLock::new();
     REG.get_or_init(|| std::sync::Mutex::new((0, std::collections::HashMap::new())))
+}
+
+/// Drain finished downloads into ACTION_DOWNLOAD_COMPLETE broadcasts.
+/// The download worker threads only flip registry status; without this
+/// pump apps listening for the completion broadcast (the dominant
+/// pattern — podcast/rss/file-fetch flows) never learn their download
+/// finished and sit on the pre-fetch UI forever (z238: escapepod's
+/// added podcast never appeared). Drained from the main-loop runnable
+/// pass so the receiver callbacks run on the dex thread like every
+/// other broadcast.
+pub(crate) fn drain_download_completions(vm: &mut Vm) {
+    let finished: Vec<i64> = {
+        let mut reg = download_registry().lock().unwrap();
+        let mut out = Vec::new();
+        for (id, rec) in reg.1.iter_mut() {
+            if !rec.notified && (rec.status == 8 || rec.status == 16) {
+                rec.notified = true;
+                out.push(*id);
+            }
+        }
+        out
+    };
+    for id in finished {
+        let intent = host(vm, "Landroid/content/Intent;", HostState::Map(vec![]));
+        if let V::Ref(ih) = intent {
+            let action = jstr(vm, "android.intent.action.DOWNLOAD_COMPLETE");
+            pseudo_set(vm, ih, P_ACTION, action);
+            // AOSP puts the id under EXTRA_DOWNLOAD_ID
+            // ("extra_download_id") as a long extra — receivers match
+            // it against the enqueue return value.
+            let key = jstr(vm, "extra_download_id");
+            intent_map_put(vm, ih, key, V::I64(id));
+        }
+        send_action_broadcast(vm, "android.intent.action.DOWNLOAD_COMPLETE", intent);
+    }
 }
 
 fn dm_cursor(vm: &mut Vm, rows: Vec<Vec<V>>, cols: &[&str]) -> V {
@@ -40974,6 +41010,7 @@ fn download_manager_call(
                             total: -1,
                             local_uri: dest.clone(),
                             uri: uri.clone(),
+                            notified: false,
                         },
                     );
                 }
@@ -41066,6 +41103,7 @@ fn download_manager_call(
                         total: -1,
                         local_uri: dest,
                         uri,
+                        notified: false,
                     },
                 );
             }

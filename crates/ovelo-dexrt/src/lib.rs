@@ -10459,6 +10459,13 @@ impl Vm {
     }
 
     fn drain_runnables_impl(&mut self, max: usize, workers_only: bool) -> usize {
+        // DownloadManager worker threads flip registry status off-thread;
+        // the completion broadcast must fire on the dex thread like every
+        // other broadcast (z238). Cheap: the scan is a no-op until a
+        // download finishes.
+        if !workers_only && !self.draining {
+            jdk::android::drain_download_completions(self);
+        }
         // z97: interleave the fragment-manager mNonConfig backfill into
         // the drain stream. Fragment transactions execute as drained
         // runnables INSIDE the activity's onCreate — long before the
