@@ -87695,6 +87695,23 @@ Framework-filtered parallel sweep harness: `/tmp/psweep2.py` probes all truly-un
 
 Yield assessment after ~160 probes: easy fruit is exhausted. Remaining nonblank renders are dominated by (a) network-dependent error states correctly rendered (playdeals "Something went wrong"), (b) root/system-service-dependent shells (privacyflip renders pixel-faithful material settings but toggles untappable-precise and core needs root; shelter needs work profile), (c) onboarding flows with text-in-white-box rendering defects (pilldroid), (d) toolbar-only shells with dead content lanes (droidshows, comaphone). Counted this wave: Watt #2154 (installed-apps inspector, list→detail verified). Next high-value targets remain the cross-cutting lanes: pmk worker-thread resume, fragment remove-op overlap, mnemosyne/coroutine content.
 
+### z149 — post-perf re-sweep: boot-render yield unchanged (124/205), confirming the residual pool is lane-bound not perf-bound; next perf sample clean
+
+Full 205-app parallel re-sweep with the z147+z148 binary: shot yield
+124/205, materially the same set as the pre-fix sweep — boot-time
+rendering was never perf-bound for most of the pool (they fail on
+content-loading, network, root, native-framework and splash-only lanes
+instead). Interaction probes on the strongest new renders: karasu is a
+splash-only stall (empty view tree — windowBackground artwork, content
+never inflates); whohere inflates a real interactive quiz form but its
+question data never leaves the "Loading..." state (data lane);
+mnemosyne still black-body with zero sqlite activity. z148 validated
+end-to-end on pmk default slow mode (power-on in seconds, digit echo
+without fast-mode tap). Post-fix `sample`: `ttf_parser::Face::parse`
+hits collapsed 1265→13 per 3s window; measure recursion is now real
+layout work (~5-6x cheaper overall traversal). Beat cadence verified
+~50fps under pmk scan-refresh load.
+
 ### z148 — same-beat short-sleep resume: millisecond-paced worker loops no longer wait a frame beat per cycle
 
 `drain_runnables_impl` gained a budgeted re-promotion lane: when the
