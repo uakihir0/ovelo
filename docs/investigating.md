@@ -89119,3 +89119,26 @@ shifts to what the callback bodies need: coroutine dispatch lanes
 or Room's generated-dao executor. Next probe: instrument the executor
 handoff — does a Runnable/continuation posted from a watcher context
 to a worker executor ever run its body post-z137?
+
+### z184 — androidx MultiSelectListPreference constructor NPE: array attrs resolve null (pinned, open)
+
+esperantajvortaroj SearchActivity.onCreate throws InflateException at
++0056 inflating the preferences xml (res/DZ.xml — languages_preference):
+`NullPointerException: array-length at pc 0009 in
+MultiSelectListPreference.T(TypedArray…)` — androidx's constructor reads
+entries/entryValues arrays from the TypedArray and array-lengths them.
+The arrays ARE declared in the xml (entries/entryValues attrs present in
+the binary xml) and the array resources should be in the arsc, but
+TypedArray.getTextArray returns null — either the reference resolution
+in ta_lookup produces nothing for array-typed values, the styleable
+index mapping misaligns, or array_items comes back empty. This exception
+aborts/degrades onCreate for every androidx-preference settings user —
+the search-results lane failure in the same app is UNPROVEN as related
+(the activity does reach started state and renders). The getTextArray
+lane itself is implemented (android.rs:27321) including @string/
+chasing — so the failure is upstream in resolution, not the accessor.
+Also noted: kotlin-reflect ReflectionFactoryImpl CNF on Lg1/s clinit is
+a benign probe; FitWindowsLinearLayout.makeOptionalFitsSystemWindows
+NoSuchMethodException is a normal androidx reflection probe. Next probe:
+instrument ta_lookup for the entries attr id specifically — print the
+flattened value type/data during the preference inflate.
