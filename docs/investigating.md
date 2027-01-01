@@ -88522,3 +88522,28 @@ NEXT SEGMENT EXACT STEPS:
    appeared in methdbg either — the executor lane may be the NEXT
    blocker: `execute(task)` for the default precompute executor must
    drain through ovelo's worker queues).
+
+### z164b — dex register reuse confirmed; Future absent from dex
+
+1. REGISTER REUSE CONFIRMED by manual decode of onMeasure's raw units:
+   `invoke-interface` insn 7 encodes count=1, receiver register v0;
+   insn 10 is `move-result-object v0` — SAME register. Any invoke that
+   completes without writing a result leaves the receiver in v0, and
+   the subsequent check-cast sees the future object. This is the exact
+   mechanical source of the CCE — no receiver-returning lane required.
+2. supchk scan: NO java/util/concurrent/* classes exist in it.diab's
+   dex — Future/FutureTask are purely external. Therefore
+   resolve_defined cannot resolve the phantom from dex data and
+   resolution should FAIL into call_builtin — so either (a) some lane
+   inside call_builtin answers this invoke with a void/no-result
+   success before the jdk cascade runs, or (b) invoke-interface never
+   reaches the resolve_virtual/call_builtin path at all (a dedicated
+   interface lane ahead of it — check the dispatch between the
+   InvokeKind::Interface match arm and invoke_inner, including
+   fast-path memo hits: a wrong fp tag pinned on this midx would bypass
+   everything and is consistent with resolution being invisible in
+   rslvdbg).
+3. Cheap next probe: OVELO_CBDBG-style targeted eprintln — or better,
+   grep fastpath assignment for interface mids; test whether
+   OVELO_NO_SWTFAST=1 (kills fast lanes) changes the get() result —
+   if yes, a fast-path memo is the phantom lane.
