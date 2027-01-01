@@ -91334,3 +91334,25 @@ frames by the root's pinned XY. ALSO NOTED: the appbar back-arrow
 duplication reappears in some shots — the z245 zero-frame suppression
 does not cover whatever path double-composites the nav button; the
 duplication is intermittent across probes (cold-boot variance?).
+
+### z251b — menu item action propagation: parent-adapter wiring
+The dex `MenuPopup.onItemClick` reads `(MenuAdapter) parent.getAdapter()`
+— the host lane passed the LinearLayout content root as parent, so
+getAdapter answered null and the chain NPE'd at the mAdapterMenu iget.
+Fix: list_popup_show wires the real adapter into the popup's synthetic
+ListView (P_ADAPTERVIEW_ADAPTER) and the onclick handler passes that
+ListView as the parent argument. Verified end-to-end on
+usbDeviceEnumerator: overflow menu → About row → About dialog renders
+with full changelog; repeat cycles work. Cross-cutting: every appcompat
+overflow/spinner menu item action.
+
+### z251c — close-cascade noise: androidx-core onPanelClosed absent in dex
+`androidx.activity.ComponentActivity.onPanelClosed` invokes
+`Landroidx/core/app/ComponentActivity;.onPanelClosed` which genuinely
+does not exist in the dex (verified by class-data parse — zero Panel/Menu
+methods) — real resolution must continue into android.app.Activity, but
+ovelo's resolve walk stops at the dex chain end and reports unresolved.
+Non-fatal (the item action fires first; host dismiss lane closes the
+surface) but leaves dex menu-close bookkeeping incomplete. Correct fix
+lane: when the superclass walk hits a framework class with no dex def,
+fall through to host method dispatch for android.* framework members.
