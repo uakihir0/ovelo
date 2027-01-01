@@ -9294,6 +9294,10 @@ impl Vm {
             || !self.coroutine_ready.is_empty()
             || !self.worker_waiters.is_empty()
             || !self.frame_callbacks.is_empty()
+            // Queued broadcasts are looper work: without them here an idle
+            // app's cascade settles at the 30-frame cadence (~0.5s per hop)
+            // instead of the next pass (z257 follow-up).
+            || !self.pending_broadcasts.is_empty()
     }
 
     /// Registered `Application.ActivityLifecycleCallbacks` handles — the
