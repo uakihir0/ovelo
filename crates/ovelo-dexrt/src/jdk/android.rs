@@ -8684,7 +8684,14 @@ pub(crate) fn call(
     ) {
         view::picker_dialog_call(vm, class, name, args)
             .or_else(|| dialog_call(vm, name, args).ok().flatten())
-    } else if desc_is_a(class, "Landroid/app/Dialog;") {
+    } else if desc_is_a(class, "Landroid/app/Dialog;")
+        // invoke-interface through DialogInterface (dialog list rows'
+        // dex click listeners end with DialogInterface.dismiss) —
+        // the ref class is the interface, not the dialog, so the
+        // Dialog gate above never routed these calls and dismissal
+        // dead-ended into the unresolved fallback (z254b recursion).
+        || class == "Landroid/content/DialogInterface;"
+    {
         dialog_call(vm, name, args)?
     } else if desc_is_a(class, "Landroid/content/Context;")
         || class.ends_with("Context;")

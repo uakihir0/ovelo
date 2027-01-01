@@ -91404,3 +91404,15 @@ a transient first-run dialog inflated the unique-color count); the
 current stable render is the cleaner one. OPEN: verify against the
 oracle before recalibrating the pin; none of z251-z254 plausibly touch
 Compose boot rendering.
+
+### z254c — DialogInterface invoke-interface routing (landed; recursion persists)
+Dex list-row click listeners end with `invoke-interface
+DialogInterface.dismiss` — the ref class is the interface, not the
+dialog, so the `desc_is_a(Dialog)` gate never routed them to
+dialog_call. Gate widened. VERDICT: correct but insufficient — the aat
+row-click recursion (5851 depth milestones) persists, so the recursion
+is NOT (only) the dismiss resolution: prime suspect is the
+resolution-failure re-dispatch loop for host-receiver interface invokes
+(universal fallback re-entering virtual dispatch), or the dex-side
+setIndex notification chain. Next isolation: methdbg the setIndex/dismiss
+sequence ordering, then trace which frame the depth accumulates in.
