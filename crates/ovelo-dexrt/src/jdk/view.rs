@@ -9248,8 +9248,26 @@ pub(crate) fn call(
                 _ => V::Ref(0),
             };
             let row = args.get(1).copied().unwrap_or(V::Ref(0));
+            // Dialog list rows reuse this listener shape: deliver the
+            // builder-recorded DialogInterface.OnClickListener with the
+            // row index and dismiss the dialog (z254).
+            let is_dialog_row = pseudo_get(vm, popup, P_DIALOG_ITEMS_LISTENER).is_some();
+            if is_dialog_row {
+                if let Some(V::Ref(dlistener)) = pseudo_get(vm, popup, P_DIALOG_ITEMS_LISTENER) {
+                    if dlistener != 0 {
+                        let _ = vm.call_virtual(
+                            dlistener,
+                            "onClick",
+                            &[V::Ref(popup), V::I32(pos)],
+                        );
+                    }
+                }
+                dialog_dismiss(vm, popup);
+            }
             let owner_desc = class_of(vm, V::Ref(popup));
-            if owner_desc.contains("Spinner")
+            if is_dialog_row {
+                // handled above
+            } else if owner_desc.contains("Spinner")
                 || vm.assignable_desc(&owner_desc, "Landroid/widget/Spinner;")
             {
                 // Spinner dropdown row tap: update the selection, refresh
@@ -42622,7 +42640,23 @@ pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
                 pseudo_get(vm, dialog, P_DIALOG_TITLE).and_then(|v| text_value_string(vm, v));
             let message =
                 pseudo_get(vm, dialog, P_DIALOG_MESSAGE).and_then(|v| text_value_string(vm, v));
-            if title.is_none() && message.is_none() {
+            // List dialogs: the builder recorded the items array but the
+            // synthesized decor never consumed it, so framework
+            // AlertDialog.setItems dialogs rendered as a bare title box
+            // (aat's Units picker, z254). Materialize one clickable row
+            // per item — the AOSP alert panel shape.
+            let raw_items: Vec<V> = match pseudo_get(vm, dialog, P_DIALOG_ITEMS) {
+                Some(V::Ref(arr)) if arr != 0 => match vm.heap.get(arr) {
+                    Some(Obj::Array { data, .. }) => data.clone(),
+                    _ => Vec::new(),
+                },
+                _ => Vec::new(),
+            };
+            let items_texts: Vec<String> = raw_items
+                .iter()
+                .filter_map(|v| text_value_string(vm, *v))
+                .collect();
+            if title.is_none() && message.is_none() && items_texts.is_empty() {
                 return None;
             }
             let panel = vm.alloc_host("Landroid/widget/LinearLayout;", HostState::Empty);
@@ -42642,6 +42676,23 @@ pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
                 pseudo_set(vm, tv, P_TSIZE, V::F32(14.0));
                 attach_at(vm, sv, V::Ref(tv), None, false, None);
                 attach_at(vm, panel, V::Ref(sv), None, false, None);
+            }
+            for (which, item_text) in items_texts.iter().enumerate() {
+                let row = vm.alloc_host("Landroid/widget/TextView;", HostState::Empty);
+                pseudo_set(vm, row, P_IS_VIEW, V::I32(1));
+                let tv = jstr(vm, item_text);
+                pseudo_set(vm, row, P_TEXT, tv);
+                pseudo_set(vm, row, P_TSIZE, V::F32(16.0));
+                pseudo_set(vm, row, P_MEAS_H, V::I32(48));
+                // Row tap: deliver the builder-recorded click listener
+                // with the item index and dismiss — the AOSP
+                // AlertController list-item click sequence.
+                let click = vm.alloc_host("Lovelo/PopupRowClickListener;", HostState::Empty);
+                pseudo_set(vm, click, P_IS_VIEW, V::I32(1));
+                pseudo_set(vm, click, P_POPUP_OWNER, V::Ref(dialog));
+                pseudo_set(vm, click, P_POPUP_POS, V::I32(which as i32));
+                pseudo_set(vm, row, P_LISTENER, V::Ref(click));
+                attach_at(vm, panel, V::Ref(row), None, false, None);
             }
             Some(panel)
         });

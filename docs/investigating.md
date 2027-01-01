@@ -91374,3 +91374,13 @@ Defaulted popup widths measured rows EXACTLY at the 384px fallback,
 forcing oversized surfaces. Now defaulted widths measure AT_MOST and
 the window shrinks to the widest row; the right edge lands flush with
 the anchor instead of spilling past the screen.
+
+### z254 — framework AlertDialog.setItems rows materialize
+The builder lane recorded P_DIALOG_ITEMS but nothing consumed it —
+framework AlertDialog list dialogs rendered as a bare title box (aat's
+Units picker). The synthesized decor now materializes one clickable row
+per item; row taps deliver the recorded DialogInterface.OnClickListener
+with the item index and dismiss, the AOSP AlertController sequence.
+Verified on aat: Units dialog shows all four unit systems. OPEN: aat
+intermittently hits deep-dex-recursion at PreferencesActivity startup
+(cold-boot variance lane, needs repro isolation).
