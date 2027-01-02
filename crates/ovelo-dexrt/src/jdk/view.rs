@@ -4132,6 +4132,14 @@ fn enforced_popup_frame(vm: &Vm, h: u32) -> Option<(i32, i32, i32, i32)> {
 }
 
 pub(crate) fn frame_set(vm: &mut Vm, h: u32, l: i32, t: i32, r: i32, b: i32) -> bool {
+    if std::env::var_os("OVELO_SVDBG").is_some() && (r - l) > 300 && (b - t) > 300 {
+        let cd = class_of(vm, V::Ref(h));
+        if cd.contains("SearchView") {
+            let pp = pseudo_get(vm, h, P_PARENT);
+            let pd = pp.and_then(|v| match v { V::Ref(x) if x != 0 => Some(class_of(vm, V::Ref(x))), _ => None }).unwrap_or("none".into());
+            eprintln!("[svdbg] frame_set SearchView h{h} ({l},{t},{r},{b}) parent={pp:?}({pd})");
+        }
+    }
     frame_set_write(vm, h, l, t, r, b)
 }
 
@@ -21080,6 +21088,14 @@ pub fn sweep_attached_view_roots(vm: &mut Vm) {
     let roots: Vec<u32> = vm.view_roots.clone();
     let mut strip: Vec<u32> = Vec::new();
     for r in roots {
+        if std::env::var_os("OVELO_SVDBG").is_some() {
+            let cd = class_of(vm, V::Ref(r));
+            if cd.contains("SearchView") {
+                let pp = pseudo_get(vm, r, P_PARENT);
+                let listed = match pp { Some(V::Ref(p)) if p != 0 => children(vm, p).into_iter().any(|c| value_eq(vm, c, V::Ref(r))), _ => false };
+                eprintln!("[svdbg] root SearchView h{r} parent={pp:?} listed={listed}");
+            }
+        }
         if pseudo_get(vm, r, P_POPUP_ROOT).is_some() {
             continue;
         }
@@ -25557,13 +25573,21 @@ pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
         let aid = ta_attrs(vm, h).get(index).copied().unwrap_or(0) as u32;
         let an = vm.apk_res.as_ref().and_then(|res| res.attr_name(aid)).unwrap_or("?");
         if matches!(an, "icon" | "logo" | "homeAsUpIndicator") || aid == 0x01010002 || (14..=21).contains(&index) && matches!(an, "navigationIcon" | "popupTheme" | "displayOptions" | "title" | "subtitle" | "collapseIcon" | "icon") || aid == 0x7f0403fc {
-            eprintln!("[tadbg] ta_lookup idx={index} attr={aid:#010x}({an}) -> {r:?}");
+            eprintln!("[tadbg] ta_lookup idx={index} attr={aid:#010x}({an}) len={} -> {r:?}", ta_attrs(vm, h).len());
         }
     }
     r
 }
 
 pub(crate) fn ta_lookup_state(vm: &mut Vm, h: u32, index: usize) -> TaLookup {
+    if std::env::var_os("OVELO_TADGB").is_some() {
+        let alen = ta_attrs(vm, h).len();
+        if (28..=32).contains(&alen) && (4..=16).contains(&index) {
+            let has_items = matches!(pseudo_get(vm, h, P_TA_ITEMS), Some(V::Ref(x)) if x != 0);
+            let aid = ta_attrs(vm, h).get(index).copied().unwrap_or(0) as u32;
+            eprintln!("[tadbg] state-q idx={index} attr={aid:#010x} len={alen} items={has_items} h={h}");
+        }
+    }
     if let Some(V::Ref(items_h)) = pseudo_get(vm, h, P_TA_ITEMS) {
         if items_h != 0 {
             return match vm.heap.get(items_h) {
@@ -29026,6 +29050,26 @@ fn view_text_weight(vm: &Vm, this: u32) -> u16 {
 /// fill) — Framework containers must report their content extent
 /// there or every ancestor's measured height collapses to padding.
 fn group_measure_fallback(vm: &mut Vm, this: u32, pw: i32, ph: i32) {
+    // z299: framework SearchView is host-minted — its interior (search_bar
+    // plate, mag icon) is never materialized, so generic LinearLayout
+    // measure reports the offered spec and the iconified affordance
+    // explodes to full window size (mhworlddatabase's toolbar phantom).
+    // AOSP onMeasure: iconified measures at the collapsed affordance
+    // (~48dp); only the expanded plate takes the offered width.
+    if is_search_view(vm, this) {
+        let iconified = match pseudo_get(vm, this, P_ICONIFIED) {
+            Some(V::I32(b)) => b != 0,
+            _ => true,
+        };
+        if iconified {
+            // Toolbar action-cell affordance: 48dp in logical units.
+            let cell = 48;
+            pseudo_set(vm, this, P_MEAS_W, V::I32(cell));
+            pseudo_set(vm, this, P_MEAS_H, V::I32(cell));
+            pseudo_set(vm, this, P_MEAS_SETDIM, V::I32(1));
+            return;
+        }
+    }
     if crate::hotflags().measdbg {
         let d = class_of(vm, V::Ref(this));
         if d.contains("RelativeLayout") || d.contains("BottomFade") {

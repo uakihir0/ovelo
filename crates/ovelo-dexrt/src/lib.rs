@@ -115,6 +115,10 @@ impl GcScanStack {
 }
 
 #[allow(unsafe_code)]
+thread_local! {
+    static XSTK: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
 unsafe impl corosensei::stack::Stack for GcScanStack {
     fn base(&self) -> corosensei::stack::StackPointer {
         // Stacks grow down: base is the highest address.
@@ -20112,6 +20116,14 @@ impl Vm {
             } else {
                 self.hosts.get(&loc.midx).cloned()
             };
+            if std::env::var_os("OVELO_TADGB").is_some() {
+                if let Ok(msq) = self.method_sig(loc.midx) {
+                    if msq.1 == "getDrawable" && msq.2.starts_with("(I)") {
+                        let rcv = match args.first() { Some(V::Ref(h)) => format!("h{h} {}", self.dbg_class_of(*h)), other => format!("{other:?}") };
+                        eprintln!("[tadbg] ivk-getDrawable resolved={} host_exact={} recv={rcv} code_off={:#x}", self.describe_method(loc.midx), host.is_some(), loc.em.code_off);
+                    }
+                }
+            }
             if let Some(f) = host {
                 // A re-entrant call into an already-borrowed host callback
                 // falls through to dex/builtin execution — the outer call
@@ -23235,6 +23247,11 @@ impl Vm {
         }
         if cs_on {
             CSTK.with(|s| s.borrow_mut().push(self.describe_method(loc.midx).to_string()));
+            XSTK.with(|s| {
+                let mut v = s.borrow_mut();
+                v.push(self.describe_method(loc.midx).to_string());
+                if v.len() > 64 { let n = v.len() - 64; v.drain(0..n); }
+            });
         }
         // Poor-man's sampler for runaway-loop diagnosis: every 2^22 method
         // entries print the method being entered. Whatever dominates a
@@ -23707,6 +23724,9 @@ impl Vm {
             CSTK.with(|s| {
                 s.borrow_mut().pop();
             });
+            XSTK.with(|s| {
+                s.borrow_mut().pop();
+            });
         }
         out
     }
@@ -23867,7 +23887,20 @@ impl Vm {
                     Some(V::Ref(h)) if *h != 0 => format!(" h{h}"),
                     _ => String::new(),
                 };
-                eprintln!("[exec] enter{rcv} {eff}");
+                if eff.contains("setLogo") || eff.contains("ToolBar") || eff.contains("TintTypedArray;.getDrawable") {
+                    // z299: caller attribution for the phantom-logo lane —
+                    // the shadow callstack names the invoking dex frames.
+                    let (c1, c2, c3) = XSTK.with(|st| {
+                        let v = st.borrow();
+                        let at = |back: usize| {
+                            v.len().checked_sub(back).and_then(|i| v.get(i).cloned())
+                        };
+                        (at(2), at(3), at(4))
+                    });
+                    eprintln!("[exec] enter{rcv} {eff} CALLER={c1:?} c2={c2:?} c3={c3:?}");
+                } else {
+                    eprintln!("[exec] enter{rcv} {eff}");
+                }
             }
         }
         if crate::hotflags().lcdbg {

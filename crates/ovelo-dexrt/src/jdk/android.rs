@@ -27258,7 +27258,7 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             let def = args.get(2).copied().unwrap_or(V::I32(0));
             if std::env::var_os("OVELO_TADGB").is_some() && name == "getResourceId" {
                 if let Some((h, i)) = ta_index(vm, args) {
-                    if (14..=21).contains(&i) {
+                    if (11..=21).contains(&i) {
                         let attrs = view::ta_attrs(vm, h);
                         let aid = attrs.get(i).copied().unwrap_or(0);
                         let f = view::ta_lookup(vm, h, i);
@@ -27601,7 +27601,7 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             let found = ta_index(vm, args).and_then(|(h, i)| view::ta_lookup(vm, h, i));
             if std::env::var_os("OVELO_TADGB").is_some() {
                 if let Some((h, i)) = ta_index(vm, args) {
-                    if (14..=21).contains(&i) {
+                    if (11..=21).contains(&i) {
                         let attrs = view::ta_attrs(vm, h);
                         let aid = attrs.get(i).copied().unwrap_or(0);
                         eprintln!("[tadbg] getDrawable idx={i} attr={aid:#010x} found={found:?}");
@@ -27641,6 +27641,14 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             if let Some(V::I32(raw)) = found {
                 if let Some(cd) = color_terminal(raw) {
                     return Ok(Some(Some(cd)));
+                }
+            }
+            if std::env::var_os("OVELO_TADGB").is_some() {
+                if let Some((h, i)) = ta_index(vm, args) {
+                    let attrs = view::ta_attrs(vm, h);
+                    let aid = attrs.get(i).copied().unwrap_or(0) as u32;
+                    let an = vm.apk_res.as_ref().and_then(|r| r.attr_name(aid)).unwrap_or("?");
+                    eprintln!("[tadbg] host-getDrawable idx={i} attr={aid:#010x}({an}) len={} found={found:?}", attrs.len());
                 }
             }
             let d = match found {
@@ -27768,8 +27776,16 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
         }
         ("Landroid/content/res/TypedArray;", "getFont") => Some(Some(V::Ref(0))),
         ("Landroid/content/res/TypedArray;", "hasValue") => {
+            let _st_dbg = std::env::var_os("OVELO_TADGB").is_some();
             let yes = ta_index(vm, args).is_some_and(|(h, i)| {
-                match view::ta_lookup_state(vm, h, i) {
+                let st = view::ta_lookup_state(vm, h, i);
+                if _st_dbg {
+                    let alen = view::ta_attrs(vm, h).len();
+                    if (28..=32).contains(&alen) {
+                        eprintln!("[tadbg] hasValue idx={i} len={alen} state={} h={h}", match &st { view::TaLookup::Value(v) => format!("Value({v:?})"), view::TaLookup::Null(d) => format!("Null({d})"), view::TaLookup::Absent => "Absent".into() });
+                    }
+                }
+                match st {
                     view::TaLookup::Value(_) => true,
                     view::TaLookup::Null(_) => false,
                     // AOSP: absent means absent — for theme-scoped arrays

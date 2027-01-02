@@ -938,12 +938,12 @@ fn register_compat_shims(
                     if let Some(d) = vm.typed_array_drawable(inner, res_id as usize) {
                         return Ok(Some(d));
                     }
-                    return Ok(Some(V::Ref(vm.heap.alloc(Obj::Host {
-                        class_idx: u64::MAX,
-                        desc: "Landroid/graphics/drawable/Drawable;".to_string(),
-                        fields: HashMap::new(),
-                        state: HostState::Empty,
-                    }))));
+                    // z299: absent styleable attrs must answer null —
+                    // appcompat guards every install with `if (d != null)`
+                    // (Toolbar logo/navigationIcon/collapseIcon), and the
+                    // former non-null empty shell defeated the guard,
+                    // planting phantom drawables into the toolbar.
+                    return Ok(Some(V::Ref(0)));
                 }
                 Ok(Some(drawable(vm, res_id)))
             })) as ovelo_dexrt::HostCall,
