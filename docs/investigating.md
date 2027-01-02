@@ -94758,3 +94758,35 @@ internals — EXDBG 'findChildViewById,findViewById' in the reward window
 read the actual generated ListGenericBinding bytecode from the apk
 (methdump/classdump) to see exact field-access sequence and which part
 can null. This is the narrowest gap yet: one field read.
+
+#### z298 addendum 16 — FINAL LOCALIZATION: reward recyclers NEVER measured/laid-out dex-side; valid frames come from the host sweep
+Decisive per-handle censuses (mh_gb/mh_lm/mh_ml, correct mh_t5 timing):
+- reward fragments (50391456/50391382) DO run setAdapter →
+  RecyclerView.setAdapter fires on reward recyclers 50390969/50389425 ✓
+- reward recyclers 50388253/50386616 DO createLayoutManager+
+  setLayoutManager reflectively ✓ (XML app:layoutManager lane works)
+- BUT: onMeasure/onLayout/dispatchLayout fire ONLY on 5081/8337/9614
+  (nav + monster lists) — the reward recyclers NEVER receive a single
+  dex measure/layout dispatch. Zero. Hence zero LLM onLayoutChildren,
+  zero fill, zero row retention — while adapter+LM+data are all correct.
+- YET dumpview shows the reward recycler with valid frame 0,0,411,739 —
+  so its frame is assigned by the HOST-side mirror sweep, not by the
+  dex measure pass. THE ARCHITECTURAL GAP: the host frame pump lays out
+  the mirror tree but the dex virtual measure/layout invocation lane
+  does not reach these late-created, re-grafted fragment views
+  (z120/z286 re-graft family — the reward fragment view enters the tree
+  through host-side grafting after the detail transaction, and whatever
+  bookkeeping the dex-measure dispatch requires — attach state, measure
+  dirty flags, inclusion in the pump's dex-view walk — is never
+  established). The monster lists work because their fragments are
+  created in the initial transaction and measured through the normal
+  path. NEXT EXACT INVESTIGATION: read how the frame pump dispatches
+  dex measure — find the walk in the frame pump (host sweep) that calls
+  dex onMeasure/onLayout for dex views, determine what excludes the
+  reward recycler instance (compare the pump-visible tree vs the
+  dumpview tree for the high-handle instance), and check whether
+  requestLayout/measure-dirty propagation from setAdapter reaches the
+  pump for re-grafted subtrees. THIS IS THE UNIFYING LANE: it explains
+  why rows are created/bound in bursts (the initial sync measure before
+  grafting?) but never retained, and likely underlies other
+  'content blank after navigation' lanes app-wide.
