@@ -95267,3 +95267,36 @@ NEXT PROBE: EXDBG 'dispatchLayout,dispatchLayoutStep,onLayout' and
 'endAnimations,runPendingAnimations' high/low census. This is the
 final gate — everything downstream (fill/chunk/bind) is proven working
 on the boot lane with identical machinery.
+
+#### z298 addendum 34 — THE ENDGAME: dispatchLayout NEVER ENTERS on the reward lane — the drive's layout call never reaches dex RecyclerView.onLayout
+mh_dl.log EXDBG census, decisive:
+  HIGH (reward): dispatchLayout=0 Step1=0 Step2=0 Step3=0 endAnimations=2
+  LOW (boot):    all four steps =31 each, endAnimations=3
+RecyclerView.dispatchLayout is ONLY called from RecyclerView.onLayout.
+Zero high entries means onLayout never executes the RecyclerView
+override on the reward lane. But the boot lane — SAME app class
+(DetachingRecyclerView) — works perfectly 31x. SYNTHESIS THEORY (the
+materialized-skeleton swallowing bug predicted in z298 intro): the
+drive invokes `call_virtual(h, "layout", ...)`. View.layout is not
+overridden in dex (effectively final in AOSP). If the host View/ViewGroup
+skeleton answers that call — or if dex View.layout's internal virtual
+invoke of onLayout resolves to the host skeleton View/ViewGroup.onLayout
+(which exists in ovelo's materialized skeletons) instead of walking DOWN
+to the dex RecyclerView override — then the host fallback layout runs
+(group_layout_fallback positions children generically) and onLayout/
+dispatchLayout NEVER fire. The boot lane escapes this because its
+layout flows through the natural dex measure/layout cascade where the
+dex invocation chain stays dex-resident. IMPORTANT: the mh_walk2-era
+'onLayout firing' evidence must be re-read through handle epochs —
+those were probably low-handle boot-lane entries too.
+NEXT PROBE (decisive, cheap): EXDBG 'onLayout' — count high vs low
+entries. If high=0: confirmed — the drive never reaches dex onLayout.
+FIX DIRECTIONS in order of preference: (1) in the drive, when the
+target class hierarchy has a dex override of onLayout (RecyclerView
+always does), invoke the dex onLayout implementation path directly —
+or better (2) fix the virtual-dispatch resolution order so a dex
+override ALWAYS wins over host skeleton implementations for layout/
+measure family methods (the general z298-family defect: host skeletons
+must be fallback-only, never override-shadowing); (3) check how
+call_virtual resolves 'layout' itself — if host skeleton View.layout
+answers instead of dex, even step (1) needs the invoke-entry fix.
