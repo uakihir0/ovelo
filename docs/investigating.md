@@ -93538,3 +93538,28 @@ frames — the phantom arrow is very likely one of them. Next probe: for
 the orphan ViewGroup roots, dump their first-level children and frames;
 whichever has a child at ~(0,0)-(40,48) with an image is the phantom.
 Then trace why it became a root (view_roots insertion audit).
+
+#### z295 addendum 8 — CRITICAL: detail-header content lives in a zero-size orphan ROOT
+Root contents: the h10592-h12043 series are zero-size menu leftovers
+(harmless, paint nothing). BUT h58883 (ViewGroup root, frame 0,0,0,0)
+contains the DETAIL HEADER CHILDREN with correct z294 constraint
+positions: h58887 icon frame=(16,16,88,88) ml=16 mt=16, h58924 title
+frame=(104,30,395,58). Two readings: (a) the visibly-correct header in
+screenshots is painted THROUGH this orphan root (children paint at
+absolute frames despite the zero-size parent) — meaning the real
+attachment of the DetailHeaderCell into the live hierarchy is STILL
+defective even though positions solve correctly now; the orphan is a
+z120-grafted or re-registered residue; or (b) there are two instances
+(attached live one painting correctly + this orphan residue). Either
+way the orphan-root population is the artifact source family. The
+phantom top-left arrow remains unclaimed in this data — none of the
+dumped orphans carries an image at (0..40, 0..48) — check remaining
+undumped roots (h59355+) or the ActionMenuItemView paint lane next.
+PRIORITY: audit why detail-header children sit in an orphan root at all
+— the attach/graft lane for merge-spliced children may re-parent them
+into the live tree visually but leave the splice container registered
+as a root; or z120 grafts the merge placeholder itself. This is the
+direct continuation probe: dump h59355/h59598/h60014/h60433 children
+and check whether ANY root equals the merge placeholder or the
+DetailHeaderCell instance; then audit view_roots insertions vs the
+merge-splice attach path (view.rs ~836800).
