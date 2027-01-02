@@ -93601,3 +93601,24 @@ frames with an extra ~20-24px offset). Check the raster lane for a
 path-dependent double-application of the status-bar inset: backgrounds
 inset-adjusted but image draws not (or vice versa). The status-bar
 inset is exactly 24 — matching the tear distance.
+
+#### z295 addendum 11 — status-bar chrome lane read; exact-pixel measurement is next
+draw_bar_chrome (ovelo-framework/src/root.rs ~250) paints 0..24 with
+theme statusBarColor (colorPrimaryDark chain, black fallback when
+decorFits). Yet the screenshot strip is uniformly WHITE through ~45px —
+so EITHER (a) the status bar paint never lands for this window (check
+root.status_bar resolution for mhworlddatabase: theme_color_apk
+0x01010451 / colorPrimaryDark — a transparent resolution is dropped by
+the alpha!=0 filter, falling to BLACK — white is impossible through this
+path, so the white is NOT the bar-chrome layer at all — it is exposed
+window background: either chrome paints but is overdrawn by a white
+mirror rect, or the strip is taller than 24 because content paint is
+shifted down by the tear), or (b) decor_fits is false for this window
+(edge-to-edge) making bars transparent AND the content inset still
+applies — mismatch lane.
+DECISIVE NEXT PROBE (cheap, no boot needed if png kept): PIL-measure
+/tmp/mh_xl.png — exact y-boundaries of the white strip, exact arrow
+bounding box, compare to 24/48/56 candidates; then pixel-check whether
+the strip region is painted by chrome (uniform color) or has mirror
+content. THEN trace which mirror entry draws white over the strip —
+mirror dump for entries intersecting (0,0,411,48).
