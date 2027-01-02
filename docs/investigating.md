@@ -94790,3 +94790,27 @@ Decisive per-handle censuses (mh_gb/mh_lm/mh_ml, correct mh_t5 timing):
   why rows are created/bound in bursts (the initial sync measure before
   grafting?) but never retained, and likely underlies other
   'content blank after navigation' lanes app-wide.
+
+#### z298 addendum 17 — walk mechanics read: measure cascades through dex children arrays; suspects the re-graft splice
+drive_dex_layout_pass (guest.rs:4077+) mechanics: the pass walks from
+the activity content root and drives measure/layout ONLY at dex-subtree
+roots — interior nodes are measured by the parent's own dex traversal
+(ViewGroup.measureChild cascade through DEX children arrays). So the
+reward recycler is measured ONLY IF its parent chain is properly
+spliced in the dex heap children arrays. KEY COMPARISON: the detail
+ViewPager's SUMMARY page measures and displays fine — the dex cascade
+reaches the pager and its initially-populated pages. The reward page
+is instantiated LAZILY on tab selection. PRIME THEORY REFINED: the
+reward fragment view enters the pager through a path that misses the
+dex children-array splice — candidates: (a) the z120/z286/z291 host
+re-graft lanes attach the fragment view into host mirror structures
+without restoring dex-side parent/children linkage (the views these
+lanes handle are the ones whose normal dex attach never ran); (b) the
+pager's populate for late-selected pages runs but its addView chain
+partially fails. NEXT EXACT PROBE: pick the reward fragment's root
+FrameLayout handle in a live boot; check vm.dex_parent linkage and
+whether it appears in its dex parent's children array — a tiny
+targeted EXDBG/dumpview-lane addition or viewdbg walk print of the
+detail pager subtree. ONE-LINE DISCRIMINATOR: if dex_parent(reward
+fragment root)==0 or pager children array lacks it, theory (a/b)
+confirmed and the fix is in the graft/splice lane, not the recycler.
