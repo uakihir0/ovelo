@@ -94118,3 +94118,24 @@ point: find ovelo's BackStackRecord/commit execution scheduling lane
 (jdk/android.rs fragment host lane) and the populate driver.
 VERIFICATION: master-rank rewards rows appear + onViewCreated census
 drops to 3. This is THE highest-value cross-app fix in the journal.
+
+#### z276m implementation input — host-simulated commit vs dex-side lookup mismatch
+Architecture discovered: fragment commit/commitNow are HOST-SIMULATED
+(fragment_tx_commit android.rs:34673 — processes ops host-side, never
+runs the dex executeOps path) while findFragmentByTag RUNS IN DEX
+(probe entries prove it) reading the dex FragmentStore's internal lists.
+The dedup can only work if the host commit lane also replicates the
+fragment into the dex FragmentStore state (mAdded/mActive maps keyed by
+tag). Audit path: does fragment_tx_commit (or fragment_attach) write
+the fragment into the dex FragmentStore object fields? If registration
+is partial (e.g. the store's tag index is a dex HashMap the host never
+populates), instantiateItem misses systematically — but only ONCE per
+position because subsequent dedup hits depend on which registration
+paths DO fire — matches the observed exactly-one-duplicate-per-tab
+signature. Also check finishUpdate interception: androidx commits the
+current transaction SYNCHRONOUSLY in finishUpdate
+(commitNowAllowingStateLoss) — if the dex populate never reaches
+finishUpdate or the interception swallows it, the commit timing itself
+diverges. EXACT NEXT STEP: read fragment_attach/host registration and
+compare with what dex FragmentStore.findFragmentByTag reads — the gap
+IS the fix.
