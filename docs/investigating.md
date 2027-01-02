@@ -93071,3 +93071,25 @@ NEXT: find lanes in invoke_inner/lib.rs keyed on measure-spec zero or
 answering measure calls host-side; also examine how the host measure
 cascade (measureChild in view.rs) invokes child measure for the
 grafted detail subtree vs the dex-driven cascade for list rows.
+
+#### z293 addendum 9 — setdim evidence is contaminated; exit-side probe defined
+
+Correction to addendum 5: `setMeasuredDimension` is a host-intercepted
+arm (view.rs ~15295) that the HOST FALLBACK measure path also drives —
+so arm-result setdim=Some(1) does NOT prove the dex body ran. The clean
+fact set is only: invoke_inner entered exactly once for the DHC, exec
+handoff never reached, result Ok. open questions collapsed to one:
+WHERE inside invoke_inner does the DHC invocation exit. NEXT PROBE
+(exact): rather than bisecting 3000 lines statically, print at the
+exec-probe site AND add a deferred-exit tracer — simplest correct
+version: in call_virtual_rt (lib.rs 8814), after `let out =
+self.invoke(...)`, when msrdbg is on and the receiver class extends
+ConstraintLayout and name==onMeasure, print whether invoke returned
+plus the result shape; combined with the already-placed invoke_inner
+entry probe and exec-handoff probe, the disappearance point is bracketed
+from both sides. If invoke returns Ok(None) — an answering lane fired;
+if Ok(Some) — same; either way the NEXT step is bisecting invoke_inner
+by binary probe placement (there are ~40 return sites in the virtual
+path; log2 bisection is ~6 probe cycles of one boot each). ALSO worth
+one boot: OVELO_NO_MEAS_MEMO + a forced zero-height-spec experiment is
+NOT needed — UNSPEC height is correct AOSP behavior inside ScrollView.
