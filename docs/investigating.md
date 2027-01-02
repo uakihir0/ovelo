@@ -91659,3 +91659,27 @@ visibility flip?) and why the old subtree stays visible — the
 fragment-removal detach lane either never fires for it or fires
 incompletely. Same family as the drivesoberly FAB miss; plausibly blocks
 most single-activity material apps.
+
+### z272d — pilldroid onboarding is NOT a ghost: it is live, visible-flagged, and geometrically on top
+
+Combined dumpview+touchdbg probe in one boot: the onboarding ViewPager
+(h90043, frame 0,0,411,891 vis=0) is part of the SINGLE activity root
+tree — not a separate ghost root. Its pages carry real frames
+(0,0,411,891 and 411,0,822,891 — second page parked offscreen right,
+exactly as an un-scrolled pager lays out). The Next MaterialButton
+(h90071, frame 323,818,411,866 vis=0 int=1 with click listener [L])
+overlaps the FAB's frame almost exactly, so every FAB-position tap
+correctly resolves to Next — hit-testing is doing its job. Pixel
+sampling at the Next button center shows a light-blue tint (226,236,255)
+over the FAB region — consistent with the onboarding painting *something*
+semi-transparent there, or partial paint. Unified theory: onboarding is
+genuinely active every boot (SharedPreferences may not even persist the
+completed flag — no per-app data dir exists under ~/.ovelo!), the pager
+pages do not paint their content (reason unknown — possibly the same
+paint-side scroll/clip lane as z272's open question), so the main screen
+visually bleeds through while onboarding eats all input. The a1 log line
+shows NO unhandled after it — the click may actually fire; if so the
+whole input chain is healthy and the ONLY defect is paint-side. NEXT
+CHEAP PROBES: (1) tap Next repeatedly 4x and shot — if input works, the
+pager should complete and main content become interactive; (2) grep how
+SharedPreferences commits persist (or don't) across process deaths.
