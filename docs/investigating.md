@@ -94210,3 +94210,24 @@ with a definitive probe before building the fix: does ovelo emulate
 the reflective instantiation path (Fragment.instantiate /
 FragmentFactory) in a way that skips dex <init>? grep jdk for
 'instantiate' fragment lanes.
+
+#### z276m addendum 4 — THEORY RETRACTED: no duplication exists; lambda census artifact
+DECISIVE CORRECTION: the "4 instances for 3 tabs" census counted
+`onViewCreated$lambda$1` entries — synthetic Kotlin lambda methods whose
+receivers are lambda objects, not fragments. True census: exactly 2
+MonsterRewardFragment instances (MASTER+HIGH — correct for the
+instantiation window), 2 constructor entries — everything consistent.
+There is NO instance duplication in mhworlddatabase. The registry fix
+lands as correct-hygiene (matches AOSP semantics) but was never the
+blocker. IMPLICATIONS: (1) MASTER RANK emptiness is the ORIGINAL z296
+lane — adapter-delegates sectioned RecyclerView rows bound but not
+materialized in the tree; the section header DOES render (visible in
+shots), so the adapter is live and wired to the displayed fragment.
+(2) smsecure's z276m evidence must be RE-EXAMINED for the same lambda
+artifact before any further investment. (3) Census methodology rule:
+fragment-instance counts must filter `\$lambda` and other synthetic
+suffixed method names. NEXT: reopen z296 row-materialization lane with
+the adapter-delegates library mechanics (CategoryAdapter +
+adapter-delegates4 AsyncListDiffer?) — check whether rows are in the
+dex tree at all (dumpview after MASTER tap) and whether the library's
+differ/executor paths resolve.
