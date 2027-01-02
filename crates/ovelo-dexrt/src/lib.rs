@@ -12508,7 +12508,7 @@ impl Vm {
     /// FrameLayout, LinearLayout) arrive as skeleton classes with no
     /// methods, so a virtual call misses — builtins use this to pick
     /// between the dex method and a generic framework fallback.
-    pub(crate) fn has_dex_virtual(&self, h: u32, name: &str, params: &[&str]) -> bool {
+    pub fn has_dex_virtual(&self, h: u32, name: &str, params: &[&str]) -> bool {
         let Some(ci) = self.heap.class_of(h) else {
             return false;
         };

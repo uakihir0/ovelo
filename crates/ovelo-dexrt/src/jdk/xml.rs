@@ -206,6 +206,13 @@ fn attr_s(v: &Value) -> Option<String> {
             let suffix = if unit == 1 { "%p" } else { "%" };
             Some(format!("{}{suffix}", fmt_f64((f * 100.0) as f64)))
         }
+        // TYPE_INT_COLOR_ARGB4/ARGB8/RGB4/RGB8 (0x1C-0x1F): AOSP
+        // coerceToString renders colors as "#AARRGGBB" — manual parsers
+        // (vectormaster getColorFromString) NPE on the null otherwise,
+        // killing the whole layout pass (z298 addendum 36).
+        Value::Other { data_type: t, data } if (0x1C..=0x1F).contains(t) => {
+            Some(format!("#{:08x}", data))
+        }
         Value::Other { .. } | Value::Null => None,
     }
 }

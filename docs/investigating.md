@@ -95358,3 +95358,23 @@ completes ok and has_dex_virtual true yet no dex onLayout entry —
 the skeleton layout arm's dex-chaining invoke (view.rs:15461) itself
 fails to enter the interpreter for late instances, which would be a
 core invoke-path defect visible only off the boot lane.
+
+#### z298 addendum 37 — SOLVED: rows fully render — the second vectormaster NPE (color coercion) was the final blocker
+ROOT CAUSE FINAL: dex onLayout on the reward lane DID chain and run —
+but threw on EVERY pass: `NullPointerException: null receiver calling
+String.length() in vectormaster Utils.getColorFromString ←
+VectorMasterDrawable.buildVectorModel ← init`. Compiled vector XML
+stores fillColor/strokeColor as TYPE_INT_COLOR typed values (0x1C-0x1F)
+and attr_s returned None — same defect family as the dimension fix,
+one data-type family over. FIX: attr_s coerces 0x1C-0x1F to "#AARRGGBB"
+per AOSP coerceToString. RESULT: visible recycler descendants 2 -> 56;
+MASTER RANK renders completely — Body Carve/Tail Carve/Shiny Drop
+sections with item rows, quantities, right-aligned percentages,
+dividers (mh_rows.png). METHODOLOGY CORRECTION: the EXDBG entry
+censuses in addenda 32-35 were misleading — onLayout/dispatchLayout
+DID enter on high handles (the throws prove it); the census regex or
+the enter-print path missed them. Negative EXDBG evidence is not
+trustworthy for dex-chained invocations — only positive evidence is.
+Lesson banked. Remaining cosmetics for counting: row icons render as
+black boxes (vectormaster parses now but raster is black — next lane),
+toolbar white-rectangle artifact + duplicate arrow glyph.

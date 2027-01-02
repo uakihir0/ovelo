@@ -4553,6 +4553,13 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
             } else {
                 ovelo_dexrt::clear_layout_requested_after_dex_layout(vm, h);
             }
+            if dbg_flag("OVELO_MEASDBG") && info.desc.contains("RecyclerView") && h >= 10_000_000 {
+                static N2: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                if N2.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 6 {
+                    let hdv = vm.has_dex_virtual(h, "onLayout", &["Z", "I", "I", "I", "I"]);
+                    eprintln!("[measdbg] layout-drive h{h} hdv={hdv} {}", info.desc);
+                }
+            }
             if viewdbg() && info.desc.contains("ViewPager") {
                 let fields: Vec<String> = match vm.heap().get(h) {
                     Some(ovelo_dexrt::Obj::Instance { fields, .. })
