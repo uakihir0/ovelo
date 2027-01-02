@@ -94454,3 +94454,27 @@ whether the arm EVER fires for RecyclerView receivers; methdump
 RecyclerView$6.attachViewToParent for the exact invoke owner.
 METHODOLOGY BANKED: within-boot counts only; PTY wrap for println
 probes; verify edit scripts write; EXDBG lambda-suffix filtering.
+
+#### z298 addendum 3 — attachViewToParent never reaches view::call; exact bytecode path mapped
+Bytecode path fully mapped: RecyclerView$6.attachViewToParent (dex, FIRES)
+→ invoke-static RecyclerView.access$000 (dex) → invoke-virtual owner=
+Landroidx/recyclerview/widget/RecyclerView;.attachViewToParent(V,I,LP).
+VIEWDBG decisive: the view.rs:11131 arm prints NEVER appear for
+attachViewToParent (0 hits) while addView host-arm fires 710× — the arm
+and prints work; the invoke never arrives. No thief arm in earlier jdk
+modules nor android.rs by name. is_viewish IS dex-aware (assignable via
+type_index pair) so the android.rs gate should pass. THEORIES RANKED:
+(1) resolution SUCCEEDS on a materialized host-class skeleton — ovelo
+materializes framework classes (test at lib.rs:33310
+materialized_host_classes_chain_to_object) — if the skeleton declares
+attachViewToParent bodiless, exec no-ops silently with NO call_builtin
+fallback (the materialized-body lane noted in the invoke() ctor comment
+at 17437-17460). (2) resolution cache poisoning. NEXT EXACT STEP: find
+the materialized-body execution lane (grep 'materializ' in invoke paths)
+and check whether ViewGroup/View materializations include method decls;
+probe with EXDBG whether a bodiless exec consumes the invoke. This is
+the SAME shape as the z296 registerObserver lane — both are platform
+methods virtually invoked on androidx receivers — strongly suggests a
+UNIFIED defect in the materialized-skeleton lane swallowing platform
+virtuals; fixing it once may unlock observer registration AND row
+attachment AND large additional framework surface.
