@@ -94196,3 +94196,17 @@ alongside the still-living originals. NEXT EXACT PROBE: census
 MonsterRewardFragment <init> entries (constructor probe) with
 timestamps vs instantiateItem timing; then EXDBG FragmentStateManager
 restore lanes.
+
+#### z276m addendum 3 — SMOKING GUN: 4 instances but only 2 constructors
+mh_ctor.log: MonsterRewardFragment <init> fires only TWICE while
+onViewCreated fires on 4 unique handles. Two of the four instances
+were never constructed through dex-visible <init> — they materialize
+through a constructor-bypassing route. Prime suspect: fragment STATE
+RESTORATION — androidx instantiates restored fragments reflectively
+(FragmentStateManager/FragmentStore lanes hot in the trace: 990
+FragmentStateManager entries). Caveat: EXDBG constructor needles are
+known-flaky ("constructors don't appear" — earlier lesson), so verify
+with a definitive probe before building the fix: does ovelo emulate
+the reflective instantiation path (Fragment.instantiate /
+FragmentFactory) in a way that skips dex <init>? grep jdk for
+'instantiate' fragment lanes.
