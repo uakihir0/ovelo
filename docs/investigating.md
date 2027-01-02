@@ -95378,3 +95378,22 @@ trustworthy for dex-chained invocations — only positive evidence is.
 Lesson banked. Remaining cosmetics for counting: row icons render as
 black boxes (vectormaster parses now but raster is black — next lane),
 toolbar white-rectangle artifact + duplicate arrow glyph.
+
+#### z298 addendum 38 — counting assessment state + next lanes (post-victory)
+MASTER RANK rows render fully (addendum 37). REMAINING for
+mhworlddatabase counting: (1) reward row icons render as uniform black
+boxes — NO asset-load failures in log (loadIconFor succeeds or
+completes silently) — lanes: PNG decode black-raster (compare z285 —
+monster icons fixed via Drawable.createFromStream; item icons may use
+a different loader path — check AssetLoader.loadIconFor actual impl in
+/tmp/mhwsrc — if it uses a stream/decode variant that is host-stubbed,
+same family), OR tint/colorfilter making them black, OR they are
+vectormaster vector placeholders rendering black; (2) toolbar white
+rectangle artifact + duplicate arrow (z297 family, cosmetic);
+(3) verify other tabs (HIGH RANK/LOW RANK) and back-navigation still
+clean. REGRESSION NOTE: the attr_s color coercion is strictly additive
+(previously-null values now return strings) — low risk, but vectormaster
+apps and XML-manual-parse apps should be spot-checked (candle/openmaps
+next sweep). ALL z298 fixes landed this cycle: TYPE_DIMENSION decode,
+TYPE_INT_COLOR coercion, never-measured redrive, dirty adapter-container
+redrive, dex-layout dirty-flag clearing. Tests 3770+34 green throughout.
