@@ -92457,3 +92457,20 @@ app — candidate root for the smsecure/candle/pilldroid-dialog family of
 "blank or partially-blank content" defects. Remaining mhworlddatabase
 defects for counting: row icons render black (icon-load lane) and
 detail-header overlap.
+
+z284 followup — flakiness evidence: the fix produces correct immediate
+renders in SOME runs (mh_x.png perfect list) but not all — blank shots
+still occur in other runs at 11-12s. Treedump in a blank-presenting run:
+page FrameLayouts alpha=1.00, RecyclerView present, rows present with
+correct frames — the dex tree is COMPLETE AND CORRECT even in failing
+runs. So the residual flake is NOT alpha and NOT the dex tree — it is in
+the MIRROR sync timing: whether the refresh captures the rows into the
+mirror depends on async attach ordering. Note the ViewPager subtree
+appears at two indentation levels in the treedump — two instances of
+the monster-list fragment exist concurrently (one possibly stale/
+detached) — the mirror may be mounting the STALE copy. Next session:
+verify with a combined shot+treedump probe in one run (shot proves the
+raster state for the same instant the treedump describes); census which
+of the duplicate fragment instances is parented to the live ViewPager;
+the fix may be fragment-instance dedup or stale-instance pruning rather
+than sync timing.
