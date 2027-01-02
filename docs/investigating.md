@@ -95148,3 +95148,28 @@ set reflectively and verified present — but mAdapter lookups or the
 mRecycler.mAttachedScrap state machine may diverge). THIS IS THE FINAL
 GATE before rows fill: the whole chain now reduces to 'why doesn't the
 reward recycler complete its measure'.
+
+#### z298 addendum 30 — RESOLVED the stuck-flag paradox: dm=true vm=true but lr never clears because dex layout never touches the pseudo slot
+mh_q.log decisive quadruple: the reward recycler shows `lr=true dm=true
+vm=true` — measure completes, setdim is set, layout runs — yet
+P_LAYOUT_REQ stays 1 forever. Root cause is now plain: dex View.layout
+clears the dex-side mPrivateFlags bit inside the dex object's fields,
+while ovelo's requestLayout tracking lives in the pseudo slot
+P_LAYOUT_REQ. That slot is cleared ONLY in the builtin layout arm
+(view.rs 15641) — which never runs for a view whose layout executes
+purely in dex via the drive's call_virtual. So the stuck flag is an
+artifact, not the row-persistence cause — BUT it means the redrive
+loop churns forever (76x/boot) AND, critically, every pass re-triggers
+full measure+layout+fill on the reward lane. Since fill therefore
+definitely runs dozens of times with zero exceptions and rows still
+don't persist, the rows must be DETACHED after/between passes — the
+scrap-churn lane is now the only surviving explanation. NEXT ACTIONS:
+(1) cheap correctness fix — after a successful dex-driven layout in
+the drive, clear P_LAYOUT_REQ when view_measured (matches AOSP
+traversal semantics; respect the kaesekaestchen caveat — only clear
+when the dex layout actually ran, never for host fallback);
+(2) the decisive probe — EXDBG 'detachViewFromParent,removeDetachedView'
+on a post-fix boot and compare attach/detach counts per reward row
+handle, plus check WHO calls detach (throw-line stack reading method
+from addendum 20). If detaches match attaches 1:1 in steady state with
+no exception, the detach caller's identity is the final answer.

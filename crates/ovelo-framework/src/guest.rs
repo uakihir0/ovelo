@@ -4409,7 +4409,14 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
             ovelo_dexrt::bump_zero_redrives(vm, h);
         }
         if never_measured && info.desc.contains("RecyclerView") && dbg_flag("OVELO_MEASDBG") {
-            eprintln!("[measdbg] dirty-redrive h{h} {} lr={}", info.desc, info.layout_requested);
+            static SEEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            let n = SEEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if n < 4 || n % 40 == 0 {
+                eprintln!("[measdbg] dirty-redrive h{h} {} lr={} dm={} vm={}",
+                    info.desc, info.layout_requested,
+                    ovelo_dexrt::dex_measure_completed(vm, h),
+                    ovelo_dexrt::view_measured(vm, h));
+            }
         }
         if drive.layout && (!platform_child_skip && !parent_is_dex && needs_layout || (compose_owner_zero && compose_redrive_enabled()) || interop_zero || meas_all || never_measured) {
             *drove = true;
