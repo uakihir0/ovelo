@@ -94603,3 +94603,31 @@ keep the view in mChildren transiently for re-attach — if ovelo
 detaches are permanent-semantic, scrapped rows can never re-attach and
 the final pass can't re-use them — this would ALSO explain nc=1: only
 the currently-bound header survives because it's never scrapped.
+
+#### z298 addendum 10 — rows perpetually created+bound+scrapped; late-arrival dead; scrap-reuse lane prime
+New facts (mh_bind.log, mh_late2.log):
+1. MonsterRewardAdapterDelegate onCreateViewHolder+onBindViewHolder fire
+   in a repeating create→bind→bind cycle (188 events) — rows ARE created
+   and bound over and over. REPEATED CREATE instead of scrap reuse is
+   the anomaly: in steady state no new creates should happen — scrap
+   reuse via getViewForPosition is failing or the animator churn never
+   settles.
+2. LATE-ARRIVAL DEAD: 9s after MASTER tap still nc=1, 27 orphan rows —
+   not a timing issue.
+3. EXDBG exit tracing never fires on the dex invoke path (enter-only) —
+   return values unreadable this way.
+4. CategoryAdapter.getItemCount entered 15x, addSubSection 12x.
+SYNTHESIS: the reward lane executes the ENTIRE androidx pipeline but
+never reaches a steady attached state — rows cycle through
+create/bind/attach/measure/position/detach perpetually. Prime suspects
+in order: (a) DefaultItemAnimator insertion animation never completes —
+rows stay in transient detach/scrap state forever (the z284-family
+animation-completion lane resurfacing! pre-layout passes keep items
+detached); (b) scrap-reuse position mapping broken — ViewHolder
+position fields unreadable through the dex lane. NEXT EXACT PROBE:
+EXDBG on DefaultItemAnimator/ItemAnimator methods
+(animateAdd,runPendingAnimations,isRunning,dispatchFinished) — if
+isRunning never goes false or dispatchFinished never fires, the
+animator lane is convicted and the fix family is z284-style animation
+completion. ALSO capture screenshot pixel state after 9s to confirm the
+blank-below-header visual end state matches dumpview.
