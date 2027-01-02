@@ -93291,3 +93291,38 @@ applyConstraintsFromLayoutParams (field-write watch) vs the READ in
 onLayout — if write object != read object or never written,
 association identity is broken; then trace HashMap puts/gets keyed on
 the DHC children during setChildrenConstraints.
+
+#### z293 addendum 17 — androidx internals fully mapped; the residual discriminating facts
+
+From the 2.2.1 sources (in /tmp/clsrc): applyConstraintsFromLayoutParams
+reads the mResolved* LP fields (NOT the raw leftToLeft anchors the cldbg
+dumps proved populated) — resolution raw->mResolved happens in dex LP
+logic and is identical code for list rows, so it cannot diverge per
+instance. The remaining structural differences between the working list
+rows and the failing DetailHeaderCell:
+1. DHC children are inflated INSIDE THE CONSTRUCTOR — init() runs
+   CellDetailHeaderBinding.inflate(inflater, this) during the DHC
+   constructor (merge-tag binding inflation) — children are added
+   before the view is ever attached/connected to a parent. List rows
+   inflate through the normal LayoutInflater path with the CL as xml
+   root. If ovelo's addView-during-construction or merge-inflation
+   path mishandles LP assignment/widget association timing, the
+   machinery runs over a silently wrong child/LP structure.
+2. DHC first-measure spec is (EXACT 411, UNSPEC 0) — inside a
+   ScrollView chain — while list rows measure with proper AT_MOST/EXACT
+   height. UNSPEC height is AOSP-correct inside ScrollView, but the
+   solver behavior on a zero-height-unspec container may interact with
+   whatever else is broken.
+3. The identity-keying suspect (HashMap widget association) is now
+   weaker: mTempMapIdToWidget is keyed on child.getId() (ints) and the
+   LP.mWidget back-reference is a plain field, not a hash lookup.
+NEXT PROBE (cheap, high value): dump the LP field twins for the DHC
+children — the cldbg LP dump already prints both raw and resolved
+fields (f-numbers on obfuscated, named otherwise — this app is
+unobfuscated so check the resolvedLeftToLeft/resolvedTopToBottom values
+in the existing mh_cl5.log dump lines for h57804/h57767!). If the
+resolved fields are UNSET(-1) while raw ones are populated, the
+resolution lane is broken for these LPs — then trace why (the
+resolution code reads layoutDirection etc). If resolved fields ARE
+populated, the graph construction itself is broken and probe
+mLayoutWidget.add / widget hierarchy in the solver core.
