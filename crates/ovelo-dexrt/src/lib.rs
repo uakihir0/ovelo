@@ -23824,7 +23824,13 @@ impl Vm {
         if let Some(f) = XDBG.get_or_init(|| std::env::var("OVELO_EXDBG").ok()) {
             let eff = self.describe_method(loc.midx);
             if f.is_empty() || f.split(',').any(|sub| eff.contains(sub)) {
-                eprintln!("[exec] enter {eff}");
+                // Receiver handle disambiguates instance-targeting lanes
+                // (z296/z276m: which fragment/adapter instance executes).
+                let rcv = match args.first() {
+                    Some(V::Ref(h)) if *h != 0 => format!(" h{h}"),
+                    _ => String::new(),
+                };
+                eprintln!("[exec] enter{rcv} {eff}");
             }
         }
         if crate::hotflags().lcdbg {
