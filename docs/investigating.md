@@ -95173,3 +95173,36 @@ on a post-fix boot and compare attach/detach counts per reward row
 handle, plus check WHO calls detach (throw-line stack reading method
 from addendum 20). If detaches match attaches 1:1 in steady state with
 no exception, the detach caller's identity is the final answer.
+
+#### z298 addendum 31 — PARADIGM SHIFT: rows never attach on the reward lane at all; the detach-churn theory is dead
+LANDED: clear_layout_requested_after_dex_layout — the stuck
+P_LAYOUT_REQ artifact (dex layout clears dex-side mPrivateFlags but
+can't reach the pseudo slot; drive now clears it after successful dex
+layout). Redrive churn dropped 76x -> 5x per boot. Rows still absent —
+confirming the stuck flag was an artifact, not the cause.
+DECISIVE NEGATIVE (mh_det.log, EXDBG attach/detach): ALL attach and
+detach activity in the entire boot happens on LOW handles (h5137/5138 —
+boot-time monster-list lane — normal RecyclerView scrap machinery
+through ChildHelper/RecyclerView$6). ZERO attachViewToParent entries on
+high handles — the reward lane NEVER ATTACHES A SINGLE ROW. The
+earlier "attaches land on the live recycler" evidence was the host
+bridge firing for the boot lane. SYNTHESIS: on the reward lane,
+measure completes (dm/vm true), layout runs, fill executes without
+exceptions — yet fill never calls attachViewToParent even once. In
+LinearLayoutManager.fill, attaches happen per layoutChunk iteration;
+zero attaches means fill iterates ZERO positions. Zero iterations with
+a non-empty adapter means the fill loop's state bookkeeping is broken
+in the dex lane: candidates — (a) State.getItemCount() reads a wrong
+field (adapter present but count read as 0 — the CategoryAdapter
+items-list size read through a dex field mismatch?); (b) LayoutState
+mAvailable/mScrollingOffset corrupted so the while loop pre-exits;
+(c) fill itself never actually runs — the onLayoutChildren early-exit
+path (anchor/stripes bookkeeping) diverges in androidx when
+mAnchorInfo validity reads wrong dex booleans. NEXT: EXDBG
+'onLayoutChildren,fill,layoutChunk' AND 'getItemCount' on a post-fix
+boot targeting high handles only — check whether fill/onLayoutChildren
+ever enter on the reward LLM in normal boots (all prior evidence says
+no), and if onLayoutChildren enters, read its detaches/anchor behavior.
+If getItemCount on the reward adapter answers 0 while the adapter
+object is correct, the CategoryAdapter flattened-items field read is
+the final answer.

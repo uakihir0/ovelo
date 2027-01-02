@@ -3842,6 +3842,16 @@ pub fn view_measured(vm: &mut Vm, h: u32) -> bool {
     pseudo_get(vm, h, P_MEAS_SETDIM).map(i32v).unwrap_or(0) != 0
 }
 
+/// Clear the requestLayout pseudo flag after a dex-driven layout pass
+/// completed (AOSP traversal semantics). The dex View.layout clears the
+/// dex-side mPrivateFlags bit but cannot reach the pseudo slot; without
+/// this the drive re-fires forever on adapter containers (z298 add.30).
+pub fn clear_layout_requested_after_dex_layout(vm: &mut Vm, h: u32) {
+    if view_measured(vm, h) {
+        pseudo_set(vm, h, P_LAYOUT_REQ, V::I32(0));
+    }
+}
+
 /// Increment the zero-frame re-drive counter for a view.
 pub fn bump_zero_redrives(vm: &mut Vm, h: u32) {
     let n = zero_redrives(vm, h);

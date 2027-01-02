@@ -4550,6 +4550,8 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
                 if viewdbg() {
                     eprintln!("[viewdbg] layout {} err {e}", info.desc);
                 }
+            } else {
+                ovelo_dexrt::clear_layout_requested_after_dex_layout(vm, h);
             }
             if viewdbg() && info.desc.contains("ViewPager") {
                 let fields: Vec<String> = match vm.heap().get(h) {
