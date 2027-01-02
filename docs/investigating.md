@@ -91708,3 +91708,26 @@ startActivity/finish interleaving mishandles the transition ordering
 (possibly connected to the z272c finish-teardown: check whether the
 teardown now drops roots of an activity whose recreation is pending).
 NOTE: verify whether z272c changed this behavior — the loop may be new.
+
+### z273 — AOSP invisible-activity lifecycle: no onStop beneath a never-visible activity (pilldroid loop dead)
+
+ROOT CAUSE (fully decoded with the app's open-source code): pilldroid's
+DrugListActivity.onStart UNCONDITIONALLY calls startActivity(WelcomeActivity)
+— the app's own design. WelcomeActivity.onCreate correctly finish()es
+itself when `!isFirstTimeLaunch` (pref verified persisted=false in the
+store). On real Android this is invisible and harmless: an activity that
+finishes in onCreate never becomes visible, so the underlying activity is
+paused-then-resumed WITHOUT onStop — and onStart never re-fires, so no
+relaunch. ovelo stopped the outgoing activity unconditionally the moment
+the new activity resumed, and the restore path re-ran onStart every
+time — an infinite relaunch loop. FIX (two parts): (1) the outgoing
+activity's onStop/onSaveInstanceState cascade is skipped when the new
+activity is already finishing after its create callbacks; (2) the
+restore path in pop_finished_activity now fires onStart only when the
+restored activity was actually stopped (tracked in new pseudo
+P_ACT_STOPPED), otherwise onResume alone. VERIFIED: WelcomeActivity now
+starts exactly once per boot and the loop is dead; main screen renders
+(app bar, empty list, FAB); FAB tap launches the barcode-scan add flow.
+CROSS-CUTTING: every app that conditionally finish()es a launched
+activity in onCreate (permission gates, first-run checks, deep-link
+routers, splash re-entry) hit this loop — a common Android pattern.

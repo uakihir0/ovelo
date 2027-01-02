@@ -304,6 +304,7 @@ pub(crate) const P_FINISHED: u32 = 0xFFFD_FFEF;
 /// loop revisits finishing activities every frame and must not
 /// re-run their saves/fragment cascades.
 pub const P_TEARDOWN_DONE: u32 = 0xFFFD_FFC5;
+pub const P_ACT_STOPPED: u32 = 0xFFFD_FFC6;
 pub(crate) const P_INTENT: u32 = 0xFFFD_FFEE;
 pub(crate) const P_RESULT_CODE: u32 = 0xFFFD_FFD1;
 pub(crate) const P_RESULT_INTENT: u32 = 0xFFFD_FFD0;

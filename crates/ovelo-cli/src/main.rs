@@ -1713,12 +1713,23 @@ fn drain_pending_activity(
                 // Covered activity completes the transition after the new
                 // one resumes (AOSP order): onStop then onSaveInstanceState.
                 if let Some(old) = outgoing {
-                    if old != *this && !vm.is_finishing(old) {
+                    // AOSP: the covered activity only stops once the new
+                    // one is actually visible. An activity that finish()es
+                    // in its onCreate never becomes visible, so the
+                    // activity beneath it is paused-then-resumed without
+                    // ever stopping — and its onStart never re-fires.
+                    // Stopping it unconditionally made pilldroid loop
+                    // forever: DrugListActivity.onStart unconditionally
+                    // launches WelcomeActivity, which correctly finish()es
+                    // itself once onboarding is done, but every restore
+                    // re-ran onStart and relaunched it.
+                    if old != *this && !vm.is_finishing(old) && !vm.is_finishing(*this) {
                         let stop = [
                             "onStop".to_string(),
                             "onSaveInstanceState".to_string(),
                         ];
                         run_activity_cbs(vm, old, &stop);
+                        ovelo_dexrt::pseudo_set(vm, old, ovelo_dexrt::P_ACT_STOPPED, ovelo_dexrt::V::I32(1));
                         // Restore the foreground scoping the stop pass
                         // clobbered — content lookups must stay on the
                         // resumed activity.
@@ -1894,7 +1905,16 @@ fn pop_finished_activity(vm: &mut ovelo_dexrt::Vm, this: &mut u32) -> bool {
                     }
                 }
             }
-            let resume = ["onStart".to_string(), "onResume".to_string()];
+            let was_stopped = matches!(
+                ovelo_dexrt::pseudo_get(vm, prev, ovelo_dexrt::P_ACT_STOPPED),
+                Some(ovelo_dexrt::V::I32(1))
+            );
+            ovelo_dexrt::pseudo_set(vm, prev, ovelo_dexrt::P_ACT_STOPPED, ovelo_dexrt::V::I32(0));
+            let resume: Vec<String> = if was_stopped {
+                vec!["onStart".to_string(), "onResume".to_string()]
+            } else {
+                vec!["onResume".to_string()]
+            };
             run_activity_cbs(vm, prev, &resume);
             // Result callbacks often mutate adapter data without the
             // dex RecyclerView's requestLayout reaching the host root.
