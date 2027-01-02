@@ -93678,3 +93678,20 @@ gravity-end positioning collapses → items scatter).
 COUNTING VERDICT for mhworlddatabase: not yet — z296 (empty rewards
 tabs) is a material functional defect; toolbar glyph misplacement is
 cosmetic-minor. NEXT: z296 rewards rows materialization.
+
+#### z296 addendum 1 — reward rows ABSENT from the dex tree (data lane, not paint)
+Master-rank viewdump: the DAMAGE fragment rows exist in tree (adjacent
+pager page, "Body (Fire)" etc — pager keeps neighbors alive) but NO
+reward-item rows anywhere — no Scale/Carapace/item names. The rewards
+adapter never populates: the defect is upstream in the data chain
+(fragment viewmodel query or adapter delivery), not layout or paint.
+The "Body Carve" section header DOES exist — so the fragment inflates
+and its sectioned structure partially materializes; the item rows
+specifically never bind. Next probes: (1) run with exception logging
+and filter the rewards-fragment window — look for a dex exception in
+the rewards query chain (the rewards SQL is a JOIN+grouping query —
+prime suspects: unimplemented JDK/sqlite method used only by this
+query shape, or a kotlin grouping/folding stdlib call missing);
+(2) check the app source: MonsterRewardViewModel/rewards fragment in
+/tmp/mhwsrc — identify the exact query and adapter delivery path;
+(3) tapview MASTER then grep the boot log for SQLite or cursor errors.
