@@ -93431,3 +93431,23 @@ Next probe: dumpview on the DETAIL screen and count Toolbar-class rows —
 if two toolbar frames exist (one 0,0,411,~45 white-ish, one correct),
 confirm ghost; check whether both belong to live dex views or one is
 mirror-only residue (compare viewdump handles against composed tree).
+
+#### z295 addendum 2 — tree is CLEAN; artifact lives in the raster lane
+Detail-screen viewdump: exactly ONE Toolbar (frame=0,0,411,56 — correct,
+single instance, correct position at top). No ghost in the dex/composed
+tree. Yet the screenshot shows the dark bar at y≈45-100 and a white
+strip with a back-arrow at y≈0-45. Since the dex tree is correct, the
+duplication/offset is purely in the host raster/mirror lane. Two
+candidate mechanisms: (a) the decor content gets shifted down ~45px in
+raster only (status-bar/inset reservation or a leftover actionbar top
+margin applied to the content frame in host measurement even though
+actionbar=false — check the content-frame top-margin lane that pairs
+with the legacy actionbar), exposing the window background at top, and
+the white strip's arrow is the toolbar nav icon drawn once correctly at
+its dex frame while the toolbar background+title are drawn via a second
+path at the shifted offset; or (b) host mirror entries for the toolbar
+carry stale translation. Next probe: in viewdump compare the decor
+root's child frames (content parent top offset) vs raster; check
+P-frame translation (tx/ty columns) on the toolbar row; grep the host
+measure/content-frame code for a top-margin applied unconditionally
+(the pairing comment is at view.rs ~38330).
