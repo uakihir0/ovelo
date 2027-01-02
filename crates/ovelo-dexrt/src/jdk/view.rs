@@ -37850,6 +37850,37 @@ pub(crate) fn dialog_window(vm: &mut Vm, dialog: u32) -> Option<u32> {
 }
 
 /// Remember the `Context` a `Dialog.<init>` was called with.
+
+/// Activity a dialog belongs to, resolved from its creation context
+/// chain — NOT whatever activity is current when the layout pass happens
+/// to run. The popup owner filter drops the dialog outright when the
+/// stamp names a different activity, and stamping cur_activity mid
+/// transition (scanner finishing while DrugList restores) orphaned
+/// pilldroid's input dialog (z274c).
+pub(crate) fn dialog_owner_activity(vm: &mut Vm, dialog: u32) -> u32 {
+    let mut cur = match dialog_ctx(vm, dialog) {
+        V::Ref(c) => c,
+        _ => return 0,
+    };
+    for _ in 0..24 {
+        if cur == 0 {
+            return 0;
+        }
+        // An activity object is itself a Context — the chain bottoms
+        // out there. Test the activity-ness structurally: activities
+        // carry the finishing pseudo or appear in the back stack /
+        // current handle; cheaper and exact enough: the chain end is
+        // the entry whose own P_CONTEXT is absent/zero.
+        match pseudo_get(vm, cur, P_CONTEXT) {
+            Some(V::Ref(c)) if c != 0 && c != cur => {
+                cur = c;
+            }
+            _ => return cur,
+        }
+    }
+    0
+}
+
 pub(crate) fn set_dialog_ctx(vm: &mut Vm, dialog: u32, ctx: V) {
     pseudo_set(vm, dialog, P_CONTEXT, ctx);
 }
@@ -42322,6 +42353,19 @@ pub(crate) fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
     };
     if sig == want || pin_match {
         vm.dialog_layout_active.remove(&root);
+        // The pin-match fast path must still re-assert registration:
+        // the first pass pushed the root exactly once, but adoption
+        // lanes that strip children into activity trees remove overlay
+        // roots from view_roots permanently — afterwards every layout
+        // pass hit this early return and the dialog never re-registered,
+        // compositing nowhere (pilldroid input dialog, z274c).
+        if !vm.view_roots.contains(&root) {
+            vm.view_roots.push(root);
+            pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(dialog));
+            pseudo_set(vm, dialog, P_POPUP_ROOT, V::Ref(root));
+            let owner_act = dialog_owner_activity(vm, dialog);
+            pseudo_set(vm, root, P_POPUP_OWNER_ACT, V::Ref(owner_act));
+        }
         return;
     }
     if crate::hotflags().fragdbg {
@@ -42362,7 +42406,8 @@ pub(crate) fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
     pseudo_set(vm, root, P_POPUP_ROOT, V::Ref(dialog));
     if crate::hotflags().popdbg { eprintln!("[popdbg] tag root line21003 h{}", root); }
     pseudo_set(vm, dialog, P_POPUP_ROOT, V::Ref(root));
-    pseudo_set(vm, root, P_POPUP_OWNER_ACT, V::Ref(vm.cur_activity));
+    let owner_act = dialog_owner_activity(vm, dialog);
+    pseudo_set(vm, root, P_POPUP_OWNER_ACT, V::Ref(owner_act));
     ensure_subtree_frames(vm, root);
     mark_layout_requested(vm, root);
 

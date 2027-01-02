@@ -91844,3 +91844,29 @@ width constraints or weight distribution miscomputed (possibly the
 Row/weight lane or intrinsic-measure lane). Same family suspected in
 other Compose apps. UNCOUNTED confirmed by pkgcheck. Verification
 evidence: /tmp/ob_a.png (list) /tmp/ob_b.png (detail post-tap).
+
+### z274d — dialog disappearance: idempotency/fast-path anatomy; two partial fixes landed, hunt continues
+
+Two correct-semantics fixes committed this round (neither sufficient):
+(1) layout_dialog_root's pin-match fast path now re-asserts view_roots
+registration + popup tags; (2) P_POPUP_OWNER_ACT is now stamped with the
+dialog's OWN context-chain activity (new dialog_owner_activity) instead
+of whatever activity is current mid-transition. Dialog still does not
+render. REFINED UNDERSTANDING: the re-assert is dead code for the exact
+death sequence — dialog_layout_active.remove(&root) fires on the same
+pin-match pass, so layout_dialog_root never runs again; anything
+stripping the root afterwards is permanent. THE CORE ANOMALY: the dialog
+root is PARENTED (parent h769 = activity FitWindowsLinearLayout) —
+overlay-lane roots must be parentless independents. attach_at's popup
+guard refuses popup-owned roots, so the parent link must have been
+established BEFORE the popup tagging — a race between the dialog decor
+adoption and the tag. Once parented into the activity tree, the
+adoption lanes (view.rs:11076 et al) legitimately strip it from
+view_roots (it is no longer a root), and the overlay lane loses it
+forever. NEXT: find where h8816 gets parented — the null-parent inflate
+adoption or the dialog content-scan attach — and either prevent the
+parenting for dialog-owned roots or strip the parent link in
+layout_dialog_root before pushing. The parent link is visible in the
+fragdbg print itself ('root h8816 parent h769') — it EXISTS AT LAYOUT
+TIME, so the strip ordering is: parented first, pushed second, and the
+sweep/adoption machinery then treats it as activity-tree content.
