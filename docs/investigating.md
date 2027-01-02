@@ -93226,3 +93226,44 @@ at /tmp/clsrc/androidx/constraintlayout/widget/ConstraintLayout.java
 (onLayout + applyLayoutParams/writing back sections) and probe the
 specific readback methods (ConstraintWidget.getX/getY or the layout
 pass over children) with MTRACERET/EXDBG for the DHC instance.
+
+#### z293 addendum 15 — the exact application mechanism and its failure modes
+
+CL 2.2.1 onLayout (source in /tmp/clsrc): per child —
+```
+LayoutParams params = (LayoutParams) child.getLayoutParams();
+ConstraintWidget widget = params.mWidget;
+...
+int l = widget.getX(); int t = widget.getY();
+child.layout(l, t, l+widget.getWidth(), t+widget.getHeight());
+```
+Three concrete failure modes, each producing EXACTLY the observed
+all-at-origin stacking with correct sizes:
+1. the getLayoutParams cast or mWidget read throws/NPEs mid-loop —
+   the loop dies before/within child.layout — observed frames stay
+   fallback-zero. LP class or instance identity is suspect #1:
+   merge-inflated children (CellDetailHeaderBinding.inflate with a
+   <merge> root) may carry wrong-class or replaced LP objects in
+   ovelo's merge-inflation path — the lpclass field in cldbg dumps
+   prints ConstraintLayout$LayoutParams correctly, but the INSTANCE
+   identity at measure-time vs layout-time is unverified: if
+   setLayoutParams replaced the LP object after measure, the new
+   instance's mWidget is null.
+2. mWidget never set: applyConstraintsFromLayoutParams DID enter (7
+   cstr entries) but whether it completed per-child and wrote
+   params.mWidget is unverified — exceptions inside it would abort
+   the association for remaining children.
+3. widget.getX/getY genuinely zero because resolution never mapped
+   the widget into the container graph (the widget-creation
+   association in setChildrenConstraints uses a hashmap keyed on the
+   child View — ovelo identity-semantics defects in HashMap keying
+   (equals/hashCode fast paths!) could silently fail the association
+   for SOME child instances — this is the most insidious candidate
+   given the identity-semantics defect history in this repo).
+NEXT PROBES: (a) MTRACERET on ConstraintLayout$LayoutParams.mWidget
+reads during DHC onLayout — null vs non-null discriminates modes
+1/2 vs 3; (b) EXDBG needle 'setFinalValue\|getX' is too noisy —
+better: add a keyed print in the frame_set host path when a child of
+a DetailHeaderCell receives layout coords — if child.layout is never
+called with nonzero coords but IS called with zeros, mode 3/1b; if
+never called at all, mode 1/2.
