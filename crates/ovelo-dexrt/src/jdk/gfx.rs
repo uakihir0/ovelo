@@ -5300,6 +5300,14 @@ fn path_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
         "transform" => {
             if let Some(&V::Ref(mh)) = args.get(1) {
                 let m = mat_read(vm, mh);
+                if crate::hotflags().matdbg {
+                    if let Some((cmds, _)) = path_clone(vm, h) {
+                        if cmds.len() >= 15 {
+                            eprintln!("[matdbg] transform h{h} cmds={} m=[{:.4},{:.4},{:.2},{:.4},{:.4},{:.2}]",
+                                cmds.len(), m[0], m[1], m[2], m[3], m[4], m[5]);
+                        }
+                    }
+                }
                 if let Some(&V::Ref(dst_h)) = args.get(2) {
                     if let Some((cmds, ft)) = path_clone(vm, h) {
                         backing_path_h(vm, dst_h);

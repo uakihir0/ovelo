@@ -95768,3 +95768,17 @@ THAT EXPLAINS EXACTLY 1.0!! PRIME SUSPECT: ovelo's Drawable.setBounds
 not calling the virtual onBoundsChange into dex. VERIFY: EXDBG
 'onBoundsChange' census — if zero on high handles, that's the root.
 FIX: host Drawable.setBounds must invoke dex onBoundsChange virtual.
+
+#### z298 addendum 55 — SOLVED: onBoundsChange callback was the final root cause; icons pixel-perfect, toolbar artifact fixed as a bonus
+ROOT CAUSE FINAL: ovelo's Drawable.setBounds never invoked the dex
+onBoundsChange virtual — vectormaster drawables kept constructor
+defaults (scale 1.0) and rasterized viewport-scale (512) paths into
+32px cache bitmaps entirely out of bounds. Fix: setBounds fires the
+dex callback when the receiver overrides it. RESULT: row icons render
+pixel-perfect — distinct correct purple (rare10 ff9d93e7) glyphs on
+the designed black rounded backings — AND the toolbar white-rectangle
+artifact vanished (the bookmark action icon was the same lane).
+GENERAL IMPACT: every dex custom drawable whose geometry depends on
+bounds — huge cross-cutting family. mhworlddatabase MASTER RANK is
+now visually complete; counting assessment proceeds to full-app sweep
+(other tabs, navigation, regression batch).

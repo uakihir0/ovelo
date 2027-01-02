@@ -30164,6 +30164,16 @@ fn graphics_call(
                         _ => 0,
                     };
                     rect_write(vm, rh, l, t, r, b);
+                    // AOSP Drawable.setBounds fires the virtual
+                    // onBoundsChange callback — dex drawables compute
+                    // their geometry scaling there (vectormaster's
+                    // buildScaleMatrix/scaleAllPaths); without it they
+                    // keep constructor defaults and rasterize viewport-
+                    // scale paths into tiny cache bitmaps, entirely out
+                    // of bounds (z298 addendum 54 — black-box icons).
+                    if rh != 0 && vm.has_dex_virtual(h, "onBoundsChange", &["Landroid/graphics/Rect;"]) {
+                        let _ = vm.call_virtual(h, "onBoundsChange", &[V::Ref(rh)]);
+                    }
                     // AOSP: a wrapper's bounds propagate to the wrapped
                     // drawable (inset-adjusted for InsetDrawable — the
                     // amounts are not yet modeled, so the unadjusted
