@@ -95232,3 +95232,38 @@ items? Instrument CategoryAdapter.getItemCount is impossible
 'addSubSection,addSection,notifyItemRangeInserted' — verify the data
 actually lands in an adapter whose handle matches the LIVE recycler's
 adapter. THIS is the instance-identity endgame of the whole z298 lane.
+
+#### z298 addendum 33 — DATA CONFIRMED LIVE: the break is inside RecyclerView.dispatchLayout — onLayoutChildren never runs on the reward lane
+mh_bind.log EXDBG census, decisive:
+  HIGH (reward lane): addSubSection=12, notifyItemRangeInserted=24,
+    createViewHolder=0, bindViewHolder=0
+  LOW (boot lane): createViewHolder=31, bindViewHolder=31
+Reading: (1) the adapter data lands in the LIVE high-handle instance —
+the instance-duplication family is dead for good. (2) notifications
+fire on the live instance. (3) ZERO rows are ever created on the
+reward lane. (4) Combined with addendum 32 (onLayoutChildren=0 high,
+layoutChunk=0 high, fill-loop zero iterations): the break is UPSTREAM
+of fill — RecyclerView.dispatchLayout never reaches
+dispatchLayoutStep2/onLayoutChildren on the reward lane.
+THEORY (androidx state machine): dispatchLayout gates step1+2 on
+mState.mLayoutStep==STEP_START (plus the hasUpdates/size-change
+else-if). dispatchLayoutStep3 resets the step to STEP_START only at
+its END. Remember the journal invariant: INSERT ANIMATIONS NEVER START
+(endAnimations 6x, animateAdd/runPendingAnimations zero) — if step3
+enters the animation path and the animator never completes/endless-
+loops in the dex lane, mLayoutStep can wedge mid-machine (STEP_
+ANIMATIONS/STEP_LAYOUT) so every later dispatchLayout skips step2 —
+matching ALL observations: first empty layout runs fine, data arrives,
+notifications fire, but no further layout pass ever reaches
+onLayoutChildren. ALSO check the simpler gate first: dispatchLayout's
+early exit `if (mAdapter == null || mLayout == null)` — verify the
+mLayout field READ in dex returns non-null (the LM was set reflectively
+— field-visibility mismatch would silently null here — CHEAP TO TEST:
+EXDBG 'dispatchLayout,dispatchLayoutStep' — if dispatchLayout enters
+but Step2 never does on the reward lane while both fire on the boot
+lane, the wedge is inside; if dispatchLayout itself never enters, the
+break is in View.layout->onLayout dispatch instead).
+NEXT PROBE: EXDBG 'dispatchLayout,dispatchLayoutStep,onLayout' and
+'endAnimations,runPendingAnimations' high/low census. This is the
+final gate — everything downstream (fill/chunk/bind) is proven working
+on the boot lane with identical machinery.
