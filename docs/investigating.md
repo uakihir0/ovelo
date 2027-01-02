@@ -91969,3 +91969,23 @@ level where user code begins) and flush the pending ON_CREATE there.
 Discriminator test: smsecure NewConversationActivity — the blank screen should
 materialize the ContactSelectionListFragment; also re-verify openmaps (the z260
 original) still passes its performRestore ordering.
+
+### z276f — refinement: structural-ON_CREATE targeting question
+
+Additional analysis: ovelo already fires a "structural ON_CREATE" into activity
+lifecycle registries (view.rs:22810, visible in fragdbg as
+`structural ON_CREATE fire registry h3166 via f`). Yet smsecure's consume still
+sees INITIALIZED — so either (a) the structural fire targets the wrong registry
+instance (cont.10545h R8 class-merging trap: multiple shape-identical registry
+instances exist), (b) it fires after the consume in ordering, or (c) it hits
+the right registry but the dex re-reads state through a different object.
+NEXT PROBE (cheap, decisive): instrument the structural fire site to print the
+activity handle + registry handle + current dex-frame time, and instrument the
+consume-throw site impossible (dex) — instead compare registry handles: the
+throwing registry is `recv=h12813`/`lg0` instance — check whether any structural
+fire line mentions a registry embedded in the same activity at all. If the
+handles never match, it's the wrong-instance family and the fix is targeting;
+if they match, it's pure ordering and the fix is firing the structural ON_CREATE
+synchronously at inject-commit time gated on a per-activity "performRestore
+completion" pseudo that the host drive (view.rs:22741 performRestore driver)
+can stamp.
