@@ -92619,3 +92619,30 @@ because its asset genuinely is absent from the sparse coverage).
 Cross-cutting: every app loading bitmap assets through Drawable
 factories rather than BitmapFactory. Tests 3770+34 green. Remaining
 mhworlddatabase counting blocker: the z284 page-attach flake.
+
+### z284 followup 11 — blank-run discriminator found: page-0 RecyclerView is genuinely childless
+
+PAGERDRIVE does not fix the flake (1/3 success, same as baseline). Throw
+census is byte-identical between blank and success boots — exceptions are
+not the discriminator. VIEWDBG capture of a blank boot (50MB): the walk
+visits h9614 (the populated instance) 27 times but h8337 — the SAME
+handle family that is populated-and-visible in success runs — only once,
+and getChildCount on h8337 consistently returns **0** while h9614 returns
+9. The h8337 RecyclerView DID draw (its BaseVerticalDivider.onDraw ran
+and queried the count), so a layout pass happened: the adapter itself is
+empty — **the data never arrived at page-0's fragment**. The input-
+hit-test paradox (tap-on-blank navigates) is explained by hit-testing
+walking live dex objects including not-yet-laid-out/scrap children, while
+the mirror requires laid-out children.
+
+This kills the mirror-materialization theory: binding itself never
+happens on the loser page. Since dex execution is otherwise identical
+across runs, the failure is in asynchronous data delivery — a hot-flow/
+LiveData emission racing observer registration, or main-dispatcher
+delivery loss (the z159 coroutine family). The hard-failure shape (loser
+never binds even at 20s) fits a replay=0 hot flow whose single emission
+fired before the losing fragment's collector started: on real Android
+the collector registration is synchronous during the fragment commit and
+always wins; in ovelo the main-looper drain ordering can let the
+emission post land first. Next probe: instrument the ordering of
+fragment-collector start vs emission delivery on the main queue.
