@@ -18073,6 +18073,38 @@ fn inflate_call_impl(vm: &mut Vm, args: &[V]) -> V {
                 _ => vec![],
             };
             for k in kids {
+                // AOSP merge semantics: the merge tag contributes no
+                // view, and each child is inflated directly INTO the
+                // attach target — its LayoutParams come from the
+                // TARGET's generateLayoutParams(attrs), which is where
+                // ConstraintLayout parses the layout_constraint* attrs.
+                // ovelo inflates children under a throwaway merge
+                // placeholder first, so their LPs were minted by a plain
+                // ViewGroup: margins survive (generic path) but every
+                // constraint anchor stays UNSET and the solver positions
+                // nothing (mhworlddatabase DetailHeaderCell, z293).
+                // Re-mint the LP against the real parent at splice time
+                // using the attrs recorded at inflation.
+                if let V::Ref(kh) = k {
+                    if kh != 0 {
+                        let kattrs = pseudo_get(vm, kh, P_ATTRS);
+                        if let Some(ka @ V::Ref(ah)) = kattrs {
+                            if ah != 0 {
+                                let lp = vm.call_virtual_sig(
+                                    r,
+                                    "generateLayoutParams",
+                                    &["Landroid/util/AttributeSet;"],
+                                    &[ka],
+                                );
+                                if let Ok(Some(v @ V::Ref(lh))) = lp {
+                                    if lh != 0 {
+                                        pseudo_set(vm, kh, P_LP, v);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 attach(vm, r, k);
             }
             return root;

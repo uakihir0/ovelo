@@ -93360,3 +93360,24 @@ inflate code — compare how LPs are minted for (a) xml-root CL children
 (working) vs (b) merge-inflated children (broken) — the attr parsing
 must run generateLayoutParams(attrs) semantics on the merge target.
 FIX LANE IS NOW EXPLICIT.
+
+### z294 — merge-inflated ConstraintLayout children get real constraint attrs (RESOLVED)
+
+FIX LANDED: at the merge-splice point in the LayoutInflater intercept,
+re-mint each spliced child's LayoutParams against the real attach
+target via generateLayoutParams(attrs) using the inflation-recorded
+attrs — exact AOSP merge semantics. VERIFIED end-to-end: the
+mhworlddatabase detail header now renders perfectly — icon at proper
+margins, title/subtitle in the packed vertical chain, divider and
+description flowing below — under BOTH production AOT and NO_AOT.
+The AOT-miscompilation theory (addendum 13) is thereby downgraded:
+compiled CL.onMeasure does execute the constraint machinery correctly;
+the probe evidence was partly artifact (compiled callees bypass
+exec_frame probes). The deep investigation chain z293 addenda 1-18
+stands as the full forensic record; the actual defect was the input
+lane all along, invisible because every probe of it had sampled the
+wrong specimen (list-screen children instead of merge-inflated ones).
+CROSS-CUTTING: every merge-inflated ConstraintLayout in every app —
+prime suspect for pilldroid dialog measurement (z279) and several
+previously-mysterious zero-positioned constraint subtrees. Re-verify
+those lanes against this fix.
