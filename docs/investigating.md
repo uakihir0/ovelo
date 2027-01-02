@@ -94231,3 +94231,22 @@ the adapter-delegates library mechanics (CategoryAdapter +
 adapter-delegates4 AsyncListDiffer?) — check whether rows are in the
 dex tree at all (dumpview after MASTER tap) and whether the library's
 differ/executor paths resolve.
+
+#### z296 reopened — rows EXIST but orphaned at zero-size (mirror/differ lane)
+dumpview after MASTER tap (mh_dv.log, 753 views): TWO DetachingRecyclerViews
+— h16834067 VISIBLE frame=0,0,411,739 nc=1 (its sole child is the 56px
+section-header LinearLayout "Body Carve" — renders on screen) and
+h16833201 GONE frame zeros nc=0. AND ~17 reward-row ConstraintLayouts
+(nc=4 each — the full reward item structure!) ALL at frame=0,0,0,0 with
+RecyclerView$LayoutParams — they were created AND bound but are attached
+to NEITHER recycler in the mirror tree. THE LANE REFRACTED: rows are
+bound by the adapter but never materialize into the visible recycler's
+children. Prime suspects: (a) AsyncListDiffer diff-application lane —
+the section header arrives (initial list?) but row inserts
+(notifyItemRangeInserted) don't materialize children — RecyclerView's
+onItemRangeInserted → layout lane host-side gap; (b) mirror-sync loss
+for late-attached RecyclerView children. NEXT EXACT PROBE: read the
+app source for MonsterRewardFragment/CategoryAdapter wiring (mhwsrc:
+how items reach the adapter — submitList vs setItems), then EXDBG
+notifyItemRangeInserted/onItemRangeInserted vs submitList in one run
+and compare counts with row creation counts.
