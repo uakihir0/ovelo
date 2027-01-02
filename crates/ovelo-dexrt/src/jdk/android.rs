@@ -7808,6 +7808,9 @@ pub(crate) fn call(
                     // canon key for (mObservers, ArrayList) so reads
                     // through any of them hit.
                     let keys = vm.field_keys_named("mObservers", "Ljava/util/ArrayList;");
+                    if crate::dbg_flag("OVELO_OBSDBG") {
+                        eprintln!("[obsdbg] Observable ctor this={this} keys={}", keys.len());
+                    }
                     if let Some(f) = fields_mut(vm, this) {
                         for (_, cg) in keys.iter() {
                             f.insert(*cg, list);
@@ -7817,8 +7820,14 @@ pub(crate) fn call(
                 Some(None)
             }
             "registerObserver" => {
+                if crate::dbg_flag("OVELO_OBSDBG") {
+                    eprintln!("[obsdbg] registerObserver intercept this={:?}", args[0]);
+                }
                 if let V::Ref(this) = args[0] {
                     let obs = args.get(1).copied().unwrap_or(V::Ref(0));
+                    if crate::dbg_flag("OVELO_OBSDBG") {
+                        eprintln!("[obsdbg]   list lookup: {:?}", observable_list(vm, this));
+                    }
                     if let Some(V::Ref(lh)) = observable_list(vm, this) {
                         if let Some(Obj::Host {
                             state: HostState::List(l),

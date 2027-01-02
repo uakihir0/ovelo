@@ -94317,3 +94317,31 @@ desc_is_a. CROSS-CUTTING SEVERITY: EVERY platform-method virtual
 invoke on androidx/java subclass instances silently no-ops —
 observer registration, DataSetObservable machinery, possibly vast
 framework surface — potentially the single highest-impact lane open.
+
+#### z296 addendum 5 — paradox fully sharpened: fallback EXISTS yet never fires
+Ground truth established: dex superclass of AdapterDataObservable IS
+platform Landroid/database/Observable; (verified in apk classes.dex);
+the class declares NO registerObserver (inherited platform machinery).
+Host interception arm exists (android.rs:7791-7819) exact-keyed.
+The unresolved-invoke fallback chain (lib.rs ~16920-17070 catch-all)
+tries exact-owner then ancestor walk via super_desc + host_supers then
+receiver chain — every path SHOULD hit the arm. Instrumented probe
+(OVELO_OBSDBG, now permanent) shows within one boot: 5 dex
+registerAdapterDataObserver entries, 7 Observable ctor interceptions
+(keys=1 write each), but only 2 registerObserver intercepts — and those
+two are on observables (56383/6630) NOT paired to any dex-driven
+adapter registration (ViewPager DataSetObservable family — different
+call path). CONTRADICTION: static analysis says the fallback must hit;
+empirically zero of the 5 dex-path registrations arrive. Remaining
+hypotheses ranked: (1) virtual invoke resolution SUCCEEDS spuriously —
+resolves to a wrong dex method with matching name+sig somewhere and
+executes it silently (never reaching the unresolved tail); (2) the
+virtual-invoke exec path does NOT route through this catch-all at all
+(it may be the static/direct path only) — virtual invokes have their
+own unresolved handling that stubs directly; (3) super_desc fails on
+the androidx class for a subtle reason and the ancestor walk dies —
+but exact-owner or receiver-chain should still hit. NEXT EXACT STEP:
+read the Op::InvokeVirtual execution arm end-to-end (find where
+resolve_virtual errors are handled in the interpreter loop) and
+compare against the invoke-direct path. NOTE: OVELO_OBSDBG
+instrumentation left in the tree (debug-gated, inert without env).
