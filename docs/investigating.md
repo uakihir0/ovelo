@@ -95592,3 +95592,21 @@ toolbar artifact re-check. NOTE the bitmap in this pattern is always
 exactly view-sized, so a correct clip yields pixel-perfect 1:1
 composites. All z298 work through addendum 45 committed; tests were
 green in-flight at banking time (slow fuzz tail).
+
+#### z298 addendum 47 — inverse-transform landed; icons still black — the tracked clip is probably ABSENT at composite time
+LANDED: getClipBounds now inverse-transforms the device-space tracked
+clip through the current canvas matrix inverse (mat_invert added) —
+the correct AOSP local-frame semantics. RESULT: no visual change —
+icon boxes still pure black. INFERENCE: the composite is not hitting
+the tracked-clip branch at all — either (a) canvas_clip_read returns
+None at composite time (no explicit dex clipRect active — the per-view
+framework clip never enters the tracked clip, exactly the gap named in
+addendum 46) so the FALLBACK path runs — full canvas dims — and the
+bitmap composites scaled huge or clipped out; or (b) the composite
+never reaches drawBitmap at all. NEXT PROBE (decisive, cheap): one
+debug print in the drawBitmap arm logging dst dims + src dims for
+32x32-source bitmaps — one boot shows exactly what dst the composite
+computes. THEN the correct fix per addendum 46 spec: push the
+per-view traversal clip into the tracked clip stack in local
+coordinates at draw time. NOTE: inverse-transform is correct
+infrastructure regardless — kept. All work committed.

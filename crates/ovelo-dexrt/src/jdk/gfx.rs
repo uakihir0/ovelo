@@ -359,6 +359,26 @@ fn mat_point(m: [f32; 6], x: f32, y: f32) -> (f32, f32) {
     (m[0] * x + m[1] * y + m[2], m[3] * x + m[4] * y + m[5])
 }
 
+/// Inverse of a 2x3 affine matrix — None when degenerate. Needed to
+/// map device-space clip rects back into the canvas-local frame
+/// (AOSP getClipBounds is local-frame; ovelo tracks clips in device
+/// space for rasterization — z298 addendum 46).
+fn mat_invert(m: [f32; 6]) -> Option<[f32; 6]> {
+    let det = m[0] * m[4] - m[1] * m[3];
+    if det.abs() < 1e-8 {
+        return None;
+    }
+    let inv = 1.0 / det;
+    let a = m[4] * inv;
+    let b = -m[1] * inv;
+    let c = -m[3] * inv;
+    let d = m[0] * inv;
+    // inverse translation: -M^-1 * t
+    let tx = -(a * m[2] + b * m[5]);
+    let ty = -(c * m[2] + d * m[5]);
+    Some([a, b, tx, c, d, ty])
+}
+
 fn inv_mat_point(m: [f32; 6], x: f32, y: f32) -> (f32, f32) {
     let det = m[0] * m[4] - m[1] * m[3];
     if det == 0.0 {
@@ -1951,7 +1971,35 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             let (cl, ct, cr, cb) = match this {
                 V::Ref(ch) => {
                     match canvas_clip_read(vm, ch) {
-                        Some((l, t, r, b)) => (l as i32, t as i32, r as i32, b as i32),
+                        Some((l, t, r, b)) => {
+                            // The tracked clip is device-space (matrix-
+                            // transformed at clip time); AOSP clipBounds is
+                            // in the canvas-local frame — inverse-transform.
+                            let m = mat_read(vm, ch);
+                            let (l, t, r, b) = match mat_invert(m) {
+                                Some(im) => {
+                                    let pts = [
+                                        mat_point(im, l, t),
+                                        mat_point(im, r, t),
+                                        mat_point(im, r, b),
+                                        mat_point(im, l, b),
+                                    ];
+                                    let mut nl = pts[0].0;
+                                    let mut nt = pts[0].1;
+                                    let mut nr = pts[0].0;
+                                    let mut nb = pts[0].1;
+                                    for p in &pts[1..] {
+                                        nl = nl.min(p.0);
+                                        nt = nt.min(p.1);
+                                        nr = nr.max(p.0);
+                                        nb = nb.max(p.1);
+                                    }
+                                    (nl, nt, nr, nb)
+                                }
+                                None => (l, t, r, b),
+                            };
+                            (l as i32, t as i32, r as i32, b as i32)
+                        }
                         None => (
                             0,
                             0,
