@@ -92100,3 +92100,20 @@ REMAINING for smsecure counting: the blank new-conversation content is now
 unmasked as separate lanes — MasterSecret BadPadding crypto lane plus possible
 materialization residue; the contact-list fragment's RecyclerView
 materialization needs a fresh dumpview probe post-fix.
+
+### z276l — post-fix state: silent non-materialization, transaction-execution lane
+
+After z276k the new-conversation screen shows ZERO crashes and ZERO null
+receivers, yet FragmentContainerView still has nc=0. The failure is now fully
+silent — the androidx fragment transaction either never executes (committed
+to the manager's handler/queue that never pumps) or executes but the view
+never attaches. Discriminator probes for next segment: (1) methdbg on the
+fragment's onCreateView — if it never fires, the transaction never executes
+(handler-pump lane: androidx FragmentManager posts execOps to its host
+handler; check whether ovelo's main-looper pump delivers those runnables —
+z257 fixed broadcast queuing but posted Runnables are a different lane);
+(2) if onCreateView fires, the attach-into-container lane (addView silently
+dropped — check view_roots/child-add logging). Note ReportFragment lines in
+earlier fragdbg used the FRAMEWORK transaction shim — the app's fragments are
+androidx dex chains, invisible to host tracing; dex-side instrumentation or
+targeted eprintln in the androidx-shape host hooks is needed.
