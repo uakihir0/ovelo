@@ -166,6 +166,21 @@ fn advance(vm: &mut Vm, h: u32) -> Option<XmlEvent> {
 /// String form of a binary-XML attribute value for
 /// `getAttributeValue` — references stringify as `@<dec id>` like the
 /// framework's TypedValue coercion.
+/// AOSP complex-type decode (TYPE_DIMENSION 0x05 / TYPE_FRACTION 0x06):
+/// bits 0-3 unit, bits 4-5 radix, bits 8-31 signed mantissa —
+/// `complexToFloat` multiplies the mantissa by the radix scale.
+fn complex_parts(data: u32) -> (f32, u32) {
+    const RADIX: [f32; 4] = [
+        1.0 / (1u32 << 23) as f32,
+        1.0 / (1u32 << 15) as f32,
+        1.0 / (1u32 << 7) as f32,
+        1.0,
+    ];
+    let mantissa = (data as i32) >> 8;
+    let radix = ((data >> 4) & 0x3) as usize;
+    (mantissa as f32 * RADIX[radix], data & 0xF)
+}
+
 fn attr_s(v: &Value) -> Option<String> {
     match v {
         Value::Str(s) => Some(s.clone()),
@@ -173,6 +188,24 @@ fn attr_s(v: &Value) -> Option<String> {
         Value::Bool(b) => Some(if *b { "true" } else { "false" }.into()),
         Value::Float(f) => Some(fmt_f64(*f as f64)),
         Value::Reference(r) => Some(format!("@{r}")),
+        // Typed dimension/fraction literals: compiled AXML stores e.g.
+        // `android:width="24dp"` as TYPE_DIMENSION complex data, NOT a
+        // string — returning None here made XmlPullParser.getAttributeValue
+        // answer null, and manual vector parsers (vectormaster) crash
+        // mid-layout, silently killing whole RecyclerView passes (z298).
+        // Stringify per AOSP `TypedValue.coerceToString` — number plus
+        // the two/three-letter unit suffix those parsers strip off.
+        Value::Other { data_type: 0x05, data } => {
+            const UNITS: [&str; 6] = ["px", "dp", "sp", "pt", "in", "mm"];
+            let (f, unit) = complex_parts(*data);
+            let suffix = UNITS.get(unit as usize).copied().unwrap_or("px");
+            Some(format!("{}{suffix}", fmt_f64(f as f64)))
+        }
+        Value::Other { data_type: 0x06, data } => {
+            let (f, unit) = complex_parts(*data);
+            let suffix = if unit == 1 { "%p" } else { "%" };
+            Some(format!("{}{suffix}", fmt_f64((f * 100.0) as f64)))
+        }
         Value::Other { .. } | Value::Null => None,
     }
 }

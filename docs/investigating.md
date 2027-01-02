@@ -95021,3 +95021,26 @@ means ANY bind-time exception silently blanks whole lists — consider a
 structural hardening: RecyclerView layout passes should not permanently
 die from one row's exception (AOSP crashes the app — ovelo's swallow
 turns it into silent blanks — the lesser evil but hides defects).
+
+#### z298 addendum 25 — vectormaster NPE FIXED at the source: typed-dimension attribute stringification
+ROOT CAUSE LANDED: compiled AXML stores dimension literals
+(android:width="24dp") as TYPE_DIMENSION complex typed values — attr_s
+returned None for all Value::Other — XmlPullParser.getAttributeValue
+answered null for every dimension attribute — vectormaster's
+getFloatFromDimensionString NPE'd, the exception propagated through
+bind→fill→onLayout, killing every layout pass after the header row.
+FIX: attr_s now decodes TYPE_DIMENSION/TYPE_FRACTION complex data per
+AOSP complexToFloat and stringifies with unit suffixes. VERIFIED:
+vectormaster NPE count zero in post-fix boots (was every-pass-repeat).
+ROWS STILL nc=1 however — the measure starvation lane (addendum 20)
+independently blocks layout in normal boots, and even with
+OVELO_MEAS_ALL_GROUPS rows don't persist — remaining suspects: (a) now
+that the NPE is gone, watch whether fill completes but rows still
+scrap-churn (re-run the scrap census post-fix); (b) the experiment
+itself may disturb timing; (c) visual state this boot: detail content
+area fully blank + duplicate-arrow artifact — possibly a flaky boot,
+needs clean repeats. NEXT: probe post-fix with EXDBG layoutChunk/fill
+counts — if fill now iterates all positions but rows still detach, the
+scrap lane is the last blocker; if layoutChunk still 1-per-pass, the
+measure/fill lane persists. ALSO: evaluate whether MEAS_ALL_GROUPS or a
+narrower variant should land permanently for the cascade-dead zone.
