@@ -93790,3 +93790,21 @@ B. Why does the adapter yield only ONE row? The data path delivers
    or adapter-probe on CategoryAdapter methods — count items added;
    alternatively count MonsterReward object constructions in the boot
    log (constructor probe) to size the upstream list.
+
+#### z296 addendum 7 — row layout is clean CL; lazy-registration timing hypothesis
+listitem_reward.xml: plain ConstraintLayout root (NOT merge — z294 lane
+does not apply), databinding inflate attachToRoot=false. Fixed height
+row_height_medium. So inflation shape is unremarkable; the defect is
+upstream in adapter population or layout triggering. Facts constraint:
+position-0 header materializes, positions 1+ never enter the tree, zero
+exceptions. Since grouping ran, the adapter received sections — unless
+the section contained ONLY the header (displayedItems truncated to just
+the header — i.e. `items` collection inside AdapterSection empty: the
+`value` passed to addSubSection is the groupBy value list — if groupBy
+produced groups with correct keys but EMPTY value lists, exactly this
+symptom results!). NEW PRIME SUSPECT: kotlin groupBy lane — groupBy
+keys correct but value lists empty/partial. Test directly: kotlin
+groupBy correctness probe-test (probe-test generation path) — group a
+small list and verify values. This is cheap and discriminating: if
+groupBy values drop items, the whole mystery is one stdlib lane.
+Backup lane: pager page-2 lazy creation + LiveData re-delivery timing.
