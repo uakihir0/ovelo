@@ -92838,3 +92838,14 @@ is rooted (with a descendant-direction guard so a container never
 grafts into its own content view). Verified: detail -> back -> list
 returns pixel-perfect with icons/rows intact; detail still clean;
 escapepod unchanged; 3770 tests green.
+
+#### z292 — density probe on the detail-header overlap
+
+OVELO_DENSITY_OVERRIDE=2.625 on the detail screen: star ratings render
+MORE correct (yellow fills appear) but new artifacts appear (giant
+appbar arrow, title/description overlap worsens) — the lever is
+diagnostic-only and breaks unrelated input/layout lanes. Partial
+improvement confirms measurement-unit inputs DO reach the
+ConstraintLayout solver chain, but density alone is not the header
+overlap fix. The header defect remains the ConstraintLayout-input
+fidelity lane (z279 family).
