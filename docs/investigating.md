@@ -93808,3 +93808,24 @@ groupBy correctness probe-test (probe-test generation path) — group a
 small list and verify values. This is cheap and discriminating: if
 groupBy values drop items, the whole mystery is one stdlib lane.
 Backup lane: pager page-2 lazy creation + LiveData re-delivery timing.
+
+#### z296 addendum 8 — cross-screen confirmation: ALL sectioned-adapter content empty
+Charms list (uses groupBy + the same sectioned CategoryAdapter with
+adapter-delegates): navigates fine (title "Ch…", drawer interaction
+works) but renders COMPLETELY EMPTY — same signature as master-rank
+rewards. The lane is cross-screen and structural: every screen built on
+groupBy+CategoryAdapter/adapter-delegates shows nothing, while plain
+recyclers (monster list) and programmatic rows (damage tab) render.
+Since both groupBy and the delegates library are in EVERY broken path,
+the discriminator is still open — next probe must separate them:
+QuestListFragment also uses groupBy — but check whether its adapter is
+a plain one: if quest list renders WITH groupBy in the path, groupBy is
+innocent and the delegates library is convicted. READ the quest list
+adapter class first — cheap source-level discriminator.
+ALSO CONFIRMED in the charms shot: toolbar navigation duplication is
+REAL — hamburger at x≈10 AND back-arrow at x≈88 simultaneously (only
+one should exist); the three-dot overflow renders correctly at right
+here. Duplication lane: the DrawerArrowDrawable/nav-button icon swap
+on navigation — likely ovelo paints both the toggle drawable and the
+up affordance, or the nav button icon never updates and a second up
+view appears. Cosmetic; separate lane z297.
