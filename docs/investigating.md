@@ -95300,3 +95300,36 @@ measure family methods (the general z298-family defect: host skeletons
 must be fallback-only, never override-shadowing); (3) check how
 call_virtual resolves 'layout' itself — if host skeleton View.layout
 answers instead of dex, even step (1) needs the invoke-entry fix.
+
+#### z298 addendum 35 — CONFIRMED: zero dex onLayout on the ENTIRE detail screen; unified host-entry-dispatch theory
+mh_ol.log decisive: onLayout entries HIGH=0 LOW=403. Dex onLayout
+NEVER executes for ANY high-handle (detail-screen) view — everything
+visible there is host-fallback-laid-out. The boot lane fires 403x.
+UNIFIED THEORY (explains every z298 observation): invocation ENTRY
+PATH determines whether dex implementations run. Dex-internal virtual
+invokes (parent dex layout iterating children) stay inside the
+interpreter and resolve dex-first — the boot lane works because its
+cascade is dex-resident from the activity root. HOST entry points —
+the drive's `vm.call_virtual(h, "layout", ...)` at guest.rs ~4540 —
+go through invoke_inner dispatch where REGISTERED HOST OVERRIDES ARE
+CHECKED FIRST (guest.rs:1536 family): skeleton View/ViewGroup layout/
+measure/onLayout host implementations answer 'ok' without chaining to
+dex. CONSEQUENCES: (1) dex onLayout/dispatchLayout never fire on
+driven lanes — matches exactly; (2) the dm=true measure bit is
+PROBABLY SPURIOUS — the measure arm's r.is_ok() reflects the host-
+answered call, not dex completion (P_DEX_MEASURED and the
+never_measured lane may be measuring nothing); (3) group_layout_
+fallback then positions children generically — explaining why
+simpler content (headers) renders while fill-dependent content
+(RecyclerView rows) can never materialize.
+FIX DIRECTION (highest value first): (1) check what call_virtual vs
+call_virtual_rt actually do — the measure arm uses call_virtual_rt
+while the layout drive uses call_virtual; if the _rt variant is
+dex-first, switching the layout drive may be a one-line fix — VERIFY
+by reading invoke_inner dispatch order, don't assume; (2) if both hit
+host-first dispatch, the principled fix is making registered host
+overrides DEFER to dex overrides when one exists on the receiver's
+class chain (host-as-fallback semantics) — the same z298-family
+defect as registerObserver, one level down. VERIFY with EXDBG
+'onLayout' post-fix: high entries must go nonzero, then rows must
+appear (nc>2 in dumpview, visible in shot).
