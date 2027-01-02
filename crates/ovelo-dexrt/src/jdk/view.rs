@@ -543,7 +543,7 @@ const P_MEAS_SETDIM: u32 = 0xFFFD_FF5F;
 /// only faithful signal that the dex measure cascade ever reached the
 /// view, and the layout pass re-drives never-measured dex-parented
 /// groups on it.
-pub(crate) const P_DEX_MEASURED: u32 = 0xFFFD_FF5E;
+pub(crate) const P_DEX_MEASURED: u32 = 0xFFFD_FF7E;
 // Set only by setMeasuredDimension: distinguishes a genuine dex measurement
 // from the measure-entry raw-spec preseed, so the collapse dampener never
 // treats the preseed as real content evidence (kp485 MaterialToolbar: the
