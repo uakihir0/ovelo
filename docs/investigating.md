@@ -92580,3 +92580,17 @@ run-to-run (ordering-dependent) but the loss is final. Points to an
 error/exception inside the losing transaction's execution (attach or
 onCreateView) rather than timing — TRACETHROW/THROWDBG census on a
 blank run comparing page-0 vs page-1 fragment errors is the next probe.
+
+z284 followup 9 — exception lead: TRACETHROW census shows
+Resources$NotFoundException(resource id 0x5) propagating through
+ConstraintLayoutStates.<init> ← ConstraintLayout.loadLayoutDescription.
+id 0x5 is garbage (real res ids are 0x7f……) — a bogus id fed into
+loadLayoutDescription, consistent with a styleable/attribute resolution
+defect. If this throw escapes inside a fragment's view inflation it
+kills the fragment content — the hard per-page failure. Catch-status
+and call-site unverified: next session resolve whether
+ConstraintLayoutStates catches it (benign androidx probe) or it escapes
+(fatal), and why id 0x5 arises (attrs.xml resolution of
+constraintLayoutDescription or similar defaulting wrong). Note the
+flake remains unexplained by a deterministic throw — unless the throw's
+fatality depends on which fragment instantiation path runs first.
