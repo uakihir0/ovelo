@@ -95859,3 +95859,22 @@ Definitive evidence chain (oracle-verified):
 NEXT: resolve ActionBar_icon in this apk offline (styleprobe) and
 diff against AOSP; the fix is in the theme/styleable resolution lane,
 NOT the toolbar or drawable lanes.
+
+#### z299 addendum 1 — resolution-funnel narrowing + batch observations
+- TypedArray.getDrawable is NOT the funnel for the wrapper ctor —
+  appcompat TintTypedArray loads through ResourceManagerInternal dex
+  side; probe instrumentation (OVELO_TADGB) landed for other lanes.
+- The narrowed mechanism: TypedArray.getResourceId(17) (icon index in
+  R.styleable.ActionBar) almost certainly answers nonzero in ovelo
+  where AOSP answers 0/def — the whole phantom reduces to that one
+  integer. getResourceId's resolution chain (ta_lookup → style/theme
+  chase) is the shared machinery to inspect next; offline styleprobe
+  of theme 0x7f1401d1 (AppTheme.NoActionBar) against attr `icon`/
+  `logo` is the cheapest decisive step, once the probe input format
+  is fixed (ovelo-apk's styleprobe expects a different blob).
+- Regression batch after z298 lanes: candle renders (toolbar, cards
+  with values, bottom-nav icons correct) but cards miss their
+  candlestick CHARTS (custom canvas draw lane) and shows the same
+  phantom back arrow — z299 is visibly cross-app. secureotp renders
+  near-complete (title/cards/button/monitoring section) with one
+  black-circle icon artifact — nearest count candidate in the batch.

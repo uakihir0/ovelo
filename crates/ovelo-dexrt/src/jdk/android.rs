@@ -27589,6 +27589,15 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             // `TintTypedArray` delegates to the wrapped TypedArray and
             // lands here too.
             let found = ta_index(vm, args).and_then(|(h, i)| view::ta_lookup(vm, h, i));
+            if std::env::var_os("OVELO_TADGB").is_some() {
+                if let Some((h, i)) = ta_index(vm, args) {
+                    if (14..=21).contains(&i) {
+                        let attrs = view::ta_attrs(vm, h);
+                        let aid = attrs.get(i).copied().unwrap_or(0);
+                        eprintln!("[tadbg] getDrawable idx={i} attr={aid:#010x} found={found:?}");
+                    }
+                }
+            }
             // AOSP TypedArray keeps the value TYPE beside the data word;
             // ovelo flattens both into one i32, so a color-typed terminal
             // (0xfffafafa family — high bit set, negative as i32) arrives
