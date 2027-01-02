@@ -4378,7 +4378,16 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
             && !parent_is_dex
             && depth != 0
             && info.parent != 0;
-        if drive.layout && (!platform_child_skip && !parent_is_dex && needs_layout || (compose_owner_zero && compose_redrive_enabled()) || interop_zero) {
+        // EXPERIMENT (z298 diagnostic): drive dex-parented groups too —
+        // the cascade-dead zone hypothesis says interior dex chains
+        // (fragment-in-fragment containers) never receive measure because
+        // no ancestor cascade reaches them. Blunt-force drive every group
+        // to test whether the reward lane revives.
+        let meas_all = std::env::var_os("OVELO_MEAS_ALL_GROUPS").is_some()
+            && parent_is_dex
+            && info.is_group
+            && (info.desc.contains("RecyclerView") || info.desc.contains("ViewPager"));
+        if drive.layout && (!platform_child_skip && !parent_is_dex && needs_layout || (compose_owner_zero && compose_redrive_enabled()) || interop_zero || meas_all) {
             *drove = true;
             // The root tracks the window: after a resize its stored
             // frame is stale, so re-measure at the new extent — the

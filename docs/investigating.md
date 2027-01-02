@@ -94904,3 +94904,25 @@ mhworlddatabase (any fragment-in-fragment container nesting).
 NEXT: implement experiment (1) as a quick env-gated hack in
 drive_dex_layout_pass's parent_is_dex check, run mh_t5 probe, count
 reward recycler onMeasure + rows in dumpview.
+
+#### z298 addendum 21 — force-drive experiment NEGATIVE: measure alone doesn't revive rows
+OVELO_MEAS_ALL_GROUPS experiment (guest.rs, env-gated, committed as
+harness — narrowed to RecyclerView/ViewPager descendants of dex parents
+after the blunt version proved CPU-fatal): the reward recycler still
+ends nc=1 with only the header measured. INTERPRETATION: even if the
+drive now measures the reward recycler (unverified — the verification
+probe boot flaked, rerun needed), rows don't persist — meaning either
+(a) the drive measure runs but fill still doesn't iterate (the
+fill-stop condition lives inside the measure pass itself — available
+space/anchor/item-count lanes of addenda 12-13), or (b) the measure
+runs and rows attach but subsequent churn still scraps them (addendum
+10 perpetual churn — which is INDEPENDENT of the measure starvation).
+The two-lane interference possibility: measure starvation AND scrap
+churn may both need fixing. NEXT: (1) verify with a clean boot whether
+reward onMeasure fires under the experiment; (2) if yes and rows still
+die, the scrap-churn lane is independent — probe getScrapOrHidden
+return behavior; (3) if measure still doesn't fire even force-driven,
+the drive itself must be failing inside (exception swallowed in the dex
+measure body — probe with viewdbg/measdbg on). NOTE: the probe boots
+are increasingly flaky — budget 2-3 repeats per measurement (AGENTS.md
+cold-boot variance).
