@@ -93932,3 +93932,21 @@ recycler instance receiving data against the instance handle in the
 pager tree — if they differ, this is z276m exactly and ONE fix counts
 two apps. Also read how z291 grafts pager pages — the detail pager may
 need the same direct-mContainer treatment the list pager got.
+
+#### z296 addendum 14 — instance data captured; one probe left
+Same boot: dead recycler h16832481 (0,0,0,0 nc=0), live h16833650
+(full-size nc=1), ONE CategoryAdapter h16832961 receiving all
+addSubSection calls. Creation order: dead-recycler(481) → adapter(961)
+→ live-recycler(650). Since adapters are created in onViewCreated AFTER
+the fragment's recycler inflates, the adapter's owning fragment view is
+almost certainly the DEAD recycler — the data-bound instance pair is
+(481+961) while the pager displays 650. CONSISTENT WITH z276m exactly:
+the fragment instance wired to data is not the instance on screen.
+FINAL CONFIRM PROBE (one boot, needles must include setAdapter):
+EXDBG='setAdapter,addSubSection,onViewCreated' — the setAdapter receiver
+is the recycler handle itself; if adapter h961 binds onto dead-recycler
+h481 (not live h650), z276m is convicted in both apps and the fix is
+the fragment-instance targeting/dedup lane. THEN: trace why the second
+recycler instance exists — the detail-pager fragment recreation lane
+(compare z291 mContainer grafting — the pager re-creates page fragments
+on tab switch or the initial attach double-runs).
