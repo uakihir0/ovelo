@@ -94631,3 +94631,30 @@ isRunning never goes false or dispatchFinished never fires, the
 animator lane is convicted and the fix family is z284-style animation
 completion. ALSO capture screenshot pixel state after 9s to confirm the
 blank-below-header visual end state matches dumpview.
+
+#### z298 addendum 11 — animations NEVER START: animateAdd/runPendingAnimations zero hits
+mh_anim.log decisive: DefaultItemAnimator.endAnimations 6x, isRunning
+6x — but animateAdd/animateRemove/runPendingAnimations ZERO hits. The
+insertion animations never even START, yet endAnimations (the cancel
+path) fires. IMPLICATIONS: (a) the perpetual scrap churn is NOT active
+animation — it's something else; (b) in androidx flow step2 fill should
+attach rows FINALLY regardless of animator — so the nc=1 end state
+means step2 fill itself never retains rows. REFOCUSED PRIME SUSPECT:
+step2 fill creates+binds rows (the 188 create/bind events!) but they
+get detached within the SAME or next pass before settling — OR fill
+positions them but a later detachAndScrapAttachedViews in a subsequent
+triggered pass never re-adds because hasMore/position state corrupt.
+KEY UNANSWERED: WHY does the create/bind cycle repeat — in a settled
+end state no more creates happen. Something keeps triggering fresh
+layout passes that scrap everything — matches the 31x uniform counts
+(requestLayout=onMeasure=dispatchLayout=31 — exactly the number of
+onItemRangeInserted callbacks ~34!). EVERY insertion notify triggers a
+full pass; the LAST pass should still settle. UNLESS the last pass's
+fill iterates positions whose rows are all in SCRAP state and
+getViewForPosition fails to reattach them — ovelo detach() clears
+P_PARENT + removes from children array: if re-attach lanes key off the
+children array or parent linkage rather than the dex ViewHolder
+registry, scrapped rows are unrecoverable and fill creates FRESH rows
+each pass — matching endless creates! FINAL LANE: the scrap
+recycle-reattach mechanics — probe getViewForPosition/
+tryGetViewHolderForPositionByDeadline/hidden/scrap lanes next segment.
