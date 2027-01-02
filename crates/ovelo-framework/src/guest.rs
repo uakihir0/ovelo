@@ -4394,9 +4394,18 @@ pub fn drive_dex_layout_pass(vm: &mut Vm, activity: u32, frame: u32, win_w: i32,
         // sticks after the first successful dex measure.
         let never_measured = parent_is_dex
             && info.is_group
-            && !ovelo_dexrt::dex_measure_completed(vm, h)
-            && ovelo_dexrt::zero_redrives(vm, h) < 48;
-        if never_measured {
+            && (!ovelo_dexrt::dex_measure_completed(vm, h) && ovelo_dexrt::zero_redrives(vm, h) < 48
+                // z298 refinement: a dex-parented adapter container whose
+                // own requestLayout fired (insertion notify) relies
+                // entirely on the parent cascade for re-layout — dead in
+                // the cascade-dead zone, so rows inserted after the first
+                // measure never fill. Narrowed to adapter containers:
+                // they are the views that create content inside layout,
+                // and a stuck dirty flag on a plain container would
+                // otherwise self-sustain a re-drive loop.
+                || (info.layout_requested
+                    && (info.desc.contains("RecyclerView") || info.desc.contains("ViewPager"))));
+        if never_measured && !ovelo_dexrt::dex_measure_completed(vm, h) {
             ovelo_dexrt::bump_zero_redrives(vm, h);
         }
         if drive.layout && (!platform_child_skip && !parent_is_dex && needs_layout || (compose_owner_zero && compose_redrive_enabled()) || interop_zero || meas_all || never_measured) {

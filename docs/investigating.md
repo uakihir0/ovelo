@@ -95091,3 +95091,31 @@ layout step1 scraps everything, and the LAST pass in the burst races
 the experiment redrive so it never reaches step2's re-fill — or
 mItemsAddedOrRemoved bookkeeping misfires in the dex lane leaving the
 recycler believing it is mid-animation forever.
+
+#### z298 addendum 28 — dirty-redrive narrowed+landed; rows still nc=1 — the fill retention question is now fully isolated
+LANDED: never-measured redrive + dirty adapter-container redrive
+(narrowed to RecyclerView/ViewPager after cost analysis — a stuck dirty
+flag on plain containers would self-sustain re-drive loops). STATE
+AFTER ALL THREE FIXES (vectormaster + never-measured + dirty-redrive):
+zero exceptions, clean binds, header renders — but nc=1 persists.
+The investigation has now eliminated: measure starvation (redrive
+landed), bind crashes (vectormaster fixed), adapter/observer/data lanes
+(all verified working), instance duplication (refuted), detach timing
+(refuted). WHAT REMAINS — exactly one question: when fill runs on the
+reward lane, does it iterate positions 1..N at all? All evidence says
+the passes DO run now but rows never stay. THE NEXT PROBE MUST capture
+per-pass iteration counts on the reward LLM directly: EXDBG
+'layoutChunk' has never shown a high-handle hit in any post-fix boot —
+yet mh_walk2's exception stack PROVES fill ran at least once under the
+experiment — so either (a) fill runs only in driven passes and the
+drive is still not firing in normal boots (verify the never_measured
+bit actually gets set — maybe the dex measure completion path differs
+for the driven invocation — CHECK: pseudo_set happens in the view.rs
+measure arm only when r.is_ok() — if the driven measure errors or takes
+a different path the bit never sets and redrives cap out silently); or
+(b) fill runs and completes but rows measure zero-height — nc would
+still count them — dead; or (c) fill iterates position 0 only because
+the anchor/state is corrupt each pass. CHECK FIRST (cheap): whether
+P_DEX_MEASURED actually sticks for reward recyclers — add a one-line
+viewdbg print or probe boot with measdbg comparing driven-measure
+completions vs bit sets.
