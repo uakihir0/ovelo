@@ -92594,3 +92594,12 @@ ConstraintLayoutStates catches it (benign androidx probe) or it escapes
 constraintLayoutDescription or similar defaulting wrong). Note the
 flake remains unexplained by a deterministic throw — unless the throw's
 fatality depends on which fragment instantiation path runs first.
+
+z284 followup 10: the NotFoundException propagation also passes through
+the app's own AssetExtensionsKt.getAssetDrawable — linking the throw
+lane to the icon-load failure. The ConstraintLayoutStates chain is
+probably a benign androidx capability probe (state-description
+resources legitimately absent). Next session: focus the exception lens
+on getAssetDrawable — if asset ITSELF opens fine but the drawable
+construction throws, the icon lane is an XML/drawable-resolution
+defect, not a stream defect.
