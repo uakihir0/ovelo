@@ -92327,3 +92327,19 @@ surviving hypotheses: (a) capture gap — rows exist in dex bookkeeping
 first synchronous bind. Discriminator for next session: dumpview row
 children text content vs the materialized capture; or methdbg on the
 adapter's onBindViewHolder to see if binding ever runs pre-swipe.
+
+z283 addendum 2: bind hypothesis FALSIFIED as well. METHDBG census
+pre-swipe: SimpleRecyclerViewAdapter.onBindViewHolder fires 9 times
+(monster rows), RecyclerView$Adapter.onBindViewHolder 48 times total —
+rows ARE bound with data. Surviving hypothesis family, reordered:
+(a) mirror/dex frame divergence — dumpview reads dex logical frames
+(correct, x=0) but the raster paints the host MIRROR tree; first dumpview
+showed the page FrameLayout at x+411 even in dex frames (transient), and
+AGENTS.md documents nested-frame/raster divergence. The mirror may paint
+the page off-screen or with stale/zero clip bounds while dex frames are
+correct. Swipe forces a scroll-driven mirror re-sync — hence content
+appears. (c) draw-order/clip lane — rows paint behind the page
+background or are clipped by a zero-height mirror clip. Next session's
+decisive probes: host-side screencapture vs shot comparison (does the
+raster differ?), hit-test probe at row positions pre-swipe (does input
+land on rows?), or mirror-frame dump tooling if it exists.
