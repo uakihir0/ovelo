@@ -95782,3 +95782,19 @@ GENERAL IMPACT: every dex custom drawable whose geometry depends on
 bounds — huge cross-cutting family. mhworlddatabase MASTER RANK is
 now visually complete; counting assessment proceeds to full-app sweep
 (other tabs, navigation, regression batch).
+
+#### z298 addendum 56 — full-app visual state post-victory: list pixel-perfect, MASTER RANK pixel-perfect; counting assessment open on one cosmetic
+rg_main.png: the monster list is pixel-faithful — full-color artwork
+icons, species subtitles, LARGE/SMALL tabs, clean toolbar. Combined
+with MASTER RANK (rows+icons), SUMMARY, DAMAGE, and verified
+navigation round-trips, mhworlddatabase is functionally complete.
+REMAINING COSMETIC for the counting call: the toolbar shows a
+duplicated arrow glyph next to the up affordance (visible on all
+screens — z297-family host-rendered vs dex-rendered arrow duplication).
+Also title truncates ("Mon…") — marginal at phone aspect. NEXT:
+(a) regression batch for the onBoundsChange + clipBounds + XML typed
+value lanes — vectormaster-independent apps (escapepod/candle/
+openmaps/tremotesf) boot shots; (b) vectormaster-dependent apps gain
+— any app using vector icons with bounds scaling should visibly
+improve; (c) decide whether the arrow duplication blocks counting or
+is acceptable cosmetic; if blocking, the z297 lane is small.
