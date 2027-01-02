@@ -94037,3 +94037,19 @@ creation timestamp coincides with a graft/reattach event rather than a
 dex inflation (host-allocated handles vs dex — the LIVE one h16833218
 and dead h16832353 are both high handles — same era — hmm — actually
 compare exact creation order proximity in a fresh boot with viewdbg).
+
+#### z276m addendum 2 — double-inflate theory; exact probe
+Handle ordering dead(353) < adapter(738) < live(218 hmm — actually
+compare numerically within one boot: dead-recycler created first,
+adapter second, live-recycler third) is consistent with TWO view
+inflations of the SAME fragment: inflate#1 → recycler(353); onViewCreated
+→ adapter(738) wired to THAT recycler; inflate#2 → recycler(218) — and
+the pager ends up displaying the second view. Mechanism candidate:
+androidx FragmentManager moveToState/performCreateView is not idempotent
+in ovelo's lane — the z286 state-machine rescan re-drives a fragment
+whose view was already created, and the mView!=null/mPerformedCreateView
+guard either isn't checked host-side or the fields don't survive.
+EXACT NEXT PROBE: EXDBG needles 'onCreateView,performCreateView,
+onViewCreated' — count per fragment instance (receiver handles now
+print!) — if onCreateView fires twice for the same fragment instance,
+confirmed; then find the idempotence guard in the fragment state lane.
