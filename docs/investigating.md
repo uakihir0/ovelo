@@ -91522,3 +91522,20 @@ Implemented the z266 fix: `bsync::CVS` allocates one host `Condvar` per guest co
 ### z268c — Flutter stall anatomy after per-cond fix (z266 follow-up)
 
 With per-cond condvars the engine no longer mass-wedges: sample shows main thread in one cond_wait, two task runners idle in cond_wait (normal), one runner healthy in sh_epoll_wait, timerfd drains live, 3/6 early threads exit cleanly (normal workers). The remaining stall is therefore a SINGLE missing wakeup/completion, not systemic sync loss. Structure of the deadlock hypothesis: Flutter's platform task runner on Android is the main thread's own ALooper epoll — engine-init posts tasks expecting the android main Looper to pump them, but in ovelo the dex main thread is inside guest native code and nobody pumps that loop; runners that COULD execute the work sit idle. Alternative hypothesis: the eventfd/kqueue wake path silently drops the wakeup (eventfd is emulated over a UDP loopback socket; epoll_ctl maps to EVFILT_READ on kqueue — a filter or write-path mismatch would strand the queue). NEXT PROBES: (1) instrument sh_epoll_wait wake count vs eventfd write count; (2) check whether the main-thread cond gets any signal at all (log sh_cond_signal/broadcast on the specific cond address the main thread waits on — needs a CONDDBG filter env).
+
+### z269 — epoll+eventfd integration refuted as the Flutter stall
+
+Pin test `epoll_wait_wakes_on_eventfd_write` passes: eventfd writes
+propagate through the kqueue translation with correct EPOLLIN/data
+roundtrip, so runner wakeups are NOT lost in the epoll shim. OVELO_CONDDBG
+probe of nihonoari shows the latch cond `0xa4f53c680` waited exactly once
+at the end of boot and NEVER signaled, while runner-cond broadcasts fire
+before it. Revised understanding: the never-signaled wait is inside
+libflutter (native latch), and the countdown must come from a task that
+never completes — either the task itself faults silently in a runner, or
+it depends on the platform thread pumping (the android main Looper, which
+nobody pumps while the guest main thread is blocked in native code).
+NEXT: correlate the exit-cleanly threads with flutter runner entries via
+the thread-start backtrace, or instrument task execution by watching
+whether runner epoll fds ever return events (EPOLLDBG counting
+sh_epoll_wait n>0 per epfd).
