@@ -92919,3 +92919,28 @@ with origin frames, the solver-input lane for merge-tag/subclassed
 cells is the target (merge-inflated children may carry the WRONG
 AttributeSet pinning — the merge tag inflates children directly into
 the parent, and pinned_clone semantics differ from non-merge inflation).
+
+#### z293 addendum 4 — LP inputs fully populated; the failure is MEASURE not positioning
+
+Decisive cldbg evidence (handles differ per boot — analyzed within one boot):
+- Detail-era parents DO lay out (h65579: 338 child dumps, h67468: 156) —
+  the recursion-skip theory from addendum 2 is dead.
+- LP attrs are fully populated even for zero-positioned children: title
+  TextView shows leftToRight=2131296684 topToBottom=2131296814
+  bottomToBottom=0 margins 16/8 — exactly matching cell_detail_header.xml.
+- The failing children share one signature: frame=(0,0,0,0) — ZERO SIZE.
+  The correctly-positioned icon is fixed 72x72; every failing child is
+  wrap_content (width=-2 height=-2). header_title/subtitle/description
+  are all wrap_content TextViews in a vertical chain.
+- REFRAME: this is not a positioning failure — wrap_content measurement
+  inside ConstraintLayout's measure returns zero size for TextViews, so
+  chain resolution collapses everything to the origin. The fixed-size
+  icon is the only child that survives. Explains why even the simplest
+  constraint (divider top_toBottomOf icon) looked broken: the divider
+  is also height=-2 wrap_content → zero size → invisible.
+- NEXT LANE: androidx ConstraintLayout.Measurer.measure() calls
+  child.measure() with solver-derived specs — trace why wrap_content
+  TextViews measure to zero in that path (vs the host measure lane that
+  sizes them correctly elsewhere). Same family as z279 pilldroid dialog
+  measurement and possibly the Compose text-width lane z275 — text
+  measurement is the cross-cutting root.
