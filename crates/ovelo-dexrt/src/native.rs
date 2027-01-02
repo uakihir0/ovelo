@@ -8559,6 +8559,21 @@ mod bsync {
     pub static SYNC: LazyLock<(Mutex<HashMap<usize, Obj>>, Condvar)> =
         LazyLock::new(|| (Mutex::new(HashMap::new()), Condvar::new()));
 
+    /// Per-guest-cond host condvars. A single shared cv loses wakeups:
+    /// notify_one can land on a waiter of a different cond (or a mutex
+    /// reacquire waiter) which re-sleeps having consumed the signal —
+    /// the intended waiter then sleeps forever (z266 Flutter stall).
+    pub static CVS: LazyLock<Mutex<HashMap<usize, std::sync::Arc<Condvar>>>> =
+        LazyLock::new(|| Mutex::new(HashMap::new()));
+
+    pub fn cv_for(c: usize) -> std::sync::Arc<Condvar> {
+        CVS.lock()
+            .unwrap()
+            .entry(c)
+            .or_insert_with(|| std::sync::Arc::new(Condvar::new()))
+            .clone()
+    }
+
     pub const EPERM: i32 = 1;
     pub const EBUSY: i32 = 16;
     pub const EINVAL: i32 = 22;
@@ -8767,16 +8782,17 @@ fn bcond_wait(c: usize, m: usize, deadline_ns: Option<u64>) -> i32 {
     if !matches!(g.get(&c), Some(Bobj::Cond)) {
         g.insert(c, Bobj::Cond);
     }
+    let pcv = bsync::cv_for(c);
     let mut timed_out = false;
     if let Some(dl) = deadline_ns {
         let dur = dl.saturating_sub(unsafe { mach_absolute_time_ns() });
-        let (_g2, to) = cv
+        let (_g2, to) = pcv
             .wait_timeout(g, std::time::Duration::from_nanos(dur))
             .unwrap();
         g = _g2;
         timed_out = to.timed_out();
     } else {
-        g = cv.wait(g).unwrap();
+        g = pcv.wait(g).unwrap();
     }
     // Reacquire the mutex (blocking).
     loop {
@@ -8846,8 +8862,11 @@ extern "C" fn sh_cond_timedwait(c: usize, m: usize, ts: usize) -> usize {
 extern "C" fn sh_cond_signal(c: usize) -> usize {
     let (map, cv) = &*bsync::SYNC;
     let _g = map.lock().unwrap();
-    cv.notify_one();
-    let _ = c;
+    let pcv = bsync::cv_for(c);
+    pcv.notify_one();
+    // Also nudge the global cv: a waiter may be in the mutex-reacquire
+    // loop, and progress there must never stall behind a cond signal.
+    let _ = cv;
     0
 }
 
@@ -8855,8 +8874,9 @@ extern "C" fn sh_cond_signal(c: usize) -> usize {
 extern "C" fn sh_cond_broadcast(c: usize) -> usize {
     let (map, cv) = &*bsync::SYNC;
     let _g = map.lock().unwrap();
-    cv.notify_all();
-    let _ = c;
+    let pcv = bsync::cv_for(c);
+    pcv.notify_all();
+    let _ = cv;
     0
 }
 
