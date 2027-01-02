@@ -94179,3 +94179,20 @@ beginTransaction' — does finishUpdate fire at all? Does the commitNow
 interception execute? Then trace whether the duplicate is born within
 one populate pass (same-pass double-instantiate — positions args
 needed) or across passes.
+
+#### z276m addendum 2 — instantiateItem path EXONERATED; duplication is exogenous
+Decisive trace (mh_seq.log): 6 instantiateItems total, 6 buildFragments —
+EVERY lookup misses (normal: fragments never registered before first
+commit) but each position builds EXACTLY ONCE. Detail pager h56382
+instantiates positions 0-3 (SUMMARY/DAMAGE/MASTER/HIGH) across two
+populate passes with commits landing between them — textbook-correct
+behavior. List pager h6605 builds its 2 tabs once each. CONCLUSION:
+the 4 MonsterRewardFragment instances do NOT come from pager dedup
+failure. The surplus instances must originate in fragment STATE
+RESTORATION or re-attachment: when the detail pager fragment's view
+is destroyed/recreated (z286/z120 churn lanes), androidx restores
+child fragments from state — potentially instantiating fresh copies
+alongside the still-living originals. NEXT EXACT PROBE: census
+MonsterRewardFragment <init> entries (constructor probe) with
+timestamps vs instantiateItem timing; then EXDBG FragmentStateManager
+restore lanes.
