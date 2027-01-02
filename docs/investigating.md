@@ -92117,3 +92117,23 @@ dropped — check view_roots/child-add logging). Note ReportFragment lines in
 earlier fragdbg used the FRAMEWORK transaction shim — the app's fragments are
 androidx dex chains, invisible to host tracing; dex-side instrumentation or
 targeted eprintln in the androidx-shape host hooks is needed.
+
+### z276m — narrowed: nothing is ever added INTO the FragmentContainerView
+
+VIEWDBG evidence: the container h12724 is itself added into the activity
+layout normally, but no addView ever targets it — the fragment view never
+reaches the container. Fragment lifecycle callbacks DID run pre-fix (throw
+backtraces showed ContactSelectionListFragment.H/S executing), so the prime
+suspect is the androidx FragmentManager state cap: the manager advances its
+state only through its observer on the host activity's lifecycle registry —
+if that observer sits on a DIFFERENT LifecycleRegistry instance than the one
+ovelo's structural fire drives (wrong-instance family, cont.10545h), the
+manager pins below CREATED and never runs the fragment's view creation at
+all. Discriminator: instrument the structural fire to print the registry
+handle AND scan the activity's androidx FragmentManager instance fields for
+the LifecycleRegistry reference it observes (the manager stores the registry
+in a field when attachController runs) — if the two handles differ, the fix
+is instance-targeted firing: fire into the manager-observed registry rather
+than the structurally-first one. Alternatively check whether
+attachController even runs (methdbg invisible — use a targeted eprintln in
+the child-mgr attach machinery, which already exists as pending_child_mgr_attach).
