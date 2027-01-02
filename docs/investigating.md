@@ -95070,3 +95070,24 @@ normal (non-experiment) boots + rows visible in MASTER RANK screenshot.
 ALSO HONEST NOTE: boot flakiness (list-load timing) now dominates
 probe cost — taps land before rows exist; consider a tapview-on-row-
 text probe step instead of fixed coordinates.
+
+#### z298 addendum 27 — never-measured redrive lane landed; exceptions fully gone; scrap churn is the last blocker
+LANDED: P_DEX_MEASURED bit + never-measured dex-parented group redrive
+in the layout pass (the principled measure-starvation fix). Post-fix
+boot state: ZERO throws of any kind in the reward lane (vectormaster
+dead, no secondary exceptions) — binds complete cleanly. The MASTER
+RANK header 'Body Carve' renders in the visual screenshot. YET rows
+still don't persist (nc=1, descendants=2). With both measure and crash
+lanes dead, the LAST remaining suspect is the perpetual scrap churn of
+addendum 10 — rows attach/measure/position inside fill then the whole
+set detaches; the final pass retains only the header. NEXT EXACT PROBE:
+post-fix boot with EXDBG 'detachViewFromParent,getViewForPosition,
+layoutChunk' — check whether layoutChunk now iterates MULTIPLE positions
+per pass on the reward lane (high-handle LLM receivers) and whether
+detaches still match attaches 1:1 in steady state. If chunks iterate
+fully but end state nc=1, instrument WHY the final pass re-detaches —
+the leading theory: each insertion notify triggers a pass whose pre-
+layout step1 scraps everything, and the LAST pass in the burst races
+the experiment redrive so it never reaches step2's re-fill — or
+mItemsAddedOrRemoved bookkeeping misfires in the dex lane leaving the
+recycler believing it is mid-animation forever.

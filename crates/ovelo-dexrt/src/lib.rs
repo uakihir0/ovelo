@@ -21,7 +21,7 @@ pub use jdk::view::{
     apply_ctor_style, seed_ctor_style_ids, seed_ctor_view_id, P_ATTRS,
     P_THEME_ID,
     bump_zero_redrives, drive_compute_scroll, drive_dynamic_fragments, rescan_fragment_state_machines, sweep_attached_view_roots, pre_drive_activity_state, ensure_activity_registry_restored, fire_activity_lifecycle_event, fire_global_layout, fire_pre_draw, is_popup_root, wm_added_popup,
-    dump_rel_rules, mark_content_frame_layout_done, mark_layout_requested, view_lp_dims, view_is_gone_pub, view_measured, zero_scan_progress, zero_redrives, DexViewInfo, RingSpec, P_BACKGROUND_DRAWABLE,
+    dump_rel_rules, mark_content_frame_layout_done, mark_layout_requested, view_lp_dims, view_is_gone_pub, view_measured, zero_scan_progress, zero_redrives, dex_measure_completed, DexViewInfo, RingSpec, P_BACKGROUND_DRAWABLE,
     P_ACT_STOPPED, P_ALPHA, P_BGCOLOR, P_BGRES, P_COMPOUND_DRAWABLES, P_CONTEXT, P_IMAGE, P_TCOLOR, P_TEXT, P_TEARDOWN_DONE, P_TSIZE, P_VIS,
     view_effective_scale, dialog_dim_state, P_POPUP_ROOT,
 };

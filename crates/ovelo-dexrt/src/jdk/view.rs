@@ -537,6 +537,13 @@ pub(crate) const P_MEAS_W: u32 = 0xFFFD_FFE5;
 pub(crate) const P_MEAS_H: u32 = 0xFFFD_FFE4;
 const P_MEASURING: u32 = 0xFFFD_FFB2;
 const P_MEAS_SETDIM: u32 = 0xFFFD_FF5F;
+/// z298 measure-starvation lane: set once a dex onMeasure actually
+/// completes for the view. The host sweep assigns frames independently,
+/// which suppresses every frame-based redrive lane — this bit is the
+/// only faithful signal that the dex measure cascade ever reached the
+/// view, and the layout pass re-drives never-measured dex-parented
+/// groups on it.
+pub(crate) const P_DEX_MEASURED: u32 = 0xFFFD_FF5E;
 // Set only by setMeasuredDimension: distinguishes a genuine dex measurement
 // from the measure-entry raw-spec preseed, so the collapse dampener never
 // treats the preseed as real content evidence (kp485 MaterialToolbar: the
@@ -15071,6 +15078,9 @@ pub(crate) fn call(
                         eprintln!("[measdbg] measure-err h{this} {}", crate::jdk::class_of(vm, V::Ref(this)));
                     }
                 }
+                if r.is_ok() {
+                    pseudo_set(vm, this, P_DEX_MEASURED, V::I32(1));
+                }
                 let r = r?;
                 if crate::hotflags().viewdbg {
                     eprintln!(
@@ -21062,6 +21072,11 @@ pub fn sweep_attached_view_roots(vm: &mut Vm) {
         eprintln!("[sweep] strip attached roots {strip:?}");
     }
     vm.view_roots.retain(|r| !strip.contains(r));
+}
+
+/// Whether a dex measure pass ever completed for this view (z298).
+pub fn dex_measure_completed(vm: &Vm, h: u32) -> bool {
+    pseudo_get(vm, h, P_DEX_MEASURED).is_some()
 }
 
 pub fn rescan_fragment_state_machines(vm: &mut Vm) {
