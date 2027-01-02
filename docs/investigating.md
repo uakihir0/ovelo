@@ -95572,3 +95572,23 @@ implementation treats dst as screen-space without applying the canvas
 matrix — compare how CanvasOp::Bitmap screen-compositing applies the
 canvas matrix (mat_read at replay). The toolbar artifact blob ALSO
 changed shape with this fix — same lane.
+
+#### z298 addendum 46 — fix spec for the coordinate-space endgame
+The scattered-purple analysis converges on this: ovelo's tracked clip
+(PK_CLIP*) only reflects EXPLICIT dex clipRect calls — the implicit
+per-view clipping the framework applies during screen rendering never
+enters the tracked clip, so CachedDrawable's clipBounds read gets
+either nothing (fallback: full-canvas dims — wrong scale) or a stale
+screen-space rect (wrong frame). AOSP semantics: clipBounds is in the
+canvas-local post-transform frame, and the view system's per-view clip
+IS part of it. CORRECT FIX (moderate infrastructure): when the
+rendering pipeline applies a view clip to a canvas (clipChildren in
+the draw traversal), record it into PK_CLIP* in canvas-local
+coordinates (the same space dex clipRect uses), save/restore with the
+existing clip stack. Then clipBounds-as-dst composites resolve to the
+view-local visible region exactly as on device. VERIFY: row icons
+appear inside the x15-60 icon boxes; the purple scatter vanishes;
+toolbar artifact re-check. NOTE the bitmap in this pattern is always
+exactly view-sized, so a correct clip yields pixel-perfect 1:1
+composites. All z298 work through addendum 45 committed; tests were
+green in-flight at banking time (slow fuzz tail).
