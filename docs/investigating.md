@@ -91900,3 +91900,16 @@ passphrase — same family of mystery as the blank picker. Next probes: (1)
 dumpview on the new-conversation screen for zero-size vs missing views,
 (2) check whether the recipient input field is a dex custom view whose
 materialization died silently.
+
+### z276c — smsecure NewConversationActivity blank rooted to fragment materialization
+
+dumpview shows the screen scaffold fully materialized: Toolbar with recipient
+AppCompatEditText (frame 77,0,291,56, visible), AnimatingToggle, ActionMenuView.
+But `FragmentContainerView h12725 frame=0,56,411,843 nc=0` — the fragment
+container has ZERO children: the contact-list fragment's view never attaches.
+No exceptions in the log — the fragment transaction either never commits or
+the fragment view creation silently no-ops. This is an androidx-fragment
+materialization lane, cross-cutting with every FragmentContainerView-based app
+(the modern majority). Next: trace FragmentManager commit/executeOps for this
+activity — check whether the transaction records at all (methdbg on
+Ld0/d0 or FragmentManager class) vs commits but the ops loop drops the add.
