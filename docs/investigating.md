@@ -94516,3 +94516,22 @@ child handles + the dumpview recycler handles — does the bridge's this
 match the VISIBLE recycler or the GONE one? dumpview prints handles;
 bridge print now emits this/child. Then trace detachViewFromParent/
 removeView hits on row handles.
+
+#### z298 addendum 6 — rows DO attach to the CORRECT visible recycler 48x, then vanish
+CROSS-REFERENCE PROOF (mh_xref.log, one boot): bridge parents census —
+16833938 (the VISIBLE reward recycler, frame=0,0,411,739 in the same
+boot's dumpview) receives 48 row attaches. 9614/8337 (monster list
+recyclers) 387 each, 5081 (nav) 1635. So rows attach to the RIGHT
+instance — no view-level duplication. Yet end-state nc=1. CONCLUSION:
+rows are detached or unlinked AFTER attachment, or never
+measured/laid-out so a later lane prunes them. detach() implementation
+reading (view.rs:11027+): removes child from the children array and
+clears P_PARENT unconditionally — AOSP detachViewFromParent is the
+transient scrap path; whether ovelo's removal semantics diverge from
+AOSP removeFromArray needs checking against real AOSP source (read
+androidx+aosp online per user directive). KEY OPEN QUESTIONS:
+(1) do rows get measured after attach — frames stay 0,0,0,0 suggests
+the post-attach measure pass never positions them; (2) what detaches
+them — probe detachViewFromParent/removeView hits on row handles in
+one boot; (3) the re-layout pass after the insertion notify — does
+LinearLayoutManager.fill re-run on the reward recycler post-fix?
