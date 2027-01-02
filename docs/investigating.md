@@ -92743,3 +92743,27 @@ one per row) and are never pruned when the fragment transaction removes
 the list. Fragment-view-removal lane: when dex executes the replace, the
 list rows/fragment views must leave view_roots (or stop painting). This
 is the fragment-transaction removal lane shared with smsecure z276l.
+
+#### z287 evidence chain (detail-screen ghost rows)
+
+Treedump + screenshot cross-analysis on the detail screen:
+- NO list-row views exist anywhere — no dex view carries "Acidic
+  Glavenus"/"Brute Wyvern" text; the composed h1771 tree contains ONLY
+  the detail content (correctly grafted ScrollView+TableLayout).
+- Yet the screenshot shows the monster list crisply at exact list-screen
+  positions, with detail content painting OVER it (detail text overlaps
+  rows in some places, rows show through transparent detail background).
+- Forced conclusion: the rows are either stale surface pixels never
+  repainted by the window background, or retained mirror-side GuestView
+  nodes surviving the pruning lane (the dex-side objects are gone, so
+  the paint cannot come from live dex views).
+- Corroborating: after a swipe the rows vanish (mh_d2 damage-tab shot
+  was clean) — relayout/repaint clears them.
+- Also observed: detail content views are registered BOTH in the
+  composed tree AND as independent view_roots entries (36 roots in the
+  dump — h54082 etc. are detail subviews whose handles appear inside the
+  h1771 tree as well). `attach_at` strips only the attached child itself
+  from view_roots, never descendants — detail rows inflated separately
+  and added through paths that bypass the strip stay double-registered.
+  Whether the overlay lane paints non-popup roots in the normal branch
+  is unverified; either way the double registration is wrong.
