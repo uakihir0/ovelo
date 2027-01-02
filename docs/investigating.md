@@ -92866,3 +92866,18 @@ input lane to audit (res.rs:6261 has a constraint-attr probe spot).
 Cell height wraps to the icon bottom (72) because the solver measures
 the same stacked layout. This is the z279 family root, blocking
 mhworlddatabase detail header AND pilldroid dialog measurement.
+
+#### z293 addendum — solver chain DOES execute; question reframed
+
+OVELO_CONSTRAINTDBG on the detail screen: dex
+`ConstraintLayout.dynamicUpdateConstraints`, `setChildrenConstraints`
+and `applyConstraintsFromLayoutParams` all RUN with real LayoutParams
+objects. So the chain is alive — the zero-positioning is either
+(a) LayoutParams carrying empty/zero constraint fields (inflation-time
+`app:layout_constraint*` attr parsing/reference resolution), or
+(b) solver output never mapping back into view frames — androidx
+positions children from resolved ConstraintWidget frames during the
+measure/layout pass, so audit which side breaks first: dump one
+LayoutParams object's constraint fields post-inflation (e.g. the
+divider's topToBottom target id), then compare against solver output
+frames. Probe path: view.rs:15505 OVELO_CLDBG_ALL dump lane exists.
