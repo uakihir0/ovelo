@@ -94553,3 +94553,27 @@ list rows measure+display fine. NEXT EXACT PROBE: EXDBG 'fill,onLayoutChildren,
 measure' on LinearLayoutManager receivers — count fill invocations per
 layout pass and how many layoutChunk iterations per fill; compare the
 reward recycler vs the working list recycler fill behavior in one boot.
+
+#### z298 addendum 8 — reward recycler's LinearLayoutManager NEVER fires onLayoutChildren
+mh_fill.log decisive census: exactly 3 LinearLayoutManager instances
+fire onLayoutChildren+fill (h5157/h8410/h9683 = nav, LARGE, SMALL
+monster lists). The reward recycler (DetachingRecyclerView h16833938,
+frame 0,0,411,739 VISIBLE, receiving 48 row attaches) has NO LLM
+onLayoutChildren hit at all — its layout pass never dispatches to the
+layout manager, or its LLM is a 4th instance that never runs. Yet the
+section header row IS visible (nc=1) — so SOME layout positioning
+happened. REFRAMED THEORY: the 48 row attaches happen outside fill
+(scrap re-attach / animation / prefetch paths), and the true fill pass
+never executes — rows never get measured into real positions in the
+final state and end scrapped/orphaned. WHY no onLayoutChildren: the
+recycler is visible with valid frame, so requestLayout either never
+reaches it or is consumed. Candidates: (a) requestLayout not
+propagating through the dex parent chain post-insertion (the notify
+fires onItemRangeInserted 34x but the resulting requestLayout is lost —
+note AdapterHelper/notifyItemRangeInserted triggers requestLayout via
+RecyclerView internal — check triggerUpdateProcessor consumption);
+(b) layout pass runs but skips this child because parent chain marks
+it clean. NEXT EXACT PROBE: EXDBG 'requestLayout' on the reward
+recycler handle post-tap + 'dispatchLayout,onMeasure' on RecyclerView
+receivers — does the reward recycler measure/layout at all after the
+MASTER tap?
