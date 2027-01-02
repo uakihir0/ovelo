@@ -91870,3 +91870,20 @@ layout_dialog_root before pushing. The parent link is visible in the
 fragdbg print itself ('root h8816 parent h769') — it EXISTS AT LAYOUT
 TIME, so the strip ordering is: parented first, pushed second, and the
 sweep/adoption machinery then treats it as activity-tree content.
+
+### z276 — Intent class-constructor ComponentName wrapping
+
+`new Intent(context, XyzActivity.class)` (and the 5-arg action/uri/context/class
+overload) stored the raw `Ljava/lang/Class;` object as the intent's P_COMPONENT.
+Activity resolution tolerated the shape via fallback reads, so launches worked —
+but `Intent.getComponent()` then returned a Class object to dex code, and every
+downstream `check-cast` to ComponentName exploded. smsecure's
+ConversationListActivity died in onCreate exactly this way (the app passes the
+component through a predicate chain that casts it), leaving the post-onboarding
+screen blank. Both constructor paths now wrap class-ish targets in a real
+ComponentName host object (component_from_classish), matching setClass semantics.
+Cross-cutting: notification content intents, activity-result contracts and any
+dex code that reads getComponent() in the AOSP-majority of apps that launch
+activities with the class constructor. Verified: smsecure boots through
+onboarding into the main conversation list (import banner + compose FAB),
+zero ClassCastExceptions.

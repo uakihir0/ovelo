@@ -18271,6 +18271,31 @@ fn component_name_for(vm: &mut Vm, pkg: Option<String>, cls: Option<String>) -> 
     cn
 }
 
+// Wrap a constructor's class-ish target argument in a ComponentName.
+// Passes through anything that is already component-shaped (or null);
+// a java/lang/Class object contributes its dotted binary name.
+fn component_from_classish(vm: &mut Vm, raw: V) -> V {
+    let V::Ref(ch) = raw else { return raw };
+    if ch == 0 {
+        return raw;
+    }
+    let is_component = matches!(
+        vm.heap.get(ch),
+        Some(Obj::Host { desc, .. }) if desc == "Landroid/content/ComponentName;"
+    );
+    if is_component {
+        return raw;
+    }
+    let cls = class_desc_of(vm, ch)
+        .map(|d| dotted(&d))
+        .or_else(|| sv(vm, raw));
+    if cls.is_none() {
+        return raw;
+    }
+    let pkg = vm.guest_package.clone();
+    component_name_for(vm, pkg, cls)
+}
+
 fn intent_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Option<V>>> {
     let V::Ref(h) = args.first().copied().unwrap_or(V::Ref(0)) else {
         return Ok(None);
@@ -18288,7 +18313,11 @@ fn intent_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                             pseudo_set(vm, h, P_DATA, uri);
                         }
                         if args.len() > 4 {
-                            pseudo_set(vm, h, P_COMPONENT, args[4]);
+                            // Intent(action, uri, Context, Target.class) —
+                            // same ComponentName wrapping as the two-arg
+                            // class constructor below.
+                            let component = component_from_classish(vm, args[4]);
+                            pseudo_set(vm, h, P_COMPONENT, component);
                         }
                     }
                     None => {
@@ -18319,8 +18348,16 @@ fn intent_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                                 }
                             }
                         } else {
-                            let target = args.get(2).copied().unwrap_or(*a);
-                            pseudo_set(vm, h, P_COMPONENT, target);
+                            // Intent(Context, Target.class): the Class
+                            // object must be wrapped in a ComponentName —
+                            // storing it raw makes getComponent() return a
+                            // java/lang/Class and every downstream
+                            // check-cast to ComponentName explodes
+                            // (smsecure ConversationListActivity died in
+                            // onCreate exactly this way).
+                            let raw = args.get(2).copied().unwrap_or(*a);
+                            let component = component_from_classish(vm, raw);
+                            pseudo_set(vm, h, P_COMPONENT, component);
                         }
                     }
                 }
