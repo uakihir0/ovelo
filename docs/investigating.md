@@ -92343,3 +92343,22 @@ background or are clipped by a zero-height mirror clip. Next session's
 decisive probes: host-side screencapture vs shot comparison (does the
 raster differ?), hit-test probe at row positions pre-swipe (does input
 land on rows?), or mirror-frame dump tooling if it exists.
+
+z283 addendum 3 — DECISIVE: tap at (200,250) on the visually BLANK area
+navigates to a monster detail screen (mh_tapres.png — Ala… with
+SUMMARY/DAMAGE/MASTER RANK/HIGH RANK tabs). Rows are hit-testable at
+their correct logical positions while the raster paints nothing. Input
+dispatch walks the correct dex logical tree; the paint pipeline does not
+render it. The defect is purely in the raster/capture path. Prime
+unifying theory: the OFF-SCREEN ViewPager page (dex frame x+411) is
+painted by the mirror at x=0 — an opaque dark page covering the real
+content. Swiping moves it aside, revealing content — consistent with
+every observation including the transient x+411 first-dump and correct
+input hit-testing. Also note the detail screen content below the tabs is
+blank pre-swipe too — same cover lane (its ViewPager has off-screen
+pages as well). Next session: verify by checking the mirror/compose
+paint order for sibling ViewPager pages (do both pages emit draw ops at
+their correct translated positions? does the capture clip children to
+the ViewPager bounds? AOSP ViewPager clips children to its padding-box
+so off-screen pages never raster outside — if ovelo's capture misses
+the clip OR misplaces the translation, the off-screen page overdraws).
