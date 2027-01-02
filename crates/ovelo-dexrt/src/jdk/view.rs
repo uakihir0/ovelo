@@ -12589,7 +12589,12 @@ pub(crate) fn call(
             };
             let clickable = matches!(pseudo_get(vm, this, P_LISTENER), Some(V::Ref(l)) if l != 0)
                 || pint(vm, this, P_CLICKABLE) != 0
-                || is_edit_text(vm, this);
+                || is_edit_text(vm, this)
+                // AOSP's Button family is clickable by construction — the
+                // constructor-chain default never passes through a host-
+                // visible setClickable for dex-material subclasses, so the
+                // pseudo flag stays unset and the gesture fell through.
+                || vm.assignable_desc(&class_of(vm, V::Ref(this)), "Landroid/widget/Button;");
             if clickable {
                 match action {
                     0 => propagate_view_state_flag(vm, this, P_PRESSED, true, 0),
@@ -12618,8 +12623,31 @@ pub(crate) fn call(
                 }
                 _ => {
                     let cls = class_of(vm, V::Ref(this));
+                    // AOSP View.onTouchEvent calls performClick on UP for
+                    // EVERY clickable view — dex overrides like
+                    // MaterialButton.performClick (which toggles the chip)
+                    // are the activation path for widgets carrying no
+                    // click listener at all. Without this the host only
+                    // ever fired listeners, so listener-less toggle
+                    // buttons consumed the gesture but never activated
+                    // (drivesoberly Fasted/Snack/Meal chips).
+                    if action == 1
+                        && clickable
+                        && vm.touch_gesture_target != 0
+                        && view_or_descendant(vm, this, vm.touch_gesture_target)
+                    {
+                        let down_target = vm.touch_gesture_target;
+                        vm.touch_gesture_target = 0;
+                        if vm.has_dex_virtual(this, "performClick", &[]) {
+                            let _ = vm.call_virtual(this, "performClick", &[]);
+                        } else if crate::hotflags().touchdbg {
+                            eprintln!("[touchdbg] base-ote h{this} no dex performClick (down={down_target})");
+                        }
+                    }
                     if action == 1 && cls.contains("ActionMenuItemView") {
                         let _ = vm.call_virtual(this, "onClick", &[V::Ref(this)]);
+                        Some(Some(V::I32(1)))
+                    } else if clickable {
                         Some(Some(V::I32(1)))
                     } else if is_edit_text(vm, this) {
                         // AOSP editable text views are clickable: the
@@ -33033,6 +33061,15 @@ fn dispatch_touch_inner(
             // inherits exactly this path; without it the icon was hit
             // but never targetable even once z-order was fixed (z102).
             || vm.assignable_desc(&class_of(vm, V::Ref(h)), "Landroid/widget/ImageButton;")
+            // AOSP's Button family is clickable by construction — a
+            // plain Button/MaterialButton consumes touches even with no
+            // listener attached (unlike a bare View), so the hit target
+            // must be the button rather than any interactive ancestor.
+            // drivesoberly's MaterialButtonToggleGroup chips were
+            // hit-tested correctly but the touch fell through to the
+            // CoordinatorLayout because neither pseudo listener nor
+            // clickable state is host-visible for dex-material buttons.
+            || vm.assignable_desc(&class_of(vm, V::Ref(h)), "Landroid/widget/Button;")
             || vm.has_dex_virtual(h, "dispatchTouchEvent", &["Landroid/view/MotionEvent;"])
             || vm.has_dex_virtual(h, "onTouchEvent", &["Landroid/view/MotionEvent;"])
     }
@@ -33765,7 +33802,8 @@ fn dispatch_touch_inner(
             || pseudo_get(vm, v, P_DIALOG_BUTTON_WHICH).is_some()
             || pseudo_get(vm, v, P_MENU_ITEM_OBJ).is_some()
             || is_compound_desc(vm, &class_of(vm, V::Ref(v)))
-            || vm.assignable_desc(&class_of(vm, V::Ref(v)), "Landroid/widget/Spinner;");
+            || vm.assignable_desc(&class_of(vm, V::Ref(v)), "Landroid/widget/Spinner;")
+            || vm.assignable_desc(&class_of(vm, V::Ref(v)), "Landroid/widget/Button;");
         if press_clickable {
             match action {
                 0 if !press_claimed => {
@@ -33863,7 +33901,15 @@ fn dispatch_touch_inner(
                     || pseudo_get(vm, v, P_DIALOG_BUTTON_WHICH).is_some()
                     || pseudo_get(vm, v, P_MENU_ITEM_OBJ).is_some()
                     || is_compound_desc(vm, &class_of(vm, V::Ref(v)))
-                    || vm.assignable_desc(&class_of(vm, V::Ref(v)), "Landroid/widget/Spinner;"));
+                    || vm.assignable_desc(&class_of(vm, V::Ref(v)), "Landroid/widget/Spinner;")
+                    // AOSP's Button family is clickable by construction —
+                    // dex-material subclasses (MaterialButton chips) never
+                    // pass through a host-visible setClickable, so neither
+                    // pseudo nor listener reflects their clickability and
+                    // the UP gesture never reached performClick, leaving
+                    // every listener-less toggle button input-dead
+                    // (drivesoberly Fasted/Snack/Meal).
+                    || vm.assignable_desc(&class_of(vm, V::Ref(v)), "Landroid/widget/Button;"));
             if clickable {
                 let down_target = vm.touch_gesture_target;
                 let (vx, vy) = abs_origin(vm, v);

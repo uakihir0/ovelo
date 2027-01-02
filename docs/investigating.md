@@ -91569,3 +91569,22 @@ still unlocalized: could poison the kernel/snapshot paths, not just
 flags). NEXT: JNISTR probe logging non-printable/flag-shaped strings from
 get_string_utf_chars during boot to determine whether corruption is
 dex-side (array built wrong) or jni-side (ref resolution).
+
+### z271 — Button-family clickability: hit resolution, pressed state, performClick gate
+
+Three gates all assumed clickability is host-visible (pseudo listener /
+P_CLICKABLE), but dex-material Button subclasses never pass through a
+host-visible setClickable — in AOSP the Button family is clickable by
+construction. Fixed all three: hit-resolution `interactive_view` now
+treats `Landroid/widget/Button;`-assignable views as interactive (taps
+resolve to the button, not the CoordinatorLayout); the dispatch loop's
+pressed-state and ACTION_UP click gates include the Button family; the
+host base `View.onTouchEvent` fires dex `performClick` overrides on UP
+for listener-less clickable views (MaterialButton.toggle is the
+activation path). Verified: drivesoberly food-intake chips toggle and
+the description text updates per selection (Meal→"Pasta, rice, pizza…",
+Snack→"Chips, fruit, crackers…"). aat menu navigation regression-free.
+Tests 3770+1 green. REMAINING for drivesoberly counting: the chips'
+selected-state background tint doesn't render visibly (selection works —
+the data binding responds — but material toggle-button checked styling
+gap), plus full add-drink flow verification.
