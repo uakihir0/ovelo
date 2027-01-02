@@ -94053,3 +94053,27 @@ EXACT NEXT PROBE: EXDBG needles 'onCreateView,performCreateView,
 onViewCreated' — count per fragment instance (receiver handles now
 print!) — if onCreateView fires twice for the same fragment instance,
 confirmed; then find the idempotence guard in the fragment state lane.
+
+#### z276m PROVEN — 4 fragment instances for 3 rank tabs; double-drive race is the mechanism
+onViewCreated receiver census: FOUR distinct MonsterRewardFragment
+instances (h16829684 h16830477 h16831595 h16831683) for THREE rank tabs
+— fragment duplication proven at the instance level. (onCreateView zero
+hits is a needle artifact — it's defined on the base fragment class.)
+Mechanism now constrained: the host setAdapter drive (view.rs:11617)
+instantiates ALL pages up-front; dex populate() lazily instantiates the
+visible page AGAIN — androidx dedup via findFragmentByTag SHOULD catch
+the second pass but the first pass's add transaction is ASYNC in
+androidx (beginTransaction().add — enqueued, not executed); when the
+dex populate's lookup runs before the transaction executes, the tag
+misses and a second instance is born. Timing/interleaving in ovelo
+makes the race loss systematic. FIX CANDIDATES in order of preference:
+(a) after each instantiateItem in the host drive, drain/execute pending
+fragment transactions so the registry is consistent before dex code can
+re-lookup — smallest semantic divergence; (b) make the fragment
+transaction lane execute additions synchronously when they carry tags
+(matching what the dex dedup expects); (c) narrow the host drive to
+only what dex populate cannot do itself. VERIFY the async-registration
+theory first: EXDBG 'executePendingTransactions,addToRetainedInstance
+ hmm — better needles: FragmentStore;.addFragment,BackStackRecord
+ .run,executeOps' — check whether the add transaction executes BEFORE
+or AFTER the second instantiateItem's lookup in the temporal sequence.
