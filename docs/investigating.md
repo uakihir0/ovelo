@@ -93986,3 +93986,13 @@ detail pager — count instantiations per page and find what triggers
 the second one. THEN: dedup or re-target — whichever instance the
 dex-side adapter data lane wires must be the one attached in the pager
 (or the duplicate must never be created).
+
+#### z296 addendum 17 — probe caveats for the instantiation trace
+Needles 'instantiateItem,RewardFragment' and 'MonsterRewardFragment;
+.<init>' both return ZERO entries even though CategoryAdapter methods
+fire fine — so either (a) the pager adapter class/method shapes differ
+from the guessed names (check the actual adapter class in the app:
+MonsterDetailPagerFragment.kt — read which PagerAdapter subclass it
+uses), or (b) fragment constructors don't pass the exec_frame probe
+path. Before trusting negatives: read the pager fragment source for the
+exact adapter class, then needle on THAT class name only.
