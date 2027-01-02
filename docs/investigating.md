@@ -93966,3 +93966,23 @@ h738's construction (first h738 method entry) is its owner. Exec probe
 variant at lib.rs:23722 prints args — enable or extend for the final
 conviction. THEN the fix lane is shared with z276m: fragment instance
 targeting in pager recreation.
+
+#### z296 addendum 16 — z276m CONVICTED in mhworlddatabase
+Temporal correlation on mh_fin.log: the last setAdapter before the
+data-receiving adapter h16832738's first entry was on recycler
+**h16832353 — the DEAD zero-size duplicate** — and NO setAdapter fired
+after. The fragment instance wired to the data chain is the invisible
+duplicate; the live pager page (h16833218) has its own adapter that
+never receives data. This is exactly the z276m instance-targeting
+disease: fragment recreation in the pager produces two instances and
+the wrong one is wired. THE FIX LANE (shared with smsecure — one fix,
+two+ apps): trace fragment recreation in the detail pager — suspects:
+(a) the fragment state-machine rescan (z286) re-instantiating page
+fragments that the dex FragmentStatePagerAdapter already created;
+(b) the z291 mContainer grafting lane re-creating rather than reusing;
+(c) instantiateItem double-invocation. Investigation entry point:
+EXDBG needles on the fragment constructor/instantiateItem for the
+detail pager — count instantiations per page and find what triggers
+the second one. THEN: dedup or re-target — whichever instance the
+dex-side adapter data lane wires must be the one attached in the pager
+(or the duplicate must never be created).
