@@ -2352,6 +2352,7 @@ impl GuestUi {
         // orphaned forever). It is internally throttled to 400ms, so
         // riding the frame loop costs nothing while settled.
         ovelo_dexrt::rescan_fragment_state_machines(vm);
+        ovelo_dexrt::sweep_attached_view_roots(vm);
         vm.sweep_popup_frames();
         vm.sync_decor_frames();
         // OVELO_NOPUMP — leak-bisect switch (cont.501): skip the per-frame

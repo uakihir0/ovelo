@@ -20964,6 +20964,42 @@ fn fragment_marked_removed(vm: &mut Vm, frag: u32) -> bool {
 /// and dynamically-created (navigation destination) fragments stall unless
 /// driven structurally. Idempotent: fragments already at target state are
 /// no-ops inside the machine. Throttled by the caller.
+/// z288: nothing parented may stay in `view_roots`. inflate_res pushes
+/// every inflated root so findViewById can reach unattached trees, and
+/// `attach_at` strips the exact child on a mirrored add — but rows/views
+/// added through unmirrored dex paths (direct dex field writes, bridged
+/// overloads that skip attach_at) keep the root entry forever. A root
+/// entry whose parent genuinely lists it as a child is double-painted:
+/// once inside the composed tree and once as an independent overlay
+/// root at its raw frame (mhworlddatabase's detail rows duplicating and
+/// ghost rows overpainting). The bidirectional listing test is exact:
+/// removal lanes update the children array, so a genuinely detached
+/// view is never stripped by mistake.
+pub fn sweep_attached_view_roots(vm: &mut Vm) {
+    let roots: Vec<u32> = vm.view_roots.clone();
+    let mut strip: Vec<u32> = Vec::new();
+    for r in roots {
+        if pseudo_get(vm, r, P_POPUP_ROOT).is_some() {
+            continue;
+        }
+        let p = match pseudo_get(vm, r, P_PARENT) {
+            Some(V::Ref(p)) if p != 0 && p != r => p,
+            _ => continue,
+        };
+        let listed = children(vm, p).into_iter().any(|c| value_eq(vm, c, V::Ref(r)));
+        if listed {
+            strip.push(r);
+        }
+    }
+    if strip.is_empty() {
+        return;
+    }
+    if crate::hotflags().fragdbg || crate::hotflags().popdbg {
+        eprintln!("[sweep] strip attached roots {strip:?}");
+    }
+    vm.view_roots.retain(|r| !strip.contains(r));
+}
+
 pub fn rescan_fragment_state_machines(vm: &mut Vm) {
     let now = crate::jdk::now_ms() as u64;
     if now < vm.frag_sm_rescan_at {
@@ -21063,6 +21099,56 @@ pub fn rescan_fragment_state_machines(vm: &mut Vm) {
             }
         };
         if removed {
+            // z289: a removed fragment's view must leave the hierarchy —
+            // that is exactly what performDestroyView does on device. The
+            // broken transaction lane never runs it, so the dead view
+            // (mhworlddatabase's replaced list pager) keeps painting
+            // underneath its replacement forever. Mirror the teardown:
+            // detach the fragment's content views from their parents.
+            // The mContainer field is excluded structurally — it is an
+            // ancestor of the content view, never the other way round.
+            let rfviews: Vec<u32> = match vm.heap.get(sfrag) {
+                Some(crate::value::Obj::Instance { fields, .. })
+                | Some(crate::value::Obj::Host { fields, .. }) => fields.values().filter_map(|v| match v {
+                    V::Ref(r) if *r != 0 => {
+                        let rd = class_of(vm, V::Ref(*r));
+                        if vm.assignable_desc(&rd, "Landroid/view/View;") { Some(*r) } else { None }
+                    }
+                    _ => None,
+                }).collect(),
+                _ => Vec::new(),
+            };
+            for v in rfviews.iter().copied() {
+                let is_container = rfviews.iter().any(|w| {
+                    if *w == v {
+                        return false;
+                    }
+                    let mut cur = *w;
+                    for _ in 0..24 {
+                        match pseudo_get(vm, cur, P_PARENT) {
+                            Some(V::Ref(p)) if p != 0 && p != cur => {
+                                if p == v {
+                                    return true;
+                                }
+                                cur = p;
+                            }
+                            _ => break,
+                        }
+                    }
+                    false
+                });
+                if is_container {
+                    continue;
+                }
+                if let Some(V::Ref(p)) = pseudo_get(vm, v, P_PARENT) {
+                    if p != 0 && p != v {
+                        if crate::hotflags().fragdbg {
+                            eprintln!("[fragdbg] z289 destroy-view detach frag h{sfrag} view h{v} from h{p}");
+                        }
+                        detach(vm, p, V::Ref(v), true);
+                    }
+                }
+            }
             if crate::hotflags().fragdbg {
                 eprintln!("[fragdbg] z120 skip removed frag h{sfrag}");
             }

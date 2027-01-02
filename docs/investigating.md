@@ -92767,3 +92767,29 @@ Treedump + screenshot cross-analysis on the detail screen:
   and added through paths that bypass the strip stay double-registered.
   Whether the overlay lane paints non-popup roots in the normal branch
   is unverified; either way the double registration is wrong.
+
+### z289 — removed fragments never destroyed their views (ghost rows ROOT CAUSE)
+
+The z287 ghost-row mystery resolved: treedump cross-analysis showed the
+list pager (`CustomViewPager` h52441) genuinely still inside the composed
+dex tree after navigation — not a mirror artifact at all. Mechanism: the
+fragment transaction lane marks the replaced fragment removed (z120's
+`skip removed` fired) but nothing ever runs the performDestroyView
+teardown that detaches the dead fragment's view — so the zombie list
+paints underneath the detail content forever (and z120's rooted-skip
+correctly leaves it, since it IS rooted). Fix: the rescan lane now
+mirrors performDestroyView for removed fragments — detach the fragment's
+content views from their parents, excluding mContainer structurally (it
+is always an ancestor of the content view). Result: detail SUMMARY
+renders clean — description/weakness stars/ailments, zero ghost rows.
+This is THE fragment-replacement lane for all pre-1.3 androidx
+navigation apps — shared root with smsecure z276l.
+
+### z288 — attached views double-registered in view_roots
+
+Detail subviews appeared both in the composed tree and as independent
+view_roots entries (36 roots in the detail treedump). `attach_at` strips
+only the exact attached child; views added through unmirrored dex paths
+keep the root entry forever. Added `sweep_attached_view_roots`: a root
+whose parent genuinely lists it as a child (bidirectional — exact even
+across removals) is stripped from view_roots. Rides the frame loop.
