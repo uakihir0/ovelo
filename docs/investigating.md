@@ -95654,3 +95654,28 @@ bitmap); (b) if canvases match but target lost — find what clears
 PK_TARGET (setBitmap null? restore logic?). NEXT PROBE: augment
 tgtdbg to print continuously + pathdbg already prints canvas handles —
 one boot, grep both, correlate handles directly.
+
+#### z298 addendum 50 — paradox sharpened: draw canvases ARE the bitmap-ctor'd canvases (6/6 overlap) yet PK_TARGET absent at draw time
+mh_corr.log decisive: all 6 canvases that draw complex paths (>=18
+cmds) are literally the same handles that were constructed with bitmap
+targets at nonzero dims (ctor arm ran, tgtdbg confirmed, so
+pseudo_set PK_TARGET executed). Yet pathdbg prints tgt=false — the
+pseudo key is entirely ABSENT at draw time (is_some() false — not even
+Ref(0)). Something removes it or the write doesn't stick. Facts: the
+receiver class is plain Landroid/graphics/Canvas (no dex wrapper —
+the delegate-forwarding theory is weak); setBitmap(null) is the only
+explicit clearer and nothing suggests it runs. NEXT PROBES in order:
+(1) instrument ctor AND a post-ctor readback — eprintln the
+immediately-read-back pseudo_get(PK_TARGET) right after setting in
+the ctor arm: if readback is absent, pseudo writes to this object
+don't stick AT ALL (heap object identity/replacement issue — e.g. the
+host object being re-materialized or the fields map replaced by
+clipstack/matrix writes — NOTE canvas_clip/matrix writes use
+fields_mut().insert — if some path REPLACES the whole fields map
+rather than inserting, earlier pseudos vanish — grep for direct
+fields assignment on canvas objects); (2) check whether
+save/restore (canvas state snapshot) restores fields wholesale. THE
+PATTERN TO LOOK FOR: any code that does `*fields = ...` or
+fields.clear() or re-allocs the object — one of those eats the
+ctor-set pseudo. This is likely a small object-lifetime defect with
+big cross-cutting impact on ALL bitmap-canvas rasterization.
