@@ -94157,3 +94157,25 @@ by dex code outside instantiateItem. NEXT EXACT PROBE: needle the
 fragment CONSTRUCTOR path — 'buildFragment' — count invocations and
 capture positions; plus 'instantiateItem' with args printed (extend the
 receiver probe to include int args) to finally see per-position counts.
+
+#### z276m addendum — registry fix completed (was half-applied); duplication persists; race reframed AGAIN
+CRITICAL process note: the first registry edit script never wrote the
+file — the half-applied state (remove rewired, entries/push not)
+explained the test failure and the null empirical result. LESSON:
+verify edits landed before testing. Now correctly applied, tests 3770
+green. Toolbar phantom-arrow artifact VISIBLY IMPROVED as a side
+effect (clean single back arrow now). But duplication persists (4
+instances) — the dedup-registration theory is dead: the issue is not
+WHERE fragments register but WHEN. Correct androidx mechanics read
+from source: FragmentPagerAdapter keeps mCurTransaction open across
+the populate pass and finishUpdate commits it SYNCHRONOUSLY
+(commitNowAllowingStateLoss); dedup works across passes because the
+commit lands before the next pass. The miss requires either
+(a) finishUpdate never firing in ovelo's flow (host lanes short-
+circuiting the dex populate), or (b) populate passes re-running
+within one drain window before the synchronous commit lane executes.
+NEXT EXACT PROBES: EXDBG 'finishUpdate,commitNowAllowingStateLoss,
+beginTransaction' — does finishUpdate fire at all? Does the commitNow
+interception execute? Then trace whether the duplicate is born within
+one populate pass (same-pass double-instantiate — positions args
+needed) or across passes.

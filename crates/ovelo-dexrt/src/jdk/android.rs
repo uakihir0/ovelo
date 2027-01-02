@@ -34103,30 +34103,16 @@ pub(crate) fn legacy_options_menu_fragments(vm: &mut Vm, activity: u32) -> Vec<u
 }
 
 fn frag_entries(vm: &Vm, fm: u32) -> Vec<u32> {
-    match vm.heap.get(fm) {
-        Some(Obj::Host {
-            state: HostState::List(l),
-            ..
-        }) => l
-            .iter()
-            .filter_map(|v| match v {
-                V::Ref(h) if *h != 0 => Some(*h),
-                _ => None,
-            })
-            .collect(),
-        _ => vec![],
-    }
+    // VM-side registry keyed by fm handle: the per-object backing this
+    // replaced was empty for androidx (dex-object) managers, so runtime
+    // pager additions were untracked and every tag lookup missed.
+    vm.frag_registry.get(&fm).cloned().unwrap_or_default()
 }
 
 fn frag_list_push(vm: &mut Vm, fm: u32, frag: u32) {
-    if let Some(Obj::Host {
-        state: HostState::List(l),
-        ..
-    }) = vm.heap.get_mut(fm)
-    {
-        if !l.contains(&V::Ref(frag)) {
-            l.push(V::Ref(frag));
-        }
+    let e = vm.frag_registry.entry(fm).or_default();
+    if !e.contains(&frag) {
+        e.push(frag);
     }
 }
 
