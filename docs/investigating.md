@@ -91588,3 +91588,15 @@ Tests 3770+1 green. REMAINING for drivesoberly counting: the chips'
 selected-state background tint doesn't render visibly (selection works —
 the data binding responds — but material toggle-button checked styling
 gap), plus full add-drink flow verification.
+
+### z271b — drivesoberly FAB residue: hit-frame divergence lane
+
+The add-drink FAB (frame 331,699,387,755 in dumpview, renders bottom
+right) hit-resolves to the CoordinatorLayout — no child claims the point.
+Either the FAB's logical frame diverges from its raster position (the
+documented nested-frame defect family) or it is missing from the hit
+walk. NEXT: dumpview the full ancestor chain and compare abs_origin math
+against the raster position. glosso probe: "Practice now" tap produced a
+3.6k-pixel diff but it is confounded with progressive content loading —
+needs a cleaner probe. z270 (per-context GL) was stashed after showing no
+behavior change for the Flutter stall — design is journaled in z269c.
