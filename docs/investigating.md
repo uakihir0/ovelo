@@ -94270,3 +94270,21 @@ AdapterDataObservable notify methods; compare receiver handles between
 the adapter receiving notifyItemRangeInserted and the adapter the visible
 recycler holds (mAdapter field). NOTE the 24 hits can't distinguish
 adapter-side vs observable-side notify (same method name).
+
+#### z296 addendum 3 — observable dispatches but observer list empty; registration never reaches the firing adapter
+mh_reg.log + mh_lc.log cross-analysis: AdapterDataObservable.notifyItemRange-
+Inserted FIRES 12× on observable h16831985 (dispatch entered) yet zero
+observer callbacks — the loop over mObservers finds an EMPTY LIST. All 5
+registerAdapterDataObserver receivers (h16831947, h16832738, h5175, h8672,
+h9932) EXCLUDE the adapter that fires notify (h16831991). So the firing
+adapter never had an observer registered — RecyclerView.setAdapterInternal's
+registration arm never ran for it. ALSO: all onChanged hits are LiveData
+observers — zero AdapterDataObserver activity app-wide (consistent: the
+working monster list inserts before first layout and never needs notify).
+NEXT EXACT PROBE: identify h16831991 — EXDBG CategoryAdapter addSection/
+<init> and setAdapter receivers, print handles; determine whether the
+reward fragment's recycler ever receives setAdapter WITH the adapter that
+later fires notify, or whether adapter/recycler pairing diverges (adapter
+created fresh per data arrival vs the one attached at view creation).
+Also verify mObservers ArrayList host backing reads consistent size across
+add/iterate (host list lane sanity).
