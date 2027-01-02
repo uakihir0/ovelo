@@ -92996,3 +92996,21 @@ NEXT PROBES (in order):
    gets solver positioning (pilldroid dialog content is the other
    specimen). If subclassing itself breaks dispatch into the dex body,
    the bug is in vtable/dispatch for subclass instances.
+
+#### z293 addendum 6 — best remaining lead: silent-null resolution at invoke time
+
+call_virtual_rt resolves via resolve_call_args -> find_method_on_chain
+(NAME + arg-slot-count matching, memoized per class). If resolution
+returns None for the DetailHeaderCell instance, the non-host-backed
+path returns Ok(None) SILENTLY — the measure lane prints ok=true
+(arm-result only tests r.is_ok(), not whether anything ran!) and
+applies fallback sizing — matching every observation: clean completion,
+correct fallback-ish 411x72, zero constraint-machinery entries. The
+sig-based probe (find_method_on_chain_sig) resolving correctly does NOT
+clear the slot-based resolver: they are different functions with
+different memoization. NEXT PROBE: OVELO_RESMISS=1 prints exactly this
+silent-null unresolved path — one boot with it answers whether the
+header cell's onMeasure invocation is resolving at all. If confirmed:
+find why slot-based resolution fails for the subclass (memoized miss
+from an early wrong-arity call is the prime suspect — check whether the
+chain memo stores negative entries and what keys them).
