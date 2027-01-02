@@ -92410,3 +92410,29 @@ forces re-materialization — new mirror nodes pick up the restored 1.0.
 Next discriminators: read the setAlpha arm (view.rs:16925) arg typing;
 check whether dex_view info alpha reads P_ALPHA live each refresh;
 census P_ALPHA pseudo on a row handle post-restore.
+
+z283 addendum 7 — paradox data, alpha lane NARROWED but mechanism open.
+ALPHA1=1 FIXES IT CONFIRMED: rows render immediately without swipe
+(mh_x.png — Acidic Glavenus/Alatreon/Anjanath/Azure Rathalos with
+species subtitles, correct typography). ANIMSYNC=1 does NOT fix it —
+the ObjectAnimator lane exonerated (animdbg: zero fragment animators
+register; only AppBar elevation animators exist). alphadbg write trace:
+fragment machinery calls setAlpha(0) then setAlpha(1) on page
+FrameLayouts h8328/h9608 and containers — restore fires LAST in time.
+PARADOX: the extraction-side alphadbg read print (fires for any node
+extracted with pseudo alpha != 1.0) produced ZERO hits in the same run —
+yet ALPHA1 (which only overrides the extraction alpha local) fixes the
+render. Two surviving resolutions: (a) the alpha=0 comes from the XML
+android:alpha attribute lane (alpha_attr in the extraction expression)
+which never writes P_ALPHA pseudo and so never prints — extraction
+yields 0 for the page container without any pseudo evidence; ALPHA1
+overrides it; swipe rebind/re-materialize creates nodes without the
+attr. (b) extraction times all fall after the restore and the ALPHA1
+fix works through info.alpha propagation on nodes whose mirror alpha
+was stuck from an earlier scan. NEXT SESSION decisive probes: print the
+alpha_attr component in extraction (one-line instrument), or census the
+mirror alpha at raster time, or test whether the page FrameLayout's
+extraction-time visible flag is what fails (vs rows themselves).
+Note the row icons render black/placeholder and a giant back-arrow
+artifact appears in the ALPHA1 shot — separate lanes (icon-load and
+scale-animation) for later.
