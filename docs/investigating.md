@@ -93197,3 +93197,32 @@ its field reads), whether the solver's resolution pass runs
 (resolveSystem/LinearSystem entries), and whether widget getX/getY
 readback in onLayout returns nonzero. The bisection harness behind
 msrdbg is committed and reusable.
+
+#### z293 addendum 14 — solver core runs extensively; readback lane is next; AOT probe-artifact caveat
+
+NO_AOT boot with EXDBG needles on the solver core: 187k method entries
+in LinearSystem/ArrayRow/SolverVariable — the solver genuinely builds
+and solves constraint systems at scale. Yet the DHC children keep
+zero positions. The failure is therefore downstream of solving:
+either (a) the positions never write back into the ConstraintWidget
+objects the views read, (b) CL's position-application path (onLayout
+reading widget getX/getY, or the measure-time application) doesn't
+run for this instance, or (c) ovelo's frame-setting interception of
+the child layout() calls mishandles the solver-produced coordinates.
+IMPORTANT AOT CAVEAT (revising addendum 13's certainty): the cstr
+method-entry probes fire in exec_frame — the INTERPRETER. AOT-compiled
+execution and callees invoked inside compiled code never pass through
+exec_frame, so part of the "machinery never runs" evidence may be an
+instrumentation artifact of compilation rather than proof of dropped
+behavior. The hard facts that remain probe-independent: (1) exec
+handoff counts 31-with-AOT vs 805-without, meaning most invocations
+do dispatch to compiled code; (2) the visual defect persists either
+way; (3) with NO_AOT the solver provably executes and positions are
+still zero. NEXT LANE (readback, NO_AOT boots only for clean
+attribution): trace CL.onLayout's readback — in CL 2.2.1 positions
+apply during the measure pass via Measurer/ConstraintWidget writeback
+AND/OR in onLayout — read the actual 2.2.1 source already downloaded
+at /tmp/clsrc/androidx/constraintlayout/widget/ConstraintLayout.java
+(onLayout + applyLayoutParams/writing back sections) and probe the
+specific readback methods (ConstraintWidget.getX/getY or the layout
+pass over children) with MTRACERET/EXDBG for the DHC instance.
