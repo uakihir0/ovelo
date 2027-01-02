@@ -92031,3 +92031,28 @@ flaky per AGENTS.md), then decide whether the levers can be ungated — the
 already-restored risk on intact-chain apps (k9 crash family) needs a regression
 sweep before making this the default. Note the fire is idempotent-safe per
 pre_drive_activity_state's own comment (moveToState no-ops at equal state).
+
+### z276i — probe-gated synchronous fire: the implementable correct semantics
+
+Regression evidence: ungated PRE_ONCREATE_RESTORE+FIRE reintroduces the
+Restarter initialization-stage crash on openmaps (old androidx, where the dex
+performRestore runs later in the onCreate chain) — the naive pre-fire can
+never be ungated. Modern androidx-main ComponentActivity.kt confirmed:
+performRestore() line 367, super.onCreate 369, injectIfNeededIn 370 — restore
+strictly precedes inject on new androidx; old androidx has the reverse order,
+which is exactly why one fixed ordering can't fit both.
+
+CORRECT GENERAL RULE: fire ON_CREATE synchronously at inject-commit time IF
+AND ONLY IF performRestore has effectively run for this activity; otherwise
+keep the z260 deferral. Detection machinery already exists: the
+ensure_activity_registry_restored driver (view.rs:22741) probes whether the
+registry "restored effectively" via a consume probe. Implementation sketch:
+(1) extract the probe half of that driver into a pure
+`activity_registry_effectively_restored(vm, activity) -> bool`;
+(2) in the ReportFragment attach path (android.rs ~34520 where defer_oac is
+computed), replace the blanket `vm.oncreate_depth > 0` deferral with
+`oncreate_depth > 0 && !probe` — new androidx then fires synchronously
+mid-onCreate (correct per platform), old androidx stays deferred (correct per
+z260 evidence); (3) delete/revert nothing else. Verification matrix: openmaps
+(z260-original, must stay crash-free), smsecure (consume chain must stay
+zero), k9 (already-restored family), plus one fragment-heavy compose-era app.
