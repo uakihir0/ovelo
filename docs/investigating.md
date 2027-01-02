@@ -92313,3 +92313,17 @@ Open discriminator questions for the fix session:
   input forces a repaint — making this a top cross-cutting lane candidate
   for the "blank content until touched" family (whohere/apod loading-stall
   appearances, possibly smsecure/candle partial-blankness).
+
+z283 addendum (same session): repaint-wake hypothesis FALSIFIED.
+GENCENSUS+SYNCDBG probe: view_gen churns continuously (22k→216k over 15s,
+thousands/sec — perpetual mutation from async machinery) and
+refresh_dex_tree does NOT early-return (vgen mismatch at every sample:
+seen 65991 vs current 67247). The refresh pipeline re-runs constantly,
+yet rows never paint. Therefore the defect is NOT gen-gating. Two
+surviving hypotheses: (a) capture gap — rows exist in dex bookkeeping
+(dumpview walks it) but not in the structure the materializer scans;
+(b) rows paint EMPTY — async bind never delivers content to them
+(Room/coroutine completion lane z159), and swipe-triggered rebind is the
+first synchronous bind. Discriminator for next session: dumpview row
+children text content vs the materialized capture; or methdbg on the
+adapter's onBindViewHolder to see if binding ever runs pre-swipe.
