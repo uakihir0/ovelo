@@ -48,7 +48,20 @@ static SWAP_FRAME: Mutex<Option<(Vec<u8>, u32, u32)>> = Mutex::new(None);
 
 /// Latest swapped frame `(rgba, w, h)`.
 pub(crate) fn swap_frame() -> Option<(Vec<u8>, u32, u32)> {
-    SWAP_FRAME.lock().unwrap().clone()
+    if let some @ Some(_) = SWAP_FRAME.lock().unwrap().clone() {
+        return some;
+    }
+    // Pure-native renderers (Flutter, native-activity games) swap through
+    // the JNI egl shim instead of the dex GLSurfaceView lane — their
+    // frames land in NATIVE_GL_FRAME, which otherwise had no consumer.
+    #[cfg(target_os = "macos")]
+    {
+        let f = crate::native::NATIVE_GL_FRAME.lock().unwrap().clone();
+        if let Some((px, w, h)) = f {
+            return Some((px, w as u32, h as u32));
+        }
+    }
+    None
 }
 
 #[derive(Clone, Default)]
