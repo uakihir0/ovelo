@@ -94496,3 +94496,23 @@ invoke_inner virtual arm showing heap object discriminant + desc for
 attachViewToParent; then read the host-receiver routing path (search
 invoke_inner for Obj::Host virtual handling before resolution).
 Logs: mh_at.log mh_pc3.log.
+
+#### z298 addendum 5 — BRIDGE FIRES: the entire invoke chain works; rows attach-then-orphan downstream
+DECISIVE (mh_br.log): bridge attachViewToParent fires 2268x per boot —
+the full chain works end-to-end: dex chain → access$000 → invoke-virtual
+owner=RecyclerView → resolution failure → call_builtin host-override
+(guest.rs:1536 registered bridge) → bridge body runs view_tree_attach_at.
+So rows DO get attached at attach time — yet end-state dumpview shows
+them root-level orphans, and the visible reward recycler stays nc=1.
+THE LANE REFRACTED DOWNSTREAM: either (a) rows attach then get DETACHED
+by a later lane (z120 orphan-repair, DetachingRecyclerView detach-null
+mechanics, fragment view churn), or (b) rows attach to a DIFFERENT
+recycler instance than the displayed one — dumpview shows TWO
+DetachingRecyclerViews (visible nc=1 + GONE zero-size nc=0) — the
+data-wired instance and the displayed instance may diverge at the VIEW
+level (fragment-view re-creation replacing the instance the adapter
+fills). NEXT EXACT PROBE: within one boot, capture the bridge's this/
+child handles + the dumpview recycler handles — does the bridge's this
+match the VISIBLE recycler or the GONE one? dumpview prints handles;
+bridge print now emits this/child. Then trace detachViewFromParent/
+removeView hits on row handles.

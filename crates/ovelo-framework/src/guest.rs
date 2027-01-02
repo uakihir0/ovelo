@@ -1540,6 +1540,9 @@ impl GuestUi {
                 Self::on_rc(ui, vm, cls, name, sig, move |ui, vm, a| {
                     let this = ref_arg(a, 0)?;
                     let child = ref_arg(a, 1)?;
+                    if std::env::var_os("OVELO_OBSDBG").is_some() && name == "attachViewToParent" {
+                        eprintln!("[obsdbg] bridge attachViewToParent this=h{this} child=h{child}");
+                    }
                     // Boolean-returning overloads must produce a value
                     // — `Ok(None)` is void and aborts the caller with
                     // dexrt.result.void.

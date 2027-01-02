@@ -19511,6 +19511,18 @@ impl Vm {
                         }
                     }
                 }
+                if crate::dbg_flag("OVELO_OBSDBG") {
+                    if let Ok(ms) = self.method_sig(midx) {
+                        if ms.1 == "attachViewToParent" && ms.0.contains("RecyclerView;") {
+                            let rk = match self.heap.get(recv) {
+                                Some(Obj::Host { desc, .. }) => format!("HOST:{desc}"),
+                                Some(Obj::Instance { class_idx, .. }) => format!("INST:{}", self.type_desc_of(*class_idx).unwrap_or_default()),
+                                other => format!("OTHER:{}", other.map(|_| "x").unwrap_or("?")),
+                            };
+                            eprintln!("[obsdbg] attachVP-inner recv=h{recv} {rk} midx-owner={}", ms.0);
+                        }
+                    }
+                }
                 let ci = self.heap.class_of(recv).unwrap_or(GX_NONE);
                 // NOTE: an earlier guard routed cross-family invokes on
                 // host receivers straight to builtins, on the theory that
@@ -19577,10 +19589,9 @@ impl Vm {
                 let rl = match self.resolve_virtual(midx, ci, true) {
                     Ok(l) => {
                         if crate::dbg_flag("OVELO_OBSDBG") {
-                            if let Ok(ms) = self.method_sig(midx) {
-                                if matches!(ms.1.as_str(), "registerObserver" | "attachViewToParent") {
-                                    eprintln!("[obsdbg] {} RESOLVED -> {} code_off={:#x}", ms.1, self.describe_method(l.midx), l.em.code_off);
-                                }
+                            let dm = self.describe_method(midx);
+                            if dm.contains("attachViewToParent") || dm.contains("registerObserver") {
+                                eprintln!("[obsdbg] RESOLVED-V2 {dm} -> {} code_off={:#x}", self.describe_method(l.midx), l.em.code_off);
                             }
                         }
                         if std::env::var_os("OVELO_FUTDBG").is_some() {
