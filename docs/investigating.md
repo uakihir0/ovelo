@@ -94814,3 +94814,33 @@ targeted EXDBG/dumpview-lane addition or viewdbg walk print of the
 detail pager subtree. ONE-LINE DISCRIMINATOR: if dex_parent(reward
 fragment root)==0 or pager children array lacks it, theory (a/b)
 confirmed and the fix is in the graft/splice lane, not the recycler.
+
+#### z298 addendum 18 — UNIFYING THEORY COMPLETE: reward page grafted host-side, never spliced into pager's dex children
+mh_late2.log dumpview slice analysis: the reward fragment root
+(h50387490 FrameLayout) sits at frame x=822 — pager position 2, normal
+ViewPager layout coords — and ITS child reward recycler contains ONE
+measured child: the header LinearLayout frame 0,0,411,56 with its
+TextView positioned — so dex measure DID reach the subtree AT LEAST
+ONCE (when the page was first populated). Yet zero onMeasure hits for
+the reward recycler handles in the aggregated censuses — measure ran
+at most once early then never again. UNIFYING THEORY: the reward
+fragment view is instantiated lazily (offscreen pager page 2). Its
+view creation completes ASYNCHRONOUSLY (z286 family) after the pager's
+populate pass — the normal dex addView splice never happens — instead
+the z120/z286/z291 host re-graft lane attaches it into the HOST MIRROR
+hierarchy (explaining valid dumpview nesting + valid frames), but the
+PAGER'S DEX CHILDREN ARRAY never contains it — the dex measure cascade
+(ViewPager.onMeasure→measureChild over dex children) never walks it —
+zero dex measure/layout — fill never re-runs after data arrives — the
+one early measure had laid out only what existed then. Rows churn
+through the insert-notify machinery (attach/measure inside layoutChunk
+during partial passes) but the steady-state fill never executes.
+THE FIX LANE (next segment start here): read the z120/z286/z291 graft
+implementations — when grafting a fragment view host-side, ALSO splice
+the dex children array of the dex container (or better: fix the timing
+so the normal dex addView in instantiateItem/addViewToContainer runs —
+the androidx FragmentViewPager path). Verify with: does the pager's
+dex children array contain the reward fragment root handle? — then
+re-run the mh_t5 probe: expect reward recycler onMeasure>0, fill
+iterations, rows visible in MASTER RANK. Counting impact: this same
+lane likely blanks ANY lazily-instantiated pager page app-wide.
