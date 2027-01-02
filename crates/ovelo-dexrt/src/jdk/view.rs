@@ -14957,6 +14957,7 @@ pub(crate) fn call(
                     // radio measure lane blindness, cont.10546i).
                     || vm.extends_named(&c, "TextView")
                     || vm.extends_named(&c, "CompoundButton")
+                    || vm.extends_named(&c, "ConstraintLayout")
             };
             let msr_cls = msr_cls || {
                 let c = class_of(vm, V::Ref(this));
@@ -15022,6 +15023,15 @@ pub(crate) fn call(
                     }
                 }
                 if msr_cls {
+                    if let Some(ci) = vm.heap.class_of(this) {
+                        let resolved = vm
+                            .find_method_on_chain_sig(ci, "onMeasure", &["I", "I"])
+                            .ok()
+                            .flatten()
+                            .map(|m| vm.describe_method(m).to_string())
+                            .unwrap_or_else(|| "?".into());
+                        eprintln!("[msrdbg] resolved-onmeasure h{this} {resolved}");
+                    }
                     eprintln!(
                         "[msrdbg] arm-result h{this} ok={} setdim={:?} meas={}x{} err={:?}",
                         r.is_ok(),

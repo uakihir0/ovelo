@@ -92944,3 +92944,55 @@ Decisive cldbg evidence (handles differ per boot — analyzed within one boot):
   sizes them correctly elsewhere). Same family as z279 pilldroid dialog
   measurement and possibly the Compose text-width lane z275 — text
   measurement is the cross-cutting root.
+
+#### z293 addendum 5 — the central paradox, fully instrumented (DECISIVE STATE)
+
+Same-boot probes (msrdbg widened to extends_named ConstraintLayout — the
+msr_cls class filter had the same subclass blindness as the cldbg gate;
+fix committed). For the DetailHeaderCell instance (h55080/h56572 across
+boots), the FIRST measure shows:
+  arm:      has_virtual=true cache=false memo=false spec=(EXACT 411, UNSPEC 0)
+            <- Landroidx/viewpager/widget/ViewPager;.onMeasure(II)V
+  result:   ok=true setdim=Some(1) meas=411x72 err=None
+  resolved: Landroidx/constraintlayout/widget/ConstraintLayout;.onMeasure(II)V  <-- CORRECT resolution
+Yet in the SAME BOOT (mh_cv/mh_msr2), [cstr] method-entry probes fire for
+19 list-row ConstraintLayout instances and NEVER for the header cell:
+zero dynamicUpdateConstraints, zero setChildrenConstraints, zero
+applyConstraintsFromLayoutParams. The cstr probe fires on METHOD ENTRY
+in exec_frame, before any body logic — so those methods genuinely never
+execute for the header cell. But CL 2.2.1's onMeasure (source pulled
+from dl.google.com maven, constraintlayout-2.2.1-sources.jar — app
+pins 2.2.1 in /tmp/mhwsrc/app/build.gradle) calls
+  mDirtyHierarchy |= dynamicUpdateConstraints(wspec, hspec)
+as literally its first real statement — no gate before it. A clean
+ok=true execution of THAT method body MUST enter dynamicUpdateConstraints.
+Subsequent measures cache_hit=true forever (the cache/memo lane is NOT
+the root — NO_MEAS_MEMO experiment unchanged; note the lanes).
+Also dead: measure-zero theory (title measured 90x28 correctly per
+treedump — it is POSITIONS that are zero, sizes are fine); recursion-skip
+theory (detail-era parents h65579/h67468 DO lay out children, 338/156
+dumps); LP-input theory (anchors fully populated: leftToRight=2131296684
+topToBottom=2131296814 bottomToBottom=0 margins correct).
+THE PARADOX: same method body, correct resolution, clean completion —
+but constraint machinery entered for list rows and never for the header.
+NEXT PROBES (in order):
+1. OVELO_EXDBG/trace inside the header cell's onMeasure execution — does
+   the invoke of dynamicUpdateConstraints resolve? Since the callsite is
+   the same for list rows, resolution cannot differ — so likely the
+   header cell's execution never really runs the dex body at all:
+   suspect a HOST FAST-PATH or interception that answer onMeasure for
+   ConstraintLayout instances under some condition (subclass? merge-
+   inflated? unattached-at-first-measure?) and skips call_virtual_rt's
+   dex execution while still reporting ok. READ: what happens after
+   resolve_call_args in call_virtual_rt — host-interception by class
+   name may answer androidx methods when the receiver class mismatch.
+2. Check merge-inflation: DetailHeaderCell children come from
+   CellDetailHeaderBinding.inflate(inflater, this) with a <merge> root —
+   if merge inflation is broken the children may attach in a way that
+   makes CL's updateHierarchy throw before setChildrenConstraints — but
+   entry probes would still fire, so this is secondary.
+3. List-row instances are plain ConstraintLayout; the header is a
+   SUBCLASS — test whether ANY subclassed ConstraintLayout in any app
+   gets solver positioning (pilldroid dialog content is the other
+   specimen). If subclassing itself breaks dispatch into the dex body,
+   the bug is in vtable/dispatch for subclass instances.
