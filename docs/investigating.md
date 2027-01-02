@@ -93487,3 +93487,25 @@ Candidate lanes to check first (in order):
    (24), so this is less likely unless actionBarSize leaks into insets.
 3. Host measure path reading ?attr/actionBarSize (view.rs ~25981 seeds
    toolbars at 56 — check nothing ELSE consumes it as a reservation).
+
+#### z295 addendum 5 — ContentFrameLayout correctly inset y=24; two sub-artifacts split
+Full chain evidence (detail viewdump): root VG 891 → FrameLayout 891 →
+FitWindowsLinearLayout 891 → ContentFrameLayout frame=0,24,411,867
+(status-bar inset CORRECTLY applied) → DrawerLayout 843 → CoordinatorLayout
+→ AppBarLayout+Toolbar at correct relative positions. So the measurement
+tree is CORRECT — content below the status bar exactly as a real device.
+The earlier "48px" reading was pixel-estimation error; the real inset is
+24. Remaining artifact decomposes into two independent sub-lanes:
+A. STATUS-BAR AREA PAINTED WHITE: real devices fill the status-bar region
+   with statusBarColor (colorPrimaryDark-ish) or the appbar extends under
+   it; ovelo leaves the window background (white) exposed. FIX LANE: paint
+   the top inset region with the theme's statusBarColor (or extend the
+   appbar background) — theming lane, cross-cutting for ALL apps.
+B. THE PHANTOM SECOND BACK-ARROW in the white strip at x≈14 — separate
+   from the toolbar's nav icon (which renders correctly inside the dark
+   bar). Prime suspect: a host lane still painting a legacy up/home button
+   or synthetic action button at the decor top even though the legacy bar
+   itself is suppressed (actionbar=false gates the BAR, but check every
+   PR#131/#133 synthetic-button draw path for a separate gate). Verify by
+   grepping the synthetic action-button paint lane for its own
+   suppression condition.
