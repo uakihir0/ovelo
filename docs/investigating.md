@@ -94577,3 +94577,29 @@ it clean. NEXT EXACT PROBE: EXDBG 'requestLayout' on the reward
 recycler handle post-tap + 'dispatchLayout,onMeasure' on RecyclerView
 receivers — does the reward recycler measure/layout at all after the
 MASTER tap?
+
+#### z298 addendum 9 — CORRECTION: layout passes complete everywhere; suspect shifts to adapter item count / fill visibility window
+mh_rl.log: RecyclerView requestLayout/onMeasure/onLayout/dispatchLayout/
+steps1-3/onLayoutCompleted ALL fire exactly 31x. CRITICAL CORRECTION to
+addendum 8: 10+11+10=31 — the three LLM instances' onLayoutChildren
+counts sum EXACTLY to the dispatchLayoutStep2 total, so every layout
+pass DOES reach its LLM — one of the three IS the reward recycler's
+layout manager (the nav menu may use a different manager or the census
+misattributed). Fill runs. Rows attach+measure+position+detach in equal
+counts (31 each) — a full androidx layout pass lifecycle executes. Yet
+end state nc=1, rows orphaned. NEW PRIME SUSPECT: the item count or
+fill window as seen INSIDE the passes — fill iterates positions from
+the adapter; if adapter.getItemCount as observed by the dex LLM is
+small/wrong at layout time (adapter-delegates items list not visible
+through the observer lane, or sectioned adapter position mapping
+broken), fill lays out only the header and stops — rows attach only
+transiently during scrap/prefetch churn. NEXT EXACT PROBE: EXDBG
+'getItemCount' on adapter receivers in the reward lane + count
+layoutChunk iterations per fill pass (currently aggregated across all
+recyclers — need per-handle separation). Also reconsider: rows end at
+frame 0,0,0,0 as ROOT orphans — check whether detach() in ovelo
+(view.rs) over-removes vs AOSP detachViewFromParent semantics which
+keep the view in mChildren transiently for re-attach — if ovelo
+detaches are permanent-semantic, scrapped rows can never re-attach and
+the final pass can't re-use them — this would ALSO explain nc=1: only
+the currently-bound header survives because it's never scrapped.
