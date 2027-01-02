@@ -2670,6 +2670,9 @@ extern "C" fn sh_write(fd: i32, buf: usize, count: usize) -> isize {
         fn recv(fd: i32, buf: *mut u8, len: usize, flags: i32) -> isize;
     }
     if EVENTFDS.lock().unwrap().contains(&fd) {
+        if crate::dbg_flag("OVELO_EVFDDBG") {
+            eprintln!("[evfddbg] write fd={fd} n={count}");
+        }
         // Linux eventfd coalesces repeated wakeups into one readable counter.
         // The UDP stand-in queues datagrams instead, so discard stale wakeups
         // before writing another one; otherwise the socket eventually fills

@@ -91553,3 +91553,19 @@ runners get fed. NEXT: instrument sh_write on eventfds (EVFDDBG counting
 writes per fd) — zero writes confirms no-task-posted; nonzero writes with
 zero epoll returns re-opens the fd-registration path (e.g. the guest
 epoll_ctls a DIFFERENT fd than the one written — dup/fork confusion).
+
+### z269c — Flutter wake mechanism is pipes, not eventfds; boot reaches android_shell_holder
+
+libflutter.so imports pipe2/epoll_ctl/epoll_wait/timerfd_create but NO
+eventfd — MessageLoopAndroid wakes through pipes (already pinned working).
+Boot log shows the engine reaches `android_shell_holder.cc` (the
+"Failed to set raster task runner priority"/"Failed to set priority"
+errors print — harmless on real devices too but they LOCATE the stall
+inside Shell::Create setup). libapp.so loads 4 times ((1 libs) then
+(0 libs)x3 — suspicious repetition). Revised prime suspect: DartVM init
+inside shell creation fails or stalls — consistent with the garbage
+"DartVM: Ignoring flag" evidence (JNI String[] marshalling corruption
+still unlocalized: could poison the kernel/snapshot paths, not just
+flags). NEXT: JNISTR probe logging non-printable/flag-shaped strings from
+get_string_utf_chars during boot to determine whether corruption is
+dex-side (array built wrong) or jni-side (ref resolution).
