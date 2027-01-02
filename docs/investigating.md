@@ -94139,3 +94139,21 @@ finishUpdate or the interception swallows it, the commit timing itself
 diverges. EXACT NEXT STEP: read fragment_attach/host registration and
 compare with what dex FragmentStore.findFragmentByTag reads — the gap
 IS the fix.
+
+#### z276m addendum — registry fix LANDED but duplication persists; instantiation-count paradox
+Landed: frag_registry VM-side keyed by fm handle (replaces the host
+backing that silently no-ops for dex FM objects) + findFragmentByTag
+dex-graph fallback. Both are semantic correctness fixes independent of
+the outcome. RESULT: still 4 instances for 3 tabs — the dedup lane is
+NOT the duplication source (or not the only one). PARADOX noted:
+instantiateItem fires only 4-6 times per boot total — too few for
+re-instantiation-driven duplication — yet a 4th reward fragment exists.
+Alternative creation paths to investigate next: (a) fragment STATE
+RESTORATION — FragmentStore restore re-creating instances alongside the
+pager's own (the z286 rescan or config-change lane triggering restore);
+(b) the pager instantiateItem count being under-observed because some
+calls route through a non-exec path; (c) getItem being invoked directly
+by dex code outside instantiateItem. NEXT EXACT PROBE: needle the
+fragment CONSTRUCTOR path — 'buildFragment' — count invocations and
+capture positions; plus 'instantiateItem' with args printed (extend the
+receiver probe to include int args) to finally see per-position counts.

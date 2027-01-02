@@ -5197,6 +5197,12 @@ pub nav_bar_color: Option<u32>,
     /// by `FragmentTransaction.commit` (AOSP posts them to the main
     /// loop; running them inside the commit frame corrupts the caller).
     pub pending_frag_tx: Vec<u32>,
+    /// Host-side fragment registry keyed by FragmentManager handle.
+    /// The older per-object backing (Obj::Host List) silently no-ops for
+    /// androidx FMs because those are dex objects — every runtime-added
+    /// fragment became untracked, findFragmentByTag always missed, and
+    /// FragmentPagerAdapter re-instantiated duplicates (z276m).
+    pub frag_registry: std::collections::HashMap<u32, Vec<u32>>,
     /// Fragments whose attach finished but whose lifecycle tail
     /// (onActivityCreated/onStart/onResume) must fire after the current
     /// activity callback completes — see flush_fragment_lifecycle.
@@ -6450,6 +6456,7 @@ impl Vm {
             pending_runnables: std::collections::VecDeque::new(),
             pending_recreate: Vec::new(),
             pending_frag_tx: Vec::new(),
+            frag_registry: std::collections::HashMap::new(),
             pending_frag_lifecycle: Vec::new(),
             pending_child_mgr_attach: Vec::new(),
             pending_loaders: std::collections::VecDeque::new(),

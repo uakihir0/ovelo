@@ -34131,12 +34131,8 @@ fn frag_list_push(vm: &mut Vm, fm: u32, frag: u32) {
 }
 
 fn frag_list_remove(vm: &mut Vm, fm: u32, frag: u32) {
-    if let Some(Obj::Host {
-        state: HostState::List(l),
-        ..
-    }) = vm.heap.get_mut(fm)
-    {
-        l.retain(|v| *v != V::Ref(frag));
+    if let Some(e) = vm.frag_registry.get_mut(&fm) {
+        e.retain(|f| *f != frag);
     }
 }
 
@@ -34861,7 +34857,39 @@ fn fragment_manager_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<Option<V
                     .map(|t| t == want)
                     .unwrap_or(false)
             });
-            Some(Some(V::Ref(hit.unwrap_or(0))))
+            if let Some(h) = hit {
+                return Some(Some(V::Ref(h)));
+            }
+            // Same dex-graph fallback as findFragmentById below: for
+            // androidx FragmentManagerImpl the host registry is empty, so
+            // without this walk the lookup ALWAYS misses — and
+            // FragmentPagerAdapter.instantiateItem relies on it to dedup
+            // page fragments. Every miss re-created the page fragment:
+            // the duplicate-instance disease (z276m) that left
+            // mhworlddatabase's reward rows bound-but-invisible and
+            // smsecure blank. Match the dex-visible mTag field.
+            let mut found = 0u32;
+            'outer: for store in instance_refs_android(vm, fm) {
+                for cand in instance_refs_android(vm, store) {
+                    let items: Vec<u32> = match vm.heap.get(cand) {
+                        Some(Obj::Host { state: HostState::List(l), .. }) => l.iter().filter_map(|v| match v {
+                            V::Ref(h) if *h != 0 => Some(*h),
+                            _ => None,
+                        }).collect(),
+                        _ => Vec::new(),
+                    };
+                    for f in items {
+                        let tagv = vm.get_object_field(f, "Landroidx/fragment/app/Fragment;", "mTag");
+                        if let Some(t) = tagv {
+                            if sv(vm, t).map(|ts| ts == want).unwrap_or(false) {
+                                found = f;
+                                break 'outer;
+                            }
+                        }
+                    }
+                }
+            }
+            Some(Some(V::Ref(found)))
         }
         "findFragmentById" => {
             let want = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
