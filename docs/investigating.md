@@ -95333,3 +95333,28 @@ class chain (host-as-fallback semantics) — the same z298-family
 defect as registerObserver, one level down. VERIFY with EXDBG
 'onLayout' post-fix: high entries must go nonzero, then rows must
 appear (nc>2 in dumpview, visible in shot).
+
+#### z298 addendum 36 — resolution is clean; remaining suspects narrowed to three
+mh_rm.log (OVELO_RESMISS=1): ZERO resolution misses for layout /
+onLayout / dispatchLayout (29k other resmiss lines dominated by benign
+onViewAdded/equals chain misses — noise). So `call_virtual(h,"layout")`
+on high handles RESOLVES fine. Combined with addendum 35 (zero dex
+onLayout high) and the skeleton layout arm at view.rs:15458 (correctly
+chains into dex onLayout when has_dex_virtual), remaining suspects in
+order: (a) the drive's layout call ERRORS before reaching the dex chain
+— errors are swallowed by `if let Err(e)` in the drive with only
+viewdbg logging — CHEAP DECISIVE PROBE: unconditional eprintln of the
+layout drive result (err kind / ok) for handles >=10M — one boot
+answers whether the call errors or completes; (b) has_dex_virtual
+returns FALSE for the high instance — class-chain/class_idx issue on
+late-created instances — testable in the same print by logging
+has_dex_virtual(this,"onLayout") at the drive site; (c) the dex
+measure throws internally and the drive aborts before layout — verify
+by the same print since measure errors would surface there. NOTE:
+dm=true/P_MEAS_SETDIM are NOT proof of dex execution (host-answered
+ok sets them) — the whole measure-completed lane evidence needs
+re-reading through this lens. After (a)-(c) discriminate: if the call
+completes ok and has_dex_virtual true yet no dex onLayout entry —
+the skeleton layout arm's dex-chaining invoke (view.rs:15461) itself
+fails to enter the interpreter for late instances, which would be a
+core invoke-path defect visible only off the boot lane.
