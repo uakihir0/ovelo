@@ -23934,6 +23934,40 @@ fn context_call(
                 | "finishFromChild" => {
                     if let V::Ref(h) = args[0] {
                         pseudo_set(vm, h, view::P_FINISHED, V::I32(1));
+                        // AOSP destroys the finished activity's window —
+                        // its view tree leaves hit-testing and compositing
+                        // with it. Without the teardown the ghost tree of a
+                        // finished onboarding activity kept swallowing
+                        // every tap in the replacement activity (pilldroid:
+                        // the invisible Next button occluded the FAB).
+                        // Ownership test: the root's mContext is either the
+                        // activity itself or a wrapper whose P_CONTEXT chain
+                        // bottoms out in it.
+                        let roots: Vec<u32> = vm.view_roots.clone();
+                        for root in roots {
+                            let mut owned = false;
+                            if let Some(V::Ref(cx)) =
+                                vm.get_object_field(root, "Landroid/view/View;", "mContext")
+                            {
+                                let mut cur = cx;
+                                for _ in 0..24 {
+                                    if cur == h {
+                                        owned = true;
+                                        break;
+                                    }
+                                    match pseudo_get(vm, cur, view::P_CONTEXT) {
+                                        Some(V::Ref(c)) if c != 0 && c != cur => cur = c,
+                                        _ => break,
+                                    }
+                                }
+                            }
+                            if owned {
+                                vm.view_roots.retain(|r| *r != root);
+                                if crate::hotflags().touchdbg {
+                                    eprintln!("[touchdbg] finish-teardown dropped root h{root}");
+                                }
+                            }
+                        }
                     }
                     Some(None)
                 }

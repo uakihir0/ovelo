@@ -91641,3 +91641,21 @@ detaches it). Also unexplained: HOW onboarding completed — the scroll
 never visually paged, so completion likely came through the persisted
 state from partial earlier progress, not the fixed chain. Verify
 post-prune whether Next paging actually renders.
+
+### z272c — finish() now tears down the finished-activity view roots
+
+AOSP destroys the window when an activity finishes; ovelo only flagged
+P_FINISHED and the tree stayed hit-testable/visible forever. The finish
+arm now scans view_roots and drops any root whose mContext chain (raw
+`Landroid/view/View;.mContext` field + P_CONTEXT wrapper walk) resolves
+to the finishing activity. Pilldroid probe shows the ghost lane there is
+NOT finish-mediated: the onboarding MaterialButton hit at the FAB
+position is effective_visibility==0 VISIBLE, descends from a ViewPager
+inside the SAME root tree as the main content — no finish-teardown log
+line fires, so pilldroid is single-activity and its onboarding→main
+transition never hides or detaches the onboarding subtree in ovelo.
+NEXT LANE: determine which mechanism pilldroid uses (fragment replace?
+visibility flip?) and why the old subtree stays visible — the
+fragment-removal detach lane either never fires for it or fires
+incompletely. Same family as the drivesoberly FAB miss; plausibly blocks
+most single-activity material apps.
