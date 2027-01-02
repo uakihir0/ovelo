@@ -95983,3 +95983,12 @@ ovelo). Also still open: whether h2356 is the collapse button
 miscreated at inflation vs the logo view — class is AppCompatImage
 View (logo) not ImageButton (collapse) favoring logo, but ovelo's
 materialization could blur that.
+
+#### z299 addendum 7 — phantom-arrow mechanism fully traced (cont.)
+
+Callsite conviction chain (all runtime-measured):
+- `Toolbar.setLogo` fires with CALLER=`Toolbar.<init>(Context,AttributeSet,I)` ← `<init>(Context,AttributeSet)` ← `ActivityMainBinding.inflate` — the guarded `if-eqz` path, so `getDrawable(11)` returned non-null.
+- **The dex `TintTypedArray.getDrawable` body never executes**: RSLVHIT resolves `start=TintTypedArray hit=TintTypedArray code_off=0x171b44` (correct), but EXDBG/PCTRACE show zero entries even with NO_AOT — because `ivk-getDrawable` probes `host_exact=true`: a `register_host` override for `TintTypedArray.getDrawable`/`getDrawableIfKnown` in `ovelo-cli/main.rs` short-circuits the dex body.
+- **The override's fallback was the bug**: on resolution failure it allocated a non-null `HostState::Empty` Drawable shell — every absent drawable attr (logo idx11, navigationIcon idx16, collapseIcon idx4) passed the constructor's null guards. Fix: answer `V::Ref(0)` (landed, tests 3770+34 green).
+- **SearchView expansion**: h7186 (`android.widget.SearchView`, host-minted platform skeleton) was measured/laid out at (0,0,411,891) — full window — because `group_measure_fallback` has no SearchView arm and LinearLayout-generic measure reports the offered spec. Oracle truth: iconified SearchView sits 96x96 inside `ActionMenuView @726,48 96x112` with only `search_button` visible. Fix: `is_search_view` && `P_ICONIFIED != 0` → `P_MEAS_W/H = 48` (landed). ActionMenuView recovered (363,0,411,56).
+- Remaining artifact after both fixes: a back-arrow still paints at x≈105-118 inside the title view's x-range (title h5683 at 72-158) with "Mon" text clipped at 122-141 — consistent with the title view carrying a compound drawableStart or a misplaced drawable composite; nav button h5670's `DrawerArrowDrawable` xfer bitmap is arrow-state but `xfer-none` (not the on-screen arrow). SearchView interior (magnifier `search_button`) not yet drawn — host skeleton has no interior children.
