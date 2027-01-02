@@ -92012,3 +92012,22 @@ host drive, accepting broken ordering there). Then fire the structural
 ON_CREATE. Then dispatch the user onCreate callback. Verification:
 smsecure NewConversationActivity materializes the contact-list fragment;
 openmaps/z260 originals keep passing; doodle Restarter throw count stays low.
+
+### z276h — combined pre-restore+pre-fire lever: consume chain fixed, visual still blank
+
+Experiment levers added (env-gated, main.rs): OVELO_PRE_ONCREATE_FIRE fires the
+structural ON_CREATE before the onCreate callback; combined with the existing
+OVELO_PRE_ONCREATE_RESTORE this approximates the real-platform ordering
+performRestore→ON_CREATE→user-code. RESULT on smsecure: consume crashes drop
+to ZERO and no already-restored crashes appear — the ordering theory is
+CONFIRMED as the crash-chain root cause. New evidence surfacing after the fix:
+(1) BadPaddingException in MasterSecret decryption inside KeyCachingService —
+either genuine empty-passphrase mismatch or an ovelo crypto lane defect,
+(2) EmojiCompat font-provider noise. HOWEVER the new-conversation screen still
+renders blank and one probe showed a truncated view tree (19 viewdump lines,
+no FragmentContainerView at all) — either cold-boot flakiness or a deeper
+materialization issue remains. NEXT: repeat the dumpview probe 2-3x (cold-boot
+flaky per AGENTS.md), then decide whether the levers can be ungated — the
+already-restored risk on intact-chain apps (k9 crash family) needs a regression
+sweep before making this the default. Note the fire is idempotent-safe per
+pre_drive_activity_state's own comment (moveToState no-ops at equal state).

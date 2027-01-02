@@ -2028,6 +2028,15 @@ fn run_activity_cbs(vm: &mut ovelo_dexrt::Vm, this: u32, callbacks: &[String]) {
             // behind an env gate as an experiment lever only.
             ovelo_dexrt::ensure_activity_registry_restored(vm, this);
         }
+        if cb == "onCreate" && std::env::var_os("OVELO_PRE_ONCREATE_FIRE").is_some() {
+            // z276g experiment: the real-platform ordering inside
+            // ComponentActivity.onCreate is performRestore THEN the
+            // ON_CREATE dispatch THEN user code — the consume inside
+            // setContentView requires the registry at CREATED. Combined
+            // with OVELO_PRE_ONCREATE_RESTORE this approximates both
+            // halves before the dex body runs.
+            ovelo_dexrt::pre_drive_activity_state(vm, this);
+        }
         if cb == "onCreate" || cb == "onStart" || cb == "onResume" || cb == "onPostResume" {
             // z97: pre-onCreate too — the first fragment transactions
             // execute INSIDE onCreate's dex body, and the top manager
