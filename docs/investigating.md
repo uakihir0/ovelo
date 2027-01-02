@@ -93267,3 +93267,27 @@ better: add a keyed print in the frame_set host path when a child of
 a DetailHeaderCell receives layout coords — if child.layout is never
 called with nonzero coords but IS called with zeros, mode 3/1b; if
 never called at all, mode 1/2.
+
+#### z293 addendum 16 — modes 1/2 eliminated: the solver output itself is zero
+
+Existing evidence re-read under the addendum-15 mechanism: VIEWDBG
+boots show the DHC onLayout completing cleanly 8 times with zero
+vmerr/throw lines anywhere, and the dex loop iterates all 5 children
+(getChildCount→5 observed inside it). Had the LP cast or mWidget read
+thrown, onLayout errors would surface. Had visibility corruption
+skipped the loop, the children wouldn't render — they do (treedump
+vis=1). So child.layout IS called with the widget positions — and the
+widgets genuinely carry zeros: the solver resolves NOTHING for this
+instance. Focus narrows to why the constraint graph is degenerate for
+the DHC when the same machinery resolves list rows: prime suspect is
+now the widget-association lane inside setChildrenConstraints/
+applyConstraintsFromLayoutParams — the androidx implementation keys
+widgets by child View in a LinkedHashMap/HashMap (mChildrenByIds or
+the LP mWidget back-reference); ovelo's hashCode/equals fast paths
+(host content-equality on dex objects) can silently mis-key such
+associations — a graph built from wrong/fresh widgets solves to zero.
+NEXT PROBE: instrument the LP.mWidget WRITE inside
+applyConstraintsFromLayoutParams (field-write watch) vs the READ in
+onLayout — if write object != read object or never written,
+association identity is broken; then trace HashMap puts/gets keyed on
+the DHC children during setChildrenConstraints.
