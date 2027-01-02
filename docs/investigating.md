@@ -94658,3 +94658,27 @@ registry, scrapped rows are unrecoverable and fill creates FRESH rows
 each pass — matching endless creates! FINAL LANE: the scrap
 recycle-reattach mechanics — probe getViewForPosition/
 tryGetViewHolderForPositionByDeadline/hidden/scrap lanes next segment.
+
+#### z298 addendum 12 — SMOKING GUN: exactly 1 getViewForPosition per layout pass — fill stops after the header
+mh_scrap.log decisive numbers: tryGetViewHolderForPositionByDeadline
+fires exactly 31x = exactly the number of layout passes = exactly ONE
+position resolved per pass. fill iterates only position 0 (the header)
+then stops — every single time. Therefore rows never attach through
+fill at all; the create/bind bursts (188 events) must come from a
+different path (pre-layout or the initial sync). THE FILL-STOP
+CONDITION IS THE DEFECT: after position 0, either remainingSpace<=0
+(header measured height consumes everything — measure lane!) or
+hasMore false (item count/position lane). The header row visually
+displays normal-height, but what matters is the MEASURED height the
+LLM consumed during fill — probe next: the LayoutState/mAvailable and
+the consumed height per layoutChunk. CONCRETE NEXT PROBE: EXDBG
+'assignFromView,offsetChildren,measureChild' + check whether the
+header's measured height as consumed is huge (e.g. MATCH_PARENT
+spec propagated wrong — measure-spec lane z293-family!) — a
+MATCH_PARENT header in a 739px recycler consumes all space and stops
+fill — and crucially the HEADER WOULD ALSO RENDER FULL-HEIGHT — but
+visually it doesn't... unless the rendered height is clipped by the
+recycler bounds while measurement consumed everything. ALTERNATIVE:
+check mLayoutState.mAvailable=0 cases in fill start. Read androidx
+LinearLayoutManager.fill source for exact stop conditions and
+instrument the dex frames if needed.
