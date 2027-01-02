@@ -8783,6 +8783,9 @@ fn bcond_wait(c: usize, m: usize, deadline_ns: Option<u64>) -> i32 {
         g.insert(c, Bobj::Cond);
     }
     let pcv = bsync::cv_for(c);
+    if crate::dbg_flag("OVELO_CONDDBG") {
+        eprintln!("[conddbg] wait c={c:#x} m={m:#x}");
+    }
     let mut timed_out = false;
     if let Some(dl) = deadline_ns {
         let dur = dl.saturating_sub(unsafe { mach_absolute_time_ns() });
@@ -8863,6 +8866,9 @@ extern "C" fn sh_cond_signal(c: usize) -> usize {
     let (map, cv) = &*bsync::SYNC;
     let _g = map.lock().unwrap();
     let pcv = bsync::cv_for(c);
+    if crate::dbg_flag("OVELO_CONDDBG") {
+        eprintln!("[conddbg] signal c={c:#x}");
+    }
     pcv.notify_one();
     // Also nudge the global cv: a waiter may be in the mutex-reacquire
     // loop, and progress there must never stall behind a cond signal.
@@ -8875,6 +8881,9 @@ extern "C" fn sh_cond_broadcast(c: usize) -> usize {
     let (map, cv) = &*bsync::SYNC;
     let _g = map.lock().unwrap();
     let pcv = bsync::cv_for(c);
+    if crate::dbg_flag("OVELO_CONDDBG") {
+        eprintln!("[conddbg] broadcast c={c:#x}");
+    }
     pcv.notify_all();
     let _ = cv;
     0
@@ -11823,6 +11832,49 @@ mod chk_shim_tests {
             assert_eq!(r, 8, "8-byte eventfd read");
             assert_eq!(back, token, "eventfd roundtrips the token");
             close(fd);
+        }
+    }
+
+    /// epoll+eventfd integration pin (z269): the Flutter engine's
+    /// runner threads wake through an eventfd registered in epoll —
+    /// if the kqueue translation drops the wakeup the runners sleep
+    /// forever and engine-init never completes (nihonoari stall).
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn epoll_wait_wakes_on_eventfd_write() {
+        let efd = super::sh_eventfd(0, 0x800); // EFD_NONBLOCK
+        assert!(efd >= 0);
+        let ep = super::sh_epoll_create1(0);
+        assert!(ep >= 0);
+        // epoll_event: u32 events at 0, u64 data at 8
+        let mut evb = [0u8; 16];
+        unsafe {
+            (evb.as_mut_ptr() as *mut u32).write_unaligned(0x1); // EPOLLIN
+            (evb.as_mut_ptr().add(8) as *mut u64).write_unaligned(efd as u64);
+        }
+        let rc = super::sh_epoll_ctl(ep, 1, efd, evb.as_ptr() as usize);
+        assert_eq!(rc, 0, "epoll_ctl ADD must succeed");
+        // no write yet: 100ms wait must time out
+        let mut out = [0u8; 32];
+        let n0 = super::sh_epoll_wait(ep, out.as_mut_ptr() as usize, 2, 100);
+        assert_eq!(n0, 0, "epoll must not fire before the write");
+        // write one wakeup token — the wait must return EPOLLIN for efd
+        let token: u64 = 1;
+        let w = unsafe {
+            extern "C" { fn write(fd: i32, buf: *const c_void, n: usize) -> isize; }
+            write(efd, &token as *const u64 as *const c_void, 8)
+        };
+        assert_eq!(w, 8);
+        let n1 = super::sh_epoll_wait(ep, out.as_mut_ptr() as usize, 2, 2000);
+        assert_eq!(n1, 1, "epoll must wake on the eventfd write, got {n1}");
+        let got_events = unsafe { (out.as_ptr() as *const u32).read_unaligned() };
+        let got_data = unsafe { (out.as_ptr().add(8) as *const u64).read_unaligned() };
+        assert_eq!(got_events & 0x1, 0x1, "EPOLLIN must be reported");
+        assert_eq!(got_data, efd as u64, "event data must roundtrip");
+        unsafe {
+            extern "C" { fn close(fd: i32) -> i32; }
+            close(efd);
+            close(ep);
         }
     }
 
