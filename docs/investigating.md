@@ -91774,3 +91774,28 @@ dispatch actually reach the app lambda (trace AlertDialog.Builder host
 creation after the click); (2) if the dialog IS created, why doesn't it
 render — check popup-root registration timing vs the mid-transition
 activity state.
+
+### z274b — pilldroid input-dialog lane: the ENTIRE dex chain verifiably runs; only final composition missing
+
+End-to-end trace evidence assembled this segment: FAB click → scanner →
+keyboard click → setResult+finish → restore → onActivityResult(req/result
+correct) → androidx registry dispatch → zxing parseResult → app callback
+r0() runs → getExtras/hasExtra/bundle.getInt ALL fire → returnCode reads
+back hit=true val=I32(3) — PERFECT extras round-trip → showInputDialog
+(y0) RUNS → `Dialog.show()` host arm FIRES on h7789. Yet nothing renders
+and dumpview shows zero dialog content views. The builder lane recorded
+P_DIALOG_CONTENT (promptView inflated with null parent from
+input_dialog.xml) and create() transfers it to dialog P_CONTENT;
+dialog_show's explicit-content resolution should find it. NEXT PROBES:
+(1) instrument dialog_show to print which content branch resolves and
+the popup root it registers (fragdbg already prints entry); (2) check
+whether the null-parent-inflated promptView is a zero-frame root that
+gets adopted into the dialog tree — measure what frame the dialog panel
+gets; (3) secondary defect visible in the same dump: the finished
+scanner activity's view tree (BarcodeView/TextureView/buttons all
+vis=0) persists in dumpview despite z272c — either dumpview iterates
+non-root trees or the finish-teardown missed it because the scanner was
+started for-result through androidx (activity_callers path) rather than
+plain finish. ALSO NOTE: main screen now correctly titles "PillDroid"
+in the app bar and the RecyclerView is present but empty — the med list
+rows come from Room; verify list materialization once rows exist.
