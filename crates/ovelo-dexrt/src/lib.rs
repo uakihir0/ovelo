@@ -19567,6 +19567,13 @@ impl Vm {
                 }
                 let rl = match self.resolve_virtual(midx, ci, true) {
                     Ok(l) => {
+                        if crate::dbg_flag("OVELO_OBSDBG") {
+                            if let Ok(ms) = self.method_sig(midx) {
+                                if ms.1 == "registerObserver" {
+                                    eprintln!("[obsdbg] registerObserver RESOLVED -> {} code_off={:#x}", self.describe_method(l.midx), l.em.code_off);
+                                }
+                            }
+                        }
                         if std::env::var_os("OVELO_FUTDBG").is_some() {
                             if let Ok(ms) = self.method_sig(midx) {
                                 if ms.0.contains("concurrent/Future") {

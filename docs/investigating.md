@@ -94364,3 +94364,22 @@ bytecode! NEXT EXACT STEP (cheap, decisive): methdump/dexdump the
 body of RecyclerView$Adapter.registerAdapterDataObserver in the apk —
 see the exact invoke opcode+owner. Then trace what resolution does
 with that exact reference. Logs: mh_cb.log mh_rh.log mh_both.log.
+
+#### z296 addendum 7 — invoke EXECUTES but vanishes inside invoke_inner before resolution
+PCTRACE decisive (mh_pc.log): registerAdapterDataObserver executes all
+3 instructions including the invoke-virtual at pc=0x2 and completes
+(return-void pc=0x5). The invoke RUNS — yet neither the resolved-print
+nor the call_builtin print fires. Therefore invoke_inner (lib.rs:17515+)
+handles the call in a branch BEFORE the resolve_virtual site at ~19565.
+Field reads fine (ftrace: iget inside the method returns Some(Ref)),
+no NPE. Method never gets hot (fires once) so AOT is irrelevant —
+NOTE: OVELO_NO_AOT IS A FICTION, exists only in a comment, no such
+lever in code — all past NO_AOT probes ran stock. NEXT EXACT STEP:
+read invoke_inner's branch structure end-to-end (17515-19565) — find
+which arm consumes invoke-virtual registerObserver on a dex receiver:
+suspects include a host-first fast path keyed on name/class patterns,
+the materialized-body lane, or the skeleton-method lane. The resolution
+site at 22597 (`resolve_virtual(callee_midx, receiver_class, true)`)
+is another candidate entry — check what function contains it.
+INSTRUMENTATION IN TREE: OVELO_OBSDBG prints at registerObserver
+interception, ctor key writes, resolution-ok, and call_builtin entry.
