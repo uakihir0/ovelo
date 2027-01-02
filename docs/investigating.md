@@ -95878,3 +95878,19 @@ NOT the toolbar or drawable lanes.
   phantom back arrow — z299 is visibly cross-app. secureotp renders
   near-complete (title/cards/button/monitoring section) with one
   black-circle icon artifact — nearest count candidate in the batch.
+
+#### z299 addendum 2 — getResourceId funnel probed: wrapper ctor does NOT use it
+Runtime probe (OVELO_TADGB, indices 14-21): the only hits are Toolbar
+INFLATION lookups (idx17=popupTheme→AppTheme.PopupOverlay correct,
+itemIconTint, subtitleTextAppearance, tabRippleColor) — all correct
+resolutions. NO ActionBar-styleable hit appears: the appcompat
+ToolbarWidgetWrapper constructor chain resolves icon/logo through a
+different path (TintTypedArray dex internals feeding terminal
+resource loads). Probe instrumentation landed. The misresolution
+therefore lives in either (a) TypedArray.getValue/getDrawable host
+arms the TintTypedArray delegates to, or (b) the dex-visible values
+produced at obtainStyledAttributes time — i.e. ta_lookup itself
+yielding a nonzero icon/logo binding through the defStyleAttr
+style-chase where AOSP finds none. Next decisive step: instrument
+ta_lookup end results for attrs named icon/logo (attr ids unknown
+a priori — capture by name through res.attr_name inside the probe).

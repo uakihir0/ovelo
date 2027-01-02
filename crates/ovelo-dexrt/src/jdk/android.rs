@@ -27256,6 +27256,16 @@ fn res_misc(vm: &mut Vm, class: &str, name: &str, args: &[V]) -> Rt<Option<Optio
             | "getLayoutDimension",
         ) => {
             let def = args.get(2).copied().unwrap_or(V::I32(0));
+            if std::env::var_os("OVELO_TADGB").is_some() && name == "getResourceId" {
+                if let Some((h, i)) = ta_index(vm, args) {
+                    if (14..=21).contains(&i) {
+                        let attrs = view::ta_attrs(vm, h);
+                        let aid = attrs.get(i).copied().unwrap_or(0);
+                        let f = view::ta_lookup(vm, h, i);
+                        eprintln!("[tadbg] getResourceId idx={i} attr={aid:#010x} attrs_len={} lookup={f:?}", attrs.len());
+                    }
+                }
+            }
             let found = ta_index(vm, args)
                 .and_then(|(h, i)| view::ta_lookup(vm, h, i))
                 .map(|v| match v {
