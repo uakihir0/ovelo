@@ -92278,3 +92278,38 @@ probes. CONVERGENCE: this is the same silent fragment non-materialization
 lane as smsecure (z276l/z276m) — ViewPager/FragmentContainerView fragment
 content never becomes views. Multiple uncounted apps blocked here makes
 this lane the highest-value non-architectural target after z280.
+
+### z283 — late-attaching RecyclerView rows never paint (mhworlddatabase lane)
+
+Status: crisply localized, mechanism open. Evidence chain:
+1. mhworlddatabase Monsters tab: initial render blank below the LARGE/SMALL
+   tab bar, even after 16s idle (mh_w16.png).
+2. dumpview at 9s: the view tree is COMPLETE AND CORRECT — FrameLayout
+   h8328 frame=0,0,411,739 (IN the visible page, not off-screen), child
+   DetachingRecyclerView nc=9, rows ConstraintLayout at proper frames
+   0,0,411,88 / 0,89,411,177 / ... each nc=3, all vis=0 (VISIBLE).
+   An earlier run showed the same subtree at x+411 — transient/flaky
+   intermediate state, not the defect.
+3. ANY swipe makes the rows paint (mh_swipe.png: Anteka/Apceros/… correct
+   names, icons partially fallback — itself correct for sparse assets).
+   Backward-swipe once landed on a monster DETAIL screen rendering richly
+   (Anjanath weakness stars/ailments/habitat — mh_swipe2.png) proving the
+   whole db→list→detail chain works end to end.
+4. Invalidate census (15s, OVELO_VIEWDBG): 69 invalidates fire, but ALL on
+   NavigationView/AppBarLayout — ZERO on the RecyclerView or any row. The
+   dex-side row attachment/binding never propagates invalidate.
+5. The host `invalidate` arm (view.rs:16385) only bumps the leaf's
+   invalid_seq — no AOSP-style upward propagation through
+   parent.invalidateChild to the root, and no evidence the materializer
+   treats leaf bumps as a full-tree repaint trigger.
+
+Open discriminator questions for the fix session:
+- Do the NavigationView/AppBar invalidates actually trigger repaints that
+  include the row region? If yes → rows exist but paint empty (bind-content
+  lane); if no repaints happen at all post-attach → pure repaint-wake lane.
+- Does host addView propagate any draw_gen/invalid_seq bump upward? AOSP
+  addView→attach invalidates the new subtree; if ovelo's doesn't, every
+  late-attaching adapter view across ALL apps stays invisible until user
+  input forces a repaint — making this a top cross-cutting lane candidate
+  for the "blank content until touched" family (whohere/apod loading-stall
+  appearances, possibly smsecure/candle partial-blankness).
