@@ -92544,3 +92544,21 @@ halving it. Alternative duplication source: the fragment transaction
 lane re-adds/re-instantiates on config or lifecycle re-entry (the
 activity's fragment manager state restore path). Unverified, n=1 —
 repeat probes needed.
+
+z284 followup 7 — REVISED ROOT THEORY (strong): re-reading the paired
+blank-run dump: the same ViewPager h6522 appears at two indentation
+levels because of a tree-walk artifact or shared parentage — NOT two
+instances. The decisive detail: in the blank run the ONLY populated
+page FrameLayout h9608 sits at frame (411,0,822,739) — OFF-SCREEN x+411
+= page index 1's position — holding all the rows. In success runs the
+populated page is h8328 at (0,0,411,739) = page 0. THE FLAKE IS PAGE
+ASSIGNMENT: the monster-list fragment content lands in the wrong
+ViewPager page slot depending on async ordering — page 0 stays empty,
+swiping forward reveals page 1's content (the original z283 swipe
+evidence!). This is a fragment-instantiation/position-assignment
+ordering lane: FragmentStatePagerAdapter positions fragments by tag
+android:switcher:VIEWPAGER_ID:POSITION, and host-drive instantiateItem
+ordering vs fragment-transaction execution ordering decides which
+fragment instance occupies which position. Next session: verify by
+censusing instantiateItem positions vs final placement; fix by correct
+position-keyed placement or deferring to dex populate ordering.
