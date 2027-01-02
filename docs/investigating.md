@@ -92723,3 +92723,23 @@ on a blank screen again — the same fragment lane one level deeper
 (monster detail is a replacing fragment transaction); (b) a white
 rectangle artifact in the app bar where the search action should be;
 (c) tab indicator did not follow the swipe in one shot.
+
+### z286 — z120 orphan-graft lane stalled when main-runnable traffic stopped
+
+`rescan_fragment_state_machines` ran only from `run_on_main` — once a
+navigated-to screen settles, main-thread runnable traffic stops and the
+lane never evaluated late-materializing fragment views again. Observed on
+mhworlddatabase detail: 14 z120 evals before navigation, ZERO after, while
+the MonsterSummaryFragment view sat orphaned forever (SUMMARY page blank).
+Fix: the rescan now also rides the guest frame loop (it is internally
+throttled to 400ms, zero cost while settled). Result: detail SUMMARY
+content (description, weakness stars, ailments) materializes for the
+first time — the z120 lane now keeps working across navigation.
+
+Remaining defect exposed underneath (z287): the REPLACED list fragment's
+rows keep painting on the detail screen — RecyclerView rows live in
+view_roots as independent orphan roots (36 roots in the detail treedump,
+one per row) and are never pruned when the fragment transaction removes
+the list. Fragment-view-removal lane: when dex executes the replace, the
+list rows/fragment views must leave view_roots (or stop painting). This
+is the fragment-transaction removal lane shared with smsecure z276l.

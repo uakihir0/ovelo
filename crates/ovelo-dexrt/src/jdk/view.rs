@@ -20964,7 +20964,7 @@ fn fragment_marked_removed(vm: &mut Vm, frag: u32) -> bool {
 /// and dynamically-created (navigation destination) fragments stall unless
 /// driven structurally. Idempotent: fragments already at target state are
 /// no-ops inside the machine. Throttled by the caller.
-pub(crate) fn rescan_fragment_state_machines(vm: &mut Vm) {
+pub fn rescan_fragment_state_machines(vm: &mut Vm) {
     let now = crate::jdk::now_ms() as u64;
     if now < vm.frag_sm_rescan_at {
         return;
@@ -21089,6 +21089,9 @@ pub(crate) fn rescan_fragment_state_machines(vm: &mut Vm) {
             }).collect(),
             _ => Vec::new(),
         };
+        if crate::hotflags().fragdbg && !fviews.is_empty() {
+            eprintln!("[fragdbg] z120 eval frag h{sfrag} fviews={} {:?}", fviews.len(), fviews);
+        }
         for fview in fviews {
         // Orphan test: walk the parent chain — a view whose ancestry never
         // reaches a live hierarchy root sits inside the detached duplicate
@@ -21108,6 +21111,9 @@ pub(crate) fn rescan_fragment_state_machines(vm: &mut Vm) {
             }
         }
         if rooted {
+            if crate::hotflags().fragdbg {
+                eprintln!("[fragdbg] z120 rooted-skip frag h{sfrag} view h{fview}");
+            }
             continue;
         }
         if crate::hotflags().fragdbg {

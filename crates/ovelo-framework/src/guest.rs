@@ -2345,6 +2345,13 @@ impl GuestUi {
         self.drain_pending_ctors(vm);
         ovelo_dexrt::flush_fragment_lifecycle(vm);
         ovelo_dexrt::drive_dynamic_fragments(vm, activity);
+        // The z120 orphan-graft/rescan lane previously ran only from
+        // run_on_main — once a navigated-to screen settles, main-runnable
+        // traffic stops and the lane never evaluates late-materializing
+        // fragment views again (mhworlddatabase detail summary stayed
+        // orphaned forever). It is internally throttled to 400ms, so
+        // riding the frame loop costs nothing while settled.
+        ovelo_dexrt::rescan_fragment_state_machines(vm);
         vm.sweep_popup_frames();
         vm.sync_decor_frames();
         // OVELO_NOPUMP — leak-bisect switch (cont.501): skip the per-frame
