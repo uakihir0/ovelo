@@ -92379,3 +92379,19 @@ draw-op census ordering (which nodes emit opaque rect ops over the
 content region after the rows), visibility/alpha pseudo-fields on the
 ViewPager siblings, or OVELO_IMGDRAW visibility-skip census for what
 gets skipped in the content area.
+
+z283 addendum 5: visibility-propagation lane EXONERATED for monster rows
+— skip-culprit census shows only NavigationView (drawer, correctly
+hidden) as a hiding ancestor; rows not skipped. PAINTDBG unhelpful
+(rows are standard views without custom_ops so they never print).
+cliptrace "skip=1" is a red herring — it prints dex_frame().is_some(),
+not a skip decision. Surviving prime hypothesis: alpha — RecyclerView's
+DefaultItemAnimator runs fade-in animations on inserted rows setting
+alpha 0→1; if the animation lane never progresses (no animator pump),
+rows sit at alpha=0.0 forever: input still hits (hit-testing ignores
+alpha), tree/frames/positions correct, paint executes but multiplies
+alpha 0. Swipe-triggered relayout/rebind finishes or bypasses the
+animation. Fits EVERY observation. Next session: census P_ALPHA on row
+handles at runtime (viewdbg materialize print includes alpha), or check
+whether DefaultItemAnimator/runner animations are pumped at all in the
+frame loop, or OVELO lever disabling item animators as a bisect.
