@@ -92534,3 +92534,13 @@ fragment pages twice — bisect with OVELO_PAGERDRIVE=0 (the host drive
 instantiates all pages at setAdapter time AND dex populate() also
 instantiates — double instantiation is structural). If dedup fixes the
 flake, mhworlddatabase becomes deterministic and countable modulo icons.
+
+z284 followup 6: OVELO_PAGERDRIVE=0 renders blank (n=1) — the host
+drive is load-bearing for page instantiation in this app, meaning dex
+populate() does NOT self-drive there; the duplicate-instance theory
+needs refinement: the duplication is NOT host-drive-vs-dex-populate
+since disabling the host drive removes instantiation rather than
+halving it. Alternative duplication source: the fragment transaction
+lane re-adds/re-instantiates on config or lifecycle re-entry (the
+activity's fragment manager state restore path). Unverified, n=1 —
+repeat probes needed.
