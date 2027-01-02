@@ -94437,3 +94437,20 @@ host-intercept missing/failing silently. NEXT EXACT PROBE: EXDBG
 'addViewInLayout,onMeasure,fill,' counts relative to insertions in one
 boot; check whether RecyclerView.onMeasure re-runs after the first
 insertion timestamp.
+
+#### z298 addendum 2 — attach chain fires fully in dex; rows still orphan at the final platform attach
+Post-fix probe (mh_av.log): layoutChunk 31 / addViewInt 31 /
+ChildHelper.attachViewToParent 31 / RecyclerView$6.attachViewToParent
+31 — the ENTIRE androidx attach chain executes. Yet rows orphan.
+RecyclerView$6.attachViewToParent's body ends in the PLATFORM hidden
+method ViewGroup.attachViewToParent — same z298 family: platform-method
+invoke on androidx receiver. The view.rs host lane exists (11131) but
+delivery evidently fails — same investigation applies: what owner does
+the bytecode name, does resolution fail into call_builtin, does
+exact-hit spuriously no-op, does the gate condition use table-only
+desc_is_a. NEXT EXACT PROBE: EXDBG or OBSDBG-style instrumentation of
+the view.rs:11131 arm entry (print class+name when reached) then probe
+whether the arm EVER fires for RecyclerView receivers; methdump
+RecyclerView$6.attachViewToParent for the exact invoke owner.
+METHODOLOGY BANKED: within-boot counts only; PTY wrap for println
+probes; verify edit scripts write; EXDBG lambda-suffix filtering.
