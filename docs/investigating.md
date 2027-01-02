@@ -94950,3 +94950,39 @@ with OVELO_VIEWDBG=1 + the experiment on; grep walk lines for the
 reward recycler handle — decides (a) vs (b) in one run. NOTE handle
 epochs drift per boot (33M this boot vs 50M before) — always extract
 the boot's own reward handles from its dumpview first.
+
+#### z298 addendum 23 — ROOT CAUSE CONVICTED: onLayout throws NPE mid-fill; row binding findViewById misses
+DECISIVE (mh_walk2.log lines 2276-2310): the reward recycler's measure
++ layout DO run under the experiment — and onLayout THROWS:
+`null receiver calling Ljava/lang/String;.contains` — repeatedly, every
+pass, right after the first row (header LinearLayout h33562660)
+attaches. Fill dies mid-pass every time — rows never complete layout —
+end state nc=1. THE COMPLETE CAUSAL CHAIN: measure ok → onLayout →
+dispatchLayout → fill → header attaches/layouts → next position → row
+processing hits the NPE → entire layout pass aborts → rows scrapped →
+repeat forever (the perpetual churn of addendum 10 explained!).
+PRE-THROW EVIDENCE: `findViewById(0x7f0902e5=reward_stack) miss on
+h33562041 kids=[]` — a lookup for the row's reward_stack TextView on a
+view with NO CHILDREN — while getChildAt on the real row
+ConstraintLayout h33562343 shows all 4 children present and correctly
+inflated. THE BINDING IS LOOKING UP IDS IN THE WRONG/VACANT VIEW —
+either (a) the generated binding binds a DIFFERENT root instance than
+the inflated row (instance duplication at row level), or (b) the NPE
+construction itself is secondary: the real first throw is the
+missing-id NPE from ListitemRewardBinding.bind, and the String.contains
+NPE fires inside the resource-name resolution while BUILDING that
+message (Resources.getResourceName lane — host/dex boundary defect!).
+Either way the PRIMARY defect is reward_stack missing under the lookup
+root. NEXT EXACT STEPS: (1) identify h33562041's class/role — print
+class in the miss message (currently prints Landroid/view/View; — a
+bare View!! the lookup root is a PLAIN VIEW not the row CL — meaning
+the binding's root IS wrong — merge/include/inflation lane produced a
+bare wrapper, or findChildViewById was invoked on the wrong receiver);
+(2) trace ListitemRewardBinding.inflate/bind receiver chain in one
+boot — EXDBG 'ListitemRewardBinding' — capture the root handle passed
+to bind and compare with the inflated row root; (3) check whether the
+row inflation uses a merge or include indirection (listitem_reward.xml
+root is a plain ConstraintLayout — no merge — so the bare-View root is
+an ovelo inflation artifact!). THE FIX LANE: whatever makes the binding
+root a bare View — likely the attachToParent=false inflation path
+returning a skeleton when the real row inflated separately.
