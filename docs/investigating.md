@@ -93451,3 +93451,24 @@ root's child frames (content parent top offset) vs raster; check
 P-frame translation (tx/ty columns) on the toolbar row; grep the host
 measure/content-frame code for a top-margin applied unconditionally
 (the pairing comment is at view.rs ~38330).
+
+#### z295 addendum 3 — the 48px inset is in the TREE, not just raster
+Detail viewdump frame chain: root 891 → child 843 tall: a 48px top
+reservation EXISTS IN THE COMPOSED/DEX MEASUREMENT (screenshot white
+strip ≈ 48px, dark toolbar begins right below it). So raster is
+faithful; the measurement itself shrinks the content region by 48px.
+No margins on the chain rows (ml/mt=0) — the 843-height child must be
+y-offset 48 within its 891 parent. 48dp is the classic ACTION BAR
+default height — prime suspect: a dex-side fitsSystemWindows /
+actionbar-overlay measurement or the host decor measure reserving
+actionbar height even though the legacy bar is suppressed
+(actionbar=false). Check theme_has_action_bar consumers beyond the
+decor lane AND any host measure path that reads actionBarSize/theme
+insets; also check whether appcompat's ActionBarOverlayLayout dex
+measure reserves the bar height because a stub actionbar view exists
+in the dex decor (appcompat decor ALWAYS contains the overlay; with
+NoActionBar the bar view is absent — but if ovelo materializes a stub
+or the overlay misreads windowActionBar, dex itself reserves the 48).
+The white strip's arrow remains unexplained — possibly the toolbar nav
+icon painted via the host icon lane at the toolbar's dex-frame position
+while backgrounds respect the inset; verify after the inset is fixed.
