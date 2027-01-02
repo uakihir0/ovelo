@@ -96008,3 +96008,17 @@ hamburger + full "Monsters" — matches the apksim oracle's icon/text
 structure. Remaining gap vs oracle: the right-edge search magnifier
 (SearchView interior) is not yet drawn — the host-minted framework
 SearchView carries no interior children.
+
+#### z299 addendum 9 — magnifier interior synthesized, composite lane open
+
+The app's menu XML literally declares `android.widget.SearchView` —
+the framework class — so the toolbar right-end magnifier can only come
+from the interior AOSP inflates in the SearchView constructor. The
+host-minted skeleton never inflated it. Now synthesized: an image
+child carrying `abc_ic_search_api_material` tinted light. Verified in
+the xfer lane: the bitmap transfers white (`xfer24x24 nz129 white129
+dom#ffffffx129`) at the correct 48x48 cell — but no pixels reach the
+composite. The child's frame is parent-relative (0,0,48,48) inside the
+SearchView inside ActionMenuView (absolute x363); ancestor-clip
+rejection is the prime suspect (drawn outside the parent's clip).
+OPEN: composite positioning of synthesized interior children.
