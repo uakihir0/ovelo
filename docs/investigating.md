@@ -95470,3 +95470,21 @@ icons should look like before investing (pixel-comparison discipline).
 NEXT: pull one item vector XML from the apk and read its paths/names/
 colors directly (apktool or androguard in python — the binary XML
 needs decoding, use `androguard axml` or pip install androguard).
+
+#### z298 addendum 42 — visual forensics: the black boxes are PURE-BLACK rounded squares — likely correct backgrounds with MISSING glyphs
+Zoomed pixel analysis of row icons: uniform pure-black (0,0,0) rounded
+square on the (33,33,33) row background, no glyph visible inside. The
+rounded-corner square is an intentional drawn shape — matches the
+app's icon design language (monster icons have the same dark rounded
+backing). THEORY: the backing path renders correctly, but the GLYPH
+paths (the actual item silhouettes that should be recolored via the
+'base'-path mutation) either don't rasterize or render black-on-black.
+Discriminator for next cycle: decode one item vector XML from the apk
+(res entries are obfuscated — res/-N.xml — must map R.drawable ids via
+resources.arsc; use the ovelo axml_dump example or androguard 4.1.4
+which IS installed) — count paths and names: if multiple paths exist
+and only 'base' is recolored, check what fillColors the other paths
+carry. ALSO compare a real MHW screenshot (web search) for ground
+truth on what reward icons should look like before further investment.
+STATUS REMINDER: z298 rows RENDER — this icon lane is the last visual
+blocker besides the toolbar artifact for mhworlddatabase counting.
