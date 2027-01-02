@@ -94095,3 +94095,26 @@ meaning TWO different defects were being conflated); (c) the
 z286/z291-era host lanes (fragment state rescan / grafting) re-creating
 views. NEXT EXACT STEP: onViewCreated census under PAGERDRIVE=0 —
 one boot discriminates instance-level vs view-level.
+
+#### z276m FINAL PROOF — duplication is pure-dex; race is inside the dex populate/commit cycle itself
+PAGERDRIVE=0 onViewCreated census: STILL 4 distinct instances for 3 tabs
+(h16829965 h16830758 h16831876 h16831964 — note the tight pair
+876/964, diff 88: near-simultaneous creation, the race signature).
+Host lanes all exonerated — the duplication is intrinsic to dex
+execution timing. Mechanism (androidx-source-level): FragmentPagerAdapter
+.instantiateItem dedups via findFragmentByTag, which only sees fragments
+from COMMITTED transactions; the add it performs is enqueued in
+mCurTransaction and commits at finishUpdate/end-of-populate. Dedup
+therefore only works ACROSS population cycles if the commit executes
+between them. In ovelo, consecutive populate cycles run in the same
+drain window without the commit landing in between — the second cycle's
+lookup misses → second instance. On the real main looper the commit
+runnables interleave correctly. FIX LANE: fragment-transaction commit
+fidelity — either execute pending fragment transactions synchronously
+at commit() time (eager execution — common emulation fidelity choice,
+verify against apps depending on async ordering), or guarantee a
+transaction drain whenever the pager populate loop iterates. Entry
+point: find ovelo's BackStackRecord/commit execution scheduling lane
+(jdk/android.rs fragment host lane) and the populate driver.
+VERIFICATION: master-rank rewards rows appear + onViewCreated census
+drops to 3. This is THE highest-value cross-app fix in the journal.
