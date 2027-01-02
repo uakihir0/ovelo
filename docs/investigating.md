@@ -94077,3 +94077,21 @@ theory first: EXDBG 'executePendingTransactions,addToRetainedInstance
  hmm — better needles: FragmentStore;.addFragment,BackStackRecord
  .run,executeOps' — check whether the add transaction executes BEFORE
 or AFTER the second instantiateItem's lookup in the temporal sequence.
+
+#### z276m falsification — host pager drive is NOT the duplication source
+OVELO_PAGERDRIVE=0: duplication persists (dead zero-size recycler +
+full-size one still both present). The double-drive race theory is dead.
+The duplication arises in the pure-dex pager path itself. Reopened
+candidates: (a) dex populate genuinely re-instantiates because the async
+transaction timing inside dex itself loses the race (no host involvement
+needed — the dex pager's own populate passes run before prior
+transactions execute — a dex-thread scheduling fidelity issue: ovelo's
+runnable/transaction execution ordering vs real android main looper);
+(b) view-level duplication after all — verify whether onViewCreated
+still fires 4x with PAGERDRIVE=0 (run the receiver census under
+PAGERDRIVE=0 — if now 3 instances for 3 tabs, the instances were never
+duplicated in pure-dex and the duplication is at the VIEW level —
+meaning TWO different defects were being conflated); (c) the
+z286/z291-era host lanes (fragment state rescan / grafting) re-creating
+views. NEXT EXACT STEP: onViewCreated census under PAGERDRIVE=0 —
+one boot discriminates instance-level vs view-level.
