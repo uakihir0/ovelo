@@ -93014,3 +93014,28 @@ header cell's onMeasure invocation is resolving at all. If confirmed:
 find why slot-based resolution fails for the subclass (memoized miss
 from an early wrong-arity call is the prime suspect — check whether the
 chain memo stores negative entries and what keys them).
+
+#### z293 addendum 7 — invoke_inner IS reached, exactly once; body never starts
+
+Probe inside invoke_inner printing receiver for every CL.onMeasure
+dispatch (committed behind msrdbg): 840 invocations with plain
+`Landroidx/constraintlayout/widget/ConstraintLayout;` receivers (list
+rows, 44-45 each), exactly ONE with the DetailHeaderCell receiver —
+matching its single non-cached measure. RESMISS shows zero onMeasure
+resolution misses. EXDBG needle-filtered method-entry census (decisive
+correlation): `ConstraintLayout;.onMeasure` entered 31 times in a boot,
+`dynamicUpdateConstraints` ALSO exactly 31 — perfect 1:1 — so whenever
+the dex body starts, it runs the constraint machinery; divergence
+inside the body is IMPOSSIBLE. Conclusion: for the header cell's single
+dispatch, invoke_inner is entered but the dex body never starts —
+something between the invoke_inner preamble and exec_frame handoff
+answers or swallows THIS invocation. The virtual-dispatch path in
+invoke_inner (lib.rs ~17395+, 259k chars) has many receiver-conditional
+lanes (raster-shell, proxy, scalar coercion, materialized stub bodies,
+resolve_defined fallbacks). NEXT: bisect invoke_inner with a print at
+the exec handoff point for ConstraintLayout;.onMeasure — if the header
+invocation never reaches it, dump which lane returned. Prime suspect:
+a lane keyed on receiver state (host-backed/unattached/stubbed class)
+that plain list rows never trigger. The subclass correlation is total:
+zero subclass instances among 840 plain-CL receivers — subclassed
+ConstraintLayouts are the universal failure (matches pilldroid z279).

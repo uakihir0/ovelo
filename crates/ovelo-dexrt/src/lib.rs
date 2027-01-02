@@ -17489,6 +17489,16 @@ impl Vm {
         // thread racing them crashed MF at boot with "RefCell already
         // borrowed" in type_desc_of.
         let _vmlock = jni::vm_lock();
+        if crate::hotflags().msrdbg {
+            let d985 = self.describe_method(midx);
+            if d985.contains("ConstraintLayout;.onMeasure") {
+                let recv = match args.first() {
+                    Some(V::Ref(h)) => format!("h{h} {}", jdk::class_of(self, V::Ref(*h))),
+                    _ => "?".into(),
+                };
+                eprintln!("[msrdbg] cl-onmeasure-invoke midx-desc={d985} recv={recv}");
+            }
+        }
         // Master probe gate (cont.8261 follow): when no probe env is set
         // every gate below is false and every block is a no-op, so one
         // process-lifetime answer short-circuits the universal prefix.
