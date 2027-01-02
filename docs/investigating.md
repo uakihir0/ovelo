@@ -95945,3 +95945,23 @@ for iconified framework SearchViews may be required (AOSP: iconified
 SearchView measures to the collapsed button width). The fullscreen
 frame (0,0,411,891) additionally suggests the skeleton is laid out
 by fallback geometry rather than any real measurement.
+
+#### z299 addendum 5 — expansion machinery ruled out too; phantom = SearchView-internal back arrow
+EXDBG census: expandActionView / onActionViewExpanded /
+onActionViewCollapsed / setIconified NEVER fire in a full boot —
+the toolbar is NOT in expanded mode, so the phantom is not the
+collapse button. Refined theory: h2356 is the framework
+SearchView's OWN internal back-arrow image (search_back_btn in the
+framework searchview.xml layout — the leftmost element of the
+EXPANDED search plate). The materialized skeleton inflates the full
+internal layout but carries no updateViewsVisibility logic, so the
+expanded plate's internals render even in collapsed state: the back
+arrow mid-toolbar, the plate spanning the window, the title pushed
+right, and the collapsed magnifier never shown at the right end.
+FIX SHAPE: host-side iconification enforcement for materialized
+framework SearchView — when iconified (now tracked in P_ICONIFIED):
+(1) the search-plate internals must go GONE except the search
+button, (2) measurement must collapse to the button width. Read the
+framework searchview.xml structure first (which child ids form the
+plate vs the button) so the enforcement hides the right subtree —
+framework layout ids are stable across AOSP versions.
