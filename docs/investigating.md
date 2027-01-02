@@ -91938,3 +91938,34 @@ Cross-cutting: EVERY androidx fragment using viewLifecycleOwner/saved-state
 LifecycleRegistry state transitions are driven in ovelo vs AOSP
 (FragmentManager.moveToState drives them in dex — check whether
 handleLifecycleEvent invocations reach the registry and what state they set).
+
+### z276e — ROOT CAUSE THEORY: z260's deferral breaks activity-scope savedstate consume ordering
+
+Full backtrace: the consume that throws is inside **appcompat setContentView**
+during the ACTIVITY's onCreate:
+`NewConversationActivity.onCreate → qj.F → g5.setContentView → a6.t → iw0.c → lg0.m (consumeRestoredStateForKey) throws`.
+The target registry is the ACTIVITY's saved-state registry — NOT a fragment's.
+
+Verified against androidx-main source (Fragment.java fetched): fragments fire
+handleLifecycleEvent(ON_CREATE) AFTER onCreate, so this cannot be fragment-side.
+For ACTIVITIES the real ordering (AOSP+androidx ComponentActivity):
+super.onCreate internally runs performRestore FIRST, then
+ReportFragment.injectIfNeededIn whose onActivityCreated synchronously dispatches
+ON_CREATE into the activity LifecycleRegistry — all BEFORE user code
+(setContentView) runs. Hence at setContentView the activity IS at CREATED and
+the consume passes on real Android.
+
+ovelo's z260 fix defers ALL onActivityCreated firing to the frame-loop flush
+(the oncreate_depth gate) — so during the entire user onCreate the registry is
+still INITIALIZED and every activity-scope consume inside setContentView throws.
+z260 traded one crash family for another.
+
+CORRECT SEMANTICS (next implementation target): fire the deferred
+ON_CREATE dispatch as soon as performRestore has completed for the activity —
+not at frame-loop time. Concretely: when the gate defers firing, arm a hook on
+the savedstate performRestore completion (or the first exit of the outermost
+onCreate frame of the SUPERCLASS chain, i.e. when oncreate_depth returns to the
+level where user code begins) and flush the pending ON_CREATE there.
+Discriminator test: smsecure NewConversationActivity — the blank screen should
+materialize the ContactSelectionListFragment; also re-verify openmaps (the z260
+original) still passes its performRestore ordering.
