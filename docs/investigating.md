@@ -91683,3 +91683,28 @@ whole input chain is healthy and the ONLY defect is paint-side. NEXT
 CHEAP PROBES: (1) tap Next repeatedly 4x and shot — if input works, the
 pager should complete and main content become interactive; (2) grep how
 SharedPreferences commits persist (or don't) across process deaths.
+
+### z272e — pilldroid input chain PROVEN healthy; remaining defect is activity-navigation cycling
+
+Trace evidence from the multi-tap probe: taps on the onboarding Next
+button hit correctly, and despite the misleading "a0 unhandled" line on
+ACTION_DOWN (the MaterialButton has no dex onTouchEvent override so the
+direct dispatcher finds no consumer — cosmetic ordering artifact since
+touch_gesture_target is set from the hit regardless at line ~33565), the
+ACTION_UP path fires `performClick listener=Some(91738) class=Ll3/d0`
+and `onclick invoke result=ok`. The FAB chain likewise verifiably
+launched CustomScannerActivity in an earlier probe. Rendering is
+pixel-faithful: the onboarding page (capsule graphic, "Welcome on
+Pilldroid", Skip/Next buttons, page dots) is visually exact. THE REMAINING
+DEFECT: the lifecycle log shows WelcomeActivity repeatedly starting and
+immediately stopping/destroying in a loop (`WelcomeActivity started →
+onCreate → onStop/onSaveInstanceState/onPause` back to back, plus
+"activity finished — restoring previous") — onboarding navigation never
+settles, so the same first page persists forever and boot never reaches
+the main screen in practice. NEXT LANE: why WelcomeActivity is
+(re)started and immediately torn down — plausibly the onboarding page
+advance uses activity-per-page or recreates, and ovelo's
+startActivity/finish interleaving mishandles the transition ordering
+(possibly connected to the z272c finish-teardown: check whether the
+teardown now drops roots of an activity whose recreation is pending).
+NOTE: verify whether z272c changed this behavior — the loop may be new.
