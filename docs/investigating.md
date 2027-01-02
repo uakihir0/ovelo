@@ -92197,3 +92197,24 @@ androidx apps. aat re-check: map navigation works but tiles don't load
 smsecure: passphrase lock renders correctly but neither empty passphrase
 nor unknown-input unlocks; store-wipe + re-onboard needed for further
 verification.
+
+### z275b — openbooksdownloader compose width: ground truth established, density/intrinsic-size lane
+
+Ground truth from the app source (NimaKhajehpour/OpenBooksDownloader,
+RecentBooksItem.kt): the row is `Row[ Card(SubcomposeAsyncImage),
+ElevatedCard(Modifier.weight(1f)) ]` — the image has NO size modifier in
+the success state, so its measured size derives from the painter's
+intrinsic size; the text card should absorb ALL remaining width via the
+weight. Observed in ovelo: image consumes ~72% width (≈295px of 411),
+text card squeezed to ~80px wrapping mid-word. Since weight distribution
+only compresses when the unweighted child over-reports, the defect is
+the IMAGE's reported intrinsic/measured width being ~2-3x too large —
+prime suspect is density handling in the bitmap→painter intrinsic-size
+chain (bitmap pixels read as dp without density scaling; coil decodes
+scale-1.0 and the painter/drawable layer must apply display-density
+conversion). BitmapFactory decode scaling exists (inDensity/
+inTargetDensity/inScreenDensity in bitmap_factory_plan) but compose/coil
+intrinsic sizing depends on Bitmap.getDensity and the drawable/painter
+size path, not on decode scaling. Next diagnostic: read what density a
+network-decoded bitmap reports (getDensity) and what the painter-size
+chain bottoms out in — needs runtime probes, deferred.
