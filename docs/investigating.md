@@ -95044,3 +95044,29 @@ counts — if fill now iterates all positions but rows still detach, the
 scrap lane is the last blocker; if layoutChunk still 1-per-pass, the
 measure/fill lane persists. ALSO: evaluate whether MEAS_ALL_GROUPS or a
 narrower variant should land permanently for the cascade-dead zone.
+
+#### z298 addendum 26 — vectormaster fix verified green; the remaining blocker is measure starvation — precise fix design
+Post-fix probes: vectormaster NPE count ZERO across boots — the crash
+lane is dead. xml tests 82/82 green. BUT rows still absent and
+high-handle layoutChunk still zero in most boots — because the
+reward lane only ever measures under the MEAS_ALL_GROUPS experiment,
+and even then inconsistently (boot flakiness). THE TWO INDEPENDENT
+BLOCKERS were: (1) vectormaster NPE — LANDED; (2) measure starvation
+in the cascade-dead zone — UNFIXED, needs the principled fix below.
+FIX DESIGN for (2) — implement next segment: track a dex-measured bit
+per view (set whenever dex onMeasure actually runs for the handle),
+and in drive_dex_layout_pass drive any dex-parented GROUP that has
+never been dex-measured — regardless of host-assigned frame validity.
+The host sweep assigning frames currently suppresses every redrive
+lane (zero-scan/interop), which is exactly why the detail chain never
+recovers: frames look valid, no lane re-drives, dex measure never
+runs, RecyclerView fill never executes. The driven measure then
+cascades within the subtree normally; once dex-measured the bit
+sticks and cost is bounded (one drive per view lifetime plus genuine
+reinvalidations). Watch for: the drive extent choice for interior
+nodes (use parent frame not window), popup exclusions, and the
+existing rate caps. VERIFY with mh_t8 probe: reward onMeasure fires in
+normal (non-experiment) boots + rows visible in MASTER RANK screenshot.
+ALSO HONEST NOTE: boot flakiness (list-load timing) now dominates
+probe cost — taps land before rows exist; consider a tapview-on-row-
+text probe step instead of fixed coordinates.
