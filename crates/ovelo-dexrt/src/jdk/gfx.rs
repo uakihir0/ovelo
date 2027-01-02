@@ -6616,8 +6616,14 @@ fn guest_draw_ops_inner(vm: &mut Vm, view: u32, w: i32, h: i32, expand: bool) ->
     // readback stash — present those pixels on the surface's view.
     if let Some((px, sw, sh)) = super::gl::swap_frame() {
         let n = super::class_of(vm, V::Ref(view));
-        let glish =
-            n.contains("GLSurfaceView") || n.contains("GLRenderView") || n.contains("SurfaceView");
+        // Name match covers app-specific subclasses; the assignable walk
+        // covers engines whose surface view is a plain custom class
+        // extending SurfaceView/GLSurfaceView (libGDX AndroidGraphics).
+        let glish = n.contains("GLSurfaceView")
+            || n.contains("GLRenderView")
+            || n.contains("SurfaceView")
+            || vm.assignable_desc(&n, "Landroid/view/SurfaceView;")
+            || vm.assignable_desc(&n, "Landroid/opengl/GLSurfaceView;");
         if glish {
             return vec![CanvasOp::Bitmap {
                 x: 0.0,
