@@ -91731,3 +91731,24 @@ starts exactly once per boot and the loop is dead; main screen renders
 CROSS-CUTTING: every app that conditionally finish()es a launched
 activity in onCreate (permission gates, first-run checks, deep-link
 routers, splash re-entry) hit this loop — a common Android pattern.
+
+### z273b — pilldroid manual-add chain decoded; blocker is the androidx activity-result lane
+
+Full chain decoded from source (Altonss/Pilldroid): FAB → CustomScannerActivity
+(zxing embedded) → keyboard button onclick VERIFIED firing in ovelo →
+setResult(OK, returnCode=3) + finish() → DrugListActivity's
+ActivityResultLauncher callback should fire showInputDialog() (AlertDialog
+with CIP13 EditText) → OK → medicines DAO lookup → askToAddInDB. IN OVELO:
+the scanner stays on screen after the keyboard click — the result never
+reaches DrugList. The scanner is launched through the MODERN androidx
+activity-result API (`mBarcodeScannerLauncher.launch(options)` —
+registerForActivityResult/ActivityResultRegistry), not legacy
+startActivityForResult. ovelo's onActivityResult delivery exists only for
+the legacy path (activity_callers in pop_finished_activity). LANE: model
+the androidx ActivityResultRegistry — dex-side registry keyed by
+requestCode, launch() starts the activity through the same host path,
+and on completion the registry dispatches to the registered callback.
+Cross-cutting: every modern permission/photo-picker/camera/share flow in
+post-2020 apps uses this API. FIRST VERIFICATION STEP: trace whether
+setResult/finish even records the result (activity_result lane) and
+whether the dex registry ever sees a host callback.
