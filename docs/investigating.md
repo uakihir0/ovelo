@@ -95397,3 +95397,25 @@ apps and XML-manual-parse apps should be spot-checked (candle/openmaps
 next sweep). ALL z298 fixes landed this cycle: TYPE_DIMENSION decode,
 TYPE_INT_COLOR coercion, never-measured redrive, dirty adapter-container
 redrive, dex-layout dirty-flag clearing. Tests 3770+34 green throughout.
+
+#### z298 addendum 39 — black-icon lane: icon chain identified (vectormaster + ColoredVectorDrawable + CachedDrawable wrappers)
+Reward item icons are NOT PNGs — loadIconFor(item) →
+ctx.getVectorDrawable(icon_name, icon_color): VectorRegistry lookup →
+VectorMasterDrawable (vectormaster — now parses post z298 color fix) →
+wrapped in ColoredVectorDrawable (applies ContextCompat color via
+Porter-Duff tint) → wrapped in CachedDrawable (caches draw results).
+MHW vectors are monochrome bases RECOLORED by the wrapper tint. The
+uniform black rounded squares are consistent with: (a) the vector
+itself draws nothing or solid black AND the tint never applies, or
+(b) the dex custom-drawable wrapper chain (Colored/Cached override
+draw() in dex) doesn't forward draw calls — a dex draw()-dispatch
+lane. DISCRIMINATORS next cycle: (1) check whether ANY vectormaster
+icon renders colored anywhere in the app (Ailments icons in SUMMARY
+appeared colored — if those are vectormaster the rasterization core
+works and the break is in the wrapper/tint chain); (2) EXDBG
+'draw,drawColor,setColorFilter' census on high handles — whether
+CachedDrawable.draw / ColoredVectorDrawable.setColorFilter enter in
+dex; (3) inspect one row icon's vector XML in the apk (res/drawable
+ic_item_* or similar) — check fillColor format stored (inline vs
+reference — references still return null post-fix and would silently
+skip path coloring without NPE if the parser treats missing as skip).
