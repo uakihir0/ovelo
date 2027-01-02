@@ -91913,3 +91913,28 @@ materialization lane, cross-cutting with every FragmentContainerView-based app
 (the modern majority). Next: trace FragmentManager commit/executeOps for this
 activity — check whether the transaction records at all (methdbg on
 Ld0/d0 or FragmentManager class) vs commits but the ops loop drops the add.
+
+### z276d — smsecure fragment death chain fully traced (androidx lifecycle-state lane)
+
+TRACE_THROW on the new-conversation repro shows the fragment lifecycle starts
+but crashes cascade:
+1. `lg0.m` (SavedStateRegistry.consumeRestoredStateForKey) throws
+   IllegalStateException "only after the corresponding component has moved to
+   the 'CREATED' state" — the fragment's LifecycleRegistry never reaches
+   CREATED before androidx tries to consume restored state. z260-family
+   residue: z260 fixed the ACTIVITY ordering (performRestore before ON_CREATE
+   dispatch) but FRAGMENT LifecycleRegistry state moves are a separate
+   dex-driven path — nothing in ovelo drives fragment lifecycle to CREATED at
+   the right moment, or the SavedStateRegistry owner check uses a different
+   registry instance than the one being advanced.
+2. Consequently `androidx/fragment/app/f.H` (Fragment.onCreate) NPEs on
+   `iput y50.g` (null receiver — the object that the saved-state/consume
+   chain was supposed to produce).
+3. Then onViewCreated (`ContactSelectionListFragment.S`) NPEs calling
+   RecyclerView.setAdapter on a null receiver — the RecyclerView field never
+   got assigned because the view-chain upstream died.
+Cross-cutting: EVERY androidx fragment using viewLifecycleOwner/saved-state
+(the modern default). Highest-value next lane: trace how fragment
+LifecycleRegistry state transitions are driven in ovelo vs AOSP
+(FragmentManager.moveToState drives them in dex — check whether
+handleLifecycleEvent invocations reach the registry and what state they set).
