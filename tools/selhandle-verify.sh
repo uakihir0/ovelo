@@ -23,7 +23,7 @@ printf "1500 waitidle 1500
 500 tapview Get started
 2500 tapview Add an email account
 2500 tapview Email address
-500 waitidle 1200\n300 type hello world\n2000 hold 110 417\n1500 swipe 136 436 100 436\n1500 type X\n3000 waitidle 1500\n" > /tmp/k9-selhandle-verify-script.txt
+500 waitidle 1200\n300 type hello world\n2000 hold 110 468\n1500 swipe 136 487 100 487\n1500 type X\n3000 waitidle 1500\n" > /tmp/k9-selhandle-verify-script.txt
 (OVELO_INPUT_SCRIPT=/tmp/k9-selhandle-verify-script.txt ./target/debug/ovelo run com.fsck.k9 > "$LOG" 2>&1 &)
 if ! bash tools/input-harness/wait-input-done.sh "$LOG" 'script complete' 1 400 25; then echo "input script incomplete in 400s — boot-flake harness issue"; fi
 WID=""

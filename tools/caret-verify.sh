@@ -1,7 +1,9 @@
 #!/bin/sh
 # caret-verify.sh — compose caret placement regression gate (cont.743).
 # Types "hello world" into the K-9 email field, taps mid-text at the
-# post-relayout position (105,340 — the field relayouts -91px on first
+# post-relayout position (104,468 post-z260 layout — was 100,417 before the
+# z260 layout shift; verified against the surface shot: text baseline sits at
+# y≈465-470. The field relayouts -91px on first
 # keystroke, cont.718), types X, and asserts via Vision OCR that the
 # render is exactly "hello woXld" (tools/caret-detect.py).
 # Fixed-cadence script (no waitidle): a focused compose field blinks the
@@ -20,7 +22,7 @@ printf "1500 waitidle 1500
 500 tapview Get started
 2500 tapview Add an email account
 2500 tapview Email address
-4000 type hello world\n2500 tap 100 417\n1500 type X\n" > /tmp/k9-caret-verify-script.txt
+4000 type hello world\n2500 tap 104 468\n1500 type X\n" > /tmp/k9-caret-verify-script.txt
 (OVELO_INPUT_SCRIPT=/tmp/k9-caret-verify-script.txt ./target/debug/ovelo run com.fsck.k9 > "$LOG" 2>&1 &)
 if ! bash tools/input-harness/wait-input-done.sh "$LOG" 'script complete' 1 400 25; then echo "input script incomplete in 400s — boot-flake harness issue"; fi
 WID=""
