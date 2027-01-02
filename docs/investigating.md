@@ -95965,3 +95965,21 @@ button, (2) measurement must collapse to the button width. Read the
 framework searchview.xml structure first (which child ids form the
 plate vs the button) so the enforcement hides the right subtree —
 framework layout ids are stable across AOSP versions.
+
+#### z299 addendum 6 — contradiction log + the exact next experiment
+Open contradiction: h2356's arrow bitmap IS fed by Toolbar.setLogo
+(boot-log adjacency: setLogo(h2290) immediately followed by
+h2356.setImageDrawable) — yet updateToolbarLogo NEVER enters dex, so
+the wrapper is not the caller, and ToolbarActionBar methods only
+touch the nav icon. The setLogo caller is an unidentified dex method
+invoking it unresolvably-statically (androguard finds zero invoke
+sites across both dexes — R8 or interface-dispatch). EXACT NEXT
+EXPERIMENT: patch the [exec] enter print sites (lib.rs:23759/23870)
+to include the caller frame's method when the entered method is
+setLogo/setImageDrawable — one boot convicts the caller, and the
+caller chain explains why real Android never does this (probably a
+collapsible-action-view or drawer-toggle path taken wrongly in
+ovelo). Also still open: whether h2356 is the collapse button
+miscreated at inflation vs the logo view — class is AppCompatImage
+View (logo) not ImageButton (collapse) favoring logo, but ovelo's
+materialization could blur that.
