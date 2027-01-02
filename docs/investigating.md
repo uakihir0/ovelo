@@ -95488,3 +95488,27 @@ carry. ALSO compare a real MHW screenshot (web search) for ground
 truth on what reward icons should look like before further investment.
 STATUS REMINDER: z298 rows RENDER — this icon lane is the last visual
 blocker besides the toolbar artifact for mhworlddatabase counting.
+
+#### z298 addendum 43 — GROUND TRUTH: base glyph is WHITE — recolor can't explain invisible glyphs; path rasterization itself is the suspect
+Decoded ic_items_body_base.xml from app source (/tmp/mhwsrc/res/xml):
+THREE paths inside a translated group (translateX=74 translateY=56):
+  path1: fillColor=#000000 — black OUTLINE silhouette (no name)
+  path2: name="base" fillColor=#FFFFFF — WHITE glyph — the recolor target
+  path3: fillColor=#26000000 — translucent shadow
+CRITICAL INFERENCE: even if the recolor chain totally failed, path2 is
+WHITE by default and must be visible against the black outline. The
+icons show black-only — so path2 DOES NOT RASTERIZE AT ALL (and path3
+invisible too or too subtle). The defect is in vectormaster path
+rasterization, not color. Discriminators: path1 vs path2 differ in
+(a) the android:name attribute, (b) pathData length/complexity (path2
+is much longer), (c) subpath structure. vectormaster parses pathData
+into android.graphics.Path via its own PathParser — ovelo's Path/
+canvas implementation fidelity is the suspect: long complex path data
+with many subpaths (the M...z repeated structure) may misparse. ALSO:
+the SUMMARY icons that render correctly (flame/poison) are simple
+single-color vectors — consistent with complex-path parse failure.
+NEXT PROBE: methdump the vectormaster PathParser/vector class and
+check what ovelo's android.graphics.Path host implementation does with
+multi-subpath data (moveTo/lineTo/cubicTo arcs). Check EXDBG/throw
+lines for PathParser failures. THIS LANE IS CROSS-CUTTING: vector
+path rasterization affects every app using complex vector drawables.
