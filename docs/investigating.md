@@ -92056,3 +92056,24 @@ mid-onCreate (correct per platform), old androidx stays deferred (correct per
 z260 evidence); (3) delete/revert nothing else. Verification matrix: openmaps
 (z260-original, must stay crash-free), smsecure (consume chain must stay
 zero), k9 (already-restored family), plus one fragment-heavy compose-era app.
+
+### z276j — probe subtlety: consume-probe can't discriminate the restore state pre-CREATED
+
+While implementing z276i a flaw surfaced: the existing "effectively restored"
+probe is a consume call, but consume ALSO throws when the registry is restored
+yet pre-CREATED — which is exactly the inject-time state on new androidx
+(performRestore line 367 done, ON_CREATE not yet dispatched). The probe reads
+"unrestored" precisely in the window that matters, so it cannot discriminate
+old vs new ordering. Alternatives ranked for next segment:
+(1) read the registry's internal mRestored-equivalent boolean instance field
+    structurally (scan boolean fields on the registry object before/after a
+    controlled performRestore in a test harness to identify the shape);
+(2) hook dex method-entry for performRestore-shaped methods (heavy);
+(3) drive performRestore at inject time unconditionally but swallow the
+    specific already-restored throw when the dex chain later re-runs it —
+    dangerous, already-restored is non-idempotent-crash by design;
+(4) simplest correct-enough: since inject on old androidx fires before
+    performRestore and on new androidx after, use the RESOLUTION of
+    performRestore/performAttach ordering — actually indistinguishable too.
+Option (1) is the way; the boolean shape-scan is deterministic because
+performRestore flips exactly one boolean on the registry object.
