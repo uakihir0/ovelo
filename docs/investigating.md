@@ -92695,3 +92695,31 @@ source (github gatheringhallstudios/MHWorldDatabase) is cloned at
 /tmp/mhwsrc — MonsterListFragment observes in onViewCreated with a
 fragment-scoped ViewModel; DetachingRecyclerView nulls its adapter on
 onDetachedFromWindow (a spurious detach would also hard-kill rows).
+
+### z284 followup 13 — FLAKE FIXED: multi-field z120 evaluation was the cure
+
+After followup 12's candidate widening ALONE changed nothing, the second
+half of the fix — evaluating ALL View-typed fragment fields instead of
+the first — turned the boot success rate from ~30% (0/6 in one
+contaminated batch) to 12/12 consecutive successes. Root cause of the
+flake, final form: androidx Fragment carries both mView and mContainer
+reference fields; the z120 orphan graft picked whichever field iteration
+surfaced first. When mContainer (the ViewPager — already rooted in the
+hierarchy) won the pick, the orphan test passed as rooted and the
+actually-orphaned content view was never grafted — so the visible
+page's RecyclerView never joined the measured hierarchy and rows never
+laid out, even though the entire data chain completed (proven with
+DRAINDBG: both RoomTrackingLiveData workers run, both LiveData$1
+postValue runnables execute on main, row binding fires — even in blank
+boots). Swipe fixed it because the relayout re-scan grafted by another
+path. Cross-cutting: every ViewPager/fragment-transitioned screen in
+pre-1.3 androidx apps, and plausibly the smsecure z276l/m family.
+
+VERIFIED pixel-level: LARGE tab list renders immediately on boot with
+real monster artwork + species subtitles (Acidic Glavenus/Brute Wyvern,
+Alatreon/Elder Dragon…) — no swipe needed. SMALL page binds too
+(Anteka/Apceros…). REMAINING for counting: (a) detail navigation lands
+on a blank screen again — the same fragment lane one level deeper
+(monster detail is a replacing fragment transaction); (b) a white
+rectangle artifact in the app bar where the search action should be;
+(c) tab indicator did not follow the swipe in one shot.
