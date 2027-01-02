@@ -95441,3 +95441,32 @@ Note SUMMARY icons use the SAME getVectorDrawable chain per source —
 if truly same chain works there, lane (a) weakens and the difference
 may be list-row ImageView specifics. Verify which SUMMARY icons are
 vectormaster vs PNG first.
+
+#### z298 addendum 41 — wrapper draw chain PROVEN working; the black-box cause is inside the color value or raster application
+mh_cd.log EXDBG census on MASTER RANK boot: CachedDrawable.draw 31x,
+ColoredVectorDrawable.draw 6x, getBasePath lazy 6x,
+getPathModelByName 6x, DrawableWrapper.draw 6x — the ENTIRE dex
+wrapper draw chain dispatches correctly. Lane (a) of addendum 40 is
+dead. Remaining candidates in order: (1) the COLOR VALUE itself —
+`ContextCompat.getColor(ctx, colorRegistryValue)` resolves a color
+resource; if ovelo resolves these to black/wrong, recolor applies
+black. ColorRegistry maps names like "White"/"rare5" to R.color
+entries — CHECK: probe what color int getColor returns for those
+resources (resource-resolution lane, cheap: other colored UI text
+uses same resolution and works — but R.color entries in vector-
+specific lanes may use selectors/xml colors); (2) getPathModelByName
+returns null silently (no warning visible because — wait — the
+warning WOULD print — zero warnings means non-null OR the log print
+itself is broken) — actually VERIFY the warning print path works at
+all before trusting its absence; (3) the fillColor mutation on
+PathModel doesn't reach raster — vectormaster rasterization reads
+model fields at draw time in dex — if ovelo's canvas/paint color path
+is faithful this should just work; (4) THE VISUAL READ MAY BE WRONG —
+the black squares might be correct dark-glyph rendering and the real
+defect is the glyphs being silhouette-black because mutation targets
+only the path NAMED 'base' while glyph detail paths keep their own
+fillColors — compare against a REAL MHW screenshot for what reward
+icons should look like before investing (pixel-comparison discipline).
+NEXT: pull one item vector XML from the apk and read its paths/names/
+colors directly (apktool or androguard in python — the binary XML
+needs decoding, use `androguard axml` or pip install androguard).
