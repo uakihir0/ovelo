@@ -16968,11 +16968,17 @@ impl Vm {
                 if crate::dbg_flag("OVELO_VISDBG") && name == "setVisibility" {
                     eprintln!("[visdbg] exact-owner try class={class}");
                 }
+                if crate::dbg_flag("OVELO_OBSDBG") && name == "registerObserver" {
+                    eprintln!("[obsdbg] call_builtin reached class={class} sig={sig}");
+                }
                 let exact_hit = jdk::call(self, &class, &name, &sig, args)?;
                 if std::env::var_os("OVELO_CBDBG").is_some() && name.as_str() == "write" {
                     eprintln!("[cbdbg] exact-owner hit={} class={class}", exact_hit.is_some());
                 }
                 if let Some(r) = exact_hit {
+                    if crate::dbg_flag("OVELO_OBSDBG") && name == "registerObserver" {
+                        eprintln!("[obsdbg] exact-owner HIT class={class} r-is-some={}", r.is_some());
+                    }
                     if crate::dbg_flag("OVELO_VISDBG") && name == "setVisibility" {
                         eprintln!("[visdbg] exact-owner HIT");
                     }
@@ -17001,6 +17007,9 @@ impl Vm {
                 let mut ancestor = self
                     .super_desc(&class)
                     .or_else(|| jdk::host_supers(&class).first().map(|s| s.to_string()));
+                if crate::dbg_flag("OVELO_OBSDBG") && name == "registerObserver" {
+                    eprintln!("[obsdbg]   first-ancestor={ancestor:?} super_desc_direct={:?}", self.super_desc(&class));
+                }
                 if crate::dbg_flag("OVELO_FRAGDBG") && name == "getActivity" {
                     eprintln!("[fragdbg] chain-walk getActivity class={class} first-ancestor={ancestor:?}");
                 }

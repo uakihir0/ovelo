@@ -94396,3 +94396,29 @@ skeleton-exec. NOTE obsdbg flag collision: hotflags().obsdbg is the
 composition-cancellation probe; the new OVELO_OBSDBG registerObserver
 prints use dbg_flag directly — both active, outputs distinguishable
 by prefix content.
+
+### z298 — RecyclerView observer registration swallowed: desc_is_a dex-blindness (LANDED)
+ROOT CAUSE CHAIN (fully proven end-to-end): AdapterDataObservable
+extends platform android.database.Observable (dex-verified); the
+registerObserver invoke resolves to platform machinery with no dex;
+resolution fails into call_builtin, which exact-hits the android.rs
+fan-out — but the Observable arm's catch-all guard `desc_is_a(class,
+"Landroid/database/Observable;")` uses the TABLE-ONLY desc_is_a
+(mod.rs:2977 — host_supers/builtin_supers lookup, NO dex hierarchy
+walk), so androidx dex subclasses never match. A later no-op arm in
+android.rs then answers the void method silently: observer never
+registered, AdapterDataObservable.mObservers empty forever, zero
+onItemRangeInserted callbacks, rows inserted after initial layout
+never materialize (mhworlddatabase MASTER/HIGH rank empty, plus every
+"content empty after data arrives" lane app-wide). Within-boot probe
+chain: 5 dex registrations → 2 host intercepts (ViewPager family only)
+→ exact-owner HIT spurious proof → module fanout answered-by-android
+proof → desc_is_a table-only read. FIX: arm condition gained
+`vm.assignable_desc(class, ...)` (dex-aware). RESULT: 7/7 intercepts,
+onItemRangeInserted fires 34x per boot through
+RecyclerViewDataObserver→AdapterHelper. NOTE the general hazard:
+desc_is_a is dex-blind EVERYWHERE — any arm using it as the subclass
+catch-all is invisible to dex subclasses; upgrade per-lane as found
+(assignable_desc needs vm so desc_is_a can't be fixed globally).
+DOWNSTREAM REMAINDER: rows still not visible in MASTER RANK despite
+callbacks firing — AdapterHelper op application/layout lane is next.

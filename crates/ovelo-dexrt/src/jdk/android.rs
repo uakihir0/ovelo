@@ -7792,6 +7792,7 @@ pub(crate) fn call(
         || class == "Landroid/database/DataSetObservable;"
         || class == "Landroid/database/ContentObservable;"
         || desc_is_a(class, "Landroid/database/Observable;")
+        || vm.assignable_desc(class, "Landroid/database/Observable;")
     {
         // androidx `AdapterDataObservable` et al. extend this framework
         // class that ships no dex — without the ctor `mObservers` stays

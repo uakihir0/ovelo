@@ -4959,30 +4959,57 @@ fn call_inner(
         }
     }
     if let Some(r) = math::call(vm, class, name, sig, args)? {
+        if crate::dbg_flag("OVELO_OBSDBG") && name == "registerObserver" {
+            eprintln!("[obsdbg] answered-by-math class={class}");
+        }
         return Ok(Some(r));
     }
     if let Some(r) = lang::call(vm, class, name, sig, args)? {
+        if crate::dbg_flag("OVELO_OBSDBG") && name == "registerObserver" {
+            eprintln!("[obsdbg] answered-by-lang class={class}");
+        }
         return Ok(Some(r));
     }
     if let Some(r) = util::call(vm, class, name, sig, args)? {
+        if crate::dbg_flag("OVELO_OBSDBG") && name == "registerObserver" {
+            eprintln!("[obsdbg] answered-by-util class={class}");
+        }
         return Ok(Some(r));
     }
     if let Some(r) = text::call(vm, class, name, sig, args)? {
+        if crate::dbg_flag("OVELO_OBSDBG") && name == "registerObserver" {
+            eprintln!("[obsdbg] answered-by-text class={class}");
+        }
         return Ok(Some(r));
     }
     if let Some(r) = collect::call(vm, class, name, sig, args)? {
+        if crate::dbg_flag("OVELO_OBSDBG") && name == "registerObserver" {
+            eprintln!("[obsdbg] answered-by-collect class={class}");
+        }
         return Ok(Some(r));
     }
     if let Some(r) = io::call(vm, class, name, sig, args)? {
+        if crate::dbg_flag("OVELO_OBSDBG") && name == "registerObserver" {
+            eprintln!("[obsdbg] answered-by-io class={class}");
+        }
         return Ok(Some(r));
     }
     if let Some(r) = time::call(vm, class, name, sig, args)? {
+        if crate::dbg_flag("OVELO_OBSDBG") && name == "registerObserver" {
+            eprintln!("[obsdbg] answered-by-time class={class}");
+        }
         return Ok(Some(r));
     }
     if let Some(r) = android::call(vm, class, name, sig, args)? {
+        if crate::dbg_flag("OVELO_OBSDBG") && name == "registerObserver" {
+            eprintln!("[obsdbg] answered-by-android class={class}");
+        }
         return Ok(Some(r));
     }
     if let Some(r) = gfx::call(vm, class, name, sig, args)? {
+        if crate::dbg_flag("OVELO_OBSDBG") && name == "registerObserver" {
+            eprintln!("[obsdbg] answered-by-gfx class={class}");
+        }
         return Ok(Some(r));
     }
     if let Some(r) = gl::call_static(vm, class, name, sig, args)? {
