@@ -95512,3 +95512,40 @@ check what ovelo's android.graphics.Path host implementation does with
 multi-subpath data (moveTo/lineTo/cubicTo arcs). Check EXDBG/throw
 lines for PathParser failures. THIS LANE IS CROSS-CUTTING: vector
 path rasterization affects every app using complex vector drawables.
+
+#### z298 addendum 44 — decisive: raster ops recorded CORRECTLY (purple ff9d93e7 recolor confirmed) but ZERO purple pixels reach screen — compositing lane
+pathdbg evidence (mh_pd.log): the reward icon vector paths reach
+drawPath with EXACTLY correct paints — black outline ff000000, glyph
+RECOLORED purple ff9d93e7 (rare10 violet — the ColoredVectorDrawable
+mutation WORKS), translucent shadows 26000000/19000000. Complex paths
+parse fully (cmds=73/104/171). So: parse ✓ recolor ✓ draw dispatch ✓
+paint fidelity ✓. BUT pixel census of mh_rows.png: ZERO purple-ish
+pixels anywhere in the content area — the recorded raster never
+composites. Note mh_rows.png is from the same fixed binary. Suspects
+in order: (1) CachedDrawable bitmap-cache lane — icons draw first
+into an offscreen bitmap canvas then replay; if bitmap-backed canvas
+rasterization drops path ops or the bitmap-to-screen composite is
+broken, icons vanish while the black backing (drawn elsewhere or part
+of the cache miss) remains — CHECK how ovelo composites bitmap-canvas
+results, esp. whether CanvasOp::Path is honored in the bitmap target
+rasterizer vs the screen display-list path; (2) clip/bounds — icons
+draw outside their ImageView clip (group translateX=74/translateY=56 +
+viewport 512 scaling into ~24dp — if the scale factor is computed off
+density-1 wrong, the glyph may land outside visible bounds — but then
+the BLACK square wouldn't show either — the black square's provenance
+needs explaining: possibly the ImageView background or the black
+outline path scaled differently); (3) the paths draw but get
+overdrawn by a later black op. CHEAP NEXT PROBE: pathdbg lines
+already print canvas handles — correlate whether icon draws go to
+bitmap-backed canvases (PK_TARGET present — the tgt=false in entries
+suggests NOT — hmm — interesting: ALL entries were tgt=false, meaning
+these drawPath calls hit RECORDING (screen) canvases not bitmap ones —
+so the cache-offscreen theory weakens unless the cache replay is what
+we see). Actually — KEY: CachedDrawable's cache means the REAL draw
+happened once into a bitmap (maybe before pathdbg window or logging
+in another form) and screen draws are bitmap replays (drawBitmap not
+drawPath) — yet drawPath entries exist at high frequency — confusing.
+RESOLVE: count drawBitmap ops for the icon bitmaps and check whether
+the bitmap content was rasterized with the glyph. Verify how
+CachedDrawable implements caching in the app source first (cheap —
+read the kt file).
