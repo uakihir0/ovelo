@@ -94015,3 +94015,25 @@ count instantiateItem per position and whether findFragmentByTag hits;
 then audit the host fragment-transaction lane's tag handling against
 the dex registry. This is now THE highest-value cross-app lane: it
 blocks mhworlddatabase counting AND smsecure, likely several more.
+
+#### z276m addendum — dedup fires correctly; duplication is NOT re-instantiation
+VALID sequence (mh_dd3.log — prior zeros were a redirection artifact,
+never trust them): instantiateItem 6 total — 2 on the list pager adapter
+(matches its 2 tabs) and 4 on the detail pager adapter, each preceded by
+makeFragmentName+findFragmentByTag in correct androidx order. Counts
+match tab counts — NO evidence of re-instantiation duplication at the
+fragment level. REFRAMED: the duplicate recycler is more likely a
+VIEW-level recreation, not a fragment-level one — the fragment's own
+view (dead recycler pair) vs a second view instance in the pager tree.
+BUT only ONE CategoryAdapter exists per rank tab — and onViewCreated
+creates adapters — so if the view were recreated, a second adapter
+should exist. Unless: the recreation is HOST-side — the z291 graft or
+the fragment-reactivation lane re-inflating/duplicating the view
+hierarchy when attaching to the pager container, while dex still
+references the original. NEXT: audit the z291 graft lane for view
+copying/re-inflation — grep for where fragment views get re-created
+host-side during pager attach; check whether the LIVE recycler's
+creation timestamp coincides with a graft/reattach event rather than a
+dex inflation (host-allocated handles vs dex — the LIVE one h16833218
+and dead h16832353 are both high handles — same era — hmm — actually
+compare exact creation order proximity in a fresh boot with viewdbg).
