@@ -93381,3 +93381,21 @@ CROSS-CUTTING: every merge-inflated ConstraintLayout in every app —
 prime suspect for pilldroid dialog measurement (z279) and several
 previously-mysterious zero-positioned constraint subtrees. Re-verify
 those lanes against this fix.
+
+#### z294 verification ledger
+- mhworlddatabase: FULL multi-monster interaction verified — tap list row →
+  detail (correct header: icon margins + title/subtitle chain), back → list,
+  tap different row → different monster detail, all pixel-faithful. Weakness
+  stars, ailments, descriptions all correct for both Alatreon and Anjanath.
+  Remaining counting blockers: (1) app-bar doubled-back-arrow artifact (small
+  white box top-left above the real appbar — decor/actionbar duplication
+  lane), (2) a few monster icons absent are correct fallback (assets sparse).
+- escapepod regression check: PERFECT render, no regression.
+- candle: unchanged (its missing card-content lane is NOT merge-constraint;
+  no regression either).
+- pilldroid z279: inconclusive — probe landed in scanner flow; the input
+  band renders stretched full-width rather than as a centered dialog, so
+  z279 is likely NOT a merge-LP case. Needs a proper re-probe.
+- tremotesf regression check incomplete: package id `org.tremotesf` is wrong
+  (boot never started); correct id needed — do not treat as regression
+  evidence either way.
