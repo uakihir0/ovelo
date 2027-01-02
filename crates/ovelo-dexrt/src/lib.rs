@@ -10471,7 +10471,26 @@ impl Vm {
         for i in 0..before {
             let r = self.view_roots[i];
             let parentless = !matches!(vpg(self, r, P_PARENT), Some(V::Ref(p)) if p != 0);
-            let frameless = vpg(self, r, P_RIGHT).is_none();
+            // Zero-area frames count as debris too: a laid-out-then-
+            // recycled row keeps a stale nonzero frame, but a detached
+            // subtree measured inside a zero-size merge placeholder or
+            // collapsed parent carries 0,0,0,0 — invisible by definition,
+            // yet it escaped the frameless prune and leaked forever
+            // (mhworlddatabase detail: recycled rows and merge-spliced
+            // header content as permanent orphan roots, z295). A genuinely
+            // live root is never zero-area after layout, and the grace
+            // window covers the not-yet-laid-out transient.
+            let frameless = match vpg(self, r, P_RIGHT) {
+                None => true,
+                Some(V::I32(rr)) => {
+                    let ll = match vpg(self, r, crate::jdk::view::P_LEFT) {
+                        Some(V::I32(l)) => l,
+                        _ => 0,
+                    };
+                    rr <= ll
+                }
+                _ => false,
+            };
             if !(parentless && frameless) {
                 keep.push(true);
                 continue;

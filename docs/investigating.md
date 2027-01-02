@@ -93578,3 +93578,26 @@ against the detach/recycle path — likely z120 grafting or the overlay
 re-registration treating detached subtrees as windows. FIX DIRECTION:
 never register as root a view that has no window token / whose parent
 chain was live; and prune roots whose frame is zero-size at scan time.
+
+#### z295 addendum 10 — zero-area root prune LANDED (hygiene; artifact unchanged)
+prune_view_root_debris now treats zero-area frames (right<=left) as
+debris: the frameless-only check leaked every detached subtree that had
+been laid out once inside a zero-size container (the merge-placeholder
+family). Verified: mhworlddatabase detail renders IDENTICALLY (byte-
+identical screenshot) — so the zero-size orphan roots were NOT painting
+(the raster lane honors root bounds); the phantom arrow is NOT supplied
+by them. The prune is still correct hygiene (memory + scan cost + the
+root-population surface for OTHER lanes like input hit-testing).
+REFINED PHANTOM GEOMETRY: careful pixel re-reading shows the white-strip
+arrow sits at y≈35 — INSIDE the toolbar's absolute range (24..80) and
+x≈14 — exactly where the toolbar's own nav button (frame 0,0,24,56
+relative) lands absolutely. New leading hypothesis: the nav ICON is
+painted twice — once correctly positioned (the visible white-strip
+arrow) and the toolbar's BACKGROUND+title paint at a SHIFTED offset
+(y≈45+) — i.e. it is not a duplication of two bars but a TEAR inside
+the toolbar's own paint: image children use one coordinate path (dex
+frames relative to real root), backgrounds/text use another (mirror
+frames with an extra ~20-24px offset). Check the raster lane for a
+path-dependent double-application of the status-bar inset: backgrounds
+inset-adjusted but image draws not (or vice versa). The status-bar
+inset is exactly 24 — matching the tear distance.
