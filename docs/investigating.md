@@ -92572,3 +92572,11 @@ a fragment-transaction execution race, not position misassignment.
 Consistent with the smsecure z276l/z276m fragment lane family: fragment
 transactions compete and loser drops. Fixing the transaction lane
 plausibly fixes both apps.
+
+z284 followup 8: 20-second wait still blank — the loser page's fragment
+NEVER attaches. Not a slow race: a hard per-run failure where one page's
+fragment transaction is permanently dropped. Which page loses varies
+run-to-run (ordering-dependent) but the loss is final. Points to an
+error/exception inside the losing transaction's execution (attach or
+onCreateView) rather than timing — TRACETHROW/THROWDBG census on a
+blank run comparing page-0 vs page-1 fragment errors is the next probe.
