@@ -22736,6 +22736,55 @@ fn find_savedstate_registry_structural(vm: &mut Vm, activity: u32) -> Option<(u3
     None
 }
 
+/// Discriminator for the z260/z276 ordering paradox (z276i/j): probe the
+/// activity's savedstate registry with a consume of a nonexistent key and
+/// inspect the throw message. Unrestored registries throw the
+/// performRestore-first message; registries that ARE restored but whose
+/// owner lifecycle has not yet reached CREATED throw the distinct
+/// "only after ... 'CREATED' state" message. Only the second shape means
+/// the synchronous onActivityCreated fire is correctly ordered at inject
+/// time (new androidx: performRestore precedes injectIfNeededIn). Old
+/// androidx reads unrestored here and must keep the z260 deferral.
+pub fn activity_savedstate_restored_pre_created(vm: &mut Vm, activity: u32) -> bool {
+    if activity == 0 {
+        return false;
+    }
+    let mut registry = 0u32;
+    let mut consume_name = "consumeRestoredStateForKey".to_string();
+    if let Some(ci) = vm.heap.class_of(activity) {
+        if vm.resolve_call_args(ci, "getSavedStateRegistry", &[]).is_ok() {
+            if let Ok(Some(V::Ref(r))) = vm.call_virtual(activity, "getSavedStateRegistry", &[]) {
+                registry = r;
+            }
+        }
+    }
+    if registry == 0 {
+        if let Some((r, cn, _)) = find_savedstate_registry_structural(vm, activity) {
+            registry = r;
+            consume_name = cn;
+        }
+    }
+    if registry == 0 {
+        return false;
+    }
+    let probe = jstr(vm, "__ovelo_probe__");
+    let r = vm.call_virtual_rt(registry, &consume_name, &[probe]);
+    match r {
+        Ok(_) => {
+            // Consume succeeded: restored and already at CREATED — the
+            // fire is trivially safe (and usually redundant).
+            true
+        }
+        Err(crate::E::Throw(h)) => {
+            let msg = field_get(vm, h, "Ljava/lang/Throwable;", "detailMessage")
+                .and_then(|v| sv(vm, v))
+                .unwrap_or_default();
+            msg.contains("'CREATED' state")
+        }
+        _ => false,
+    }
+}
+
 /// Restore the activity's SavedStateRegistry when the dex chain has not
 /// done it itself: resolves the registry by name first and structurally
 /// for R8-renamed families, probes a consume, and drives performRestore

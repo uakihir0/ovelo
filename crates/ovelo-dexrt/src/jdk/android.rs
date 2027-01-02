@@ -34519,7 +34519,18 @@ fn fragment_attach(vm: &mut Vm, fm: u32, frag: u32, container_id: i32, tag: V) {
     // delivers onActivityCreated right after the activity completes its
     // create dispatch, which matches the platform ordering for both the
     // performRestore check and the consume chains.
-    let defer_oac = vm.oncreate_depth > 0;
+    // z276i: the blanket depth deferral is correct only for old androidx,
+    // where performRestore runs after inject inside the onCreate chain.
+    // New androidx restores first (ComponentActivity.kt: performRestore
+    // line 367, injectIfNeededIn line 370), so at inject time the registry
+    // is restored-but-pre-CREATED and the platform DOES dispatch ON_CREATE
+    // synchronously — the consume inside setContentView depends on it.
+    // Discriminate by probing the throw message of a nonexistent-key
+    // consume: only the "'CREATED' state" shape means restore is done.
+    let owner_act = vm.cur_activity;
+    let restored_pre_created = vm.oncreate_depth > 0
+        && crate::jdk::view::activity_savedstate_restored_pre_created(vm, owner_act);
+    let defer_oac = vm.oncreate_depth > 0 && !restored_pre_created;
     if !defer_oac && pseudo_get(vm, frag, P_FRAG_OAC_FIRED).is_none() {
         let r = vm.call_virtual_rt(frag, "onActivityCreated", &[V::Ref(0)]);
         if crate::hotflags().fragdbg {

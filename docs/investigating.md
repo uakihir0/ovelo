@@ -92077,3 +92077,26 @@ old vs new ordering. Alternatives ranked for next segment:
     performRestore/performAttach ordering — actually indistinguishable too.
 Option (1) is the way; the boolean shape-scan is deterministic because
 performRestore flips exactly one boolean on the registry object.
+
+### z276k — probe-gated synchronous fire IMPLEMENTED and verified
+
+Implementation landed per z276i with the z276j refinement: the discriminator
+`activity_savedstate_restored_pre_created` (view.rs) probes a nonexistent-key
+consume and inspects the throw MESSAGE — "'CREATED' state" means
+restored-but-pre-CREATED (new androidx ordering: fire synchronously now);
+anything else keeps the z260 deferral (old androidx). Uses call_virtual_rt so
+the E::Throw handle is available for detailMessage inspection. In android.rs
+the blanket `defer_oac = oncreate_depth > 0` becomes
+`depth > 0 && !restored_pre_created`.
+
+VERIFICATION MATRIX: smsecure consume crashes ZERO without any experiment
+levers (previously required the gated levers) — the new-androidx path fires
+synchronously mid-onCreate as the platform does. openmaps: zero
+initialization-stage/Restarter/already-restored crashes — old-androidx
+deferral preserved. openmaps separately shows the depth-8192 appcompat-inflate
+recursion, but that is the documented z260-downstream lane (noted in the z260
+segment before z276 started), not a z276i regression. Tests 3770+34 green.
+REMAINING for smsecure counting: the blank new-conversation content is now
+unmasked as separate lanes — MasterSecret BadPadding crypto lane plus possible
+materialization residue; the contact-list fragment's RecyclerView
+materialization needs a fresh dumpview probe post-fix.
