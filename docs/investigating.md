@@ -91799,3 +91799,32 @@ started for-result through androidx (activity_callers path) rather than
 plain finish. ALSO NOTE: main screen now correctly titles "PillDroid"
 in the app bar and the RecyclerView is present but empty — the med list
 rows come from Room; verify list materialization once rows exist.
+
+### z274c — the dialog root vanishes from view_roots after a successful push
+
+Precise evidence chain: dialog root h8816 pushed TWICE (L42695+line21545
+tag, then layout_dialog_root positions it 328x245 at 41,323 and re-pushes
+L42095+line21003). No removal is ever logged for it. Yet the frame sweep
+(lib.rs:11934 popdbg) — which iterates view_roots unconditionally —
+NEVER lists h8816 across hundreds of post-push sweeps (only h694/h3280/
+h6654/h7845/h9767 generation roots cycle, all popup_tag=None). So the
+root leaves view_roots through a path with no diagnostic: candidates in
+order of suspicion — (1) z272c finish-teardown: the scanner activity's
+finish runs view_roots.retain for roots whose mContext chain reaches the
+scanner; the dialog root h8816 is a host-created LinearLayout whose
+mContext may be unset OR wrongly resolve through the shared activity
+chain — VERIFY FIRST whether the disappearance predates z272c by testing
+with the teardown arm disabled; (2) prune_view_root_debris — but the
+root is parented (parent h769 = the activity FitWindowsLinearLayout) so
+it shouldn't qualify; (3) dialog_dismiss reset inside dialog_show — but
+that runs BEFORE the push. ALSO UNEXPLAINED: the dialog root is parented
+to h769 inside the ACTIVITY tree at all — overlay-lane roots are
+supposed to be parentless independents; the parented state may itself be
+the anomaly (attach_at popup guard refuses popup-owned roots, yet the
+parent link exists — maybe a stale link from the null-parent inflate
+adoption lane). NOTE the composition owner-filter: P_POPUP_OWNER_ACT is
+stamped with vm.cur_activity AT PUSH TIME — the push happens during the
+scanner→DrugList restore transition when cur_activity may still be the
+scanner; popup_view_roots_for then drops the dialog for the restored
+DrugList activity. THIS IS NOW THE LEAD HYPOTHESIS — verify by printing
+the owner-act vs cur_activity at sweep time.
