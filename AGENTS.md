@@ -64,6 +64,10 @@
   itself — a blank solid-fill window with a captioned titlebar measures
   qcolors in the hundreds. qcolors from screencapture is a PRE-FILTER
   ONLY; every count decision requires visual grid review.
+- HARNESS WRAPPER BINARIES GO STALE: ~/harvest/oprobe is a snapshot COPY
+  of the ovelo CLI used by pvtarget/pverify harnesses — after ANY rebuild
+  it silently tests the OLD runtime. `cp target/debug/ovelo ~/harvest/oprobe`
+  before every harness run (z278-era trap, cost a sweep review cycle).
 - PARALLEL SWEEP HARNESS (/tmp/psweep.sh): window matched by owner PID,
   kill by PID, no pkill — safe for N-way parallelism on one machine.
   Never wrap the launch in `timeout` when PID-matching: timeout FORKS,
