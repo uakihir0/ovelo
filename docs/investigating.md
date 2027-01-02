@@ -93525,3 +93525,16 @@ same disease — SplashActivity→MainActivity transition here), or (b) the
 up/back affordance of a leftover root. Next probe: for each root in the
 dump print owner/class/visibility; cross-reference which roots still
 correspond to live windows.
+
+#### z295 addendum 7 — root classes enumerated
+Root census: h1771 = the real activity decor (ViewGroup); h7091 +
+h58189 = ActionMenuItemView orphans as ROOTS (menu item views that
+escaped their ActionMenuView — themselves a defect); h10592-h12043 =
+a contiguous series of a DOZEN plain-ViewGroup roots (strongly suggests
+leaked/orphaned subtrees being promoted to roots — z120 grafting or
+the overlay re-registration lane creating phantom windows); plus more
+ViewGroup roots h58883+. These orphan roots paint at their stored
+frames — the phantom arrow is very likely one of them. Next probe: for
+the orphan ViewGroup roots, dump their first-level children and frames;
+whichever has a child at ~(0,0)-(40,48) with an image is the phantom.
+Then trace why it became a root (view_roots insertion audit).
