@@ -93156,3 +93156,44 @@ else in entry-2400 — repeat. Each cycle is one small rebuild + one
 16s boot. Estimated 5-6 cycles to the exact lane. All probes so far
 are msrdbg-gated and committed; they form a permanent bisection
 harness for this lane.
+
+#### z293 addendum 13 — BREAKTHROUGH: AOT miscompilation unmasked the truth; solver runs but positions still zero
+
+Two lanes were masking each other the whole time:
+1. **AOT correctness defect (cross-cutting, MAJOR)**: with AOT enabled
+   (production default), once CL.onMeasure crosses the hotness threshold
+   (list rows hammer it ~44x/instance within the first seconds), every
+   later dispatch executes the compiled version — which provably DROPS
+   the entire constraint machinery: zero dynamicUpdateConstraints/
+   setChildrenConstraints entries for AOT-dispatched invocations, while
+   the same boot's interpreted executions enter them 1:1. Counts: AOT
+   boot exec-handoff 31/841, cstr total 248; NO_AOT boot exec 805/823,
+   cstr total 8550. The AOT-compiled body is semantically incomplete —
+   it returns a plausible-looking result while skipping behavior. THIS
+   IS A GENERAL AOT CORRECTNESS BUG — any method with behavior the
+   compiler drops will silently misexecute once hot, in EVERY app.
+   Verification target: diff what the AOT compiler emits for
+   ConstraintLayout.onMeasure vs its dex bytecode — find which opcode/
+   invoke shape gets dropped (likely a virtual-invoke or field-op form
+   the compiler doesn't support and silently elides rather than
+   rejecting compilation — the correct behavior is to REJECT).
+2. With NO_AOT the DHC's solver chain DOES execute (7 cstr entries for
+   its instance: dynamicUpdateConstraints, setChildrenConstraints,
+   applyConstraintsFromLayoutParams) — yet positions remain zero for
+   ALL FIVE children (cldbg same-boot: icon 0,0,72,72 title 0,0,90,28
+   subtitle 0,0,80,16 divider 0,0,411,6 description 0,0,411,57 in
+   parent h57670 = the DetailHeaderCell — sizes correct, positions
+   zero, even the trivially-anchored icon). So a SECOND downstream
+   defect remains: solver-input population, solver resolution, or
+   widget-position readback fails for this instance even when the
+   machinery executes. NO_MEAS_MEMO on top of NO_AOT does not change
+   the visual — memo cementing is not the downstream blocker.
+NEXT STEPS (ordered): (a) fix the AOT miscompilation or make the
+compiler reject methods it can't compile faithfully — cross-cutting
+correctness win independent of this app; (b) then attack the
+downstream solver lane: probe whether applyConstraintsFromLayoutParams
+actually reads populated LP fields for the DHC children (MTRACERET on
+its field reads), whether the solver's resolution pass runs
+(resolveSystem/LinearSystem entries), and whether widget getX/getY
+readback in onLayout returns nonzero. The bisection harness behind
+msrdbg is committed and reusable.

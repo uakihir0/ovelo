@@ -20080,6 +20080,17 @@ impl Vm {
                     }
                 }
             }
+            if crate::hotflags().msrdbg {
+                if let Ok(ms989) = self.method_sig(midx) {
+                    if ms989.1 == "onMeasure" && ms989.0.contains("constraintlayout") {
+                        let recv989 = match args.first() {
+                            Some(V::Ref(h)) => format!("h{h} {}", jdk::class_of(self, V::Ref(*h))),
+                            _ => "?".into(),
+                        };
+                        eprintln!("[msrdbg] BISECT-posthost recv={recv989}");
+                    }
+                }
+            }
             if !matches!(kind, InvokeKind::Static) {
                 // AOSP verifier semantics: invoking any non-static method
                 // on a null receiver throws NPE AT THE INVOKE — the frame
@@ -20658,6 +20669,17 @@ impl Vm {
             // events never reach println (Timber tree chain), so the host
             // hook is the only visibility. Cheap sig check behind the env
             // flag; field reads reuse the fast-path machinery.
+            if crate::hotflags().msrdbg {
+                if let Ok(ms990) = self.method_sig(midx) {
+                    if ms990.1 == "onMeasure" && ms990.0.contains("constraintlayout") {
+                        let recv990 = match args.first() {
+                            Some(V::Ref(h)) => format!("h{h} {}", jdk::class_of(self, V::Ref(*h))),
+                            _ => "?".into(),
+                        };
+                        eprintln!("[msrdbg] BISECT-3183 recv={recv990}");
+                    }
+                }
+            }
             if crate::hotflags().logdbg {
                 let is_log = self
                     .method_sig(loc.midx)
