@@ -95798,3 +95798,16 @@ openmaps/tremotesf) boot shots; (b) vectormaster-dependent apps gain
 — any app using vector icons with bounds scaling should visibly
 improve; (c) decide whether the arrow duplication blocks counting or
 is acceptable cosmetic; if blocking, the z297 lane is small.
+
+#### z298 addendum 57 — the remaining cosmetic precisely characterized: phantom up-arrows on the TOP-LEVEL screen
+tb_zoom.png analysis: the toolbar shows the hamburger at the left
+edge, then a wide gap, then TWO overlapping back arrows, then the
+truncated title. On a real device the top-level Monsters screen has
+NO up affordance at all (hamburger + title only) — the arrows are
+phantom renderings, not just duplications. Two render sources
+side-by-side suggests BOTH a dex-drawn up indicator AND a
+host-mirrored one, on a screen where neither should exist. This is
+the z297-family lane (action-bar/up-affordance visibility and
+double-render). Counting assessment pending on this — everything
+else in the app is pixel-faithful. Regression check: escapepod boot
+pixel-identical post-z298-lanes (rg_ep3.png verified no regression).
