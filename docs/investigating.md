@@ -91539,3 +91539,17 @@ NEXT: correlate the exit-cleanly threads with flutter runner entries via
 the thread-start backtrace, or instrument task execution by watching
 whether runner epoll fds ever return events (EPOLLDBG counting
 sh_epoll_wait n>0 per epfd).
+
+### z269b — Flutter runners: epoll waits never return at all
+
+EPOLLDBG probe (prints after every sh_epoll_wait return, including
+timeouts) shows ZERO returns in 30s of boot — yet thread samples show a
+runner parked inside sh_epoll_wait. Either every wait is infinite-timeout
+and no eventfd write ever arrives (tasks never posted or writes lost
+upstream), or the writes never reach the kqueue-registered fd. The pin
+test proves the mechanism works when written — so the deficit is upstream:
+the engine never posts. Consistent with the init sequence dying BEFORE
+runners get fed. NEXT: instrument sh_write on eventfds (EVFDDBG counting
+writes per fd) — zero writes confirms no-task-posted; nonzero writes with
+zero epoll returns re-opens the fd-registration path (e.g. the guest
+epoll_ctls a DIFFERENT fd than the one written — dup/fork confusion).

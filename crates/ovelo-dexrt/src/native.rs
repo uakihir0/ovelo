@@ -3335,6 +3335,9 @@ extern "C" fn sh_epoll_wait(epfd: i32, events_out: usize, maxevents: i32, timeou
             timeout,
         )
     };
+    if crate::dbg_flag("OVELO_EPOLLDBG") {
+        eprintln!("[epolldbg] wait epfd={epfd} n={n} timeout_ms={timeout_ms}");
+    }
     if n <= 0 {
         return n;
     }
