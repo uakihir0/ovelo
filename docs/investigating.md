@@ -92362,3 +92362,20 @@ their correct translated positions? does the capture clip children to
 the ViewPager bounds? AOSP ViewPager clips children to its padding-box
 so off-screen pages never raster outside — if ovelo's capture misses
 the clip OR misplaces the translation, the off-screen page overdraws).
+
+z283 addendum 4 — CLIPTRACE census (no input): rows ARE in the paint
+tree at correct screen positions — row groups at parent y=751, y=840
+(88px stride) with children (icon 72x72 at 16,848; text 299x32 at
+104,860) all vis=0, painting within the visible window (content region
+y≈128..867). Rows paint, are positioned correctly, are hit-testable —
+yet the raster is blank. The surviving lane is therefore OVERDRAW /
+Z-ORDER: something opaque paints OVER the rows after them (an empty
+sibling ViewPager page, a loading/empty view, or the other LARGE/SMALL
+page mirror). Swiping dismisses/moves the covering layer. Note rows
+also appear shifted late in sequence (first visible row at y=751 not
+y=128 — rows 0-6 missing from this sample?) — possibly sampling during
+a relayout storm (view_gen churns thousands/sec). Next session probes:
+draw-op census ordering (which nodes emit opaque rect ops over the
+content region after the rows), visibility/alpha pseudo-fields on the
+ViewPager siblings, or OVELO_IMGDRAW visibility-skip census for what
+gets skipped in the content area.
