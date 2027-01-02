@@ -92474,3 +92474,15 @@ raster state for the same instant the treedump describes); census which
 of the duplicate fragment instances is parented to the live ViewPager;
 the fix may be fragment-instance dedup or stale-instance pruning rather
 than sync timing.
+
+z284 followup 2 — combined-probe verdict: the SAME shot+treedump-instant
+probe rendered the list perfectly again (mh_comb.png), so the flake is
+genuinely run-to-run ordering, not probe artifacts. Success rate roughly
+half of cold boots at 11-12s. Also new evidence: some row icons show a
+white clipboard-shaped placeholder (Acidic Glavenus, Anjanath, Banbaro)
+while others stay black — the placeholder is the app's vector fallback,
+so the icon-bind lane differentiates per monster; large monsters whose
+PNG asset exists still render black because zero decodeStream calls ever
+fire and the app's asset-load path is invisible to ASSETDBG (no host
+instrument hits at all) — likely a dex-side stream wrapper or coroutine
+continuation never resuming (z159 family).
