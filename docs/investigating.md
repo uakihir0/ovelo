@@ -93695,3 +93695,25 @@ query shape, or a kotlin grouping/folding stdlib call missing);
 (2) check the app source: MonsterRewardViewModel/rewards fragment in
 /tmp/mhwsrc — identify the exact query and adapter delivery path;
 (3) tapview MASTER then grep the boot log for SQLite or cursor errors.
+
+#### z296 addendum 2 — silent failure; observer fires, sections add, rows never materialize
+Zero exceptions in the rewards window. App-source reading
+(MonsterRewardFragment.kt): data chain is Transformations.map
+(LiveData.map) — and it WORKS (the observer fires: "Body Carve" section
+header renders, proving rewards arrive and groupBy runs). The failure
+is downstream: adapter.addSubSection(condition, value) runs, the
+section header materializes, but the MonsterRewardAdapterDelegate item
+rows never enter the tree. CategoryAdapter is a sectioned adapter
+(hannesdorfmann adapter-delegates library). Leading hypotheses:
+(a) only the FIRST adapter item binds — a recycler adapter-count or
+binding lane stops after one item for this adapter shape (compare:
+the damage fragment does NOT use a recycler — it builds rows
+programmatically into a LinearLayout, which is why IT works — verify
+this structural difference in MonsterDamageFragment.kt first, it
+discriminates recycler-vs-not); (b) the adapter-delegates library's
+delegate lookup fails silently for the item type (unknown viewtype →
+exception swallowed or null); (c) sectioned getItemCount math in dex
+(big-ish loops + sparse arrays) hits an unimplemented stdlib path.
+NEXT PROBE: read MonsterDamageFragment.kt to confirm (a)'s structural
+premise; then adapterbind probes on the rewards recycler counting
+onCreateViewHolder/onBindViewHolder per viewtype.
