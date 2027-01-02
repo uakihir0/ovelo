@@ -25535,7 +25535,15 @@ impl TaLookup {
 /// resolution chain for theme-scoped arrays and unset attrs.
 /// `None` when the value can't be resolved anywhere.
 pub(crate) fn ta_lookup(vm: &mut Vm, h: u32, index: usize) -> Option<V> {
-    ta_lookup_state(vm, h, index).value()
+    let r = ta_lookup_state(vm, h, index).value();
+    if std::env::var_os("OVELO_TADGB").is_some() {
+        let aid = ta_attrs(vm, h).get(index).copied().unwrap_or(0) as u32;
+        let an = vm.apk_res.as_ref().and_then(|res| res.attr_name(aid)).unwrap_or("?");
+        if matches!(an, "icon" | "logo" | "homeAsUpIndicator") || aid == 0x01010002 || (14..=21).contains(&index) && matches!(an, "navigationIcon" | "popupTheme" | "displayOptions" | "title" | "subtitle" | "collapseIcon" | "icon") || aid == 0x7f0403fc {
+            eprintln!("[tadbg] ta_lookup idx={index} attr={aid:#010x}({an}) -> {r:?}");
+        }
+    }
+    r
 }
 
 pub(crate) fn ta_lookup_state(vm: &mut Vm, h: u32, index: usize) -> TaLookup {

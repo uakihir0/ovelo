@@ -95894,3 +95894,38 @@ yielding a nonzero icon/logo binding through the defStyleAttr
 style-chase where AOSP finds none. Next decisive step: instrument
 ta_lookup end results for attrs named icon/logo (attr ids unknown
 a priori — capture by name through res.attr_name inside the probe).
+
+#### z299 addendum 3 — wrapper lane RULED OUT; convicted: SearchView expansion drives the collapse-affordance phantom
+Decisive evidence this window:
+1. ToolbarWidgetWrapper ctor enters dex but updateToolbarLogo NEVER
+   fires — the wrapper never sets icon/logo — the phantom is NOT the
+   wrapper logo lane. The boot-time Toolbar.setLogo enter was a
+   null-arg or unrelated call.
+2. ta_lookup probe of the wrapper-relevant indices: logo→None,
+   navigationIcon→None — all correct; homeAsUpIndicator surfaces as
+   the RAW framework attr id 0x0101030b (intentional TYPE_ATTRIBUTE
+   surfacing per IndicatorFastScroll lane) — downstream drawable
+   resolution recovers it as the abc arrow.
+3. themedbg boot evidence: `collapseIcon` resolves (via reference
+   chase) to framework homeAsUpIndicator — THE COLLAPSE ICON IS THE
+   UP ARROW. The collapse affordance only shows when the Toolbar is
+   in EXPANDED action-view mode.
+4. The framework android.widget.SearchView skeleton: host fallbacks
+   answer isIconified=false ALWAYS and setIconified is a no-op (the
+   guard defers to dex virtuals the skeleton doesn't carry) — the
+   search action view can NEVER iconify/collapse in ovelo. Truth
+   (oracle): the item starts collapsed as a 48dp magnifier at the
+   toolbar right end; ovelo: SearchView frame 0,0,411,891 fullscreen.
+CONVERGENT THEORY (all evidence fits, including the white-box
+fallback experiment): the search action view is stuck expanded →
+Toolbar expanded mode → the collapse/up affordance (up-arrow from
+collapseIcon→homeAsUpIndicator→abc arrow) renders mid-toolbar and
+the title is displaced rightward — exactly the phantom. The white
+box with OVELO_NO_UPFALLBACK is the same drawable failing to resolve.
+OPEN mechanics to pin next window: (a) what enters expanded mode —
+MenuItemImpl.expandActionView callers, or the skeleton's default
+expanded state misleading the menu presenter; (b) whether the fix is
+the SearchView iconification state machine host-side (pseudo +
+measure/visibility enforcement) or the expansion-trigger lane.
+The fullscreen SearchView frame and missing right-end magnifier are
+the same lane — fixing it resolves three visible defects at once.
