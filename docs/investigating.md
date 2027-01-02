@@ -94871,3 +94871,36 @@ rooted in view_roots! the orphan-test root check uses vm.view_roots
 membership — a dead tree whose root lingers in view_roots passes
 'rooted' — REFINEMENT: the root test must verify the root is the
 ACTIVITY CONTENT root or attached-to-window, not just any view_root).
+
+#### z298 addendum 20 — THE UNIFYING PICTURE: measure only happens at walk-driven subtree roots; the entire detail chain is in the cascade-dead zone
+DECISIVE census (mh_allmeas): even the ROOT-LEVEL containers — drawer
+h1875, coordinator h1933, outer FragmentContainerView h2384, detail
+FCV h6196, detail ConstraintLayout h16838879, detail pager h16838618 —
+NEVER fire onMeasure. Not sometimes — never. Yet the front screen
+works because the front pager h6522 measures 31x. SYNTHESIS of the
+walk logic (guest.rs drive_dex_layout_pass): nodes are driven directly
+ONLY when their parent is NOT a dex view (subtree roots) — interior
+dex-dex nodes rely on the parent's dex measure cascade. The cascade
+apparently NEVER flows top-down in this app (even the drawer never
+measures!) — everything that displays does so because it is itself a
+driven subtree root (host-materialized parent below it). The detail
+pager chain is fully dex-parented (FragmentContainerView chain), so no
+node is ever driven and the cascade never reaches it — the ENTIRE
+detail screen subtree is measure-dead dex-side. Simple content still
+displays because the HOST-side generic measure engine lays out plain
+views — but RecyclerView fill REQUIRES dex measure — dead. THIS
+EXPLAINS EVERYTHING including why the reward recycler has valid frames
+(host sweep) but zero dex measure. FIX DIRECTIONS in order of
+preference: (1) experiment OVELO drive EVERY dex group directly
+(correctness-first diagnostic — the quadratic-cost comment warns but a
+positive result convicts the driven-set selection); (2) better: track
+'never-measured dex groups' and drive exactly those — minimal cost,
+universal correctness; (3) understand why the top-down cascade is dead
+— the content-root drive should cascade through measureChild — perhaps
+the root is never driven either or measureChild dispatch fails for
+materialized children. IMPACT: this is the unified 'content blank in
+detail/secondary screens' lane — likely affects many apps beyond
+mhworlddatabase (any fragment-in-fragment container nesting).
+NEXT: implement experiment (1) as a quick env-gated hack in
+drive_dex_layout_pass's parent_is_dex check, run mh_t5 probe, count
+reward recycler onMeasure + rows in dumpview.
