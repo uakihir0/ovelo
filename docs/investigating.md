@@ -92240,3 +92240,17 @@ input mapping, text metrics, bitmap pipelines — but it is the ROOT of a
 large visual-defect family across ALL modern apps (compose, coil/glide
 image sizing, constraint measurement). Deferred for a high-effort
 session; the density lever is committed as diagnostic infrastructure.
+
+### z281 — fresh uncounted leads from guided sweep (unc_big 41-100)
+
+Guided harness (dumpview-targeted taps) surfaced three uncounted
+interactive apps, none yet countable:
+- com.gatheringhallstudios.mhworlddatabase: navigation drawer renders
+  richly (logo banner, full menu) and drawer interaction works;
+  Monsters screen shows LARGE/SMALL tabs but content list is EMPTY —
+  offline SQLite database content lane (asset db copy or query chain).
+  HIGH VALUE TARGET: fully offline app, no network excuse.
+- com.igisw.openmoneybox: substantive UI (appbar, categories, bottom
+  bar) with left-edge clipping defects; stuck at "Parsing data...".
+- com.jefftharris.passwdsafe: drawer opens (Files/Preferences/About)
+  but content area floods solid brand-red — background rendering defect.
