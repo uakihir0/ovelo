@@ -95929,3 +95929,19 @@ the SearchView iconification state machine host-side (pseudo +
 measure/visibility enforcement) or the expansion-trigger lane.
 The fullscreen SearchView frame and missing right-end magnifier are
 the same lane — fixing it resolves three visible defects at once.
+
+#### z299 addendum 4 — iconification state machine host-side: landed but INSUFFICIENT
+Implemented P_ICONIFIED tracking for materialized framework
+SearchView (default iconified=1 per AOSP ctor; isIconified reads it,
+setIconified writes + relayout, onActionViewExpanded/Collapsed
+update). Result: phantom unchanged — the expanded-mode visuals are
+NOT driven by SearchView iconification state alone. Remaining
+candidate lanes: (a) the menu presenter / MenuItemImpl expansion
+state itself (expandActionView firing spuriously or the presenter
+measuring the action view into the full width regardless), (b) the
+SearchView skeleton's measure/layout — even correctly iconified, a
+hollow skeleton cannot shrink itself — host-side measure enforcement
+for iconified framework SearchViews may be required (AOSP: iconified
+SearchView measures to the collapsed button width). The fullscreen
+frame (0,0,411,891) additionally suggests the skeleton is laid out
+by fallback geometry rather than any real measurement.
