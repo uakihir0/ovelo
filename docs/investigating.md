@@ -93141,3 +93141,18 @@ whose code_off is 0 (host-materialized body or abstract), the exec
 handoff is legitimately skipped — one print at the code_off check
 answers it. Find where code_off==0 is handled in the virtual path and
 probe there FIRST — highest information density per cycle.
+
+#### z293 addendum 12 — bodiless path eliminated; bisection starts
+
+The code_off==0 bodiless-declaration lane (invoke_inner ~2668, which
+would route to the host jdk onMeasure arm) is NOT taken — zero
+BODILESS-onmeasure probe hits in a detail-navigation boot (probe
+committed behind msrdbg). The DHC invocation exits through one of the
+other ~58 return sites. All cheap static theories are now eliminated;
+binary bisection of invoke_inner is the only path. Plan: midpoint
+probe at segment-line ~2400 of invoke_inner keyed on
+ConstraintLayout;.onMeasure — if hit, the swallow is in 2400-3814,
+else in entry-2400 — repeat. Each cycle is one small rebuild + one
+16s boot. Estimated 5-6 cycles to the exact lane. All probes so far
+are msrdbg-gated and committed; they form a permanent bisection
+harness for this lane.

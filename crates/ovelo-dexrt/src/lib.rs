@@ -20155,6 +20155,17 @@ impl Vm {
                 self.ensure_init(loc.class_idx)?;
             }
             if loc.em.code_off == 0 {
+        if crate::hotflags().msrdbg {
+            if let Ok(ms988) = self.method_sig(loc.midx) {
+                if ms988.1 == "onMeasure" {
+                    let recv988 = match args.first() {
+                        Some(V::Ref(h)) => format!("h{h} {}", jdk::class_of(self, V::Ref(*h))),
+                        _ => "?".into(),
+                    };
+                    eprintln!("[msrdbg] BODILESS-onmeasure {}.{}{} recv={recv988}", ms988.0, ms988.1, ms988.2);
+                }
+            }
+        }
                 // Bodiless declaration (native / external / abstract decl):
                 // jdk shims may still answer it; otherwise a typed
                 // placeholder keeps a compat run moving — real JNI bridging
