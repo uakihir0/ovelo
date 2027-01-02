@@ -95742,3 +95742,29 @@ getScaleMatrix zero, the chain breaks there; if all fire, the scale
 VALUES are wrong and the next step is reading them via a targeted
 print in the transform arm (log the matrix when paths with >20 cmds
 are transformed).
+
+#### z298 addendum 54 — full mechanism map; identity transforms confirmed on the icon paths themselves; scale inputs are the suspects
+matdbg decisive: high-handle transforms on the EXACT icon paths
+(cmds=104/58/32) use EXACTLY identity matrices [1,0,0,0,1,0] including
+zero translation. Mechanism map from bytecode: TWO scaling lanes —
+(a) onBoundsChange → buildScaleMatrix precomputes scaleMatrix =
+postTranslate(dx,dy)+scale(scaleRatio) where scaleRatio =
+min(width/vpw, height/vph) — then scaleAllPaths(matrix) /
+scaleAllStrokes; (b) DRAW-TIME: VectorModel.drawPaths(canvas,F,F,F,F)
+receives scale+offset floats from VectorMasterDrawable.draw and
+getScaledAndOffsetPath(FFFF) applies Path.transform with a matrix built
+by getScaleMatrix(path, sx, sy) using Path.computeBounds + setScale.
+The identity observed means the scale INPUTS are exactly 1.0/1.0 with
+zero offsets. Candidate defects in order: (1) the width/height fields
+read wrong in onBoundsChange — Rect.width()/height() host impls or the
+bounds Rect itself — CachedDrawable setBounds(0,0,32,32) → if
+onBoundsChange never FIRES in ovelo (Drawable.setBounds host
+implementation must invoke the dex onBoundsChange callback!) the
+width/height fields stay 0 and downstream math degenerates — hmm —
+but 0-width would give ratio 0 not 1 — CHECK scaleX/scaleY field
+init defaults: they may be initialized to 1.0 in the constructor/
+field init and NEVER UPDATED because onBoundsChange doesn't fire —
+THAT EXPLAINS EXACTLY 1.0!! PRIME SUSPECT: ovelo's Drawable.setBounds
+not calling the virtual onBoundsChange into dex. VERIFY: EXDBG
+'onBoundsChange' census — if zero on high handles, that's the root.
+FIX: host Drawable.setBounds must invoke dex onBoundsChange virtual.
