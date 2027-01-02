@@ -93326,3 +93326,37 @@ resolution lane is broken for these LPs — then trace why (the
 resolution code reads layoutDirection etc). If resolved fields ARE
 populated, the graph construction itself is broken and probe
 mLayoutWidget.add / widget hierarchy in the solver core.
+
+#### z293 addendum 18 — ROOT CAUSE IDENTIFIED: merge-inflation drops constraint attributes
+
+DECISIVE same-boot evidence (mh_cl5.log, NO_AOT): the DetailHeaderCell
+children's LP dump shows EVERY raw anchor UNSET — leftToLeft=-1
+startToStart=-1 endToEnd=-1 topToTop=-1 topToBottom=-1 — while margins
+(leftMargin=16 topMargin=16) populate fine. Ground truth
+cell_detail_header.xml: header_icon has
+app:layout_constraintStart_toStartOf="parent" +
+app:layout_constraintTop_toTopOf="parent" — so startToStart/topToTop
+must be 0 (PARENT_ID), not -1. The addendum-4 "inputs populated"
+conclusion was measurement error — it examined h13016, a LIST-SCREEN
+child inflated through the normal xml-root path — the wrong specimen.
+THE BUG: children inflated through a <merge> root in the binding path
+(CellDetailHeaderBinding.inflate(inflater, this), merging into the
+programmatically-constructed DetailHeaderCell) get LayoutParams whose
+constraint attributes were never parsed — only the generic margins
+land. The solver then has zero constraints to solve — output positions
+all zero — everything downstream (onLayout applying zeros) follows
+exactly as observed. The solver/AOT investigations were correct but
+secondary: they masked then unmasked this input defect.
+WHY margins but not constraints: margins parse through the generic
+ViewGroup.MarginLayoutParams attribute path, while app:layout_constraint*
+attrs parse through ConstraintLayout.LayoutParams' own styled-attr
+reading — meaning merge-inflation likely creates generic or default
+LPs / skips the CL-specific attr parsing lane (or the lane keys on the
+inflation parent being the xml-root CL, which merge bypasses).
+CROSS-CUTTING: every merge-inflated ConstraintLayout content in every
+app — plus pilldroid's dialog content z279 (prime suspect for the same
+lane). NEXT: find the merge-inflation LP creation path in view.rs
+inflate code — compare how LPs are minted for (a) xml-root CL children
+(working) vs (b) merge-inflated children (broken) — the attr parsing
+must run generateLayoutParams(attrs) semantics on the merge target.
+FIX LANE IS NOW EXPLICIT.
