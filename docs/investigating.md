@@ -95679,3 +95679,27 @@ PATTERN TO LOOK FOR: any code that does `*fields = ...` or
 fields.clear() or re-allocs the object — one of those eats the
 ctor-set pseudo. This is likely a small object-lifetime defect with
 big cross-cutting impact on ALL bitmap-canvas rasterization.
+
+#### z298 addendum 51 — tgt was a red herring (boot variance); the real suspect is now viewport-scale rasterization out-of-bounds
+CRITICAL CORRECTION: current-boot evidence (mh_rb.log) shows complex
+drawPath entries tgt=true 11/11 — the tgt=false reads were stale-boot
+artifacts. PK_TARGET writes stick (ctor readback 62/62). The bitmap
+canvas pipeline is intact. YET nz0/1024 persists even for cache-hit
+composites — the bitmap genuinely never receives pixels. Since
+pathblit prints fire (the rasterizer RUNS) but nothing lands, the
+strongest remaining theory: VIEWPORT SCALE — vectormaster vectors use
+viewportWidth/Height 512 rasterized into 32px bitmaps (scale 0.0625)
+via group transforms and canvas scaling. If the scale component is
+missing/misapplied in the matrix that raster_path_to_bitmap's
+flatten_path_cmds consumes, the path coordinates land at 512-scale —
+ENTIRELY outside the 32x32 bitmap bounds — scanline rasterization
+writes nothing — blank bitmap — exactly matching nz0 with zero errors.
+DECISIVE PROBE ALREADY EXISTS: the matdbg print at gfx.rs:834 reports
+bmp dims + matrix + pathbbox + color — but gated bw>=64 and icons are
+32px. NEXT ACTION: drop the gate to bw>=16 (or gate on nothing),
+boot with OVELO_MATDBG=1, read whether pathbbox coordinates are
+0-32 (correct) or 0-512 (scale missing). If scale missing: trace how
+vectormaster applies viewport scaling — canvas.scale() calls into the
+bitmap canvas must compose into PK matrix — verify scale() arm
+updates mat correctly for bitmap-backed canvases. Also note the icons
+are 72dp vectors — viewport 512 — the scale math involves density.
