@@ -40650,6 +40650,37 @@ fn menu_inflate_level(vm: &mut Vm, doc: &[Element], i: &mut usize, depth: usize,
                 }
                 pseudo_set(vm, av, P_CONTEXT, ctx);
                 menu_item_action_view(vm, ih, V::Ref(av));
+                // z299: the framework SearchView's AOSP constructor inflates
+                // com.android.internal.R.layout.search_view — the iconified
+                // interior whose search_button magnifier is the only thing a
+                // collapsed action cell paints. Host-minted skeletons skip
+                // that inflation entirely, leaving the toolbar's right edge
+                // empty (mhworlddatabase). Synthesize the minimum truthful
+                // interior: a single image child carrying the search
+                // magnifier; the iconified 48dp measure lane sizes the cell.
+                if is_search_view(vm, av) && pseudo_get(vm, av, P_ICONIFIED).is_none() {
+                    pseudo_set(vm, av, P_ICONIFIED, V::I32(1));
+                    if let Some(rid) = vm
+                        .apk_res
+                        .as_ref()
+                        .and_then(|r| r.typed_id_named("abc_ic_search_api_material", "drawable"))
+                    {
+                        let iv = vm.alloc_host("Landroid/widget/ImageView;", HostState::Empty);
+                        pseudo_set(vm, iv, P_IS_VIEW, V::I32(1));
+                        pseudo_set(vm, iv, P_CONTEXT, ctx);
+                        let d = vm.drawable_for_res(rid);
+                        pseudo_set(vm, iv, P_IMAGE, d);
+                        // The abc magnifier vector rasterizes black; the
+                        // action-cell interior is theme-tinted to the
+                        // toolbar's content color (light on this dark
+                        // theme) — the untinted glyph is invisible.
+                        pseudo_set(vm, iv, crate::jdk::P_IMAGE_TINT, V::I32(-1));
+                        pseudo_set(vm, iv, P_MEAS_W, V::I32(48));
+                        pseudo_set(vm, iv, P_MEAS_H, V::I32(48));
+                        pseudo_set(vm, iv, P_MEAS_SETDIM, V::I32(1));
+                        attach(vm, av, V::Ref(iv));
+                    }
+                }
             }
             // app:actionLayout="@layout/..." — the other half of the
             // action-view contract (drawer switches, widget chips).
