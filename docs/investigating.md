@@ -93657,3 +93657,24 @@ SEPARATE material counting blocker: MASTER RANK tab shows the "Body
 Carve" section header but the rewards list below is EMPTY — reward rows
 fail to materialize (the DAMAGE tab table renders perfectly, so this is
 a data/recycler lane specific to the rewards fragment — z296).
+
+#### z296/z295 evidence update — master-rank emptiness is NOT timing; toolbar glyphs decoded
+8s extra wait: MASTER RANK rewards rows still absent (only "Body Carve"
+section header) — not a loading-timing issue, the rows never materialize
+(z296 is a real data/recycler lane; contrast DAMAGE tab table which
+renders fully — compare the two fragment lanes: damage table vs rewards
+sectioned recycler).
+Toolbar glyph decode from the later shot: the cluster before the title
+is a BOOKMARK/clipboard action icon + the small arrow. Ground truth:
+bookmark action belongs in the ActionMenuView at the FAR RIGHT of the
+toolbar — but the detail viewdump showed ActionMenuView frame=411,0,411,56
+ZERO WIDTH — the action menu measures to zero, so its items fall back to
+wrong positions inside the toolbar flow. The small arrow at x≈115 may be
+another mis-positioned action or the overflow affordance. ROOT LANE:
+ActionMenuView zero-width measurement in toolbars — the same family as
+other zero-measure defects; check what measure spec the toolbar host
+lane hands the ActionMenuView (menu items never measured → width 0 →
+gravity-end positioning collapses → items scatter).
+COUNTING VERDICT for mhworlddatabase: not yet — z296 (empty rewards
+tabs) is a material functional defect; toolbar glyph misplacement is
+cosmetic-minor. NEXT: z296 rewards rows materialization.
