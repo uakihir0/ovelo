@@ -93472,3 +93472,18 @@ or the overlay misreads windowActionBar, dex itself reserves the 48).
 The white strip's arrow remains unexplained — possibly the toolbar nav
 icon painted via the host icon lane at the toolbar's dex-frame position
 while backgrounds respect the inset; verify after the inset is fixed.
+
+#### z295 addendum 4 — probe pointers for the 48px reservation
+Candidate lanes to check first (in order):
+1. appcompat ActionBarOverlayLayout dex measure: if the decor's actionbar
+   stub view exists when it shouldn't (NoActionBar theme), the overlay
+   reserves actionBarSize (48-56) at top for content. Probe: viewdump the
+   decor for any view with id action_bar / ActionBarContainer class and
+   check its visibility/frame — if present and nonzero-height, that is
+   the reservation source; find why it materializes (appcompat decor
+   inflation lane or a host stub insertion).
+2. The window-insets lane (view.rs ~13412-13608): check whether a top
+   inset of 48 is being injected — but 48 is NOT the status-bar height
+   (24), so this is less likely unless actionBarSize leaks into insets.
+3. Host measure path reading ?attr/actionBarSize (view.rs ~25981 seeds
+   toolbars at 56 — check nothing ELSE consumes it as a reservation).
