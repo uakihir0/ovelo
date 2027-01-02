@@ -93770,3 +93770,23 @@ correctly — discriminating what differs: list rows are fixed-height?
 reward rows wrap_content?). NOTE the list rows work and are similarly
 wrap_content — so if (a) confirms, the discriminator is something in
 the rewards row layout specifically — read cell layouts for both.
+
+#### z296 addendum 6 — measurement-fill REFUTED; pager-scroll lane implicated
+Decisive viewdump rows: the master-rank page FrameLayout sits at
+frame=(822,0,1233,739) — x=822, the THIRD pager page position. Inside,
+the DetachingRecyclerView has exactly ONE row: the "Body Carve" header
+LinearLayout correctly measured at height 56 — NOT viewport-filling, so
+the measurement-fill hypothesis is dead. Two live questions:
+A. Did the pager actually scroll to x=822 when the MASTER tab was tapped?
+   The screenshot DID show "Body Carve" on-screen — if the page is at
+   x=822 it can only be visible if the pager scrolled — verify the
+   scroll lane is fine (probably yes, since the header was visible).
+B. Why does the adapter yield only ONE row? The data path delivers
+   rewards (grouping produced the section) — count how many rewards the
+   observer actually received: if the LIST itself is nearly empty, the
+   defect is upstream in the query/filter (filterRank or the JOIN lane);
+   if the list is full but items never enter the adapter's flat list,
+   the displayedItems-by-lazy/addAll lane truncates. NEXT PROBE: EXDBG
+   or adapter-probe on CategoryAdapter methods — count items added;
+   alternatively count MonsterReward object constructions in the boot
+   log (constructor probe) to size the upstream list.
