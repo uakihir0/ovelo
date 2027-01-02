@@ -93996,3 +93996,22 @@ MonsterDetailPagerFragment.kt — read which PagerAdapter subclass it
 uses), or (b) fragment constructors don't pass the exec_frame probe
 path. Before trusting negatives: read the pager fragment source for the
 exact adapter class, then needle on THAT class name only.
+
+#### z276m ROOT CAUSE CANDIDATE — findFragmentByTag miss in FragmentPagerAdapter.instantiateItem
+GenericPagerAdapter.java read: extends FragmentPagerAdapter; getItem
+calls buildFragment() — a NEW instance every invocation. Correctness
+depends entirely on androidx's instantiateItem dedup: it calls
+fm.findFragmentByTag("android:switcher:"+containerId+":"+position)
+FIRST and only calls getItem on a miss. If ovelo's fragment-tag
+registration/lookup lane diverges — the host fragment-transaction lane
+registers fragments under tags the dex lookup can't find (or the
+add-to-active-registry step is intercepted/incomplete) — every
+populate/instantiateItem RE-CREATES the page fragment: first instance
+wires to data, second instance is what the pager ends up displaying —
+exactly the z296/z276m duplication signature, and it explains why the
+disease hits FragmentPagerAdapter screens specifically. VERIFY with:
+EXDBG needles 'findFragmentByTag,instantiateItem,makeFragmentName' —
+count instantiateItem per position and whether findFragmentByTag hits;
+then audit the host fragment-transaction lane's tag handling against
+the dex registry. This is now THE highest-value cross-app lane: it
+blocks mhworlddatabase counting AND smsecure, likely several more.
