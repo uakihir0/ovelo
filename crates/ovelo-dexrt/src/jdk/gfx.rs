@@ -829,7 +829,7 @@ fn raster_path_to_bitmap(
     if bw == 0 || bh == 0 {
         return;
     }
-    if crate::hotflags().matdbg && bw >= 64 {
+    if crate::hotflags().matdbg && bw >= 8 {
         let flat: Vec<f32> = cmds.iter().flat_map(|c| match c {
             PathCmd::MoveTo { x, y } | PathCmd::LineTo { x, y } => vec![*x, *y],
             _ => vec![],
@@ -1656,6 +1656,10 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                 if let Some(V::Ref(b)) = args.get(1).copied() {
                     if android::bitmap_dims(vm, V::Ref(b)) != (0, 0) {
                         pseudo_set(vm, h, PK_TARGET, V::Ref(b));
+                        if crate::dbg_flag("OVELO_TGTDBG") {
+                            let rb = pseudo_get(vm, h, PK_TARGET);
+                            eprintln!("[tgtdbg] ctor-readback h{h} present={}", rb.is_some());
+                        }
                         // Render-target bitmaps are intermediate artifacts
                         // (material shape/shadow caches) — never adopt them
                         // as view imagery (cont.1018 white slabs).

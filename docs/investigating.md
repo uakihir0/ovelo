@@ -95703,3 +95703,21 @@ vectormaster applies viewport scaling — canvas.scale() calls into the
 bitmap canvas must compose into PK matrix — verify scale() arm
 updates mat correctly for bitmap-backed canvases. Also note the icons
 are 72dp vectors — viewport 512 — the scale math involves density.
+
+#### z298 addendum 52 — CONFIRMED root cause: identity matrix at raster — viewport 512-scale paths rasterize into 32px bitmaps entirely out of bounds
+matdbg decisive (mh_mt.log): bmp32x32 matrix IDENTITY [1,0,0,0,1,0]
+while pathbbox spans (60,74)-(451,433) — viewport coordinates. With
+the correct ~0.0625 scale the glyph maps to ~4-28px inside the bitmap.
+The scanline rasterizer writes nothing — blank bitmap — nz0 — black
+boxes. EVERY earlier stage verified correct; this is the final defect.
+The canvas scale() arm correctly composes into the matrix, so the
+scale application itself never happens — vectormaster almost certainly
+applies the viewport transform through android.graphics.Path.transform
+(Matrix) or canvas.concat(Matrix) rather than canvas.scale. NEXT:
+methdump VectorMasterDrawable.draw/render internals and check which
+transform mechanism it uses; verify ovelo's Path.transform/concat arms
+actually mutate path/mat state. Fix accordingly — SMALL lane, huge
+payoff: this is the last blocker for mhworlddatabase row icons AND
+affects every vectormaster/vector-caching app. ALSO: 72dp intrinsic
+vs 32px bitmap — note the density-1.0 model means bounds ARE the
+bitmap size — scale = 32/512 expected.
