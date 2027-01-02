@@ -679,8 +679,8 @@ const P_CHECK_LISTENER: u32 = 0xFFFD_FFD3;
 const P_HIERARCHY_LISTENER: u32 = 0xFFFD_FFA7;
 /// Set while a checked-change callback is on the dex stack.
 const P_CHECK_BROADCAST: u32 = 0xFFFD_FFD2;
-const P_SCROLL_X: u32 = 0xFFFD_FFD9;
-const P_SCROLL_Y: u32 = 0xFFFD_FFD8;
+pub(crate) const P_SCROLL_X: u32 = 0xFFFD_FFD9;
+pub(crate) const P_SCROLL_Y: u32 = 0xFFFD_FFD8;
 pub(crate) const P_PAD_L: u32 = 0xFFFD_FFD7;
 pub(crate) const P_PAD_T: u32 = 0xFFFD_FFD6;
 pub(crate) const P_PAD_R: u32 = 0xFFFD_FFD5;
@@ -16143,6 +16143,9 @@ pub(crate) fn call(
             let (sx, sy) = clamp_scroller_pos(vm, this, vint(args.get(1)), vint(args.get(2)));
             pseudo_set(vm, this, P_SCROLL_X, V::I32(sx));
             pseudo_set(vm, this, P_SCROLL_Y, V::I32(sy));
+            if vm.has_dex_virtual(this, "computeScroll", &[]) {
+                vm.scroller_views.insert(this, (sx, sy, 0));
+            }
             bump_invalid_seq(vm, this);
             Some(None)
         }

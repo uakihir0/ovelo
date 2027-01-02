@@ -91600,3 +91600,26 @@ against the raster position. glosso probe: "Practice now" tap produced a
 3.6k-pixel diff but it is confounded with progressive content loading —
 needs a cleaner probe. z270 (per-context GL) was stashed after showing no
 behavior change for the Flutter stall — design is journaled in z269c.
+
+### z272 — dex computeScroll pump (partial lane: ViewPager scrolling)
+
+AOSP drives `computeScroll` from the draw traversal every frame while a
+scroller settles; ovelo's host compositor never walks dex draw, so
+ViewPager smooth scrolls froze at the first step (pilldroid onboarding
+stuck at x=66 of 411 — click listener fires fine, z271 chain intact).
+Implemented: scrollTo/scrollBy arms register views having a dex
+computeScroll override into `vm.scroller_views`; the drain loop pumps
+computeScroll once per frame tick, evicting after 30 stable passes (the
+first version evicted at 2 and froze animations mid-flight — positions
+are time-quantized so mid-animation passes can be stable). Verified the
+scroll now animates (36→89→134→179→240…) and the framework-side guest
+group scroll sync fires correctly. REMAINING GAP: pixels still don't
+change — the scroll offsets land in GuestView::Group.scroll_x/y and
+ScrollViews demonstrably scroll in counted apps, so the breakdown is
+either (a) the animation never completes (cold-boot-flaked probes
+complicate measurement), or (b) ViewPager page content composites
+through a path that ignores group scroll offsets. NEXT: verify with a
+clean (non-flaked) probe whether scroll reaches 411; if it does, the
+paint-side application for this hierarchy is the defect — examine how
+the composited child positions consume gr.scroll_x vs how ScrollView
+content does. Tests 3770+1 green with the pump in.

@@ -5242,6 +5242,15 @@ pub nav_bar_color: Option<u32>,
     /// as `doFrame(J)V`; the Compose Recomposer's frame clock and
     /// `View.postOnAnimation` both schedule through it.
     pub(crate) frame_callbacks: Vec<(u32, u64)>,
+    /// Views with a dex `computeScroll` override whose scroller may be
+    /// animating. AOSP drives `computeScroll` from the draw traversal
+    /// every frame while a Scroll/ViewPager gesture settles — ovelo's
+    /// host compositor never walks dex draw, so without this pump a
+    /// `setCurrentItem` smooth scroll freezes at its first step
+    /// (pilldroid onboarding stuck at x=66 of 411). Registered by the
+    /// scrollTo/scrollBy host arms, evicted when the scroll position
+    /// stops changing.
+    pub(crate) scroller_views: std::collections::HashMap<u32, (i32, i32, u32)>,
     /// Window roots owed an insets re-dispatch. AOSP fires
     /// OnApplyWindowInsetsListeners at the NEXT traversal after
     /// registration, not synchronously inside it — firing inline during
@@ -6448,6 +6457,7 @@ impl Vm {
             executor_thread: HashMap::new(),
             pending_attach_callbacks: std::collections::VecDeque::new(),
             frame_callbacks: Vec::new(),
+            scroller_views: std::collections::HashMap::new(),
             pending_insets_dispatch: Vec::new(),
             last_frame_cb: 0,
             recent_frame_cbs: std::collections::VecDeque::new(),
@@ -10863,6 +10873,38 @@ impl Vm {
                     due_frame_cbs.len(),
                     self.frame_callbacks.len()
                 );
+            }
+            // computeScroll pump: drive dex scroller animations once per
+            // frame tick. computeScroll internally calls scrollTo as the
+            // animation settles — scroll changes re-register through the
+            // scrollTo arm; views whose position stops changing for two
+            // consecutive passes are evicted.
+            if !self.scroller_views.is_empty() {
+                let views: Vec<u32> = self.scroller_views.keys().copied().collect();
+                for vh in views {
+                    let before = (
+                        jdk::view::pint(self, vh, jdk::view::P_SCROLL_X),
+                        jdk::view::pint(self, vh, jdk::view::P_SCROLL_Y),
+                    );
+                    let _ = self.call_virtual(vh, "computeScroll", &[]);
+                    let after = (
+                        jdk::view::pint(self, vh, jdk::view::P_SCROLL_X),
+                        jdk::view::pint(self, vh, jdk::view::P_SCROLL_Y),
+                    );
+                    let entry = self.scroller_views.entry(vh).or_insert((0, 0, 0));
+                    if before == after {
+                        entry.2 += 1;
+                    } else {
+                        entry.2 = 0;
+                    }
+                    entry.0 = after.0;
+                    entry.1 = after.1;
+                }
+                // Evict only after many stable passes: scroller positions are
+                // time-quantized, so a mid-animation view can sit unchanged
+                // for several frame ticks — evicting at 2 froze every
+                // smooth scroll partway (pilldroid x=240 of 411).
+                self.scroller_views.retain(|_, e| e.2 < 30);
             }
         }
         let mut ran = 0usize;
