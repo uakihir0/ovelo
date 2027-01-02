@@ -7510,6 +7510,7 @@ const P_EXPANDABLE_GROUP_POS: u32 = u32::MAX - 1170;
 const P_EXPANDABLE_CHILD_POS: u32 = u32::MAX - 1171;
 const P_EXPANDABLE_EXPANDED: u32 = u32::MAX - 1172;
 const P_SEARCH_QUERY_LISTENER: u32 = u32::MAX - 1173;
+const P_ICONIFIED: u32 = u32::MAX - 7073;
 const P_ADAPTERVIEW_ITEM_LONG_LISTENER: u32 = u32::MAX - 1174;
 const P_WINDOW_ATTRS: u32 = u32::MAX - 5067;
 /// Window flag bitmask mirrored from addFlags/clearFlags/setFlags —
@@ -12754,19 +12755,35 @@ pub(crate) fn call(
         // the presenter then stripped all sibling action views and the
         // overflow button out of the toolbar (worldscribe's toolbar
         // emptied itself after menu setup, cont.10233).
-        "isIconified" | "isIconfiedByDefault"
+        // Framework SearchView is a materialized skeleton — it carries
+        // no dex iconification state machine, so track it host-side.
+        // AOSP SearchView starts iconified when iconifiedByDefault
+        // (the action-view case); the always-false answer here pinned
+        // every framework-search toolbar in expanded mode — the
+        // collapse/up arrow rendering mid-toolbar and the search plate
+        // spanning the window (z299 addendum 3).
+        "isIconified" | "isIconfiedByDefault" | "isIconifiedByDefault"
             if is_search_view(vm, this) && !vm.has_dex_virtual(this, name, &[]) =>
         {
-            Some(Some(V::I32(0)))
+            let v = match pseudo_get(vm, this, P_ICONIFIED) {
+                Some(V::I32(b)) => b,
+                _ => 1,
+            };
+            Some(Some(V::I32(v)))
         }
         "setIconified" | "setIconifiedByDefault"
             if is_search_view(vm, this) && !vm.has_dex_virtual(this, name, &["Z"]) =>
         {
+            let z = i32v(args.get(1).copied().unwrap_or(V::I32(0)));
+            pseudo_set(vm, this, P_ICONIFIED, V::I32(if z != 0 { 1 } else { 0 }));
+            pseudo_set(vm, this, P_LAYOUT_REQ, V::I32(1));
             Some(None)
         }
         "onActionViewExpanded" | "onActionViewCollapsed"
             if is_search_view(vm, this) && !vm.has_dex_virtual(this, name, &[]) =>
         {
+            let collapsed = name == "onActionViewCollapsed";
+            pseudo_set(vm, this, P_ICONIFIED, V::I32(if collapsed { 1 } else { 0 }));
             Some(None)
         }
         "addTextChangedListener" => {
