@@ -93509,3 +93509,19 @@ B. THE PHANTOM SECOND BACK-ARROW in the white strip at x≈14 — separate
    PR#131/#133 synthetic-button draw path for a separate gate). Verify by
    grepping the synthetic action-button paint lane for its own
    suppression condition.
+
+#### z295 addendum 6 — root proliferation is itself suspicious
+Detail viewdump opens with roots=[1771, 7091, 10592, 10711, 10822, 10933,
+11044, 11155, 11266, 11377, 11488, 11599, 11710, 11821, 11932, 12043,
+58189, 58883, 59355, ...] — 20+ window roots on a single-activity screen.
+The phantom arrow may be painted by a NON-primary root: check what each
+root is (class + owner + whether it is a live window) — stale decors from
+the SplashActivity transition or leaked popup/overlay roots could still
+paint. The sync_legacy_action_bar lane (view.rs 39138) only acts when a
+decor actually contains ANDROID_ID_ACTION_BAR, so the suppressed-bar path
+is clean; suspect instead (a) stale-activity decors still in view_roots
+(z278 fixed dialogs; activity-to-activity decor retirement may have the
+same disease — SplashActivity→MainActivity transition here), or (b) the
+up/back affordance of a leftover root. Next probe: for each root in the
+dump print owner/class/visibility; cross-reference which roots still
+correspond to live windows.
