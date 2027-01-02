@@ -94535,3 +94535,21 @@ the post-attach measure pass never positions them; (2) what detaches
 them — probe detachViewFromParent/removeView hits on row handles in
 one boot; (3) the re-layout pass after the insertion notify — does
 LinearLayoutManager.fill re-run on the reward recycler post-fix?
+
+#### z298 addendum 7 — rows fully measured+positioned then detached; final fill stops after the header
+mh_ms.log decisive: measureChildWithMargins 31x, layoutDecoratedWith-
+Margins 31x, detachViewFromParent 31x — rows attach, measure, position,
+then ALL detach. The equality is partly normal RecyclerView churn
+(detachAndScrapAttachedViews at each layout pass start) — but END STATE
+nc=1 means the FINAL fill stops after item 0 (the header). THE LANE IS
+NOW THE FILL-STOP CONDITION: LinearLayoutManager.fill loops while
+remainingSpace>0 — suspects: (a) mLayoutState.mAvailable wrong/zero in
+post-insertion passes; (b) the reward recycler's own measured height is
+zero in the final measure (its parent chain measure broken — the SAME
+family as z293/z280 measure lanes); (c) getChildMeasureSpec static
+platform lane — same z298-family resolution defect — producing zero
+specs. Counter-evidence to (c): rows ARE measured (31x) and the monster
+list rows measure+display fine. NEXT EXACT PROBE: EXDBG 'fill,onLayoutChildren,
+measure' on LinearLayoutManager receivers — count fill invocations per
+layout pass and how many layoutChunk iterations per fill; compare the
+reward recycler vs the working list recycler fill behavior in one boot.
