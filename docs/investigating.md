@@ -93749,3 +93749,24 @@ position 0 binds. Discriminating questions in order:
    could theoretically render from a list whose reward objects have
    null item joins (JOIN lane) — check whether item rows bind but
    invisible-vs-absent: viewdump says ABSENT, so this is least likely.
+
+#### z296 addendum 5 — recycler lane is pure-dex; measurement-fill hypothesis leads
+ovelo has NO host-side recycler adapter driver (no onCreateViewHolder/
+getItemCount references anywhere) — RecyclerView is entirely dexcode
+from the app bundle; rows materialize through the dex layout machinery.
+Therefore the failure is inside dex-executed LinearLayoutManager logic.
+Since the position-0 header view IS in the tree but positions 1+ are
+absent, prime hypothesis: the layout manager stops filling after one
+row — either (a) the first row measures to the full viewport height
+(measure-spec lane: the recycler child measure uses wrong spec mode so
+a wrap_content row becomes match_parent-sized), or (b) the offset/
+positioning math after row 0 places subsequent rows beyond the viewport
+end, so no more rows are ever created. DISCRIMINATOR: viewdump the
+recycler row-0 WRAPPER (not the text) — if its height ≈ full recycler
+height, hypothesis (a) confirmed. The viewdump already in /tmp/mh_mr2.log
+may contain it — grep the rows around h33636732 for the parent row
+frame. Compare against a working recycler (monster list rows measure
+correctly — discriminating what differs: list rows are fixed-height?
+reward rows wrap_content?). NOTE the list rows work and are similarly
+wrap_content — so if (a) confirms, the discriminator is something in
+the rewards row layout specifically — read cell layouts for both.
