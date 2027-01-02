@@ -92849,3 +92849,20 @@ improvement confirms measurement-unit inputs DO reach the
 ConstraintLayout solver chain, but density alone is not the header
 overlap fix. The header defect remains the ConstraintLayout-input
 fidelity lane (z279 family).
+
+#### z293 — ConstraintLayout solver produces ZERO positioning (decisive treedump)
+
+Detail-header overlap root evidence: DetailHeaderCell h53528 frames its
+children ALL at the cell origin — icon (0,0,72,72), title (0,0,90,28),
+subtitle (0,0,80,16), divider (0,0,411,6), description (0,0,411,57) —
+every child stacked at x=0,y=0 with wrap sizes. Even the simplest
+constraint (divider top_toBottomOf icon) resolves to nothing, while the
+same screen's LinearLayout children position fine ((16,19,90,37) etc.).
+So the androidx solver's inputs never arrive: constraint LayoutParams
+fields are empty/zero when the dex solver reads them. The params come
+from inflation-time `app:layout_constraint*` attrs via dex
+obtainStyledAttributes — the attr→styleable→field chain is the exact
+input lane to audit (res.rs:6261 has a constraint-attr probe spot).
+Cell height wraps to the icon bottom (72) because the solver measures
+the same stacked layout. This is the z279 family root, blocking
+mhworlddatabase detail header AND pilldroid dialog measurement.
