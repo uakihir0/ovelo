@@ -95119,3 +95119,32 @@ the anchor/state is corrupt each pass. CHECK FIRST (cheap): whether
 P_DEX_MEASURED actually sticks for reward recyclers — add a one-line
 viewdbg print or probe boot with measdbg comparing driven-measure
 completions vs bit sets.
+
+#### z298 addendum 29 — SMOKING GUN: dirty-redrive fires 76x on the reward recycler but layout_requested NEVER clears
+mh_dr.log decisive: dirty-redrive h16806382 DetachingRecyclerView
+lr=true fires 76 times — the drive REACHES the reward recycler
+repeatedly, but the dirty flag NEVER clears. The clear chain (view.rs
+15641): P_LAYOUT_REQ clears only when view_measured() true — i.e. when
+P_MEAS_SETDIM=1 — set only when dex measure called setMeasuredDimension.
+So the chain breaks in exactly one of: (a) driven dex onMeasure never
+completes for the recycler (but measure-err count is ZERO — ambiguous:
+zero errors also means possibly never runs); (b) measure completes but
+through cache_hit/memo_hit short-circuits that skip the dex call and
+never re-set setdim; (c) onMeasure completes WITHOUT calling
+setMeasuredDimension — NO-SETDIM detector fired zero times but only
+prints under measdbg for completing measures — androidx RecyclerView.
+onMeasure has early-exit paths (mLayout/mAdapter edge states, auto-
+measure bookkeeping) that can skip setMeasuredDimension in broken
+states; (d) the dex layout() invocation itself never happens in the
+drive — but pre-fix evidence showed onLayout executing (the NPE was
+inside it). HIGHEST-VALUE NEXT PROBE: measure whether P_MEAS_SETDIM
+ever becomes 1 for the reward recycler handle — instrument the
+dirty-redrive print to include view_measured/setdim/measured-bit state
+(one print change, one boot — the decisive quadruple: lr / setdim /
+P_DEX_MEASURED / view_measured). If setdim never sets: trace WHY the
+driven measure doesn't reach it — most likely the androidx measure
+pathways in the broken dex state (mLayout null?? — remember the LM is
+set reflectively and verified present — but mAdapter lookups or the
+mRecycler.mAttachedScrap state machine may diverge). THIS IS THE FINAL
+GATE before rows fill: the whole chain now reduces to 'why doesn't the
+reward recycler complete its measure'.
