@@ -93829,3 +93829,22 @@ here. Duplication lane: the DrawerArrowDrawable/nav-button icon swap
 on navigation — likely ovelo paints both the toggle drawable and the
 up affordance, or the nav button icon never updates and a second up
 view appears. Cosmetic; separate lane z297.
+
+#### z296 addendum 9 — discriminator result: BOTH third-party adapter libraries fail
+Quest list (groupie + groupBy): ALSO EMPTY (tabs render, content empty).
+Charms/rewards (adapter-delegates + groupBy): empty. Monster list
+(plain hand-written RecyclerView.Adapter, direct items assignment):
+WORKS. So the discriminator is NOT the specific library — it is the
+third-party adapter-framework shape itself: both groupie and
+adapter-delegates do runtime class-driven dispatch (per-item instanceof/
+class comparisons against registered delegates/groups) and heavy kotlin
+collection manipulation. Working paths bind directly. Suspect lanes in
+order: (a) kotlin collection operations in dex (iterator-during-
+mutation, addAll, lazy sequences) silently truncating — groupBy itself
+is kotlin-collections-heavy and present in ALL broken paths — a direct
+groupBy probe-test is now the cheapest decisive experiment (does
+listOf(a,b,c).groupBy{key} produce correct value LISTS in ovelo?);
+(b) instanceof/class-identity defect for kotlin object types (but the
+SectionHeader delegate matched — weakens this); (c) notify-item
+dispatch math inside the libraries. NEXT: write the groupBy probe-test
+first — it convicts or clears the single most-shared ingredient.
