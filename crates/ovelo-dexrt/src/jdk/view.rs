@@ -21024,8 +21024,32 @@ pub(crate) fn rescan_fragment_state_machines(vm: &mut Vm) {
     // container id survives R8 as a plain resource-id int field on the
     // fragment (0x7f000000..=0x7fffffff range); resolve it against the live
     // hierarchy and attach the orphaned view structurally.
+    // Candidate fragments: the sms pairs incidentally discovered above
+    // PLUS every heap fragment. The exact-one-fragment-field shape that
+    // populates sms is a state-manager heuristic — but old androidx
+    // (pre-1.3, no FragmentStateManager) has no such objects at all, so
+    // whether a fragment appears in sms is incidental: some boot
+    // ordering accidentally leaves a singleton holder referencing it,
+    // some doesn't. mhworlddatabase's ViewPager pages proved the race:
+    // the visible page's fragment only received its orphan graft on
+    // boots where an incidental singleton existed (z284 flake). The
+    // orphan graft needs no state manager — only the fragment, its view
+    // and the container id — so enumerate fragments directly.
+    let mut cands: Vec<u32> = sms.iter().map(|(_, f)| *f).collect();
+    for x in vm.heap.live_handles() {
+        if cands.contains(&x) {
+            continue;
+        }
+        let cd = class_of(vm, V::Ref(x));
+        if cd.starts_with("Landroid/") || cd.starts_with("Ljava/") {
+            continue;
+        }
+        if vm.assignable_desc(&cd, "Landroidx/fragment/app/Fragment;") {
+            cands.push(x);
+        }
+    }
     let mut done: Vec<u32> = Vec::new();
-    for (_, sfrag) in sms {
+    for sfrag in cands {
         if done.contains(&sfrag) {
             continue;
         }
@@ -21044,20 +21068,28 @@ pub(crate) fn rescan_fragment_state_machines(vm: &mut Vm) {
             }
             continue;
         }
-        // fragment view: single View-assignable reference field, mirroring
-        // scan_frag_perform's view_ok semantic.
-        let fview = match vm.heap.get(sfrag) {
+        // fragment views: ALL View-assignable reference fields, not just
+        // the first. androidx Fragment carries both mView (the content
+        // view — the graft candidate) and mContainer (the ViewGroup the
+        // view belongs in — already rooted for ViewPager fragments), and
+        // field iteration order varies with boot timing: when mContainer
+        // surfaced first the single-pick scan evaluated a rooted view,
+        // declared the fragment fine and never grafted the actually
+        // orphaned content view (mhworlddatabase z284 flake). Rooted
+        // fields are skipped by the orphan test below regardless, so
+        // evaluating every candidate is strictly safer.
+        let fviews: Vec<u32> = match vm.heap.get(sfrag) {
             Some(crate::value::Obj::Instance { fields, .. })
-            | Some(crate::value::Obj::Host { fields, .. }) => fields.values().find_map(|v| match v {
+            | Some(crate::value::Obj::Host { fields, .. }) => fields.values().filter_map(|v| match v {
                 V::Ref(r) if *r != 0 => {
                     let rd = class_of(vm, V::Ref(*r));
                     if vm.assignable_desc(&rd, "Landroid/view/View;") { Some(*r) } else { None }
                 }
                 _ => None,
-            }),
-            _ => None,
+            }).collect(),
+            _ => Vec::new(),
         };
-        let Some(fview) = fview else { continue };
+        for fview in fviews {
         // Orphan test: walk the parent chain — a view whose ancestry never
         // reaches a live hierarchy root sits inside the detached duplicate
         // container the broken navigation lane created (z119m) and must be
@@ -21110,6 +21142,7 @@ pub(crate) fn rescan_fragment_state_machines(vm: &mut Vm) {
                 attach_at(vm, container, V::Ref(fview), None, false, None);
                 break;
             }
+        }
         }
     }
 }

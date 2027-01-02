@@ -92646,3 +92646,52 @@ the collector registration is synchronous during the fragment commit and
 always wins; in ovelo the main-looper drain ordering can let the
 emission post land first. Next probe: instrument the ordering of
 fragment-collector start vs emission delivery on the main queue.
+
+### z284 followup 12 — flake evidence chain completed; z120 graft determinism fixed (necessary not sufficient)
+
+Full exoneration chain established with paired blank/success boots
+(h8337 = visible page-0 RV, h9614 = page-1 RV — same handles every boot):
+
+- h9614 ALWAYS binds 9 rows in every boot, blank or success. The flake
+  is NOT single-winner: in success boots h8337 ALSO binds (counts climb
+  1→6 across measure passes); in blank boots h8337 stays at 0 forever.
+- Exception census is byte-identical between blank and success boots.
+- Both monster SQL queries EXECUTE AND RETURN ROWS in blank boots
+  (rows=22 small, rows=71 large — DBDBG identical in both). Data layer
+  exonerated. NOTE: the sqldbg lines print empty for these queries only
+  because the SQL text starts with a newline — logging artifact, not a
+  query defect.
+- ALL lifecycle registries reach cur_ord=4 (RESUMED) in blank boots
+  too — the scan-fire machinery works. Lifecycle layer exonerated.
+- Discriminator found: `z120 container-attach frag h7957` fires in
+  success boots, never in blank boots. The z120 orphan-graft lane only
+  evaluated fragments reachable through sms — objects holding EXACTLY
+  one Fragment-typed field. Pre-1.3 androidx has no FragmentStateManager
+  at all, so sms membership is purely incidental → racy graft.
+- SECOND race inside z120: the single-first-View-field pick can select
+  mContainer (the rooted ViewPager) instead of mView — rooted test
+  passes and the actually-orphaned content view is never grafted.
+
+FIX LANDED (this commit): z120 candidates widened to every heap
+fragment + all View-typed fields evaluated per fragment. Result: the
+graft now fires DETERMINISTICALLY for both pager fragments in every
+boot — and the screen is STILL blank. The graft is necessary but not
+sufficient: the data-delivery lane (worker→main result post or observer
+activation ordering for the LATE-binding visible page) is the remaining
+flake cause. Graft determinism is still correct in isolation (orphan
+grafting should not depend on incidental heap shapes); regression-
+checked escapepod, tests 3770+34 green.
+
+Open: with the graft deterministic, rows neither paint nor hit-test in
+blank boots — the visible-page binding never happens. Next probes:
+(a) trace LiveData setValue/observer activation per fragment (dex-side,
+needs targeted instrumentation of the observer callback effects —
+adapter.items assignment → notifyDataSetChanged → requestLayout is
+host-visible); (b) examine whether the host-fired onViewCreated for the
+visible fragment lands BEFORE the dex view-lifecycle-owner exists, so
+observe(viewLifecycleOwner) throws IllegalStateException swallowed by
+call_virtual_rt — matches the hard-failure shape exactly. The app
+source (github gatheringhallstudios/MHWorldDatabase) is cloned at
+/tmp/mhwsrc — MonsterListFragment observes in onViewCreated with a
+fragment-scoped ViewModel; DetachingRecyclerView nulls its adapter on
+onDetachedFromWindow (a spurious detach would also hard-kill rows).
