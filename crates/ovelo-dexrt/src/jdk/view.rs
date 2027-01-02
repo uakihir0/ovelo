@@ -2932,8 +2932,64 @@ pub(crate) fn view_content_image(
                 for f in &direct {
                     if let V::Ref(fh) = f {
                         if *fh != 0 && matches!(vm.heap.get(*fh), Some(Obj::Instance { .. })) {
+                            // z299: never deref into context/resources/theme
+                            // infrastructure — their field graphs reach the
+                            // theme's drawable caches (homeAsUpIndicator &c),
+                            // and a plain title TextView inherited the abc
+                            // back-arrow as a phantom compound icon
+                            // (mhworlddatabase toolbar).
+                            let fd = class_of(vm, V::Ref(*fh));
+                            if fd.contains("Context")
+                                || fd.contains("Resources")
+                                || fd.contains("Theme")
+                                || vm.assignable_desc(&fd, "Landroid/content/Context;")
+                                // z299: a drawable owned by an ancestor or
+                                // sibling VIEW must never be borrowed as this
+                                // view's compound icon — the title TextView
+                                // reached its parent Toolbar's nav/collapse
+                                // icon through the one-level deref and painted
+                                // the phantom up-arrow beside the title
+                                // (mhworlddatabase). The legitimate deref
+                                // target (MenuItemImpl carrying mIconResId)
+                                // is not a view.
+                                || vm.assignable_desc(&fd, "Landroid/view/View;")
+                            {
+                                continue;
+                            }
                             candidates.extend(fields_of(*fh));
                         }
+                    }
+                }
+                if crate::hotflags().imgdbg2 {
+                    let mut dump: Vec<String> = Vec::new();
+                    for c in &direct {
+                        if let V::Ref(fh) = c {
+                            if *fh != 0 {
+                                let cd = class_of(vm, V::Ref(*fh));
+                                if vm.extends_named(&cd, "Drawable") {
+                                    dump.push(format!("direct h{fh} {cd}"));
+                                }
+                            }
+                        }
+                    }
+                    for f in &direct {
+                        if let V::Ref(fh) = f {
+                            if *fh != 0 && matches!(vm.heap.get(*fh), Some(Obj::Instance { .. })) {
+                                for c2 in fields_of(*fh) {
+                                    if let V::Ref(x) = c2 {
+                                        if x != 0 {
+                                            let cd = class_of(vm, V::Ref(x));
+                                            if vm.extends_named(&cd, "Drawable") {
+                                                dump.push(format!("via h{fh}({}) -> h{x} {cd}", class_of(vm, V::Ref(*fh))));
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if !dump.is_empty() {
+                        eprintln!("[micon] h{h} drawable-candidates: {}", dump.join(" | "));
                     }
                 }
                 // Resource-id ints first: mIconResId on the MenuItemImpl
