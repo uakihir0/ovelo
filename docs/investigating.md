@@ -95631,3 +95631,26 @@ record time — if nz=0 the clone ordering is the bug (fix: rasterize
 eagerly or clone lazily at replay); if nz>0 the pixels ARE in the op
 and the screen replay/clip is the bug. THE PRINT ALREADY EXISTS —
 just boot with OVELO_OPSDBG=1 and read 'B dst(...)' lines for 32x32.
+
+#### z298 addendum 49 — nz0 decisive: the bitmap is blank at clone time; tgt=false is the smoking gun — PK_TARGET missing on the draw canvases
+opsdbg decisive (mh_ops.log): EVERY 32x32 composite clones nz0/1024 —
+the cache bitmap is COMPLETELY BLANK at clone time. Rasterization in
+rec() is synchronous and ordering-safe, so the raster never happened
+for these bitmaps. Re-read the pathdbg evidence with fresh eyes: the
+vector drawPath entries showed tgt=false — PK_TARGET NOT SET on the
+canvases performing those draws — rec() therefore skips rasterization
+(entire block gated on PK_TARGET) — bitmap stays zero — composite
+blanks. The 21 pathblit hits all target ONE bitmap h16804488 — some
+other flow. OPEN QUESTIONS in order: (a) WHY is PK_TARGET missing —
+the ctor DID set it (tgtdbg showed dims 32x32 nonzero at construction)
+— something CLEARS it or the draw reaches a DIFFERENT canvas object:
+the pathdbg canvas handles (369M range) differ from the ctor handles
+(16M/33M range)!! Either vectormaster/wrapper chain substitutes its
+own canvas, or save/restore/translate machinery re-hosts the canvas,
+or the handle epochs mislead (late-era cache builds — VERIFY by
+correlating: print the canvas handle in tgtdbg ctor AND in pathdbg
+for the same boot and see if any 369M canvas was ever ctor'd with a
+bitmap); (b) if canvases match but target lost — find what clears
+PK_TARGET (setBitmap null? restore logic?). NEXT PROBE: augment
+tgtdbg to print continuously + pathdbg already prints canvas handles —
+one boot, grep both, correlate handles directly.
