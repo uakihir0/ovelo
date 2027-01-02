@@ -92158,3 +92158,25 @@ GL/SurfaceView lane, deep. candle: overview renders with live stock numbers
 partial Compose content lane. weechat: chrome only, blank content. The z276k
 lifecycle fix verifiably unblocks the consume-crash family; remaining blanks
 are the usual deep lanes.
+
+### z278 — popup dismissal tied to owner death, not dispatch context
+
+`set_activity` fires `dismiss_popups_not_owned_by` on every dispatch-context
+switch. The old mismatch test (`root_owner != activity`) killed any popup
+whose owner was not the dispatching activity — but AOSP ties dialog lifetime
+to the OWNER activity. pilldroid evidence chain: input dialog pushed at
+dialog_show, re-pushed in layout_dialog_root, then stripped before the next
+sweep. Instrumentation of all 30 `view_roots.retain` sites caught
+`list_popup_dismiss` via `dismiss_popups_not_owned_by`: owner h153
+(DrugListActivity, correct) vs dispatching h6291 (CustomScannerActivity —
+the finishing scanner's teardown callbacks). The dialog was correct and
+visible-by-rights; the scanner merely being torn down killed it. Fix:
+dismiss only when the owner is actually finishing (`is_finishing`).
+Companion fix in `dialog_owner_activity`: the context-chain walk overshot
+past the activity to the application context (chain end heuristic), so every
+dialog was attributed to a non-activity handle that never equals any
+activity; the walk now stops at the first entry assignable to
+`Landroid/app/Activity;`. Verified: dialog survives 630/1909 sweeps,
+renders with scrim/icon/buttons, accepts typed text, OK fires the database
+lookup chain and the result dialog appears. STRIP-ROOT instrumentation (30
+sites) retained, gated behind popdbg.
