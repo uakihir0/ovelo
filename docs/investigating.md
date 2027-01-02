@@ -92266,3 +92266,15 @@ database"), so the database chain works. The blank Monsters list
 materialization lane — fragment/RecyclerView content never appears.
 Next diagnostic: whether the cursor query returns rows and whether
 adapter getView/bind fires (methdbg on the adapter path).
+
+### z281c — mhworlddatabase CONVERGES with smsecure on the fragment-materialization lane
+
+methdbg evidence: MonsterListPagerFragment IS instantiated and configured
+(setArguments/transitions fire) — fragments exist as objects but their
+views never materialize into the hierarchy. Database chain fully works
+(Room validation cursors execute). The kotlin-reflect ClassNotFound and
+appcompat makeOptionalFitsSystemWindows throws are benign fallback
+probes. CONVERGENCE: this is the same silent fragment non-materialization
+lane as smsecure (z276l/z276m) — ViewPager/FragmentContainerView fragment
+content never becomes views. Multiple uncounted apps blocked here makes
+this lane the highest-value non-architectural target after z280.
