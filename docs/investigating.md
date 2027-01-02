@@ -94682,3 +94682,28 @@ recycler bounds while measurement consumed everything. ALTERNATIVE:
 check mLayoutState.mAvailable=0 cases in fill start. Read androidx
 LinearLayoutManager.fill source for exact stop conditions and
 instrument the dex frames if needed.
+
+#### z298 addendum 13 — CORRECTION: reward lane resolves ZERO positions — fill never iterates at all
+Per-handle breakdown of mh_scrap.log: getViewForPosition receivers are
+h5083 (44x) and h9616 (18x) ONLY. Handle-proximity mapping (same
+allocation epochs as view handles from addendum 6: 5081=nav, 9614=
+monster list) shows these are the NAV and MONSTER LIST recyclers. THE
+REWARD RECYCLER'S Recycler NEVER calls getViewForPosition even once —
+fill never iterates a single position in the reward lane (the addendum
+12 'one item per pass' reading was wrong — counts were cross-lane).
+The visible header must therefore attach through the initial
+create/bind burst path (the 188 events), not steady fill. REFRAMED
+FINAL QUESTION: why does the reward LLM's fill never even START —
+options: (a) its onLayoutChildren never actually runs (the 3-LLM census
+attribution may be wrong — verify by EXDBG onLayoutChildren with
+per-handle correlation to fill inside); (b) onLayoutChildren runs but
+exits early — androidx detaches all then fill() — hasMore false at
+position 0 because the ANCHOR resolution fails (mAnchorInfo invalid /
+mCurrentPosition beyond item count as seen by State.getItemCount — the
+adapter-count lane returns!); (c) mLayoutState.mAvailable=0 because
+mOrientationHelper total space reads zero — measure lane. NEXT EXACT
+PROBE: single boot, EXDBG on 'onLayoutChildren,fill,hasMore' — capture
+per-handle sequences: does ANY LLM instance enter fill then immediately
+exit without getViewForPosition? correlate handles with the reward lane
+by timing (only after the MASTER tap). This isolates (a) vs (b/c) in
+one run.
