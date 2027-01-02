@@ -91623,3 +91623,21 @@ clean (non-flaked) probe whether scroll reaches 411; if it does, the
 paint-side application for this hierarchy is the defect — examine how
 the composited child positions consume gr.scroll_x vs how ScrollView
 content does. Tests 3770+1 green with the pump in.
+
+### z272b — pilldroid main screen reached; ghost-onboarding-root input lane
+
+After the computeScroll pump: pilldroid boots to its correct main screen
+(app bar, empty med list, blue + FAB — onboarding state completed and
+persisted across probes). But ALL taps are dead: the FAB position
+hit-resolves to a leftover onboarding MaterialButton (`a0 unhandled`),
+the overflow menu tap does nothing. The onboarding hierarchy remains
+registered as a parallel root and swallows input. Handle values in the
+hit evidence (h16862232 etc.) confirm multiple overlapping root trees.
+NEXT LANE: stale/ghost root pruning — when an activity finishes or a
+fragment replaces content, the old root must leave the hit-test
+registry (prune_view_root_debris exists — check why the onboarding
+tree survives: probably still parented or the finish transition never
+detaches it). Also unexplained: HOW onboarding completed — the scroll
+never visually paged, so completion likely came through the persisted
+state from partial earlier progress, not the fixed chain. Verify
+post-prune whether Next paging actually renders.
