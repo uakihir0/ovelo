@@ -94986,3 +94986,38 @@ root is a plain ConstraintLayout — no merge — so the bare-View root is
 an ovelo inflation artifact!). THE FIX LANE: whatever makes the binding
 root a bare View — likely the attachToParent=false inflation path
 returning a skeleton when the real row inflated separately.
+
+#### z298 addendum 24 — ROOT CAUSE FULLY CONVICTED: vectormaster vector-drawable XML parse NPE kills every fill pass
+THE FULL STACK (the throw message's arg= carries the entire dex stack —
+METHODOLOGY LESSON: always read the FULL throw line, never the first
+80 chars): NPE null-receiver String.contains in
+com.sdsmdg.harjot.vectormaster.utilities.Utils.getFloatFromDimension-
+String ← VectorMasterDrawable.buildVectorModel ← init ← <init>(ctx,resId)
+← AssetExtensionsKt.getVectorDrawable ← AssetLoader.loadIconFor ←
+RewardViewHolder.bind ← onBindViewHolder ← tryBindViewHolderByDeadline ←
+getViewForPosition ← layoutChunk ← fill ← onLayoutChildren ←
+dispatchLayoutStep2 ← onLayout. EVERY reward-row bind crashes while
+loading the item's VECTOR icon — the exception propagates through fill
+and kills the whole layout pass — explaining EVERYTHING: header (no
+vector icon — section headers have no images) lays out fine, first real
+row crashes the pass, perpetual churn, nc=1, zero fill retention. The
+monster LIST works because its icons are PNGs via Drawable.createFrom-
+Stream (z285) — reward rows use vectormaster vector assets — DIFFERENT
+asset lane. THE FIX LANE: getFloatFromDimensionString receives a NULL
+string — upstream the vector XML attribute extraction delivers null
+for dimension attributes (width/height like "24dp") — vector drawable
+XML attribute fidelity lane. NEXT: (1) read vectormaster Utils source
+(github harjot-oberai/VectorMaster) + dump the dex bytecode of
+buildVectorModel/getFloatFromDimensionString to see exactly which
+attribute read nulls; (2) probe XmlPullParser attribute extraction for
+one of the vector resIds — methdump the vector asset list
+(assets/icons_vector or similar in the apk); (3) likely suspects:
+attribute-type coercion (dimension attrs in compiled XML carry typed
+values not strings — the getAttributeValue lane may return null for
+non-string typed attrs!) — a general compiled-XML typed-attribute lane
+defect. NOTE: this lane affects EVERY app using vectormaster or manual
+XML parsing of vector drawables — and the throw-through-fill pattern
+means ANY bind-time exception silently blanks whole lists — consider a
+structural hardening: RecyclerView layout passes should not permanently
+die from one row's exception (AOSP crashes the app — ovelo's swallow
+turns it into silent blanks — the lesser evil but hides defects).
