@@ -95549,3 +95549,26 @@ RESOLVE: count drawBitmap ops for the icon bitmaps and check whether
 the bitmap content was rasterized with the glyph. Verify how
 CachedDrawable implements caching in the app source first (cheap —
 read the kt file).
+
+#### z298 addendum 45 — getClipBounds no-arg overload fixed (type confusion) — partial progress, coordinate-space question remains
+ROOT CAUSE CONFIRMED AND FIXED for the composite chain: the no-arg
+`canvas.clipBounds` property hit the fill-in arm which answered
+I32(1) — a type-confused non-Rect — collapsing the drawBitmap dst.
+Fix: both overloads now return/write the TRACKED real clip
+(canvas_clip_read) falling back to canvas dims; no-arg returns a
+proper Rect object. RESULT: purple pixels appeared (0 -> 1031 in the
+content area) — the composite now fires — BUT they are scattered
+sparsely across x72-394, NOT inside the icon boxes (x15-60 still pure
+black) — the dst rect coordinate space is wrong: the tracked clip is
+in the screen-canvas coordinate space, while CachedDrawable expects
+clip in the view-local translated space (AOSP clip is in canvas-local
+coords after the view transform). The bitmap therefore composites at
+wrong offsets/scales — fragments scattered. NEXT: examine how ovelo's
+screen-canvas transform/matrix interacts with the clip stack — the
+clip should be recorded in the canvas-local frame at clip time
+(inverse-transformed), and drawBitmap dst must be interpreted in the
+same local frame. Possibly the clip is correct but the drawBitmap
+implementation treats dst as screen-space without applying the canvas
+matrix — compare how CanvasOp::Bitmap screen-compositing applies the
+canvas matrix (mat_read at replay). The toolbar artifact blob ALSO
+changed shape with this fix — same lane.

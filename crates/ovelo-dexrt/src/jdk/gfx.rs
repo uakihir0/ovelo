@@ -1941,18 +1941,39 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
             // clip. Compose gates `Layout.draw` on this result
             // (`TextLayout.paint → getClipBounds`), so a stub `0`
             // hides every label: report the whole canvas rect.
-            if let V::Ref(rh) = arg(args, 1) {
-                let (w, h) = if let V::Ref(ch) = this {
-                    (
-                        i32v(pseudo_get(vm, ch, PK_CW).unwrap_or(V::I32(0))),
-                        i32v(pseudo_get(vm, ch, PK_CH).unwrap_or(V::I32(0))),
-                    )
-                } else {
-                    (0, 0)
-                };
-                super::android::rect_write(vm, rh, 0, 0, w, h);
+            // Both overloads land here: getClipBounds(Rect) fills in
+            // place; the no-arg property form must RETURN a Rect —
+            // answering I32(1) there type-confuses the caller and the
+            // downstream dst rect collapses degenerate, so bitmap
+            // composites keyed on clipBounds never draw (z298 add.44 —
+            // CachedDrawable row icons). Prefer the tracked real clip
+            // when one is set; fall back to the canvas dimensions.
+            let (cl, ct, cr, cb) = match this {
+                V::Ref(ch) => {
+                    match canvas_clip_read(vm, ch) {
+                        Some((l, t, r, b)) => (l as i32, t as i32, r as i32, b as i32),
+                        None => (
+                            0,
+                            0,
+                            i32v(pseudo_get(vm, ch, PK_CW).unwrap_or(V::I32(0))),
+                            i32v(pseudo_get(vm, ch, PK_CH).unwrap_or(V::I32(0))),
+                        ),
+                    }
+                }
+                _ => (0, 0, 0, 0),
+            };
+            if args.len() >= 2 {
+                if let V::Ref(rh) = arg(args, 1) {
+                    super::android::rect_write(vm, rh, cl, ct, cr, cb);
+                }
+                Some(Some(V::I32(1)))
+            } else {
+                let rect = host(vm, "Landroid/graphics/Rect;", HostState::Empty);
+                if let V::Ref(rh) = rect {
+                    super::android::rect_write(vm, rh, cl, ct, cr, cb);
+                }
+                Some(Some(rect))
             }
-            Some(Some(V::I32(1)))
         }
         "drawColor" | "drawRGB" | "drawARGB" => {
             rec(
