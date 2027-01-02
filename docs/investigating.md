@@ -93039,3 +93039,35 @@ a lane keyed on receiver state (host-backed/unattached/stubbed class)
 that plain list rows never trigger. The subclass correlation is total:
 zero subclass instances among 840 plain-CL receivers — subclassed
 ConstraintLayouts are the universal failure (matches pilldroid z279).
+
+#### z293 addendum 8 — the swallow lane quantified (current cutting edge)
+
+Same-boot counts with exec-handoff probe at the single dex-execution
+handoff in invoke_inner (`self.exec(loc, args)` — the ONLY handoff):
+  invoke_inner entries for CL.onMeasure: 841 total (840 plain, 1 DHC)
+  exec handoffs reached:                    31 total (31 plain, 0 DHC)
+So MOST plain-CL invocations are also swallowed — 810 of 840 — but each
+list-row instance still gets real executions (31 spread across ~19).
+The DHC's ONLY invocation is swallowed before exec — the solver never
+runs for it even once, positions stay origin-zero forever. The swallow
+lane is inside invoke_inner between entry and the exec handoff and is
+NOT: proxy/raster-shell/scalar coercion (receiver states absent), NOT
+compose-measure reentrancy (androidx not compose), NOT resolution miss
+(RESMISS silent), NOT the measure-lane memo/cache (those gate BEFORE
+call_virtual_rt — invoke_inner would never be entered). Prime remaining
+suspects: (a) a lane answering zero/UNSPEC-spec measures trivially —
+note the DHC's first-measure spec was (EXACT 411, UNSPEC 0) — height
+spec literally 0x0, while list rows receive proper AT_MOST specs; a
+spec-shape-keyed short-circuit inside the invoke/measure machinery
+would fire exactly for the DHC's first measure and cement degenerate
+zero positioning before the solver ever runs; (b) coroutine park/unwind
+swallowing. NOTE the cascade caller oddity: the DHC measure's active
+dex frame was ViewPager.onMeasure — the host measure cascade drives
+ScrollView/LinearLayout children without dex frames (framework classes
+are host-implemented) — so the DHC measure initiation may come through
+a different (host-native) path than list-row measures initiated inside
+dex RecyclerView/CL measure bodies.
+NEXT: find lanes in invoke_inner/lib.rs keyed on measure-spec zero or
+answering measure calls host-side; also examine how the host measure
+cascade (measureChild in view.rs) invokes child measure for the
+grafted detail subtree vs the dex-driven cascade for list rows.

@@ -21287,6 +21287,16 @@ impl Vm {
                     MISSES.with(|m| *m.borrow_mut().entry(loc.midx).or_insert(0) += 1);
                 }
             }
+        if crate::hotflags().msrdbg {
+            let d986 = self.describe_method(midx);
+            if d986.contains("ConstraintLayout;.onMeasure") {
+                let recv986 = match args.first() {
+                    Some(V::Ref(h)) => format!("h{h} {}", jdk::class_of(self, V::Ref(*h))),
+                    _ => "?".into(),
+                };
+                eprintln!("[msrdbg] cl-onmeasure-EXEC recv={recv986}");
+            }
+        }
             self.exec(loc, args).map(void_resolved)
         })();
         if let Some(key) = compose_key {
