@@ -2770,8 +2770,10 @@ pub(crate) fn load_native_lib(vm: &mut Vm, arg: &str, absolute: bool) -> Rt<Opti
     }
     let onload = lib.exports.get("JNI_OnLoad").copied();
     eprintln!(
-        "[jni] loaded {path} exports={} onload={onload:?}",
-        lib.exports.len()
+        "[jni] loaded {path} exports={} onload={onload:?} base={:#x} span={:#x}",
+        lib.exports.len(),
+        lib.base(),
+        lib.span(),
     );
     let base = lib.base();
     vm.natives.push(lib);

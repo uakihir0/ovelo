@@ -11564,6 +11564,10 @@ impl NativeLib {
     pub fn base(&self) -> usize {
         self.map as usize
     }
+
+    pub fn span(&self) -> usize {
+        self.span
+    }
 }
 
 #[cfg(all(test, target_os = "macos", target_arch = "aarch64"))]
