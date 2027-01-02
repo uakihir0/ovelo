@@ -93909,3 +93909,26 @@ counts separately — if one grows and the other stays at 1, duplication
 confirmed and the fix is the page-instance targeting lane, converging
 with z276m (smsecure) — making this THE cross-app fragment/instance
 lane.
+
+#### z296 addendum 13 — DECISIVE same-boot evidence: dual recycler instances, live one stuck at nc=1
+Same-boot last dump: TWO DetachingRecyclerView instances —
+h16834199 frame 0,0,0,0 nc=0 (DEAD zero-size duplicate) and h16835064
+frame 0,0,411,739 nc=1 (live-sized but only ONE child ever attached).
+Interpretation stack: (1) the fragment/recycler instantiation is
+DUPLICATED — the z284/z276m page-instance disease, now confirmed inside
+the detail pager too; (2) rows bind 71 times but never accumulate in
+the live recycler — consistent with bind-then-scrap cycling: rows are
+created during off-screen measurement passes and immediately scrapped,
+and no re-fill trigger ever fires because the recycler itself never
+scrolls — the pager does. UNIFIED THEORY to test next: the master-rank
+fragment instance whose view is in the pager is NOT the instance whose
+adapter receives data (or vice versa — the instance that binds rows is
+the dead duplicate) — the growing rvlp-children counts in the time
+series belonged to OTHER recyclers (back-stack list pages), the
+master-rank recycler never grows past 1. NEXT EXACT PROBE: in one boot,
+needle-filter EXDBG for MonsterRewardFragment/adapter method entries
+and print the INSTANCE handles (receiver) — compare the fragment/
+recycler instance receiving data against the instance handle in the
+pager tree — if they differ, this is z276m exactly and ONE fix counts
+two apps. Also read how z291 grafts pager pages — the detail pager may
+need the same direct-mContainer treatment the list pager got.
