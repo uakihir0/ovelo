@@ -95992,3 +95992,19 @@ Callsite conviction chain (all runtime-measured):
 - **The override's fallback was the bug**: on resolution failure it allocated a non-null `HostState::Empty` Drawable shell — every absent drawable attr (logo idx11, navigationIcon idx16, collapseIcon idx4) passed the constructor's null guards. Fix: answer `V::Ref(0)` (landed, tests 3770+34 green).
 - **SearchView expansion**: h7186 (`android.widget.SearchView`, host-minted platform skeleton) was measured/laid out at (0,0,411,891) — full window — because `group_measure_fallback` has no SearchView arm and LinearLayout-generic measure reports the offered spec. Oracle truth: iconified SearchView sits 96x96 inside `ActionMenuView @726,48 96x112` with only `search_button` visible. Fix: `is_search_view` && `P_ICONIFIED != 0` → `P_MEAS_W/H = 48` (landed). ActionMenuView recovered (363,0,411,56).
 - Remaining artifact after both fixes: a back-arrow still paints at x≈105-118 inside the title view's x-range (title h5683 at 72-158) with "Mon" text clipped at 122-141 — consistent with the title view carrying a compound drawableStart or a misplaced drawable composite; nav button h5670's `DrawerArrowDrawable` xfer bitmap is arrow-state but `xfer-none` (not the on-screen arrow). SearchView interior (magnifier `search_button`) not yet drawn — host skeleton has no interior children.
+
+#### z299 addendum 8 — phantom arrow ROOTED and fixed
+
+Pixel-forensic: the arrow sat at x105-118 inside the title view's
+bounds (h5683 at x72-158) and the title text clipped to "Mon" — the
+signature of a compound-drawable-leading-icon layout, not a separate
+view. `[micon]` instrumentation confirmed: the TextView-family icon
+scan walked title → parent Toolbar (h2290) → its nav/collapse
+VectorDrawableCompat and painted it as the title's leading icon.
+The one-level dereference exists for ActionMenuItemView (icon lives
+on the MenuItemImpl in mItemData); skipping View-typed intermediates
+preserves that lane while killing the theft. Post-fix toolbar renders
+hamburger + full "Monsters" — matches the apksim oracle's icon/text
+structure. Remaining gap vs oracle: the right-edge search magnifier
+(SearchView interior) is not yet drawn — the host-minted framework
+SearchView carries no interior children.
