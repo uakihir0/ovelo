@@ -95721,3 +95721,24 @@ payoff: this is the last blocker for mhworlddatabase row icons AND
 affects every vectormaster/vector-caching app. ALSO: 72dp intrinsic
 vs 32px bitmap — note the density-1.0 model means bounds ARE the
 bitmap size — scale = 32/512 expected.
+
+#### z298 addendum 53 — mechanism fully mapped: vectormaster scales paths INTERNALLY via Path.transform(Matrix) — the canvas identity matrix is CORRECT behavior
+methdump evidence: vectormaster does NOT scale the canvas — identity
+canvas matrix is expected. Instead getScaledAndOffsetPath copies the
+path, offsets it, then applies Path.transform(Matrix) with a matrix
+from getScaleMatrix — which itself uses Path.computeBounds(RectF) then
+Matrix.setScale(FFFF). ovelo implements Path.transform (gfx.rs:5300)
+and matrix_call generically — both look correct on inspection. So the
+failure is in the DATA: either (a) computeBounds returns wrong/empty
+rects breaking the scale pivot computation; (b) the scale inputs
+themselves are wrong — scaleX/scaleY derive from drawable bounds vs
+vector viewport in dex code — if VectorModel.getWidth/getHeight answer
+in wrong units (dimension decode! width=72dp parses as 72 — but is the
+viewport scale computation expecting pixels?) the transform matrix is
+wrong-scale; (c) transform runs but xform_path_cmd misses command
+types (quadTo/arcTo?). PROBE RUNNING: count getScaledAndOffsetPath /
+getScaleMatrix / computeBounds entries — if computeBounds zero or
+getScaleMatrix zero, the chain breaks there; if all fire, the scale
+VALUES are wrong and the next step is reading them via a targeted
+print in the transform arm (log the matrix when paths with >20 cmds
+are transformed).
