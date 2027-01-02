@@ -95206,3 +95206,29 @@ no), and if onLayoutChildren enters, read its detaches/anchor behavior.
 If getItemCount on the reward adapter answers 0 while the adapter
 object is correct, the CategoryAdapter flattened-items field read is
 the final answer.
+
+#### z298 addendum 32 — FINAL NARROWING: fill enters the reward lane but layoutChunk NEVER fires; getItemCount IS read
+mh_fill.log EXDBG census (high = reward lane handles >=10M, low = boot
+monster-list lane):
+  HIGH: onLayoutChildren=0 fill=10 layoutChunk=0 getItemCount=15
+  LOW:  onLayoutChildren=31 fill=141 layoutChunk=31 getItemCount=93
+Reading: (1) layoutChunk fires ONLY on the working lane — the reward
+lane's fill loop iterates ZERO positions, confirming addendum 31's
+zero-attach finding at the exact loop level. (2) getItemCount fires 15x
+on the reward lane — the fill guard IS evaluated — so either the count
+reads 0 (adapter empty in the LIVE instance) or the loop bookkeeping
+(mAvailable/mScrollingOffset/mItemDirection) pre-exits. (3) EXDBG is
+enter-only so return values are unreadable — BUT 'fill' needle matches
+are substring-based and the 10 high-handle fill hits may be noise
+(onLayoutChildren never enters, and fill is only called from there or
+scrollBy — suspect scroll-driven or noise). THE NEXT DECISIVE PROBE:
+EXDBG 'createViewHolder,bindViewHolder' on high handles — if ZERO, no
+row was ever created on the reward lane, and the earlier 'binds
+complete cleanly' evidence must be re-examined for handle epochs (was
+it low-handle noise?). If zero creates: the question becomes purely
+data-side — does the LIVE reward adapter instance ever receive its
+items? Instrument CategoryAdapter.getItemCount is impossible
+(read-only dex) BUT a cheap decisive alternative exists: EXDBG
+'addSubSection,addSection,notifyItemRangeInserted' — verify the data
+actually lands in an adapter whose handle matches the LIVE recycler's
+adapter. THIS is the instance-identity endgame of the whole z298 lane.
