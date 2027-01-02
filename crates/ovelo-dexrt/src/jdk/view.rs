@@ -21228,7 +21228,7 @@ pub fn rescan_fragment_state_machines(vm: &mut Vm) {
         if crate::hotflags().fragdbg && !fviews.is_empty() {
             eprintln!("[fragdbg] z120 eval frag h{sfrag} fviews={} {:?}", fviews.len(), fviews);
         }
-        for fview in fviews {
+        for fview in fviews.clone() {
         // Orphan test: walk the parent chain — a view whose ancestry never
         // reaches a live hierarchy root sits inside the detached duplicate
         // container the broken navigation lane created (z119m) and must be
@@ -21261,6 +21261,54 @@ pub fn rescan_fragment_state_machines(vm: &mut Vm) {
             if op != 0 {
                 detach(vm, op, V::Ref(fview), false);
             }
+        }
+        // z291 direct-container fast path: the fragment's other view
+        // fields ARE its mContainer — the exact group androidx's
+        // addViewToContainer would insert into. When that group is
+        // already rooted, attach directly instead of relying on
+        // resource-id resolution (which fails post-back-navigation,
+        // when the recreated hierarchy no longer exposes the id the
+        // fragment carries — leaf list rows never returned).
+        let mut direct_hit = false;
+        for w in fviews.iter().copied() {
+            if w == fview {
+                continue;
+            }
+            let wd = class_of(vm, V::Ref(w));
+            if !vm.assignable_desc(&wd, "Landroid/view/ViewGroup;") {
+                continue;
+            }
+            let mut cur = w;
+            let mut wrooted = false;
+            let mut inside_fview = false;
+            for _ in 0..24 {
+                if cur == fview {
+                    inside_fview = true;
+                    break;
+                }
+                if vm.view_roots.contains(&cur) {
+                    wrooted = true;
+                    break;
+                }
+                match pseudo_get(vm, cur, P_PARENT) {
+                    Some(V::Ref(p)) if p != 0 && p != cur => cur = p,
+                    _ => break,
+                }
+            }
+            if inside_fview {
+                continue;
+            }
+            if wrooted {
+                if crate::hotflags().fragdbg {
+                    eprintln!("[fragdbg] z291 direct-container attach frag h{sfrag} view h{fview} -> mContainer h{w}");
+                }
+                attach_at(vm, w, V::Ref(fview), None, false, None);
+                direct_hit = true;
+                break;
+            }
+        }
+        if direct_hit {
+            continue;
         }
         // candidate container ids: int fields in the resource-id range.
         let mut cids: Vec<i32> = match vm.heap.get(sfrag) {

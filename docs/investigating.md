@@ -92826,3 +92826,15 @@ row rebinding. The RecyclerView row materialization chain is never
 re-driven. This is the fragment-reactivation lane: on pop, androidx
 re-runs performCreateView + the adapter rebind; ovelo's broken
 transaction execution leaves the fragment holding destroyed views.
+
+RESOLVED structurally: the z289 destroy-view lane only DETACHES the
+view — the whole subtree (rows, bindings, scroll state) survives intact
+— so reactivation needs no dex re-creation at all, just re-grafting.
+What actually blocked it: leaf container resolution relied on
+resource-id lookup in the live hierarchy, which fails post-pop. Fix: the
+z120 orphan lane now prefers the fragment's own mContainer reference —
+the exact group androidx would insert into — attaching directly when it
+is rooted (with a descendant-direction guard so a container never
+grafts into its own content view). Verified: detail -> back -> list
+returns pixel-perfect with icons/rows intact; detail still clean;
+escapepod unchanged; 3770 tests green.
