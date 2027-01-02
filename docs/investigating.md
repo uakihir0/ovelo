@@ -94926,3 +94926,27 @@ the drive itself must be failing inside (exception swallowed in the dex
 measure body — probe with viewdbg/measdbg on). NOTE: the probe boots
 are increasingly flaky — budget 2-3 repeats per measurement (AGENTS.md
 cold-boot variance).
+
+#### z298 addendum 22 — force-drive confirmed NOT reaching reward recyclers; probe methodology bug found
+mh_v3.log (correct redirection — earlier zero-hit probes mh_v1/v2 were
+broken by PTY stdout merging, methodology note): with
+OVELO_MEAS_ALL_GROUPS=1, recycler-family onMeasure fires on low handles
+only (5081+5157 nav pair, 8337+8410, 9614+9683 list pairs — view+LLM
+pairs confirm) — ZERO high-handle hits: the reward recyclers never
+measure even when the experiment should force-drive any dex-parented
+RecyclerView. attach_at verified to set P_PARENT symmetrically with the
+children-array splice, so linkage asymmetry is not the explanation.
+REMAINING BRANCHES: (a) the walk never REACHES the reward nodes — the
+recursion uses vm.dex_view(h).children from the activity content root —
+verify with OVELO_VIEWDBG walk prints whether reward handles appear in
+the walk at all (if absent: the chain from activity_content to the
+detail FragmentContainerView is broken in dex_view linkage even though
+dumpview reaches it — dumpview walks view_roots, a DIFFERENT entry set!
+the reward chain may hang under a view_root that is not the activity
+content — the z291 graft may attach to a container inside a detached
+duplicate subtree that is itself root-registered); (b) the walk reaches
+but measure dispatch throws/fails silently. NEXT EXACT PROBE: one boot
+with OVELO_VIEWDBG=1 + the experiment on; grep walk lines for the
+reward recycler handle — decides (a) vs (b) in one run. NOTE handle
+epochs drift per boot (33M this boot vs 50M before) — always extract
+the boot's own reward handles from its dumpview first.
