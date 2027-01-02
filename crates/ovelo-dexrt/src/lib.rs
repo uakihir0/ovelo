@@ -16968,16 +16968,16 @@ impl Vm {
                 if crate::dbg_flag("OVELO_VISDBG") && name == "setVisibility" {
                     eprintln!("[visdbg] exact-owner try class={class}");
                 }
-                if crate::dbg_flag("OVELO_OBSDBG") && name == "registerObserver" {
-                    eprintln!("[obsdbg] call_builtin reached class={class} sig={sig}");
+                if crate::dbg_flag("OVELO_OBSDBG") && matches!(name.as_str(), "registerObserver" | "attachViewToParent") {
+                    eprintln!("[obsdbg] call_builtin reached class={class} name={name} sig={sig}");
                 }
                 let exact_hit = jdk::call(self, &class, &name, &sig, args)?;
                 if std::env::var_os("OVELO_CBDBG").is_some() && name.as_str() == "write" {
                     eprintln!("[cbdbg] exact-owner hit={} class={class}", exact_hit.is_some());
                 }
                 if let Some(r) = exact_hit {
-                    if crate::dbg_flag("OVELO_OBSDBG") && name == "registerObserver" {
-                        eprintln!("[obsdbg] exact-owner HIT class={class} r-is-some={}", r.is_some());
+                    if crate::dbg_flag("OVELO_OBSDBG") && matches!(name.as_str(), "registerObserver" | "attachViewToParent") {
+                        eprintln!("[obsdbg] exact-owner HIT class={class} name={name} r-is-some={}", r.is_some());
                     }
                     if crate::dbg_flag("OVELO_VISDBG") && name == "setVisibility" {
                         eprintln!("[visdbg] exact-owner HIT");
@@ -19578,8 +19578,8 @@ impl Vm {
                     Ok(l) => {
                         if crate::dbg_flag("OVELO_OBSDBG") {
                             if let Ok(ms) = self.method_sig(midx) {
-                                if ms.1 == "registerObserver" {
-                                    eprintln!("[obsdbg] registerObserver RESOLVED -> {} code_off={:#x}", self.describe_method(l.midx), l.em.code_off);
+                                if matches!(ms.1.as_str(), "registerObserver" | "attachViewToParent") {
+                                    eprintln!("[obsdbg] {} RESOLVED -> {} code_off={:#x}", ms.1, self.describe_method(l.midx), l.em.code_off);
                                 }
                             }
                         }

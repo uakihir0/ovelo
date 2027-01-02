@@ -94478,3 +94478,21 @@ methods virtually invoked on androidx receivers — strongly suggests a
 UNIFIED defect in the materialized-skeleton lane swallowing platform
 virtuals; fixing it once may unlock observer registration AND row
 attachment AND large additional framework surface.
+
+#### z298 addendum 4 — inner invoke completes silently 31x; receiver-type routing suspected
+Instrumented evidence (mh_at.log): resolution prints fire 2132x for
+the OUTER dispatches (LayoutManager→ChildHelper, ChildHelper→RV$6) but
+NEVER for the innermost owner=RecyclerView attachViewToParent — no
+RESOLVED, no call_builtin, no exact-owner, nothing — yet PCTRACE shows
+access$000's invoke pc executing 137x with 31 reaching return (matching
+the 31 rows!). The invoke completes silently. Since neither resolution
+path fires, the invoke must be consumed BEFORE resolve_virtual — prime
+suspect: a HOST-RECEIVER fast path in invoke_inner — if androidx
+RecyclerView instances are Obj::Host (bridged/materialized), virtual
+invokes may route through host lanes keyed on the host desc BEFORE dex
+resolution, and a missing/loose key drops attachViewToParent silently.
+NEXT EXACT STEP: probe receiver object type — add OBSDBG print in
+invoke_inner virtual arm showing heap object discriminant + desc for
+attachViewToParent; then read the host-receiver routing path (search
+invoke_inner for Obj::Host virtual handling before resolution).
+Logs: mh_at.log mh_pc3.log.
