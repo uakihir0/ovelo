@@ -93717,3 +93717,13 @@ exception swallowed or null); (c) sectioned getItemCount math in dex
 NEXT PROBE: read MonsterDamageFragment.kt to confirm (a)'s structural
 premise; then adapterbind probes on the rewards recycler counting
 onCreateViewHolder/onBindViewHolder per viewtype.
+
+#### z296 addendum 3 — structural premise CONFIRMED
+MonsterDamageFragment.kt: zero RecyclerView usage — damage rows are
+programmatic LinearLayout children (works). MonsterRewardFragment uses
+RecyclerView + hannesdorfmann adapter-delegates + sectioned
+CategoryAdapter (broken). BUT the main monster LIST is a plain
+RecyclerView and works — so the discriminator is specifically the
+adapter-delegates library or the sectioned-adapter shape, not
+RecyclerView generally. Next probe as specced: bind-count per viewtype
+on the rewards recycler.
