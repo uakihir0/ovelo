@@ -93119,3 +93119,25 @@ framework/host shadow class (multi-dex class-data or lazy-link failure
 would make the walk hit a body-less or host stub first). Also check
 `hosts` registrations for any onMeasure/measure keyed entries
 (grep register_host / hosts.insert for measure-family methods).
+
+#### z293 addendum 11 — resolution never misses; bisection is the only remaining move
+
+RSLVDBG boot: 358k invoke-miss lines total, ZERO for onMeasure —
+virtual resolution does not fail. Combined with zero RSLVHIT lines for
+ConstraintLayout/DetailHeaderCell starts (even for list rows where the
+dex provably runs), the re-resolution path at invoke_inner:2050 may not
+even be the operative one for these invocations — the caller-resolved
+midx may be used directly, making invoke-time and probe-time resolution
+identical. That kills the divergence theory in its simple form and
+leaves only empirical bisection of invoke_inner between entry (reached,
+probe present) and the exec handoff (never reached for the DHC). There
+are 61 return sites in the virtual path; log2 bisection ≈ 6 probe
+cycles, each one boot + one tiny rebuild. The correct next move is
+binary probe placement: put a midpoint print keyed on
+ConstraintLayout;.onMeasure at segment line ~2400 of invoke_inner,
+then narrow by result. Alternative cheaper first cut: check the
+loc/em.code_off of the resolution — if the DHC resolution yields a Loc
+whose code_off is 0 (host-materialized body or abstract), the exec
+handoff is legitimately skipped — one print at the code_off check
+answers it. Find where code_off==0 is handled in the virtual path and
+probe there FIRST — highest information density per cycle.
