@@ -92395,3 +92395,18 @@ animation. Fits EVERY observation. Next session: census P_ALPHA on row
 handles at runtime (viewdbg materialize print includes alpha), or check
 whether DefaultItemAnimator/runner animations are pumped at all in the
 frame loop, or OVELO lever disabling item animators as a bisect.
+
+z283 addendum 6 — alpha lane CONFIRMED FIRING, propagation suspect.
+METHDBG: fragment animation machinery calls View.setAlpha(0) then
+setAlpha(1.0) on BOTH page FrameLayouts (h8328, h9608) and the fragment
+containers — the restore fires exactly once per handle. So the dex side
+completes the fade-in. The defect must be in propagation: either (a)
+host setAlpha arm mishandles the I32(0)/F32(1.0) type confusion in the
+argument slot, (b) the mirror caches alpha=0 from materialize time and
+the update path (guest.rs:808 `if v.alpha != info.alpha`) never re-reads
+because dex_view info doesn't refresh P_ALPHA, or (c) alpha is fine and
+the true cause is elsewhere. NOTE the swipe evidence fits (a)/(b): swipe
+forces re-materialization — new mirror nodes pick up the restored 1.0.
+Next discriminators: read the setAlpha arm (view.rs:16925) arg typing;
+check whether dex_view info alpha reads P_ALPHA live each refresh;
+census P_ALPHA pseudo on a row handle post-restore.
