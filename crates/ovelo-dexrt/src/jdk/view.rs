@@ -7837,6 +7837,9 @@ fn refresh_expandable_adapter_view(vm: &mut Vm, view: u32, adapter: u32, row_lis
                 pseudo_set(vm, row_h, P_EXPANDABLE_GROUP_POS, V::I32(group));
                 pseudo_set(vm, row_h, P_EXPANDABLE_CHILD_POS, V::I32(0));
                 pseudo_set(vm, row_h, P_CLICKABLE, V::I32(1));
+                if crate::hotflags().popdbg && pseudo_get(vm, row_h, P_POPUP_ROOT).is_some() {
+                    eprintln!("[popdbg] STRIP-ROOT site line {} target h{row_h} had popup tag", line!());
+                }
                 vm.view_roots.retain(|r| *r != row_h);
                 attach_at(vm, view, V::Ref(row_h), None, false, None);
                 if let Some(Obj::Host {
@@ -7888,6 +7891,9 @@ fn refresh_expandable_adapter_view(vm: &mut Vm, view: u32, adapter: u32, row_lis
                     pseudo_set(vm, row_h, P_EXPANDABLE_GROUP_POS, V::I32(group));
                     pseudo_set(vm, row_h, P_EXPANDABLE_CHILD_POS, V::I32(child + 1));
                     pseudo_set(vm, row_h, P_CLICKABLE, V::I32(1));
+                    if crate::hotflags().popdbg && pseudo_get(vm, row_h, P_POPUP_ROOT).is_some() {
+                        eprintln!("[popdbg] STRIP-ROOT site line {} target h{row_h} had popup tag", line!());
+                    }
                     vm.view_roots.retain(|r| *r != row_h);
                     attach_at(vm, view, V::Ref(row_h), None, false, None);
                     if let Some(Obj::Host {
@@ -8096,6 +8102,9 @@ fn refresh_adapter_view_inner(vm: &mut Vm, view: u32) {
             || vm.assignable_desc(&row_view_desc, "Landroid/widget/Spinner;");
         if !is_spinner_row {
             pseudo_set(vm, row_h, P_CLICKABLE, V::I32(1));
+        }
+        if crate::hotflags().popdbg && pseudo_get(vm, row_h, P_POPUP_ROOT).is_some() {
+            eprintln!("[popdbg] STRIP-ROOT site line {} target h{row_h} had popup tag", line!());
         }
         vm.view_roots.retain(|r| *r != row_h);
         attach_at(vm, view, V::Ref(row_h), None, false, None);
@@ -9033,6 +9042,9 @@ pub(crate) fn call(
                     } else {
                         let n = pint(vm, this, P_ADAPTERVIEW_FOOTERS) + 1;
                         pseudo_set(vm, this, P_ADAPTERVIEW_FOOTERS, V::I32(n));
+                    }
+                    if crate::hotflags().popdbg && pseudo_get(vm, h, P_POPUP_ROOT).is_some() {
+                        eprintln!("[popdbg] STRIP-ROOT site line {} target h{h} had popup tag", line!());
                     }
                     vm.view_roots.retain(|r| *r != h);
                     attach_at(vm, this, v, None, false, None);
@@ -11073,6 +11085,9 @@ pub(crate) fn call(
                         detach(vm, p, V::Ref(ch), false);
                     }
                 }
+                if crate::hotflags().popdbg && pseudo_get(vm, ch, P_POPUP_ROOT).is_some() {
+                    eprintln!("[popdbg] STRIP-ROOT site line {} target h{ch} had popup tag", line!());
+                }
                 vm.view_roots.retain(|r| *r != ch);
                 pseudo_remove(vm, ch, P_POPUP_ROOT);
                 if crate::hotflags().vtdbg {
@@ -12937,6 +12952,9 @@ pub(crate) fn call(
                         if parent != 0 {
                             detach(vm, parent, V::Ref(root), false);
                         }
+                    }
+                    if crate::hotflags().popdbg && pseudo_get(vm, root, P_POPUP_ROOT).is_some() {
+                        eprintln!("[popdbg] STRIP-ROOT site line {} target h{root} had popup tag", line!());
                     }
                     vm.view_roots.retain(|r| *r != root);
                 }
@@ -36401,6 +36419,9 @@ fn remove_adopted_roots(vm: &mut Vm, h: u32, depth: u32) {
         return;
     }
     if pseudo_get(vm, h, P_POPUP_ROOT).is_none() {
+        if crate::hotflags().popdbg && pseudo_get(vm, h, P_POPUP_ROOT).is_some() {
+            eprintln!("[popdbg] STRIP-ROOT site line {} target h{h} had popup tag", line!());
+        }
         vm.view_roots.retain(|r| *r != h);
     }
     for c in children(vm, h) {
@@ -36539,6 +36560,9 @@ pub(crate) fn attach_at(
         // (never-updated) orphan frame, which is exactly how keepassdx
         // entry rows showed up as zero-frame floating roots swallowing
         // taps outside the real list.
+        if crate::hotflags().popdbg && pseudo_get(vm, ch, P_POPUP_ROOT).is_some() {
+            eprintln!("[popdbg] STRIP-ROOT site line {} target h{ch} had popup tag", line!());
+        }
         vm.view_roots.retain(|r| *r != ch);
     }
     if let Some(a) = children_arr(vm, parent) {
@@ -36841,6 +36865,9 @@ pub(crate) fn attach_at(
                     .iter()
                     .any(|(o, d)| *o != owner && *d == old);
                 if old != top && !still_used_elsewhere {
+                    if crate::hotflags().popdbg && pseudo_get(vm, old, P_POPUP_ROOT).is_some() {
+                        eprintln!("[popdbg] STRIP-ROOT site line {} target h{old} had popup tag", line!());
+                    }
                     vm.view_roots.retain(|r| *r != old);
                 }
             }
@@ -37196,6 +37223,9 @@ fn tab_embedded_activity_content(vm: &mut Vm, tabhost: u32, tabcontent: u32, int
     // The content was registered as a standalone root by setContentView
     // (no window exists for the embedded activity) — it must render only
     // inside the tabcontent frame.
+    if crate::hotflags().popdbg && pseudo_get(vm, content, P_POPUP_ROOT).is_some() {
+        eprintln!("[popdbg] STRIP-ROOT site line {} target h{content} had popup tag", line!());
+    }
     vm.view_roots.retain(|r| *r != content);
     attach_at(vm, tabcontent, V::Ref(content), None, false, None);
     let _ = tabhost;
@@ -37915,11 +37945,17 @@ pub(crate) fn dialog_owner_activity(vm: &mut Vm, dialog: u32) -> u32 {
         if cur == 0 {
             return 0;
         }
-        // An activity object is itself a Context — the chain bottoms
-        // out there. Test the activity-ness structurally: activities
-        // carry the finishing pseudo or appear in the back stack /
-        // current handle; cheaper and exact enough: the chain end is
-        // the entry whose own P_CONTEXT is absent/zero.
+        // z278: walk STOPS at the first activity — the chain typically
+        // continues past it (activity → application context → …), and
+        // ending there attributed every dialog to the application
+        // context handle, so dismiss_popups_not_owned_by still read a
+        // non-zero owner that never equals any activity and stripped
+        // the dialog at the next activity switch (pilldroid z274d
+        // insufficient-fix root cause).
+        let cd = class_of(vm, V::Ref(cur));
+        if vm.assignable_desc(&cd, "Landroid/app/Activity;") {
+            return cur;
+        }
         match pseudo_get(vm, cur, P_CONTEXT) {
             Some(V::Ref(c)) if c != 0 && c != cur => {
                 cur = c;
@@ -38077,6 +38113,9 @@ pub(crate) fn decor_of(vm: &mut Vm, window: u32) -> Option<u32> {
     // but it is still the window's render/input root once content is
     // installed. Without this, attached content would vanish for apps
     // that do not build an appcompat decor tree.
+    if crate::hotflags().popdbg && pseudo_get(vm, d, P_POPUP_ROOT).is_some() {
+        eprintln!("[popdbg] STRIP-ROOT site line {} target h{d} had popup tag", line!());
+    }
     vm.view_roots.retain(|r| *r != d);
     vm.view_roots.push(d);
     if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L37897 h{d} cls={:?}", crate::jdk::class_of(vm, V::Ref(d))); }
@@ -38377,6 +38416,9 @@ fn toggle_menu_popup(vm: &mut Vm, menu: u32, decor: u32, only_overflow: bool) {
     pseudo_set(vm, menu, P_POPUP_ROOT, V::Ref(root));
     if crate::hotflags().popdbg { eprintln!("[popdbg] tag menu line18302 h{}", menu); }
     attach(vm, decor, V::Ref(root));
+    if crate::hotflags().popdbg && pseudo_get(vm, root, P_POPUP_ROOT).is_some() {
+        eprintln!("[popdbg] STRIP-ROOT site line {} target h{root} had popup tag", line!());
+    }
     vm.view_roots.retain(|r| *r != root);
     vm.view_roots.push(root);
     mark_layout_requested(vm, root);
@@ -39250,6 +39292,9 @@ fn actionmode_show(vm: &mut Vm, mode_h: u32, menu_h: u32, cbh: u32, view_h: u32)
     }
     frame_set(vm, root, x, y, x + total_w, y + row_h);
     attach(vm, decor, V::Ref(root));
+    if crate::hotflags().popdbg && pseudo_get(vm, root, P_POPUP_ROOT).is_some() {
+        eprintln!("[popdbg] STRIP-ROOT site line {} target h{root} had popup tag", line!());
+    }
     vm.view_roots.retain(|r| *r != root);
     vm.view_roots.push(root);
     if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L39069 h{root} cls={:?}", crate::jdk::class_of(vm, V::Ref(root))); }
@@ -39396,6 +39441,9 @@ fn popup_menu_show(vm: &mut Vm, popup: u32) {
     frame_set(vm, root, x, y, x + width, y + height);
 
     attach(vm, decor, V::Ref(root));
+    if crate::hotflags().popdbg && pseudo_get(vm, root, P_POPUP_ROOT).is_some() {
+        eprintln!("[popdbg] STRIP-ROOT site line {} target h{root} had popup tag", line!());
+    }
     vm.view_roots.retain(|r| *r != root);
     vm.view_roots.push(root);
     if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L39214 h{root} cls={:?}", crate::jdk::class_of(vm, V::Ref(root))); }
@@ -39546,6 +39594,9 @@ pub(crate) fn popup_window_call(vm: &mut Vm, name: &str, args: &[V]) -> Option<O
                 // leave view_roots or it keeps drawing forever.
                 if let Some(V::Ref(cv)) = pseudo_get(vm, this, P_POPUP_CV) {
                     if cv != 0 {
+                        if crate::hotflags().popdbg && pseudo_get(vm, cv, P_POPUP_ROOT).is_some() {
+                            eprintln!("[popdbg] STRIP-ROOT site line {} target h{cv} had popup tag", line!());
+                        }
                         vm.view_roots.retain(|r| *r != cv);
                         pseudo_set(vm, cv, P_POPUP_ROOT, V::Ref(0));
                     }
@@ -40465,6 +40516,9 @@ pub(crate) fn add_content_view(vm: &mut Vm, activity: u32, content: V) {
     }
     if let V::Ref(h) = cv {
         if h != 0 {
+            if crate::hotflags().popdbg && pseudo_get(vm, h, P_POPUP_ROOT).is_some() {
+                eprintln!("[popdbg] STRIP-ROOT site line {} target h{h} had popup tag", line!());
+            }
             vm.view_roots.retain(|r| *r != h);
             vm.view_roots.push(h);
             if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L40281 h{h} cls={:?}", crate::jdk::class_of(vm, V::Ref(h))); }
@@ -40498,6 +40552,9 @@ pub(crate) fn set_content_view(vm: &mut Vm, activity: u32, content: V) {
     }
     if let V::Ref(h) = cv {
         if h != 0 {
+            if crate::hotflags().popdbg && pseudo_get(vm, h, P_POPUP_ROOT).is_some() {
+                eprintln!("[popdbg] STRIP-ROOT site line {} target h{h} had popup tag", line!());
+            }
             vm.view_roots.retain(|r| *r != h);
             if !attached {
                 vm.view_roots.push(h);
@@ -40763,6 +40820,9 @@ fn list_popup_show(vm: &mut Vm, popup: u32) {
         // inflate_res remembers detached adapter rows as search roots;
         // once adopted by the popup they must not render/touch as
         // independent roots as well.
+        if crate::hotflags().popdbg && pseudo_get(vm, row_h, P_POPUP_ROOT).is_some() {
+            eprintln!("[popdbg] STRIP-ROOT site line {} target h{row_h} had popup tag", line!());
+        }
         vm.view_roots.retain(|r| *r != row_h);
         attach_at(vm, root, V::Ref(row_h), None, false, None);
         let click = vm.alloc_host("Lovelo/PopupRowClickListener;", HostState::Empty);
@@ -40900,6 +40960,9 @@ fn list_popup_show(vm: &mut Vm, popup: u32) {
     // its dex frame and the overlay input dispatch hit-tests it — the
     // same lane genuine WindowManager popups use.
     let _ = parent;
+    if crate::hotflags().popdbg && pseudo_get(vm, root, P_POPUP_ROOT).is_some() {
+        eprintln!("[popdbg] STRIP-ROOT site line {} target h{root} had popup tag", line!());
+    }
     vm.view_roots.retain(|r| *r != root);
     vm.view_roots.push(root);
     if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L40588 h{root} cls={:?}", crate::jdk::class_of(vm, V::Ref(root))); }
@@ -40954,11 +41017,34 @@ pub(crate) fn dismiss_popups_not_owned_by(vm: &mut Vm, activity: u32) {
         })
         .collect();
     for (root, popup) in roots {
-        let root_owner = match pseudo_get(vm, root, P_WIN_OWNER) {
-            Some(V::Ref(o)) => o,
-            _ => 0,
+        // Dialog roots are stamped with P_POPUP_OWNER_ACT (the dialog's
+        // context-chain owner), window popups with P_WIN_OWNER — reading
+        // only the latter made every dialog root ownerless, and the next
+        // set_activity switch dismissed it the instant after it was shown
+        // (pilldroid's input dialog: pushed, positioned, then stripped
+        // before the very next sweep). An owner that resolves to zero is
+        // unattributable — the overlay composition lane treats zero as
+        // always-visible, so dismissing here would contradict the render
+        // path; leave unattributed popups alone.
+        let root_owner = match pseudo_get(vm, root, P_POPUP_OWNER_ACT) {
+            Some(V::Ref(o)) if o != 0 => o,
+            _ => match pseudo_get(vm, root, P_WIN_OWNER) {
+                Some(V::Ref(o)) => o,
+                _ => 0,
+            },
         };
-        if root_owner != activity {
+        // z278: AOSP dialog/popup lifetime ties to the OWNER activity —
+        // a dialog is dismissed when its owner finishes, never because a
+        // different activity's code happens to be dispatching. The old
+        // `root_owner != activity` test fired on transient dispatch-
+        // context switches: pilldroid's input dialog (owned by
+        // DrugListActivity) was stripped when the finishing scanner's
+        // teardown callbacks dispatched under CustomScannerActivity —
+        // pushed, positioned, then removed before the very next sweep.
+        // Visibility for backgrounded-but-alive owners is already
+        // handled by the composition lane's owner gating.
+        let owner_dead = root_owner != 0 && is_finishing(vm, root_owner);
+        if owner_dead && root_owner != activity {
             list_popup_dismiss(vm, popup);
         }
     }
@@ -40979,6 +41065,9 @@ fn list_popup_dismiss(vm: &mut Vm, popup: u32) {
         detach(vm, parent, V::Ref(root), false);
     }
     let in_roots_before = vm.view_roots.contains(&root);
+    if crate::hotflags().popdbg && pseudo_get(vm, root, P_POPUP_ROOT).is_some() {
+        eprintln!("[popdbg] STRIP-ROOT site line {} target h{root} had popup tag", line!());
+    }
     vm.view_roots.retain(|r| *r != root);
     // Removal, not a zero reset: `Some(V::Ref(0))` still satisfies the
     // `.is_some()` overlay tests in the layout/hit paths, so a zeroed
@@ -41059,6 +41148,9 @@ fn spinner_dropdown_show(vm: &mut Vm, spinner: u32) {
         if row_h == 0 {
             continue;
         }
+        if crate::hotflags().popdbg && pseudo_get(vm, row_h, P_POPUP_ROOT).is_some() {
+            eprintln!("[popdbg] STRIP-ROOT site line {} target h{row_h} had popup tag", line!());
+        }
         vm.view_roots.retain(|r| *r != row_h);
         attach_at(vm, root, V::Ref(row_h), None, false, None);
         let click = vm.alloc_host("Lovelo/PopupRowClickListener;", HostState::Empty);
@@ -41115,6 +41207,9 @@ fn spinner_dropdown_show(vm: &mut Vm, spinner: u32) {
     let pt = pint(vm, parent, P_TOP);
     frame_set(vm, root, x - pl, y - pt, x - pl + width, y - pt + height);
     attach_at(vm, parent, V::Ref(root), None, false, None);
+    if crate::hotflags().popdbg && pseudo_get(vm, root, P_POPUP_ROOT).is_some() {
+        eprintln!("[popdbg] STRIP-ROOT site line {} target h{root} had popup tag", line!());
+    }
     vm.view_roots.retain(|r| *r != root);
     vm.view_roots.push(root);
     if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L40789 h{root} cls={:?}", crate::jdk::class_of(vm, V::Ref(root))); }
@@ -41213,6 +41308,9 @@ pub(crate) fn notification_show(vm: &mut Vm, notification: u32, id: i32) {
     if parent != 0 {
         attach_at(vm, parent, V::Ref(root), None, false, None);
     }
+    if crate::hotflags().popdbg && pseudo_get(vm, root, P_POPUP_ROOT).is_some() {
+        eprintln!("[popdbg] STRIP-ROOT site line {} target h{root} had popup tag", line!());
+    }
     vm.view_roots.retain(|r| *r != root);
     vm.view_roots.push(root);
     if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L40886 h{root} cls={:?}", crate::jdk::class_of(vm, V::Ref(root))); }
@@ -41236,6 +41334,9 @@ fn notification_detach(vm: &mut Vm, root: u32) {
         if parent != 0 {
             detach(vm, parent, V::Ref(root), false);
         }
+    }
+    if crate::hotflags().popdbg && pseudo_get(vm, root, P_POPUP_ROOT).is_some() {
+        eprintln!("[popdbg] STRIP-ROOT site line {} target h{root} had popup tag", line!());
     }
     vm.view_roots.retain(|r| *r != root);
     if let Some(V::Ref(n)) = pseudo_get(vm, root, P_POPUP_ROOT) {
@@ -41720,6 +41821,9 @@ fn toast_detach(vm: &mut Vm, root: u32) {
             detach(vm, parent, V::Ref(root), false);
         }
     }
+    if crate::hotflags().popdbg && pseudo_get(vm, root, P_POPUP_ROOT).is_some() {
+        eprintln!("[popdbg] STRIP-ROOT site line {} target h{root} had popup tag", line!());
+    }
     vm.view_roots.retain(|r| *r != root);
     vm.toast_overlays.retain(|(h, _)| *h != root);
 }
@@ -41788,6 +41892,9 @@ pub(crate) fn toast_show(vm: &mut Vm, toast: u32) {
     // popup-tagged children on the premise that the overlay pass
     // composites them. The toast fell through both cracks and never drew.
     frame_set(vm, root, x, y, x + width, y + height);
+    if crate::hotflags().popdbg && pseudo_get(vm, root, P_POPUP_ROOT).is_some() {
+        eprintln!("[popdbg] STRIP-ROOT site line {} target h{root} had popup tag", line!());
+    }
     vm.view_roots.retain(|r| *r != root);
     vm.view_roots.push(root);
     if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L41448 h{root} cls={:?}", crate::jdk::class_of(vm, V::Ref(root))); }
@@ -42449,6 +42556,9 @@ pub(crate) fn layout_dialog_root(vm: &mut Vm, dialog: u32, root: u32) {
     if crate::hotflags().fragdbg {
         eprintln!("[fragdbg]   dialog root h{root} positioned (overlay lane, no child-list attach)");
     }
+    if crate::hotflags().popdbg && pseudo_get(vm, root, P_POPUP_ROOT).is_some() {
+        eprintln!("[popdbg] STRIP-ROOT site line {} target h{root} had popup tag", line!());
+    }
     vm.view_roots.retain(|r| *r != root);
     vm.view_roots.push(root);
     if crate::hotflags().popdbg { eprintln!("[popdbg] root-push L42095 h{root} cls={:?}", crate::jdk::class_of(vm, V::Ref(root))); }
@@ -42979,6 +43089,9 @@ pub(crate) fn dialog_show(vm: &mut Vm, dialog: u32) {
             }
         }
         if pseudo_get(vm, content, P_PARENT) != Some(V::Ref(root)) {
+            if crate::hotflags().popdbg && pseudo_get(vm, content, P_POPUP_ROOT).is_some() {
+                eprintln!("[popdbg] STRIP-ROOT site line {} target h{content} had popup tag", line!());
+            }
             vm.view_roots.retain(|r| *r != content);
             attach_at(vm, root, V::Ref(content), None, false, None);
         }
@@ -43172,6 +43285,9 @@ pub(crate) fn dialog_dismiss(vm: &mut Vm, dialog: u32) {
     }
     if let Some(V::Ref(parent)) = pseudo_get(vm, root, P_PARENT) {
         detach(vm, parent, V::Ref(root), false);
+    }
+    if crate::hotflags().popdbg && pseudo_get(vm, root, P_POPUP_ROOT).is_some() {
+        eprintln!("[popdbg] STRIP-ROOT site line {} target h{root} had popup tag", line!());
     }
     vm.view_roots.retain(|r| *r != root);
     pseudo_remove(vm, dialog, P_POPUP_ROOT);
@@ -45443,6 +45559,9 @@ mod tests {
         // adopted the view is reachable through its parent — keeping it
         // pollutes every key/hit scan with dead trees (probe36: 19 of 21
         // scan roots were adopted menu-item debris).
+        if crate::hotflags().popdbg && pseudo_get(vm, child, P_POPUP_ROOT).is_some() {
+            eprintln!("[popdbg] STRIP-ROOT site line {} target h{child} had popup tag", line!());
+        }
         vm.view_roots.retain(|r| *r != child);
     }
 
