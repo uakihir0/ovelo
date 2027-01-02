@@ -92254,3 +92254,15 @@ interactive apps, none yet countable:
   bar) with left-edge clipping defects; stuck at "Parsing data...".
 - com.jefftharris.passwdsafe: drawer opens (Files/Preferences/About)
   but content area floods solid brand-red — background rendering defect.
+
+### z281b — mhworlddatabase: asset errors are benign; blank list is a row-materialization lane
+
+The "Failed to load asset file monsters/141.png" log is NOT a defect:
+the apk ships only 92 sparsely-numbered monster images (141 genuinely
+absent) and the app's own fallback logging fires per missing image.
+SQLiteAssetHelper opens mhw.db successfully ("successfully opened
+database"), so the database chain works. The blank Monsters list
+(LARGE/SMALL tabs visible, zero rows) is therefore a row
+materialization lane — fragment/RecyclerView content never appears.
+Next diagnostic: whether the cursor query returns rows and whether
+adapter getView/bind fires (methdbg on the adapter path).
