@@ -92811,3 +92811,18 @@ never re-created when the back stack pops — needs the fragment
 re-activation path, z291); detail header overlap (monster icon+name
 paints over the description text — measurement/positioning inside the
 collapsing-header lane); app-bar action icon black circle.
+
+#### z291 — back-nav recreation lane (open)
+
+Post-back evidence (z289 binary, fragdbg): the back-stack pop DOES
+partially execute dex-side — the list pager fragment's chrome returns
+(appbar "Mon...", LARGE/SMALL tabs) and the leaf list fragments'
+removal bits clear (z120 evaluates h7957/h8067 again post-pop). But
+rows never materialize: the leaf fragments still reference their OLD
+(pre-destruction) view handles [6546, 8328] — dex does not re-run
+onCreateView for them — and z120 orphan attempts fire for the CONTAINER
+h6546 itself (parent=false) with resolution attempts but no successful
+row rebinding. The RecyclerView row materialization chain is never
+re-driven. This is the fragment-reactivation lane: on pop, androidx
+re-runs performCreateView + the adapter rebind; ovelo's broken
+transaction execution leaves the fragment holding destroyed views.
