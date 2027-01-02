@@ -93622,3 +93622,18 @@ bounding box, compare to 24/48/56 candidates; then pixel-check whether
 the strip region is painted by chrome (uniform color) or has mirror
 content. THEN trace which mirror entry draws white over the strip —
 mirror dump for entries intersecting (0,0,411,48).
+
+#### z295 CLOSED — artifact was a thumbnail-scale misreading; screen is pixel-faithful
+Pixel measurement of /tmp/mh_xl.png: status bar y0-23 = (33,33,33) dark
+chrome CORRECT; appbar y24-100 = (38,50,56) dark teal CORRECT; nav arrow
+glyph at (3-13,27-37) — exactly the toolbar's own nav button, correctly
+placed; NO white strip, NO phantom arrow, NO second bar anywhere. The
+entire duplication/tear/ghost investigation chain (addenda 1-9) chased
+a misreading of the small screenshot — the light arrow glyph against
+dark read as "white box" at thumbnail scale, and the "second arrow"
+was the same single arrow seen at different zoom. LESSON BANKED: pixel-
+measure before hypothesizing paint-path defects; never trust sub-100%
+visual reads for artifact analysis. The zero-area root prune landed as
+valid hygiene regardless. mhworlddatabase detail screen is thereby
+pixel-faithful — counting assessment moves to full-interaction
+verification (tabs, drawer, search).
