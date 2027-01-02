@@ -5553,6 +5553,29 @@ extern "C" fn sh_guest_mmap(
             .insert(p as usize, (len.max(1), fd, off, prot, keep));
         return p;
     }
+    // Anonymous MAP_FIXED: the guest demands a specific address — Dart's
+    // VM reserves its managed-heap regions this way and later munmaps
+    // the exact range it asked for. A zone-allocated substitute address
+    // breaks that contract (the guest munmaps its CHOSEN base, which was
+    // never a live allocation → malloc abort).
+    const LINUX_MAP_FIXED: i32 = 0x10;
+    if flags & LINUX_MAP_FIXED != 0 {
+        unsafe extern "C" {
+            fn mmap(addr: *mut c_void, len: usize, prot: i32, flags: i32, fd: i32, off: i64) -> *mut c_void;
+        }
+        // Linux MAP_ANONYMOUS (0x20) → Darwin MAP_ANON (0x1000).
+        let keep = (flags & (0x1 | 0x2)) | LINUX_MAP_FIXED | 0x1000;
+        let p = unsafe { mmap(_addr, len.max(1), prot, keep, -1, 0) };
+        if p.is_null() || p as usize == usize::MAX {
+            return usize::MAX as *mut c_void;
+        }
+        FILE_MMAPS
+            .lock()
+            .unwrap()
+            .get_or_insert_with(HashMap::new)
+            .insert(p as usize, (len.max(1), -1, 0, prot, keep));
+        return p;
+    }
     let p = unsafe { malloc_zone_calloc(guest_zone(), 1, len.max(1)) };
     if p.is_null() {
         usize::MAX as *mut c_void
@@ -5575,7 +5598,21 @@ extern "C" fn sh_guest_munmap(addr: *mut c_void, _len: usize) -> i32 {
             }
             return unsafe { munmap(addr, len) };
         }
-        sh_free(addr);
+        extern "C" {
+            fn malloc_size(ptr: *const c_void) -> usize;
+        }
+        if unsafe { malloc_size(addr) } > 0 {
+            sh_free(addr);
+            return 0;
+        }
+        // Not a live zone allocation — the guest munmaps an address it
+        // chose itself (a heap reservation base the earlier mmap could
+        // not honor). Hand it to real munmap: EINVAL on an unmapped
+        // range is honest; feeding it to free() aborts the process.
+        unsafe extern "C" {
+            fn munmap(addr: *mut c_void, len: usize) -> i32;
+        }
+        return unsafe { munmap(addr, _len) };
     }
     0
 }
@@ -8108,8 +8145,34 @@ extern "C" fn sh_dlopen(path: usize, mode: i32) -> usize {
     if n.ends_with("libEGL.so") || n.ends_with("libEGL.so.1") {
         return 0xE610;
     }
+    if n.ends_with("libandroid.so") {
+        return 0xE640;
+    }
     if n.contains("libGLES") {
         return 0xE620;
+    }
+    // Guest-ELF dlopen: Flutter's engine resolves the Dart AOT snapshots
+    // by dlopen()'ing libapp.so and dlsym()'ing kDartVmSnapshotData —
+    // the file lives inside the APK's lib dir, not on the host fs. Map
+    // it through the same loader JNI uses (deps too): its exports join
+    // GLOBAL_SYMS where sh_dlsym finds them. The libs are intentionally
+    // forgotten — a real dlclose does not unmap them here either.
+    if n.ends_with(".so") {
+        let base = n.rsplit('/').next().unwrap_or(&n);
+        if let Some(elf) = apk_read(&format!("lib/arm64-v8a/{base}")) {
+            let mut lookup = |soname: &str| apk_read(&format!("lib/arm64-v8a/{soname}"));
+            match load_tree(base, &elf, &mut lookup) {
+                Ok(libs) => {
+                    eprintln!("[dlopen] {base}: guest image loaded ({} libs)", libs.len());
+                    std::mem::forget(libs);
+                    return 0xF0D1;
+                }
+                Err(e) => {
+                    eprintln!("[dlopen] {base}: {e}");
+                    return 0;
+                }
+            }
+        }
     }
     let c = std::ffi::CString::new(n).unwrap_or_else(|_| std::ffi::CString::new("").unwrap());
     unsafe { dlopen(c.as_ptr(), mode) as usize }
@@ -8133,7 +8196,18 @@ extern "C" fn sh_dlsym(handle: usize, name: usize) -> usize {
     if let Some(p) = va_shim(&n) {
         return p;
     }
-    if handle == 0xE610 || handle == 0xE620 || handle == 0xE630 {
+    // Guest-ELF exports (loadLibrary'd and dlopen'd images) resolve from
+    // the global scope — raw addresses: function pointers are called
+    // directly by guest code and data symbols must not be thunked.
+    if let Some(a) = GLOBAL_SYMS
+        .lock()
+        .unwrap()
+        .get(&n)
+        .and_then(|v| v.first().copied())
+    {
+        return a;
+    }
+    if handle == 0xE610 || handle == 0xE620 || handle == 0xE630 || handle == 0xE640 {
         // Token handles are not host dlhandles — symbols missing from
         // the shim table must fall back to the host's own libc/EGL
         // resolution, not to dlsym() on the numeric token value.
@@ -8180,6 +8254,164 @@ extern "C" fn sh_window_height(_w: usize) -> i32 {
 #[cfg(target_os = "macos")]
 extern "C" fn sh_sdk_version(_c: usize) -> i32 {
     36
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_native_window_lock(_w: usize, buf: usize, _bounds: usize) -> i32 {
+    // ANativeWindow_lock: fill the ANativeWindow_Buffer with a real,
+    // persistent RGBA_8888 scratch — software-rendered guests (Flutter's
+    // CPU fallback, SDL drawables) write their frame into it. The
+    // surface compositor does not consume it yet; answering honestly
+    // keeps the guest's render loop alive instead of faulting on the
+    // missing buffer.
+    static SCRATCH: std::sync::OnceLock<(usize, usize)> = std::sync::OnceLock::new();
+    let (w, h) = (
+        360 * native_window_scale() as usize,
+        640 * native_window_scale() as usize,
+    );
+    let (ptr, _cap) = *SCRATCH.get_or_init(|| {
+        let cap = w * h * 4;
+        let layout = std::alloc::Layout::from_size_align(cap, 64).unwrap();
+        (unsafe { std::alloc::alloc_zeroed(layout) } as usize, cap)
+    });
+    if buf != 0 {
+        unsafe {
+            let b = buf as *mut u8;
+            (b as *mut i32).write(w as i32);
+            (b.add(4) as *mut i32).write(h as i32);
+            (b.add(8) as *mut i32).write(w as i32);
+            (b.add(12) as *mut i32).write(1); // WINDOW_FORMAT_RGBA_8888
+            (b.add(16) as *mut usize).write(ptr);
+        }
+    }
+    0
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_native_window_format(_w: usize) -> i32 {
+    1 // WINDOW_FORMAT_RGBA_8888
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_openat2(dirfd: i32, path: *const i8, flags: i32, mode: i32) -> i32 {
+    // bionic's FORTIFY __openat_2 is openat with a compile-time bounds
+    // annotation the runtime cannot see — forward all four args verbatim.
+    unsafe { libc::openat(dirfd, path, flags, mode) }
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_ftruncate64(fd: i32, len: i64) -> i32 {
+    // macOS off_t is already 64-bit.
+    unsafe { libc::ftruncate(fd, len) }
+}
+
+#[cfg(target_os = "macos")]
+static TIMERFDS: LazyLock<Mutex<HashMap<i32, (i32, i32)>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_timerfd_create(_clockid: i32, _flags: i32) -> i32 {
+    // Linux timerfd via kqueue+pipe: settime arms an EVFILT_TIMER on a
+    // private kqueue; a drain thread turns each expiry into 8 readable
+    // bytes on the pipe's read end. Flutter's MessageLoopAndroid fatales
+    // without a working timer fd — the -1 stub is not a fallback it
+    // accepts.
+    unsafe {
+        let mut fds = [0i32; 2];
+        if libc::pipe(fds.as_mut_ptr()) != 0 {
+            return -1;
+        }
+        libc::fcntl(fds[0], libc::F_SETFL, libc::O_NONBLOCK);
+        libc::fcntl(fds[1], libc::F_SETFL, libc::O_NONBLOCK);
+        let kq = libc::kqueue();
+        if kq < 0 {
+            libc::close(fds[0]);
+            libc::close(fds[1]);
+            return -1;
+        }
+        let (r, w) = (fds[0], fds[1]);
+        TIMERFDS.lock().unwrap().insert(r, (kq, w));
+        std::thread::spawn(move || loop {
+            let mut ev: libc::kevent = std::mem::zeroed();
+            let n = libc::kevent(
+                kq,
+                std::ptr::null(),
+                0,
+                &mut ev,
+                1,
+                std::ptr::null(),
+            );
+            if n <= 0 {
+                break;
+            }
+            let cnt: u64 = (ev.data.max(1)) as u64;
+            let _ = libc::write(w, cnt.to_ne_bytes().as_ptr() as *const c_void, 8);
+        });
+        r
+    }
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_timerfd_settime(fd: i32, flags: i32, newv: usize, _old: usize) -> i32 {
+    // bionic arm64 itimerspec: two timespecs {sec i64, nsec i64} —
+    // it_value sits at byte offset 16.
+    if newv == 0 {
+        return -1;
+    }
+    let (kq, w) = match TIMERFDS.lock().unwrap().get(&fd).copied() {
+        Some(pair) => pair,
+        None => return -1,
+    };
+    unsafe {
+        let sec = (newv as *const i64).add(2).read();
+        let nsec = (newv as *const i64).add(3).read();
+        if sec == 0 && nsec == 0 {
+            // Disarm.
+            let mut ev: libc::kevent = std::mem::zeroed();
+            ev.ident = 1;
+            ev.filter = libc::EVFILT_TIMER;
+            ev.flags = libc::EV_DELETE;
+            libc::kevent(kq, &ev, 1, std::ptr::null_mut(), 0, std::ptr::null());
+            return 0;
+        }
+        let mut target_ns = sec.saturating_mul(1_000_000_000).saturating_add(nsec);
+        if flags & 1 != 0 {
+            // TFD_TIMER_ABSTIME — convert to a relative interval.
+            let mut now: libc::timespec = std::mem::zeroed();
+            libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut now);
+            let now_ns = (now.tv_sec as i64) * 1_000_000_000 + now.tv_nsec as i64;
+            target_ns = target_ns.saturating_sub(now_ns);
+        }
+        if target_ns <= 0 {
+            // Already expired — report the expiry immediately.
+            let one: u64 = 1;
+            let _ = libc::write(w, one.to_ne_bytes().as_ptr() as *const c_void, 8);
+            return 0;
+        }
+        let mut ev: libc::kevent = std::mem::zeroed();
+        ev.ident = 1;
+        ev.filter = libc::EVFILT_TIMER;
+        ev.flags = libc::EV_ADD | libc::EV_ONESHOT;
+        ev.data = (target_ns / 1_000_000).max(1) as isize;
+        libc::kevent(kq, &ev, 1, std::ptr::null_mut(), 0, std::ptr::null());
+        0
+    }
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_timerfd_gettime(_fd: i32, out: usize) -> i32 {
+    if out != 0 {
+        unsafe { std::ptr::write_bytes(out as *mut u8, 0, 32) }
+    }
+    0
+}
+
+#[cfg(target_os = "macos")]
+extern "C" fn sh_egl_image(_a: usize, _b: usize, _c: usize, _d: usize, _e: usize) -> usize {
+    // eglCreateImageKHR: hand back a nonzero token — Flutter only creates
+    // these for external texture import and glEGLImageTargetTexture2DOES
+    // is a no-op stub, so nothing dereferences the handle.
+    1
 }
 
 #[cfg(target_os = "macos")]
@@ -10155,6 +10387,47 @@ fn builtin_shim(name: &str) -> Option<usize> {
         }
         #[cfg(target_os = "macos")]
         "ANativeWindow_acquire" | "ANativeWindow_release" => sh_void_n as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "ANativeWindow_lock" => sh_native_window_lock as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "ANativeWindow_unlockAndPost" | "ANativeWindow_postFrameCallback" => {
+            sh_void_n as *const () as usize
+        }
+        #[cfg(target_os = "macos")]
+        "ANativeWindow_getFormat" => sh_native_window_format as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "ANativeWindow_setBuffersGeometry"
+        | "ANativeWindow_setBuffersTransform"
+        | "ANativeWindow_setBuffersDefaultDataSpace"
+        | "ANativeWindow_setFrameRate" => sh_zero as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "ALooper_removeFd" => sh_zero as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "__openat_2" => sh_openat2 as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "ftruncate64" => sh_ftruncate64 as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "timerfd_create" => sh_timerfd_create as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "timerfd_settime" => sh_timerfd_settime as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "timerfd_gettime" => sh_timerfd_gettime as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "__cmsg_nxthdr" | "__cxa_thread_atexit_impl" | "pthread_condattr_setclock" => {
+            sh_zero as *const () as usize
+        }
+        #[cfg(target_os = "macos")]
+        "OPENSSL_memory_get_size" => sh_zero as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "OPENSSL_memory_alloc" | "OPENSSL_memory_zalloc" => sh_malloc as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "OPENSSL_memory_free" => sh_free as *const () as usize,
+        #[cfg(target_os = "macos")]
+        "eglCreateImageKHR" | "eglCreateImage" | "glEGLImageTargetTexture2DOES" => {
+            sh_egl_image as *const () as usize
+        }
+        #[cfg(target_os = "macos")]
+        "eglDestroyImageKHR" | "eglDestroyImage" => sh_one as *const () as usize,
         #[cfg(target_os = "macos")]
         "ANativeWindow_getWidth" => sh_window_width as *const () as usize,
         #[cfg(target_os = "macos")]

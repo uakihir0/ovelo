@@ -1446,7 +1446,7 @@ fn is_message(vm: &Vm, h: u32) -> bool {
 /// else `call()` — Callable-only tasks (RxJava `ScheduledDirectTask`)
 /// have no `run`, and the builtin `Runnable` fallback would sink the
 /// call into a silent no-op, dropping the real work.
-fn complete_host_future(vm: &mut Vm, future: u32, value: V) {
+pub(crate) fn complete_host_future(vm: &mut Vm, future: u32, value: V) {
     if let Some(Obj::Host { state, .. }) = vm.heap.get_mut(future) {
         *state = HostState::Slot(value);
     }
@@ -1726,6 +1726,16 @@ fn dispatch_task(vm: &mut Vm, r: u32) -> std::result::Result<Option<V>, ovelo_er
         return Ok(None);
     }
     if let Some(V::Ref(target)) = pseudo_get(vm, r, P_FUTURE_TARGET) {
+        // z265: a pending wrapper can already be complete when get() ran
+        // its task inline — running the target a second time would
+        // double-fire the callable's side effects.
+        let already_done = matches!(
+            pseudo_get(vm, r, P_FUTURE),
+            Some(V::Ref(f)) if matches!(pseudo_get(vm, f, P_FUTURE_DONE), Some(V::I32(1)))
+        );
+        if already_done {
+            return Ok(None);
+        }
         let callable = matches!(pseudo_get(vm, r, P_FUTURE_CALLABLE), Some(V::I32(1)));
         let result = if callable {
             vm.call_virtual(target, "call", &[])

@@ -2132,9 +2132,28 @@ pub(crate) fn call(
                         "Ljava/util/concurrent/Future;",
                         HostState::Slot(V::Ref(0)),
                     );
+                    if std::env::var_os("OVELO_FUTDBG").is_some() {
+                        eprintln!("[futdbg] submit host-wrapper ex={ex} task={task}");
+                    }
                     let wrapper_v = host(vm, "Ljava/lang/Runnable;", HostState::Empty);
                     if let (V::Ref(future), V::Ref(wrapper)) = (future_v, wrapper_v) {
                         pseudo_set(vm, future, P_FUTURE_DONE, V::I32(0));
+                        // z265: seed the FutureTask fields too — this
+                        // future dispatches through the FutureTask `get`
+                        // lane, whose honest-blocking inline run only
+                        // fires when P_FT_TASK is present. Without the
+                        // link, a get() that beats the worker drain
+                        // answered null (FlutterLoader's
+                        // initFuture.get() NPE — the 44-app Flutter
+                        // cluster).
+                        pseudo_set(vm, future, P_FT_TASK, V::Ref(task));
+                        pseudo_set(
+                            vm,
+                            future,
+                            P_FT_CALLABLE,
+                            V::I32(sig.contains("Callable") as i32),
+                        );
+                        pseudo_set(vm, future, P_FT_CANCELLED, V::I32(0));
                         pseudo_set(vm, wrapper, P_FUTURE_TARGET, V::Ref(task));
                         pseudo_set(vm, wrapper, P_FUTURE, V::Ref(future));
                         pseudo_set(
@@ -2421,6 +2440,54 @@ pub(crate) fn call(
             }
             "get" | "call" => {
                 if name == "get" {
+                    // z265: java's get() BLOCKS until the task completes.
+                    // The host-executor submit() wrapper future only fills
+                    // its slot when the worker drain reaches it, so a
+                    // get() that arrives first answered null — Flutter's
+                    // FlutterLoader reads initFuture.get() immediately on
+                    // the same thread and NPEs on the null InitResult
+                    // (44-app cluster). Run the pending task inline, the
+                    // same honest-blocking semantics as the FutureTask
+                    // lane (z165).
+                    if let V::Ref(h) = args.first().copied().unwrap_or(V::Ref(0)) {
+                        if std::env::var_os("OVELO_FUTDBG").is_some() {
+                            eprintln!(
+                                "[futdbg] host-future get h{h} done={:?} target={:?} slot={:?}",
+                                pseudo_get(vm, h, P_FUTURE_DONE),
+                                pseudo_get(vm, h, P_FUTURE_TARGET),
+                                vm.heap.get(h).map(|o| matches!(o, Obj::Host { .. })),
+                            );
+                        }
+                        if h != 0
+                            && !matches!(
+                                pseudo_get(vm, h, P_FUTURE_DONE),
+                                Some(V::I32(1))
+                            )
+                            && !matches!(
+                                pseudo_get(vm, h, P_FT_CANCELLED),
+                                Some(V::I32(1))
+                            )
+                        {
+                            if let Some(V::Ref(t)) = pseudo_get(vm, h, P_FUTURE_TARGET) {
+                                if t != 0 {
+                                    let callable = matches!(
+                                        pseudo_get(vm, h, P_FUTURE_CALLABLE),
+                                        Some(V::I32(1))
+                                    );
+                                    let r = if callable {
+                                        vm.call_virtual(t, "call", &[])
+                                    } else {
+                                        vm.call_virtual(t, "run", &[]).map(|_| None)
+                                    };
+                                    let value = match &r {
+                                        Ok(v) => v.unwrap_or(V::Ref(0)),
+                                        Err(_) => V::Ref(0),
+                                    };
+                                    crate::jdk::complete_host_future(vm, h, value);
+                                }
+                            }
+                        }
+                    }
                     let sv = match args.first().copied().unwrap_or(V::Ref(0)) {
                         V::Ref(h) => match vm.heap.get(h) {
                             Some(Obj::Host {
