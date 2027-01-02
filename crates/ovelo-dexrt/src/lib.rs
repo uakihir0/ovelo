@@ -8904,8 +8904,21 @@ impl Vm {
         let mut a = Vec::with_capacity(eff_args.len() + 1);
         a.push(V::Ref(this));
         a.extend_from_slice(&eff_args);
+        let msr987 = crate::hotflags().msrdbg && name == "onMeasure" && {
+            let cd = jdk::class_of(self, V::Ref(this));
+            self.assignable_desc(&cd, "Landroidx/constraintlayout/widget/ConstraintLayout;")
+                || cd.contains("ConstraintLayout")
+        };
         let out = self.invoke(midx, a, InvokeKind::Virtual);
         self.drain_after_invoke();
+        if msr987 {
+            let shape = match &out {
+                Ok(None) => "Ok(None)".to_string(),
+                Ok(Some(_)) => "Ok(Some)".to_string(),
+                Err(_) => "Err".to_string(),
+            };
+            eprintln!("[msrdbg] cl-onmeasure-RET h{this} {shape}");
+        }
         out
     }
 
