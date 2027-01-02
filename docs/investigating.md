@@ -91887,3 +91887,16 @@ dex code that reads getComponent() in the AOSP-majority of apps that launch
 activities with the class constructor. Verified: smsecure boots through
 onboarding into the main conversation list (import banner + compose FAB),
 zero ClassCastExceptions.
+
+### z276b — smsecure verification state
+
+Post-z276 the app boots through single-page onboarding (CONTINUE) into the
+main conversation list: app bar, cyan import banner, compose FAB all render.
+FAB tap starts NewConversationActivity (no crashes) but its content area is
+blank — recipient-picker materialization lane, unrooted. Oddity: a passphrase
+gets initialized during first boot without user input (second boot shows the
+lock screen); likely the PassphraseCreateActivity auto-advances with an empty
+passphrase — same family of mystery as the blank picker. Next probes: (1)
+dumpview on the new-conversation screen for zero-size vs missing views,
+(2) check whether the recipient input field is a dex custom view whose
+materialization died silently.
