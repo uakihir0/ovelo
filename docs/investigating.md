@@ -93563,3 +93563,18 @@ direct continuation probe: dump h59355/h59598/h60014/h60433 children
 and check whether ANY root equals the merge placeholder or the
 DetailHeaderCell instance; then audit view_roots insertions vs the
 merge-splice attach path (view.rs ~836800).
+
+#### z295 addendum 9 — orphan census complete: recycled rows + a bar-sized LinearLayout
+h59598/h60014/h60433: zero-size ViewGroup roots containing RECYCLED
+MONSTER-LIST ROWS (icon 16,8 + text column) — detached/recycled rows
+promoted to roots; they paint nothing if clipping is honored but are
+the ghost supply if the raster lane paints children of zero-size roots
+at absolute frames. h59355: zero-size root containing a 411x56 BAR-SIZED
+LinearLayout (h59361) with a TextView at (16,19,90,37) — an appbar-like
+fragment floating in an orphan root; prime suspect for part of the
+top-strip artifact. Root promotion mechanism is now THE question: what
+registers detached views as roots? Audit every view_roots insertion
+against the detach/recycle path — likely z120 grafting or the overlay
+re-registration treating detached subtrees as windows. FIX DIRECTION:
+never register as root a view that has no window token / whose parent
+chain was live; and prune roots whose frame is zero-size at scan time.
