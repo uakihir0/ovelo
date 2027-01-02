@@ -94345,3 +94345,22 @@ read the Op::InvokeVirtual execution arm end-to-end (find where
 resolve_virtual errors are handled in the interpreter loop) and
 compare against the invoke-direct path. NOTE: OVELO_OBSDBG
 instrumentation left in the tree (debug-gated, inert without env).
+
+#### z296 addendum 6 — call_builtin NEVER reached: resolution "succeeds" somewhere
+DECISIVE instrumentation result (mh_cb.log): zero `[obsdbg] call_builtin
+reached` prints for registerObserver — the unresolved-invoke fallback
+is never entered, so resolve_virtual SUCCEEDS (or the invoke never
+happens). Yet OVELO_RSLVHIT=registerObserver prints NOTHING either —
+resolution never passes through resolve_virtual_uncached's hit print.
+Both negative results together imply the invoke never reaches the
+virtual-resolution machinery AT ALL. mObservable-null theory DEAD:
+the same field reads fine in the notify path (observable dispatch
+fires 12x in-run). REMAINING hypotheses: (1) the invoke is compiled
+away/succeeds trivially because R8 emits invoke-direct or a rebased
+virtual that resolves to a bodiless declaration which stubs silently
+through a DIFFERENT path (resolve_method_decl_loc lane); (2) the
+registerAdapterDataObserver dex body itself diverges — read its actual
+bytecode! NEXT EXACT STEP (cheap, decisive): methdump/dexdump the
+body of RecyclerView$Adapter.registerAdapterDataObserver in the apk —
+see the exact invoke opcode+owner. Then trace what resolution does
+with that exact reference. Logs: mh_cb.log mh_rh.log mh_both.log.

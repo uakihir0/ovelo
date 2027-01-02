@@ -17012,6 +17012,9 @@ impl Vm {
                     if crate::dbg_flag("OVELO_FRAGDBG") && name == "getActivity" {
                         eprintln!("[fragdbg]   chain-try {desc}");
                     }
+                    if crate::dbg_flag("OVELO_OBSDBG") && name == "registerObserver" {
+                        eprintln!("[obsdbg]   ancestor-try {desc}");
+                    }
                     let hit = jdk::call(self, &desc, &name, &sig, args)?;
                     if std::env::var_os("OVELO_CHAINDBG").is_some() && name.as_str() == "write" {
                         eprintln!("[chaindbg]   try {desc} hit={}", hit.is_some());
