@@ -93870,3 +93870,22 @@ setCurrentItem/onLayout/onMeasure on the pager+recycler during the tab
 tap — does the recycler re-layout after the pager scrolls?; (3) viewdump
 immediately after tap BEFORE any settle — count recycler children over
 time.
+
+#### z296 addendum 11 — probe census for the scroll lane
+setCurrentItem fires 9 (tab tap dispatches), populate 290 (pager core
+runs at scale), scrollBy ZERO (no smooth-scroll motion — but tab
+setCurrentItem re-populates directly so this is not itself damning),
+layoutChildren zero hits (needle may not match the obfuscated/
+actual LinearLayoutManager method shape — inconclusive). Analysis
+handoff: rows are created+bound (addendum 10) yet absent from the tree;
+the recycler either never re-fills after scrap or its rows are detached
+and nothing triggers re-layout when the page comes on-screen. NEXT
+EXACT PROBES: (a) needles scrollTo,computeScroll,onLayout,
+onInterceptTouchEvent plus RecyclerView;.《layout》 — use RSLVDBG-style
+name scan rather than guessing; better: needle 'Landroidx/recyclerview'
+to count all recycler-class entries and eyeball the method names that
+DO fire around the tab-tap timestamps; (b) bind a probe printing the
+recycler's child count over time (host-side pseudo scan at dumpview
+time already shows 1 — the question is WHEN the other rows vanish:
+create a time series — dumpview every 500ms after the tab tap for 5s
+and count DetachingRecyclerView children in each).
