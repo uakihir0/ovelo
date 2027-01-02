@@ -92486,3 +92486,19 @@ PNG asset exists still render black because zero decodeStream calls ever
 fire and the app's asset-load path is invisible to ASSETDBG (no host
 instrument hits at all) — likely a dex-side stream wrapper or coroutine
 continuation never resuming (z159 family).
+
+z284 followup 3 — unified flake theory (high confidence, unverified):
+RecyclerView only animates items added AFTER its first layout pass.
+Rows attaching before first layout: no animation, alpha never touched,
+rows render (the success cases). Rows attaching after: DefaultItemAnimator
+fade-in sets row alpha 0 and animates toward 1 — but the animator
+completion never lands in ovelo, so rows sit in the mirror painting at
+alpha 0 forever (the blank cases). This unifies the run-to-run flake
+(async db-load timing decides which side of first-layout the attach
+falls on), the pre-fix total blankness (container alpha-0 exclusion
+compounded it), and the ALPHA1 determinism. THE residual lane is
+therefore item-animator/property-animator completion: verify with
+alphadbg in a confirmed-blank run looking for ROW-level setAlpha writes
+(repeat probes — flake means single samples mislead), then either fix
+the ViewPropertyAnimator/animator end-state application for this path
+or snap item-animator property writes to final values.
