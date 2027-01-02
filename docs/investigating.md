@@ -94288,3 +94288,32 @@ later fires notify, or whether adapter/recycler pairing diverges (adapter
 created fresh per data arrival vs the one attached at view creation).
 Also verify mObservers ArrayList host backing reads consistent size across
 add/iterate (host list lane sanity).
+
+#### z296 addendum 4 — CONVICTED: platform-method virtual invokes never reach host lanes (registerObserver zero)
+WITHIN-BOOT decisive evidence (mh_all.log, one boot, all needles):
+adapter h16832737 registerAdapterDataObserver FIRES (dex executes),
+the same adapter's notify → observable h16832731 dispatch FIRES (dex),
+but **registerObserver NEVER FIRES — zero hits**. androidx Adapter.
+registerAdapterDataObserver's body is a single dex invoke:
+mObservable.registerObserver(observer) — so the invoke either fails
+resolution silently or dispatches nowhere. registerObserver is NOT
+overridden in androidx — it resolves to the PLATFORM class
+android/database/Observable — no dex exists. Resolution walk
+(resolve_virtual_uncached, lib.rs:15942) hits the platform boundary:
+def_loc_of fails → break → unresolved. The host interception EXISTS
+(android.rs:7819, keyed exact-class + desc_is_a) yet never fires.
+CONTRAST: invoke-direct <init> on platform classes DOES reach host
+lanes (the ctor interception was added precisely because it fires —
+android.rs:7795 comment). SHARPENED QUESTION: does the invokeVIRTUAL
+execution path lack the platform-method host fallback that
+invoke-direct has, or does it fall back keyed on a name the arm
+doesn't match? NOTE: cross-boot handle comparison in addendum 3 was
+INVALID (handles boot-specific) — superseded by this within-boot
+evidence. NEXT: read the invokevirtual exec path in lib.rs (the
+Op::InvokeVirtual arm) and compare its unresolved-fallback with
+invoke-direct's; then implement platform-method host fallback for
+virtual invokes keyed on the method reference owner + receiver
+desc_is_a. CROSS-CUTTING SEVERITY: EVERY platform-method virtual
+invoke on androidx/java subclass instances silently no-ops —
+observer registration, DataSetObservable machinery, possibly vast
+framework surface — potentially the single highest-impact lane open.
