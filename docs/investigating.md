@@ -94422,3 +94422,18 @@ catch-all is invisible to dex subclasses; upgrade per-lane as found
 (assignable_desc needs vm so desc_is_a can't be fixed globally).
 DOWNSTREAM REMAINDER: rows still not visible in MASTER RANK despite
 callbacks firing — AdapterHelper op application/layout lane is next.
+
+#### z298 addendum — callbacks fire but rows still orphaned: downstream lane map
+Post-fix state: observer chain works end-to-end (34 onItemRangeInserted
+incl. RecyclerViewDataObserver+AdapterHelper) yet dumpview still shows
+~18 zero-frame orphan ConstraintLayout rows and the visible reward
+recycler still nc=1. Since addViewInLayout fired ZERO times in earlier
+probes, the missing piece is the fill/attach pass AFTER insertion:
+either (a) AdapterHelper.preProcess/op application broken — ops recorded
+but never applied so the adapter-count the layout uses stays stale,
+(b) requestLayout from triggerUpdateProcessor not propagating to a real
+measure pass, or (c) LinearLayoutManager.fill running but addViewInLayout
+host-intercept missing/failing silently. NEXT EXACT PROBE: EXDBG
+'addViewInLayout,onMeasure,fill,' counts relative to insertions in one
+boot; check whether RecyclerView.onMeasure re-runs after the first
+insertion timestamp.
