@@ -93950,3 +93950,19 @@ the fragment-instance targeting/dedup lane. THEN: trace why the second
 recycler instance exists — the detail-pager fragment recreation lane
 (compare z291 mContainer grafting — the pager re-creates page fragments
 on tab switch or the initial attach double-runs).
+
+#### z296 addendum 15 — raw setAdapter census for correlation
+Boot capture (mh_fin.log preserved in /tmp): setAdapter fired on
+recyclers h5081 h6522 h7957 h8337 h8067 h9614 h56122 (list-pager era)
+then h16833944 h16833218 h16833856 h16832353 (detail era — three rank
+tabs + the duplicate). Tree: dead=h16832353 zero nc0, live=h16833218
+nc1. Data-receiving adapter h16832738. Handle order dead353 < adapter738
+< live218. Note BOTH dead and live recyclers received setAdapter — so
+each fragment instance has its own adapter; the DATA flows only into
+h16832738. Correlation still needs the setAdapter ARG (probe prints
+receiver only) — BUT the temporal heuristic is available: read
+mh_fin.log in order — the setAdapter call nearest-after the adapter
+h738's construction (first h738 method entry) is its owner. Exec probe
+variant at lib.rs:23722 prints args — enable or extend for the final
+conviction. THEN the fix lane is shared with z276m: fragment instance
+targeting in pager recreation.
