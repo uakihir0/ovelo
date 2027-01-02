@@ -96022,3 +96022,22 @@ composite. The child's frame is parent-relative (0,0,48,48) inside the
 SearchView inside ActionMenuView (absolute x363); ancestor-clip
 rejection is the prime suspect (drawn outside the parent's clip).
 OPEN: composite positioning of synthesized interior children.
+
+#### z299 addendum 10 — magnifier materializes but never composites
+
+Render-pipeline evidence chain (all measured, one boot):
+- materialize_dex walks the magnifier ImageView: `img=Some((24,24))`
+  extracted, wrapped in AbsView at parent-relative rect (0,0,48,48);
+  parent SearchView materializes as a group (kids=1, no KIDS DROPPED).
+- xfer extraction yields the tinted white glyph (nz129 white129
+  dom#ffffff). Yet zero bright pixels anywhere in the toolbar band.
+- Frames along the chain are all parent-relative and correct in
+  theory (SV at 0,0 inside AMV at 363,0). Position math is not the
+  suspect anymore.
+- OPEN suspects, in order: (a) the Group composite path drops or
+  overdraws host-minted nested children (z-order against the AMV
+  background); (b) the AbsView offset accumulation for grandchildren
+  of dex groups mis-computes for host-only intermediate nodes;
+  (c) the xfer bitmap cache key collides across the duplicated
+  SearchView instances (h7186/h13160 both exist — the menu item was
+  inflated twice) and the composite draws the dead twin's cell.
