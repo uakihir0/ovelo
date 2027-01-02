@@ -91989,3 +91989,26 @@ if they match, it's pure ordering and the fix is firing the structural ON_CREATE
 synchronously at inject-commit time gated on a per-activity "performRestore
 completion" pseudo that the host drive (view.rs:22741 performRestore driver)
 can stamp.
+
+### z276g — the ordering deadlock precisely stated (implementation spec)
+
+The structural ON_CREATE fire currently runs AFTER the activity's whole
+onCreate returns (main.rs:2071 post-callback) — far too late for consumes
+inside setContentView. The comment documents why naive pre-firing fails:
+enableSavedStateHandles' consume hits isRestored=false (chicken-and-egg).
+The real-platform ordering inside ComponentActivity.onCreate is:
+(1) performRestore — sets isRestored; (2) ON_CREATE dispatch — moves registry
+to CREATED; (3) user code (setContentView consume passes both checks).
+
+IMPLEMENTATION SPEC for next segment: pre-onCreate (host callback dispatch),
+first host-drive performRestore on the activity's savedstate registry via the
+existing driver (view.rs:22741 chain) — MUST mark it so the dex's own later
+performRestore no-ops instead of throwing already-restored (the hard part:
+androidx's guard is dex-internal; options: (a) pre-write the dex boolean field
+the guard reads — shape-scan for a boolean field flipped by performRestore,
+(b) swallow the specific already-restored throw when it propagates out of the
+dex performRestore call site, (c) detect chain-intact families and skip the
+host drive, accepting broken ordering there). Then fire the structural
+ON_CREATE. Then dispatch the user onCreate callback. Verification:
+smsecure NewConversationActivity materializes the contact-list fragment;
+openmaps/z260 originals keep passing; doodle Restarter throw count stays low.
