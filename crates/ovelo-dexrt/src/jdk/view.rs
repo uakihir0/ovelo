@@ -5437,8 +5437,17 @@ pub(crate) fn dex_view_info(vm: &Vm, h: u32) -> Option<DexViewInfo> {
         }
     }
     let scale = view_effective_scale(vm, h);
-    let visible = alpha != 0.0
-        && !matches!(effective_visibility(vm, h), 4 | 8)
+    // z283: alpha==0 must NOT exclude a view from extraction — in AOSP
+    // an alpha-0 view exists in the tree and simply doesn't paint (the
+    // canvas multiplies alpha at draw time). Excluding it here removes
+    // the node from the materialized mirror permanently: fragment
+    // enter-animations set the container alpha 0 up front and restore
+    // 1.0 at completion, but the restore landed on a node the mirror
+    // never carried — every fragment-transitioned screen stayed blank
+    // until a relayout forced a full re-scan (mhworlddatabase list).
+    // The alpha itself still propagates through info.alpha and zeroes
+    // the paint, so visually nothing changes while the value is 0.
+    let visible = !matches!(effective_visibility(vm, h), 4 | 8)
         // Zero-scale paints nothing in real Android (the canvas matrix
         // collapses) — treat it as non-visible for extraction compositing,
         // the lane qtalk's scale=0 fastscroller decor painted through.
@@ -16942,6 +16951,12 @@ pub(crate) fn call(
                 );
             }
             pseudo_set(vm, this, P_ALPHA, V::F32(alpha));
+            // z283: the alpha write must wake the refresh pipeline —
+            // without a draw_gen bump the post-animation restore (alpha
+            // 0 → 1.0 at fragment-enter completion) never re-syncs the
+            // materialized mirror, leaving the restored node painting
+            // invisible until an unrelated mutation happens to bump gens.
+            vm.draw_gen = vm.draw_gen.wrapping_add(1);
             Some(None)
         }
         "getAlpha" => Some(Some(pseudo_get(vm, this, P_ALPHA).unwrap_or(V::F32(1.0)))),

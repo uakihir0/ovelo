@@ -92436,3 +92436,24 @@ extraction-time visible flag is what fails (vs rows themselves).
 Note the row icons render black/placeholder and a giant back-arrow
 artifact appears in the ALPHA1 shot — separate lanes (icon-load and
 scale-animation) for later.
+
+### z284 — FIXED: alpha-0 extraction exclusion (the z283 root cause)
+
+Root cause CONFIRMED and fixed: extraction treated alpha==0 as
+invisible, excluding such nodes from the materialized mirror entirely.
+Fragment enter-animations set container alpha 0 up front; when the
+animation restored alpha to 1.0 the restore landed on nodes the mirror
+never carried — the screens stayed blank until an unrelated relayout
+forced a full re-scan (swipe). Fix is two-part: (1) extraction no longer
+excludes alpha-0 nodes (AOSP semantics — alpha-0 views exist in the
+tree, they just don't paint; info.alpha still zeroes the paint while
+the value is 0), (2) setAlpha now bumps draw_gen so the restore wakes
+the refresh pipeline. Verified: mhworlddatabase monster list renders
+immediately on boot with no levers and no swipe — names+species rows
+correct (Acidic Glavenus…Barroth). The earlier giant back-arrow
+artifact also disappeared (it was a mid-animation state frozen by the
+same lane). Cross-cutting: every fragment-transitioned screen in every
+app — candidate root for the smsecure/candle/pilldroid-dialog family of
+"blank or partially-blank content" defects. Remaining mhworlddatabase
+defects for counting: row icons render black (icon-load lane) and
+detail-header overlap.
