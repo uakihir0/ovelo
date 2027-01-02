@@ -92218,3 +92218,25 @@ intrinsic sizing depends on Bitmap.getDensity and the drawable/painter
 size path, not on decode scaling. Next diagnostic: read what density a
 network-decoded bitmap reports (getDensity) and what the painter-size
 chain bottoms out in — needs runtime probes, deferred.
+
+### z280 — density-model inconsistency: the root lane beneath compose/constraintlayout width defects
+
+Discriminator experiment (new env lever OVELO_DENSITY_OVERRIDE, diagnostic
+only): reporting density 2.625 instead of 1.0 inflates EVERYTHING
+uniformly ~2.6x — applyDimension multiplies dp by density while the
+window stays 411 logical px, so the whole UI crops. Proportions do not
+rebalance. CONCLUSION: ovelo models a phone as 411px == 411dp with
+density 1.0, but real devices are ~411dp wide at density 2-3x with
+1080+ physical px. Bitmap pixel dimensions convert to dp through the
+density division chain inside dex (compose/coil measure painter
+intrinsic size in px then divide by display density); at ovelo's density
+1.0 a 550px cover bitmap measures 550dp — over half the screen — and
+unweighted image children starve weighted text columns
+(openbooksdownloader z275: image 295px of 411, text squeezed to 80px).
+The correct model: physical pixels = dp x density, window physical size
+~1080x2340 downscaled into the logical view, bitmap-intrinsic dp sizes
+shrink by the density ratio. Architectural lane — touches rendering,
+input mapping, text metrics, bitmap pipelines — but it is the ROOT of a
+large visual-defect family across ALL modern apps (compose, coil/glide
+image sizing, constraint measurement). Deferred for a high-effort
+session; the density lever is committed as diagnostic infrastructure.

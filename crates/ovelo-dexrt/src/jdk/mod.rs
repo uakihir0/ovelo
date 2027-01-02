@@ -7028,9 +7028,28 @@ pub(crate) fn ifield(vm: &Vm, h: u32, owner: &str, name: &str) -> Option<V> {
         ("Landroid/view/inputmethod/EditorInfo;", "fieldId") => {
             Some(pseudo_get(vm, h, P_EI_FIELD_ID).unwrap_or(V::I32(0)))
         }
-        ("Landroid/util/DisplayMetrics;", "density") => Some(V::F32(1.0)),
-        ("Landroid/util/DisplayMetrics;", "densityDpi") => Some(V::I32(160)),
-        ("Landroid/util/DisplayMetrics;", "scaledDensity") => Some(V::F32(1.0)),
+        // OVELO_DENSITY_OVERRIDE (diagnostic): z275b discriminator —
+        // reports a non-1.0 display density so the bitmap/painter
+        // intrinsic-size chain can be observed under density pressure.
+        ("Landroid/util/DisplayMetrics;", "density") => Some(V::F32(
+            std::env::var("OVELO_DENSITY_OVERRIDE")
+                .ok()
+                .and_then(|v| v.parse::<f32>().ok())
+                .unwrap_or(1.0),
+        )),
+        ("Landroid/util/DisplayMetrics;", "densityDpi") => Some(V::I32(
+            (std::env::var("OVELO_DENSITY_OVERRIDE")
+                .ok()
+                .and_then(|v| v.parse::<f32>().ok())
+                .unwrap_or(1.0)
+                * 160.0) as i32,
+        )),
+        ("Landroid/util/DisplayMetrics;", "scaledDensity") => Some(V::F32(
+            std::env::var("OVELO_DENSITY_OVERRIDE")
+                .ok()
+                .and_then(|v| v.parse::<f32>().ok())
+                .unwrap_or(1.0),
+        )),
         ("Landroid/util/DisplayMetrics;", "widthPixels") => Some(V::I32(vm.window_size.0)),
         ("Landroid/util/DisplayMetrics;", "heightPixels") => Some(V::I32(vm.window_size.1)),
         ("Landroid/util/DisplayMetrics;", "xdpi" | "ydpi") => Some(V::F32(160.0)),
