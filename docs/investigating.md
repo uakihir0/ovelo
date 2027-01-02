@@ -93093,3 +93093,29 @@ by binary probe placement (there are ~40 return sites in the virtual
 path; log2 bisection is ~6 probe cycles of one boot each). ALSO worth
 one boot: OVELO_NO_MEAS_MEMO + a forced zero-height-spec experiment is
 NOT needed — UNSPEC height is correct AOSP behavior inside ScrollView.
+
+#### z293 addendum 10 — resolution-dispatch divergence is the final lane
+
+call_virtual_rt resolves midx via resolve_call_args (CHAIN walk) then
+invoke_inner RE-RESOLVES via resolve_virtual (receiver-class virtual
+walk) — the two can disagree, and only the second decides what runs.
+Key facts: (a) ALL 823 measured invocations return Ok(Some) — an
+answering lane fires, never a miss; (b) invoke_inner line ~2568: a
+registered HOST OVERRIDE (`self.hosts` keyed by exact midx)
+short-circuits even dex-defined methods — if virtual resolution for the
+DHC receiver lands on a DIFFERENT method index than dex CL.onMeasure
+(e.g. a host-materialized View.onMeasure stub), the host lane answers
+cleanly and the dex body never starts — matching every observation;
+(c) OVELO_RSLVHIT=onMeasure boot: hits print for AppCompatTextView/
+Toolbar/DrawerLayout/etc but ZERO lines with start or hit =
+ConstraintLayout OR DetailHeaderCell — the CL resolutions don't even
+appear in the log, which is itself anomalous (cache is per-boot,
+first resolution should print). NEXT EXACT PROBE: rslvhit prints only
+on match — add a print of the start class for every onMeasure
+resolution attempt (before the walk), one boot shows which classes are
+walked and what they hit; inspect whether DetailHeaderCell's
+superclass link resolves to the real androidx ConstraintLayout or a
+framework/host shadow class (multi-dex class-data or lazy-link failure
+would make the walk hit a body-less or host stub first). Also check
+`hosts` registrations for any onMeasure/measure keyed entries
+(grep register_host / hosts.insert for measure-family methods).
