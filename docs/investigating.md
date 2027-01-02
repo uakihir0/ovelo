@@ -93637,3 +93637,23 @@ visual reads for artifact analysis. The zero-area root prune landed as
 valid hygiene regardless. mhworlddatabase detail screen is thereby
 pixel-faithful — counting assessment moves to full-interaction
 verification (tabs, drawer, search).
+
+#### z295 REOPENED at 3x zoom — small second arrow IS real; ground truth established
+Magnified crop is unambiguous: TWO arrows — a large correct nav arrow at
+x3-20/y27-37 (the toolbar's up affordance) AND a SMALLER arrow at x≈90
+directly before the "Ala…" title. Ground truth from app source
+(activity_main_content.xml): the whole app has exactly ONE Toolbar in
+MainActivity, no collapsing layout, no logo — real device shows nav
+arrow + title with NO second glyph. Prime suspect: the phantom
+AppCompatImageView inside the toolbar (list dump h2356 frame=72,12,104,44
+img=1) — a logo-ish image view that either should be empty or carries a
+wrongly-resolved drawable (arrow). In the detail screen its frame
+matches the small arrow's position. Next probe: viewdump the detail
+toolbar children; identify the ImageView's drawable source — if ovelo's
+toolbar lane seeds a default navigation/logo drawable incorrectly, fix
+the seeding; if dex sets a logo, check drawable resolution. COSMETIC-
+MINOR; does not block counting by itself.
+SEPARATE material counting blocker: MASTER RANK tab shows the "Body
+Carve" section header but the rewards list below is EMPTY — reward rows
+fail to materialize (the DAMAGE tab table renders perfectly, so this is
+a data/recycler lane specific to the rewards fragment — z296).
