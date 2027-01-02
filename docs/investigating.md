@@ -92180,3 +92180,20 @@ activity; the walk now stops at the first entry assignable to
 renders with scrim/icon/buttons, accepts typed text, OK fires the database
 lookup chain and the result dialog appears. STRIP-ROOT instrumentation (30
 sites) retained, gated behind popdbg.
+
+### z279 — pilldroid dialog residual: ConstraintLayout solver-input fidelity
+
+Post-z278 the pilldroid input dialog renders and interacts end-to-end,
+but its content is mis-sized: the EditText measures 77px wide inside a
+ConstraintLayout and text clips at the dialog edge. Discriminator
+experiment: `OVELO_CL_SIMPLE=1` (host fallback measure for
+ConstraintLayout) produces a strictly worse collapsed layout, so the dex
+solver path is the better one and the residual defect lives in the
+fidelity of solver INPUTS (constraint attributes, measure specs, or
+widget intrinsic widths fed into the dex solver), not in ovelo bypassing
+the solver. Deep lane: ConstraintLayout measurement recurs across modern
+androidx apps. aat re-check: map navigation works but tiles don't load
+(no location/tiles state) and the title bar text garbles — not countable.
+smsecure: passphrase lock renders correctly but neither empty passphrase
+nor unknown-input unlocks; store-wipe + re-onboard needed for further
+verification.
