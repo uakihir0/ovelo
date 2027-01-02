@@ -93727,3 +93727,25 @@ RecyclerView and works — so the discriminator is specifically the
 adapter-delegates library or the sectioned-adapter shape, not
 RecyclerView generally. Next probe as specced: bind-count per viewtype
 on the rewards recycler.
+
+#### z296 addendum 4 — CategoryAdapter mechanics mapped; discriminating probes specced
+CategoryAdapter.kt read: single flat `items` list fed to
+AdapterDelegatesManager; sections flatten via `displayedItems by lazy`
+(KOTLIN LAZY DELEGATE — a suspect lane on its own); addSubSection →
+addSectionInner → items.addAll + notifyItemRangeInserted. Since the
+"Body Carve" header renders, data arrives, grouping works, and at least
+position 0 binds. Discriminating questions in order:
+1. Does the recycler adapter lane call getItemCount and get the FULL
+   count (header+rows) or 1? Probe: ADAPTERDBG/recycler bind log during
+   master-rank display — count bind calls per position.
+2. If count is full but only position 0 binds: the delegate-manager
+   isForViewType scan (iterates ALL delegates per position — kotlin
+   loops + generics) may throw/exit silently for position>=1 — watch
+   for swallowed exceptions in AdapterDelegatesManager.getViewType.
+3. If count is 1: the lazy/displayedItems or addAll lane truncates —
+   test kotlin `by lazy` correctness directly (probe-test generation).
+4. filterRank correctness: verify the filtered list actually contains
+   the reward items (not just enough to pass isEmpty) — the header
+   could theoretically render from a list whose reward objects have
+   null item joins (JOIN lane) — check whether item rows bind but
+   invisible-vs-absent: viewdump says ABSENT, so this is least likely.
