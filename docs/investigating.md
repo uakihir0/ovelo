@@ -94844,3 +94844,30 @@ dex children array contain the reward fragment root handle? — then
 re-run the mh_t5 probe: expect reward recycler onMeasure>0, fill
 iterations, rows visible in MASTER RANK. Counting impact: this same
 lane likely blanks ANY lazily-instantiated pager page app-wide.
+
+#### z298 addendum 19 — splice theory refuted; dead-tree graft theory rises
+READING: view_debug_dump walks children() — the SAME dex mirror arrays
+the measure cascade uses — so the nested appearance of the reward page
+proves a dex children-array splice EXISTS. Theory (a) dead. HOWEVER:
+attach_at DOES splice arrays correctly, so the question is WHICH parent
+received the splice. REMAINING UNIFIED THEORY: the z291 graft attaches
+to the fragment's mContainer field — if mContainer points at the DEAD
+DUPLICATE pager/container (z119m duplicate-container lane — remember
+the TWO DetachingRecyclerViews: one visible, one GONE), the splice goes
+into a DEAD tree — nested in dumpview (which walks all roots incl. dead
+trees) but never reached by the live hierarchy's measure cascade —
+explaining zero onMeasure on live passes, the one early measure (before
+the tree died or in the first populate), valid stale frames, and rows
+churning without retention. NEXT EXACT DISCRIMINATOR (cheap): in one
+boot, dumpview prints the reward page's ANCESTOR CHAIN — walk P_PARENT
+from h50387490-equivalent up to a root and print each ancestor handle+
+class — then check whether that root is the LIVE content root or a
+duplicate. The dump already prints indentation — reconstruct parentage
+from indentation levels in mh_late2.log and check whether the chain
+reaches the same root as the WORKING monster list / visible content.
+THEN: fix the z291 graft target selection to prefer the LIVE rooted
+container (it already checks wrooted — but the DEAD tree may itself be
+rooted in view_roots! the orphan-test root check uses vm.view_roots
+membership — a dead tree whose root lingers in view_roots passes
+'rooted' — REFINEMENT: the root test must verify the root is the
+ACTIVITY CONTENT root or attached-to-window, not just any view_root).
