@@ -95811,3 +95811,51 @@ the z297-family lane (action-bar/up-affordance visibility and
 double-render). Counting assessment pending on this — everything
 else in the app is pixel-faithful. Regression check: escapepod boot
 pixel-identical post-z298-lanes (rg_ep3.png verified no regression).
+
+### z299 — the phantom toolbar arrow convicted: it is the LOGO view fed by a misresolved mIcon (mhworlddatabase counting blocker, root lane open)
+
+Definitive evidence chain (oracle-verified):
+1. apksim ground truth of the monster-list toolbar: hamburger at left
+   edge, title "Monsters" immediately after, search magnifier at right
+   end. NO middle glyph, NO logo view in the real toolbar AT ALL
+   (oracle viewtree: Toolbar children = nav AppCompatImageButton only).
+2. ovelo renders a 24x24 white back-arrow bitmap inside
+   AppCompatImageView h2356 — treedbg xfer ascii art is unmistakably
+   the abc_ic_ab_back_material glyph (diagonal+shaft shape).
+3. Boot EXDBG: Toolbar.setLogo → h2356.setImageDrawable exactly once,
+   right after setNavigationIcon — h2356 IS the toolbar logo view.
+4. appcompat 1.3.1 sources (dl.google.com): updateToolbarLogo sets
+   logo = mIcon when DISPLAY_SHOW_HOME (on by default); mIcon comes
+   from R.styleable.ActionBar_icon in the wrapper constructor. Truth
+   therefore implies mIcon resolves NULL on real Android.
+5. DECISIVE EXPERIMENT (env-gated): with the homeAsUpIndicator fw
+   fallback disabled (OVELO_NO_UPFALLBACK), the phantom changes from
+   arrow to SOLID WHITE BOX — the logo drawable resolution chain runs
+   through homeAsUpIndicator either way. In ovelo the ActionBar_icon
+   lookup yields a value chained to homeAsUpIndicator → the back
+   arrow. On real Android the same lookup yields null → no logo.
+   CONVICTED: styleable/theme attr misresolution feeding mIcon.
+   Exact index/attr mixup still open — candidates: (a) the raw
+   framework attr id (android:icon = 0x01010002) falling through to a
+   wrong fallback, (b) styleable index shift reading the neighboring
+   homeAsUpIndicator entry, (c) theme-chase of icon → reference to
+   homeAsUpIndicator that real Android resolves differently.
+6. ALSO convicted in passing: SearchView lane — the framework
+   android.widget.SearchView (materialized skeleton) has host
+   fallbacks answering isIconified=0 ALWAYS and no-op setIconified —
+   the app can never iconify it; the skeleton renders fullscreen
+   (0,0,411,891) inside a zero-width ActionMenuView instead of a
+   collapsed 48dp magnifier at the toolbar's right end (truth:
+   #search_button 726,56 96x96px = right end). This is why the search
+   magnifier is missing at the right end AND why the title is pushed
+   right. Framework-SearchView iconification state machine is
+   entirely absent host-side — real fix = implement iconified pseudo
+   state + measure/visibility enforcement, or materialize the
+   framework SearchView internals properly.
+7. Prior art: cont.1248/1274 probed whether the abc back-arrow raster
+   itself carries TWO glyphs (x-cluster analysis) — the visual
+   "two overlapping arrows" reading may be a rasterization artifact
+   family, not two views.
+NEXT: resolve ActionBar_icon in this apk offline (styleprobe) and
+diff against AOSP; the fix is in the theme/styleable resolution lane,
+NOT the toolbar or drawable lanes.

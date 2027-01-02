@@ -25964,15 +25964,24 @@ pub(crate) fn theme_attr_entry(vm: &Vm, attr_id: u32) -> Option<ovelo_apk::arsc:
             // toolbar lane, cont.1210) must still resolve the attr —
             // otherwise the raw attr id reaches drawable resolution and
             // the nav icon inflates as an empty placeholder.
-            0x0101030b => vm
-                .apk_res
-                .as_ref()
-                .and_then(|r| r.typed_id_named("abc_ic_ab_back_material", "drawable"))
-                .map(|d| ovelo_apk::arsc::EntryValue {
-                    data_type: 0x01,
-                    data: d,
-                    string: None,
-                }),
+            0x0101030b => {
+                if std::env::var_os("OVELO_UPDGB").is_some() {
+                    eprintln!("[updbg] homeAsUpIndicator fallback fired");
+                }
+                if std::env::var_os("OVELO_NO_UPFALLBACK").is_some() {
+                    None
+                } else {
+                    vm
+                        .apk_res
+                        .as_ref()
+                        .and_then(|r| r.typed_id_named("abc_ic_ab_back_material", "drawable"))
+                        .map(|d| ovelo_apk::arsc::EntryValue {
+                            data_type: 0x01,
+                            data: d,
+                            string: None,
+                        })
+                }
+            }
             _ => None,
         }
     } else {
