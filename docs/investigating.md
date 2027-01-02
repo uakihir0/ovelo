@@ -94250,3 +94250,23 @@ app source for MonsterRewardFragment/CategoryAdapter wiring (mhwsrc:
 how items reach the adapter — submitList vs setItems), then EXDBG
 notifyItemRangeInserted/onItemRangeInserted vs submitList in one run
 and compare counts with row creation counts.
+
+#### z296 addendum 2 — notify→observer dispatch BROKEN: onItemRangeInserted never fires
+mh_lc.log decisive counts: layoutChunk 2804 (fill passes run plenty),
+notifyItemRangeInserted 24 (adapter-side notify fires), but
+**onItemRangeInserted ZERO — the observer callback never fires** and
+addViewInLayout ZERO. The 17 orphan rows were created+bound OUTSIDE the
+notify-driven layout path. CategoryAdapter uses plain
+notifyItemRangeInserted (no AsyncListDiffer — app source read). In
+androidx the chain is: adapter.notify → mObservable.notify → for each
+registered observer observer.onItemRangeInserted → triggerUpdateProcessor
+→ requestLayout. Zero observer callbacks means either (a) no observer
+ever registered — setAdapter's registerAdapterDataObserver broken/absent,
+(b) observable's observer list corrupt/empty, or (c) dispatch loop
+exceptions. This is CROSS-CUTTING: any adapter content inserted after
+initial layout never materializes — explains multiple "content empty"
+lanes across apps. NEXT EXACT PROBE: EXDBG registerAdapterDataObserver +
+AdapterDataObservable notify methods; compare receiver handles between
+the adapter receiving notifyItemRangeInserted and the adapter the visible
+recycler holds (mAdapter field). NOTE the 24 hits can't distinguish
+adapter-side vs observable-side notify (same method name).
