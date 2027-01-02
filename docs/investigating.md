@@ -94707,3 +94707,32 @@ per-handle sequences: does ANY LLM instance enter fill then immediately
 exit without getViewForPosition? correlate handles with the reward lane
 by timing (only after the MASTER tap). This isolates (a) vs (b/c) in
 one run.
+
+#### z298 addendum 14 — SMOKING GUN: androidx setAdapter NEVER reaches the reward recycler
+mh_null.log decisive census: RecyclerView.setAdapter (view receiver)
+hits exactly 3 instances — 5081 (nav), 8337, 9614 (monster LARGE/SMALL)
+— NEVER any reward recycler, though TWO RecyclerViewFragment.setAdapter
+(Kotlin wrapper) calls fire (7957/8067 = the MASTER/HIGH reward
+fragments). THE BREAK IS INSIDE RecyclerViewFragment.setAdapter:
+`binding.recyclerView.adapter = adapter` — either (a)
+ListGenericBinding.getRecyclerView() returns null/wrong instance (VIEW
+BINDING inflation lane — generated binding class field wiring), or (b)
+the property access itself fails silently in the dex lane. onDetached-
+FromWindow ZERO hits — the adapter-null theory is dead for good.
+The reward fragment's recycler (visible in dumpview, frame valid) has
+NO adapter — explains EVERYTHING: no fill iterations (zero
+getViewForPosition from any reward-lane Recycler), nc=1 end state, and
+the orphan rows (created/bound in the initial burst through some other
+path — possibly while a transient adapter association existed or
+through the observer/adapter-delegate internals). The 15 getItemCount
+queries on CategoryAdapter come from adapter-internal lanes not the
+recycler. ALSO: app source facts banked — layout manager comes from XML
+app:layoutManager attr (reflective instantiation lane — verify
+createLayoutManager works); reward fragment is a RecyclerViewFragment
+using ListGenericBinding view binding. NEXT EXACT PROBE: EXDBG
+'ListGenericBinding;.getRecyclerView' or the generated binding class
+name (maybe ListGenericBindingImpl) + field access — determine what
+binding.recyclerView returns. Alternatively probe whether ANY
+DetachingRecyclerView instance ever receives setAdapter — if the GONE
+duplicate (theory b-variant) received it, receiver census would show a
+4th handle — it does NOT, so the call never executes at all.
