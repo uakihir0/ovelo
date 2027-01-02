@@ -93848,3 +93848,25 @@ listOf(a,b,c).groupBy{key} produce correct value LISTS in ovelo?);
 SectionHeader delegate matched — weakens this); (c) notify-item
 dispatch math inside the libraries. NEXT: write the groupBy probe-test
 first — it convicts or clears the single most-shared ingredient.
+
+#### z296 addendum 10 — INVERSION: the entire adapter chain WORKS; rows are created+bound 71 times
+EXDBG census (NO_AOT) on the master-rank flow:
+CategoryAdapter.getItemCount 214, onCreateViewHolder 72, onBindViewHolder
+72; AdapterDelegatesManager 72/72; MonsterRewardAdapterDelegate
+onCreateViewHolder 71, onBindViewHolder 71. The reward rows ARE inflated
+and bound — the data chain, groupBy, delegates, and adapter are ALL
+INNOCENT. Rows never appear because of what happens AFTER binding:
+attachment/visibility. Leading theory: the pager pages measure/layout
+while off-screen (x=822 for master); the LayoutManager fills rows during
+that off-screen pass, but RecyclerView scraps/detaches rows that are not
+in the visible viewport (or the app's custom DetachingRecyclerView does
+— READ IT: util/DetachingRecyclerView.kt — the name alone is a red flag),
+so when the pager later scrolls the page on-screen the rows are gone and
+no re-layout is triggered because nothing invalidates. This converges
+with the z283/z284 ViewPager lane family — the pager scroll/setCurrentItem
+re-layout triggering is the prime suspect now. NEXT PROBES: (1) read
+DetachingRecyclerView.kt; (2) EXDBG needles scrollTo/scrollBy/
+setCurrentItem/onLayout/onMeasure on the pager+recycler during the tab
+tap — does the recycler re-layout after the pager scrolls?; (3) viewdump
+immediately after tap BEFORE any settle — count recycler children over
+time.
