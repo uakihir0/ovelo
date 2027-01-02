@@ -94736,3 +94736,25 @@ binding.recyclerView returns. Alternatively probe whether ANY
 DetachingRecyclerView instance ever receives setAdapter — if the GONE
 duplicate (theory b-variant) received it, receiver census would show a
 4th handle — it does NOT, so the call never executes at all.
+
+#### z298 addendum 15 — binding lane facts + contradiction resolved
+mh_bindlane.log: ListGenericBinding.inflate 2x + bind 2x (the two
+reward fragments) — but getRecyclerView never appears because generated
+view binding exposes recyclerView as a PUBLIC FIELD (iget, not a method
+— untraceable via EXDBG). CONTRADICTION RESOLUTION for the observer
+evidence: the 34 onItemRangeInserted callbacks attributed to z298 can
+ALL be monster-list adapter events — no proof any reward-lane observer
+registration ever existed. CONSISTENT THEORY: RecyclerViewFragment.
+setAdapter executes (7957/8067) but the inner `recyclerView.adapter =`
+never reaches androidx setAdapter — most likely the iget on the
+generated binding field yields null (field wiring inside bind() broken:
+generated bind() does findChildViewById + field assignment — the field
+write or the find could fail silently in the dex lane) and the Kotlin
+setter call then NPEs inside the LiveData observer callback — swallowed
+by the dex lane's exception handling or caught upstream — leaving the
+recycler adapterless forever. NEXT EXACT PROBE: trace bind()
+internals — EXDBG 'findChildViewById,findViewById' in the reward window
++ check for swallowed NPE evidence (exception counters/log lanes); or
+read the actual generated ListGenericBinding bytecode from the apk
+(methdump/classdump) to see exact field-access sequence and which part
+can null. This is the narrowest gap yet: one field read.
