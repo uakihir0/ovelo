@@ -92793,3 +92793,21 @@ only the exact attached child; views added through unmirrored dex paths
 keep the root entry forever. Added `sweep_attached_view_roots`: a root
 whose parent genuinely lists it as a child (bidirectional — exact even
 across removals) is stripped from view_roots. Rides the frame loop.
+
+### z290 — child fragments inherit removal transitively
+
+The z289b protection fix overcorrected: zero detaches and the ghost rows
+returned — because the LEAF list fragments were never marked removed
+(only the pager parent carried mRemoving), so z120 kept re-grafting
+their views into the live tree (`container-attach frag h7957` post-nav)
+and the protection lane shielded everything they claimed. Root rule:
+in androidx, removing a parent fragment removes its entire child
+hierarchy, but the children's own mRemoving bits stay clear.
+fragment_marked_removed now walks mParentFragment upward (depth 6).
+Result: detail SUMMARY clean again, leaf rows no longer resurrect.
+
+Remaining lanes: back-navigation recreation (the destroyed list view is
+never re-created when the back stack pops — needs the fragment
+re-activation path, z291); detail header overlap (monster icon+name
+paints over the description text — measurement/positioning inside the
+collapsing-header lane); app-bar action icon black circle.

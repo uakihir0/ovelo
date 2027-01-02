@@ -20931,6 +20931,26 @@ fn fragment_store_membership(vm: &Vm, frag: u32) -> Option<bool> {
 }
 
 fn fragment_marked_removed(vm: &mut Vm, frag: u32) -> bool {
+    fragment_marked_removed_depth(vm, frag, 0)
+}
+
+fn fragment_marked_removed_depth(vm: &mut Vm, frag: u32, depth: usize) -> bool {
+    // z290: child fragments inherit removal transitively — when the
+    // parent fragment is removed its whole child hierarchy goes with it,
+    // but the children's own mRemoving stays clear (mhworlddatabase:
+    // the leaf list fragments kept being z120-regrafted — resurrected
+    // over the detail screen — because only the pager parent carried
+    // the removal bit). Walk mParentFragment upward.
+    if depth < 6 {
+        let parent = vm.get_object_field(frag, "Landroidx/fragment/app/Fragment;", "mParentFragment");
+        if let Some(V::Ref(pf)) = parent {
+            if pf != 0 && pf != frag {
+                if fragment_marked_removed_depth(vm, pf, depth + 1) {
+                    return true;
+                }
+            }
+        }
+    }
     let fdesc = "Landroidx/fragment/app/Fragment;";
     let rem = vm.get_object_field(frag, fdesc, "mRemoving");
     let det = vm.get_object_field(frag, fdesc, "mDetached");
@@ -21085,7 +21105,7 @@ pub fn rescan_fragment_state_machines(vm: &mut Vm) {
         }
     }
     let mut done: Vec<u32> = Vec::new();
-    for sfrag in cands {
+    for sfrag in cands.clone() {
         if done.contains(&sfrag) {
             continue;
         }
@@ -21099,6 +21119,36 @@ pub fn rescan_fragment_state_machines(vm: &mut Vm) {
             }
         };
         if removed {
+            // z289b: never detach a view another fragment still claims —
+            // fragment fields reference SHARED containers (the pager a
+            // leaf fragment sits in is also the parent pager fragment's
+            // mView): tearing those down destroys a live fragment's
+            // content, and the z120 graft lane re-attaches it next pass —
+            // an infinite detach/graft fight that blanks the screen.
+            let protected = |vm: &mut Vm, skip: u32, cand: &Vec<u32>| -> std::collections::HashSet<u32> {
+                let mut out = std::collections::HashSet::new();
+                for f in cand.iter().copied() {
+                    if f == skip {
+                        continue;
+                    }
+                    if let Some(crate::value::Obj::Instance { fields, .. })
+                    | Some(crate::value::Obj::Host { fields, .. }) = vm.heap.get(f)
+                    {
+                        for v in fields.values() {
+                            if let V::Ref(r) = v {
+                                if *r != 0 {
+                                    let rd = class_of(vm, V::Ref(*r));
+                                    if vm.assignable_desc(&rd, "Landroid/view/View;") {
+                                        out.insert(*r);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                out
+            };
+            let prot = protected(vm, sfrag, &cands);
             // z289: a removed fragment's view must leave the hierarchy —
             // that is exactly what performDestroyView does on device. The
             // broken transaction lane never runs it, so the dead view
@@ -21137,7 +21187,7 @@ pub fn rescan_fragment_state_machines(vm: &mut Vm) {
                     }
                     false
                 });
-                if is_container {
+                if is_container || prot.contains(&v) {
                     continue;
                 }
                 if let Some(V::Ref(p)) = pseudo_get(vm, v, P_PARENT) {
