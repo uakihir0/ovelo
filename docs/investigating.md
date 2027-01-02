@@ -92502,3 +92502,14 @@ alphadbg in a confirmed-blank run looking for ROW-level setAlpha writes
 (repeat probes — flake means single samples mislead), then either fix
 the ViewPropertyAnimator/animator end-state application for this path
 or snap item-animator property writes to final values.
+
+z284 followup 4: in a 13s success-case run, ZERO ViewPropertyAnimator
+activity (no alpha-armed, no animator start) and zero row-level setAlpha
+writes — the item-animator-alpha flake theory is WEAKENED (no animator
+machinery engages at all). The flake may instead be pure mirror-sync
+ordering: rows attach async and whether the incremental refresh picks
+them up varies. Note this success run rendered white placeholder bars
+in icons vs clipboard-outline placeholders in another — nondeterministic
+placeholder state also present. Verdict probes for next session must
+pair state with evidence in ONE run (shot+alphadbg+treedump together)
+because the flake invalidates single-instrument sampling.
