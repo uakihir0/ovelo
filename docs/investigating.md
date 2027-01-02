@@ -93399,3 +93399,19 @@ those lanes against this fix.
 - tremotesf regression check incomplete: package id `org.tremotesf` is wrong
   (boot never started); correct id needed — do not treat as regression
   evidence either way.
+
+#### z295 — app-bar duplication artifact (mhworlddatabase counting blocker) IDENTIFIED
+viewdump evidence: the app renders its own androidx Toolbar (h2290,
+frame 0,0,411,56, with nav hamburger + "Monsters" title + ActionMenuView)
+as designed — the theme is a NoActionBar-style material theme with the
+toolbar set via setSupportActionBar. BUT ovelo additionally paints the
+legacy decor-level action bar (the PR#131/#133 host lane): that is the
+white box with a back arrow drawn ABOVE/OVER the real appbar in every
+screenshot. On a real device there is exactly one bar. Hypothesis for
+the fix: when dex code calls setSupportActionBar(toolbar) (or the window
+feature FEATURE_NO_TITLE / NoActionBar theme is in effect), the host
+legacy-actionbar lane must be suppressed for that activity. Next step:
+find where the decor actionbar overlay is created/drawn (search the
+PR#131 lane host code), gate it on absence of a support-actionbar
+installation, re-verify mhworlddatabase — that should be the LAST
+counting blocker (interaction + rendering otherwise verified).
