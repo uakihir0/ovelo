@@ -15460,7 +15460,9 @@ pub(crate) fn call(
                 // width as a conservative fallback: long text is already
                 // ellipsized by the view, while zero width makes the row
                 // completely unreadable (Fossify Clock alarm rows).
-                if class_of(vm, V::Ref(this)).contains("ConstraintLayout") {
+                if class_of(vm, V::Ref(this)).contains("ConstraintLayout")
+                    || (crate::hotflags().cldbg && vm.extends_named(&class_of(vm, V::Ref(this)), "ConstraintLayout"))
+                {
                     let inner_w = (r - l).max(0);
                     if crate::hotflags().cldbg {
                         // One-time legend: map anchor field names to their

@@ -92881,3 +92881,25 @@ measure/layout pass, so audit which side breaks first: dump one
 LayoutParams object's constraint fields post-inflation (e.g. the
 divider's topToBottom target id), then compare against solver output
 frames. Probe path: view.rs:15505 OVELO_CLDBG_ALL dump lane exists.
+
+#### z293 addendum 2 — detail-era ConstraintLayouts never reach the layout lane at all
+
+CLDBG+CLDBG_ALL evidence chain (binary with subclass-widened dump gate):
+- 3203/3204 LP dumps carry POPULATED constraint anchors — inflation-time
+  attr parsing is NOT the problem (input theory dead).
+- List-screen ConstraintLayout children position CORRECTLY through the
+  dex lane (e.g. 72x72 ImageView at frame (16,8,88,80) — proper margin
+  resolution). The solver->frame pipeline works in general.
+- The detail header children (h53625/53662/53825/53830) NEVER appear in
+  the dump; their DetailHeaderCell parent h53528 is never mentioned;
+  NO detail-era parent (h53xxx-h54xxx) ever dumps — yet list-screen
+  passes do. No onLayout vmerr/throw lines under VIEWDBG either.
+- Conclusion: the layout pass never recurses into the detail-screen
+  constraint subtrees at all — consistent with the z120/z291 graft
+  lanes attaching views structurally without a full measure/layout
+  cascade, or with the layout pass pruning the recursion before
+  reaching them. NEXT: trace why layout recursion skips grafted
+  subtrees — check how attach_at/gen_bump interacts with the measure
+  cascade for grafted containers (the frames that DO exist were
+  assigned by the generic origin fallback, which is exactly the
+  all-at-origin stacking observed).
