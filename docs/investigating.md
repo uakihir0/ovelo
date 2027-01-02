@@ -92603,3 +92603,19 @@ resources legitimately absent). Next session: focus the exception lens
 on getAssetDrawable — if asset ITSELF opens fine but the drawable
 construction throws, the icon lane is an XML/drawable-resolution
 defect, not a stream defect.
+
+### z285 — FIXED: Drawable.createFromStream unimplemented (icon lane)
+
+mhworlddatabase's monster icons bind exclusively through
+Drawable.createFromStream(assets.open(path), name) — zero BitmapFactory
+involvement, which is why decodeStream instrumentation saw nothing and
+ASSETDBG never fired. The arm did not exist at all; rows rendered black
+placeholder boxes. Implemented createFromStream and
+createFromResourceStream using the shared bitmap decoder plus the
+renderer-visible bitmap slot on a minted BitmapDrawable. Verified: real
+monster artwork renders (Anteka/Apceros/Aptonoth/Barnos/Cortos/Gajalaka
+/Gajau in full color; Boaboa correctly shows the question-mark fallback
+because its asset genuinely is absent from the sparse coverage).
+Cross-cutting: every app loading bitmap assets through Drawable
+factories rather than BitmapFactory. Tests 3770+34 green. Remaining
+mhworlddatabase counting blocker: the z284 page-attach flake.

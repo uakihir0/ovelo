@@ -31232,6 +31232,45 @@ fn graphics_call(
         }
         ("Landroid/util/Patterns;", _) => Some(Some(V::Ref(0))),
         ("Landroid/util/Size;", "getWidth" | "getHeight") => Some(Some(V::I32(0))),
+        ("Landroid/graphics/drawable/Drawable;", "createFromStream") => {
+            // z285: apps loading bitmap assets outside BitmapFactory —
+            // mhworlddatabase's monster icons bind exclusively through
+            // Drawable.createFromStream(assets.open(path), name) — were
+            // entirely invisible because this arm did not exist (rows
+            // rendered black placeholder boxes). AOSP decodes the stream
+            // into a Bitmap and wraps it in a BitmapDrawable; mirror that
+            // with the shared decoder and the renderer-visible bitmap slot.
+            let bytes = match args.first().copied() {
+                Some(V::Ref(h)) => stream_bytes(vm, h),
+                _ => vec![],
+            };
+            match bitmap_decode(vm, &bytes) {
+                Some(V::Ref(bm)) if bm != 0 => {
+                    let d = host(vm, "Landroid/graphics/drawable/BitmapDrawable;", HostState::Empty);
+                    if let V::Ref(dh) = d {
+                        pseudo_set(vm, dh, P_BITMAP_SLOT, V::Ref(bm));
+                    }
+                    Some(Some(d))
+                }
+                _ => Some(Some(V::Ref(0))),
+            }
+        }
+        ("Landroid/graphics/drawable/Drawable;", "createFromResourceStream") => {
+            let bytes = match args.first().copied() {
+                Some(V::Ref(h)) => stream_bytes(vm, h),
+                _ => vec![],
+            };
+            match bitmap_decode(vm, &bytes) {
+                Some(V::Ref(bm)) if bm != 0 => {
+                    let d = host(vm, "Landroid/graphics/drawable/BitmapDrawable;", HostState::Empty);
+                    if let V::Ref(dh) = d {
+                        pseudo_set(vm, dh, P_BITMAP_SLOT, V::Ref(bm));
+                    }
+                    Some(Some(d))
+                }
+                _ => Some(Some(V::Ref(0))),
+            }
+        }
         ("Landroid/graphics/drawable/BitmapDrawable;", "<init>") => {
             // Keep the Bitmap arg discoverable: the renderer walks an
             // ImageView's drawable fields for pixels (and getBitmap
