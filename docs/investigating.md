@@ -92562,3 +92562,13 @@ ordering vs fragment-transaction execution ordering decides which
 fragment instance occupies which position. Next session: verify by
 censusing instantiateItem positions vs final placement; fix by correct
 position-keyed placement or deferring to dex populate ordering.
+
+z284 followup 7 refinement: the pages are NOT misassigned — both pages
+instantiate but only ONE attaches its rows per run. Evidence: original
+swipe test revealed SMALL monsters (Anteka/Apceros — page 1 content
+correctly positioned at x+411), while successful boots show LARGE
+monsters (page 0 at x=0). The flake is WHICH fragment attach succeeds —
+a fragment-transaction execution race, not position misassignment.
+Consistent with the smsecure z276l/z276m fragment lane family: fragment
+transactions compete and loser drops. Fixing the transaction lane
+plausibly fixes both apps.
