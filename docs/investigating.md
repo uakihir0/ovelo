@@ -93889,3 +93889,23 @@ recycler's child count over time (host-side pseudo scan at dumpview
 time already shows 1 — the question is WHEN the other rows vanish:
 create a time series — dumpview every 500ms after the tab tap for 5s
 and count DetachingRecyclerView children in each).
+
+#### z296 addendum 12 — time series: rows DO flow in progressively
+8 dumps at 500ms intervals after the MASTER tab tap: RecyclerView-LP
+children count grows 16→28 across 4s. Rows ARE materializing
+progressively — the machinery works but the flow is slow/late, or the
+rows land in a recycler instance that is not the visible one (TWO
+DetachingRecyclerView instances exist per dump — page duplication? one
+per adjacent page, or a stale instance — compare with the z284
+double-instantiation family!). KEY REMAINING QUESTION: do the rows land
+in the VISIBLE recycler instance or a stale duplicated page? If the
+latter, this IS the z284 page-duplication disease in a new guise:
+the master-rank fragment instance that receives adapter data is not the
+instance the pager displays. Handles in the ts log (master-page
+recycler h16835259 in the earlier dump vs the instances in this boot)
+cannot compare cross-boot — must compare within one boot: in mh_ts.log,
+for each dump find the DetachingRecyclerView handles AND their child
+counts separately — if one grows and the other stays at 1, duplication
+confirmed and the fix is the page-instance targeting lane, converging
+with z276m (smsecure) — making this THE cross-app fragment/instance
+lane.
