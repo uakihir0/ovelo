@@ -92513,3 +92513,24 @@ in icons vs clipboard-outline placeholders in another — nondeterministic
 placeholder state also present. Verdict probes for next session must
 pair state with evidence in ONE run (shot+alphadbg+treedump together)
 because the flake invalidates single-instrument sampling.
+
+z284 followup 5 — PAIRED EVIDENCE captured (mh_pair.png blank raster +
+mh_pair.log treedump same instant same run): rows DO exist in the dex
+tree even in blank runs (h12829/h13357 ConstraintLayouts with correct
+frames under DetachingRecyclerView h9614). The ENTIRE ViewPager subtree
+appears TWICE at two indentation levels — duplicate fragment instances
+of the whole monster-list page exist concurrently in one run. In
+success runs the RecyclerView is h8337 under page FrameLayout h8328;
+in the blank run it is h9614 (the duplicate instance). Strong prime
+theory: the fragment is instantiated twice (host setAdapter drive +
+dex populate double-instantiation? — the pagerdrive arm instantiates
+items AND dex populate also runs, both creating fragments), and the
+mirror mounts the STALE/detached copy while the live one holds the
+data — or vice versa depending on timing, explaining the flake. Also
+noted: species subtitle TextViews carry frame=None (not laid out) in
+the blank run even though their row frames are correct — partial
+layout inside the duplicate. NEXT SESSION: check who instantiates
+fragment pages twice — bisect with OVELO_PAGERDRIVE=0 (the host drive
+instantiates all pages at setAdapter time AND dex populate() also
+instantiates — double instantiation is structural). If dedup fixes the
+flake, mhworlddatabase becomes deterministic and countable modulo icons.
