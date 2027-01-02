@@ -95610,3 +95610,24 @@ computes. THEN the correct fix per addendum 46 spec: push the
 per-view traversal clip into the tracked clip stack in local
 coordinates at draw time. NOTE: inverse-transform is correct
 infrastructure regardless — kept. All work committed.
+
+#### z298 addendum 48 — composite inputs fully correct; the break is downstream in screen-side rasterization/clipping
+pathdbg decisive (mh_db.log): 720 drawBitmap composites of the 32x32
+cache bitmaps with CORRECT dst rects (0,0,32x32)/(0,0,40x40) — the
+clipBounds chain is now completely correct end-to-end. Combined with:
+raster-into-bitmap confirmed (pathblit purple ff9d93e7) — every stage
+is verified working EXCEPT the final screen presentation. Suspects in
+order: (1) SCREEN-SIDE CLIPPING — the replay of CanvasOp::Bitmap
+applies raster_bitmap_clipped with the device-space tracked clip;
+if that clip is stale/mispositioned at replay time the composite is
+clipped away or scattered (the purple scatter pattern matches clip
+artifacts!); (2) pixel-clone ordering — the drawBitmap arm clones
+bitmap rgba at op-RECORD time; if rasterization into the cache bitmap
+is deferred past that point the clone is blank — BUT the log ordering
+is inconclusive (interleaved threads); (3) nested display-list replay
+dropping Bitmap ops. CHEAP NEXT PROBE: opsdbg for one composite —
+the [op] print shows nz/opaque pixel counts of the cloned bitmap at
+record time — if nz=0 the clone ordering is the bug (fix: rasterize
+eagerly or clone lazily at replay); if nz>0 the pixels ARE in the op
+and the screen replay/clip is the bug. THE PRINT ALREADY EXISTS —
+just boot with OVELO_OPSDBG=1 and read 'B dst(...)' lines for 32x32.

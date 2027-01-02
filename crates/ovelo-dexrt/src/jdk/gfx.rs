@@ -2443,6 +2443,10 @@ fn canvas_call(vm: &mut Vm, name: &str, sig: &str, args: &[V]) -> Rt<Option<Opti
                 dw = e.2 - e.0;
                 dh = e.3 - e.1;
             }
+            if crate::hotflags().pathdbg && src_w == 32 && src_h == 32 {
+                eprintln!("[pathdbg] drawBitmap32 dst=({x:.0},{y:.0},{dw:.0}x{dh:.0}) nrects={} nfloats={}",
+                    rects.len(), floats.len());
+            }
             if rects.len() >= 2 {
                 let (sl, st, sr, sb) = rects[0];
                 let full_w = sr - sl;
