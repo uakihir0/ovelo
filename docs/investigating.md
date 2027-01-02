@@ -92903,3 +92903,19 @@ CLDBG+CLDBG_ALL evidence chain (binary with subclass-widened dump gate):
   cascade for grafted containers (the frames that DO exist were
   assigned by the generic origin fallback, which is exactly the
   all-at-origin stacking observed).
+
+#### z293 addendum 3 — swipe-forced relayout does NOT cure the overlap
+
+Detail probe with swipe-left/swipe-right before the shot: header overlap
+unchanged. Either the swipe never re-lays-out the summary page, or the
+solver genuinely produces origin positions for these children even on a
+fresh pass. Note the widened subclass gate never prints DetailHeaderCell
+layout AT ALL — so the layout pass truly never executes for it, and the
+swipe test cannot discriminate. OPEN PROBE NEXT: force a measure+layout
+pass on the z120/z291 grafted subtree and watch whether (a) the cldbg
+dump for the cell appears at all, (b) frames change. If (a) never fires
+even when forced, the recursion-prune lane is the target; if it fires
+with origin frames, the solver-input lane for merge-tag/subclassed
+cells is the target (merge-inflated children may carry the WRONG
+AttributeSet pinning — the merge tag inflates children directly into
+the parent, and pinned_clone semantics differ from non-merge inflation).
