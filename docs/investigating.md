@@ -94383,3 +94383,16 @@ site at 22597 (`resolve_virtual(callee_midx, receiver_class, true)`)
 is another candidate entry — check what function contains it.
 INSTRUMENTATION IN TREE: OVELO_OBSDBG prints at registerObserver
 interception, ctor key writes, resolution-ok, and call_builtin entry.
+
+#### z296 addendum 8 — reading position inside invoke_inner
+invoke_inner structure: preamble probes then kind dispatch ~18245:
+Static/Direct miss → call_builtin; Virtual|Interface arm starts
+~18262: scalar receiver coercion, NPE guards, raster-shell tint
+preemption (~18305), JDK proxy routing (~18325), THEN unresolved
+remainder to be read (18330-19565 where resolve_virtual sits).
+The consume-point for registerObserver is between 18330 and 19565 —
+candidate lanes: host-fast-path keyed families, materialized-body,
+skeleton-exec. NOTE obsdbg flag collision: hotflags().obsdbg is the
+composition-cancellation probe; the new OVELO_OBSDBG registerObserver
+prints use dbg_flag directly — both active, outputs distinguishable
+by prefix content.
