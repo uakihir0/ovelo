@@ -93415,3 +93415,19 @@ find where the decor actionbar overlay is created/drawn (search the
 PR#131 lane host code), gate it on absence of a support-actionbar
 installation, re-verify mhworlddatabase — that should be the LAST
 counting blocker (interaction + rendering otherwise verified).
+
+#### z295 addendum 1 — legacy-actionbar hypothesis REFUTED, refined to ghost-mirror
+themedbg evidence: decor actionbar=false for BOTH activities (SplashTheme
+and AppTheme.NoActionBar) — the legacy actionbar lane is correctly
+suppressed and is NOT the artifact. Refined hypothesis: the white top
+strip is a GHOST MIRROR of the app's own Toolbar — it carries the detail
+screen's back-arrow nav icon (list screen shows hamburger, so the ghost
+belongs to the detail toolbar instance), painted white/unstyled at y≈0-45
+while the correctly-styled live toolbar sits at y≈45-100. Same family as
+z287 ghost-rows: a host mirror entry that survives after the dex view is
+re-laid-out/re-created, OR a double-draw of the same view through two
+mirror entries (one created before dex styling/positioning applied).
+Next probe: dumpview on the DETAIL screen and count Toolbar-class rows —
+if two toolbar frames exist (one 0,0,411,~45 white-ish, one correct),
+confirm ghost; check whether both belong to live dex views or one is
+mirror-only residue (compare viewdump handles against composed tree).
