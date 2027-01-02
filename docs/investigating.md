@@ -92137,3 +92137,24 @@ is instance-targeted firing: fire into the manager-observed registry rather
 than the structurally-first one. Alternatively check whether
 attachController even runs (methdbg invisible — use a targeted eprintln in
 the child-mgr attach machinery, which already exists as pending_child_mgr_attach).
+
+### z277 — gate triage complete: caret+selhandle were stale harness coordinates
+
+Both remaining gate FAILs were the same z260-layout-shift family as
+del/backspace/selection, not runtime regressions. Evidence: surface shot shows
+the K-9 email text baseline at y≈465-470 post-z260; both gates still targeted
+the pre-shift y≈417-436. Fixed coordinates (caret tap 100,417→104,468;
+selhandle hold/swipe +51y) — caret-verify PASS (X at space-stripped index 7),
+selhandle-verify PASS (helloxfld — drag shrank selection). NO runtime
+regression in either caret placement or selection-handle dragging.
+
+### z277b — post-z276k breadth probes
+
+tremotesf (already counted #2118): massively improved — main screen + the
+fragment-based add-server form renders pixel-close with pre-filled values.
+wairtonow: app bar renders but the aviation-chart content is a dark blank —
+GL/SurfaceView lane, deep. candle: overview renders with live stock numbers
+(+/- percentages in red/green, bottom nav) but cards lack names/sparklines —
+partial Compose content lane. weechat: chrome only, blank content. The z276k
+lifecycle fix verifiably unblocks the consume-crash family; remaining blanks
+are the usual deep lanes.
