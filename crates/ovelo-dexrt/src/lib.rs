@@ -4902,6 +4902,11 @@ pub struct Vm {
     pub(crate) dbs: HashMap<String, std::rc::Rc<std::cell::RefCell<jdk::db::Db>>>,
     /// Database name -> its `SQLiteDatabase` object handle.
     pub(crate) db_handles: HashMap<String, u32>,
+    /// Logical db names whose shared connection already fired onOpen —
+    /// sqlite temp tables live as long as the physical connection, so a
+    /// second onOpen on the same store double-creates Room's tracking
+    /// table (pilldroid onActivityResult crash).
+    pub(crate) db_onopen_fired: std::collections::HashSet<String>,
     /// Object handle (db or statement) -> database name it talks to.
     pub(crate) obj_db: HashMap<u32, String>,
     /// androidx.sqlite `BundledSQLite*` JNI handle spaces — Room3's
@@ -6402,6 +6407,7 @@ impl Vm {
             webview_requests: Vec::new(),
             dbs: HashMap::new(),
             db_handles: HashMap::new(),
+            db_onopen_fired: std::collections::HashSet::new(),
             obj_db: HashMap::new(),
             bundled_conns: HashMap::new(),
             bundled_stmts: HashMap::new(),

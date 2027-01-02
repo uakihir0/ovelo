@@ -2621,7 +2621,16 @@ fn sqlite_call(vm: &mut Vm, name: &str, args: &[V]) -> Rt<Option<Option<V>>> {
             // assertNotSuspendingTransaction fires mid-transaction.
             if first_open {
                 pseudo_set(vm, this, P_DBOPENED, V::I32(1));
-                vm.call_virtual_rt(this, "onOpen", &[out])?;
+                // sqlite temp tables live for the physical connection's
+                // lifetime — and ovelo shares one connection per logical
+                // store. A second helper object over the same store (Room
+                // re-wraps) re-running onOpen double-creates the temp
+                // tracking table and crashes the whole query chain.
+                // AOSP never sees this because each helper owns a truly
+                // separate connection with fresh temp state.
+                if vm.db_onopen_fired.insert(n.clone()) {
+                    vm.call_virtual_rt(this, "onOpen", &[out])?;
+                }
             }
             Some(Some(out))
         }

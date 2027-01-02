@@ -91752,3 +91752,25 @@ Cross-cutting: every modern permission/photo-picker/camera/share flow in
 post-2020 apps uses this API. FIRST VERIFICATION STEP: trace whether
 setResult/finish even records the result (activity_result lane) and
 whether the dex registry ever sees a host callback.
+
+### z274 — Room shared-connection onOpen dedup (temp-table double-create crash)
+
+Room's InvalidationTracker.onOpen runs `CREATE TEMP TABLE
+room_table_modification_log` (this old Room version genuinely lacks IF
+NOT EXISTS — correct per real semantics because sqlite temp tables die
+with their connection). ovelo shares ONE physical connection per logical
+store, so when Room re-wraps and a second helper object opens the same
+database, onOpen re-fires and the CREATE crashes with "already exists" —
+killing the whole DAO query chain inside pilldroid's onActivityResult
+(and every Room app's post-first-open database access). FIX: onOpen now
+fires once per logical store (vm.db_onopen_fired), not once per helper
+object. VERIFIED: zero "already exists" throws after the fix; the
+onActivityResult → n0() reload chain no longer crashes. REMAINING for
+pilldroid counting: the input dialog (showInputDialog) still does not
+appear after the keyboard-result chain — the scanner finishes correctly,
+onActivityResult fires with correct args, zxing parseResult runs, but no
+AlertDialog materializes. NEXT PROBES: (1) does the registry callback
+dispatch actually reach the app lambda (trace AlertDialog.Builder host
+creation after the click); (2) if the dialog IS created, why doesn't it
+render — check popup-root registration timing vs the mid-transition
+activity state.
