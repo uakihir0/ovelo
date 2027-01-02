@@ -91828,3 +91828,19 @@ scanner→DrugList restore transition when cur_activity may still be the
 scanner; popup_view_roots_for then drops the dialog for the restored
 DrugList activity. THIS IS NOW THE LEAD HYPOTHESIS — verify by printing
 the owner-act vs cur_activity at sweep time.
+
+### z275 — openbooksdownloader: Compose navigation VERIFIED working; blocked by text-width layout defect
+
+Post-z273/z274 the app renders richly: book list with decoded cover
+images (network+image chain works), correct app bar, metadata. Tap on a
+book's See button hit AndroidComposeView and NAVIGATED to the detail
+screen — Compose touch dispatch is functional in this app. BLOCKER for
+counting (pixel-perfect directive): text columns squeeze into a narrow
+right-hand strip wrapping word-per-line — both in the list metadata
+column and worse in the detail description. The cover image occupies
+the left ~75% and text gets the remainder. In the real app the
+description fills the width. This is a Compose layout/measurement lane:
+width constraints or weight distribution miscomputed (possibly the
+Row/weight lane or intrinsic-measure lane). Same family suspected in
+other Compose apps. UNCOUNTED confirmed by pkgcheck. Verification
+evidence: /tmp/ob_a.png (list) /tmp/ob_b.png (detail post-tap).
