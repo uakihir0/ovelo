@@ -95419,3 +95419,25 @@ dex; (3) inspect one row icon's vector XML in the apk (res/drawable
 ic_item_* or similar) — check fillColor format stored (inline vs
 reference — references still return null post-fix and would silently
 skip path coloring without NPE if the parser treats missing as skip).
+
+#### z298 addendum 40 — recolor chain mechanics + the absent-warning discriminator
+ColoredVectorDrawable.draw does `basePath?.fillColor = color` where
+basePath = vector.getPathModelByName("base") (PATH_NAME="base") — the
+recolor is a per-draw MUTATION of the vectormaster path model, not a
+colorfilter. Black boxes therefore mean either: (a) draw() never
+dispatches into the dex wrapper chain (CachedDrawable/ColoredVectorDrawable/
+DrawableWrapper all dex custom drawables overriding draw) — then the
+base vector never recolors AND possibly never draws at all (the black
+squares may be empty icon frames, not black raster); or (b) the path
+model mutation doesn't propagate to vectormaster raster. KEY EVIDENCE:
+zero "Could not find path base" warnings in mh_final.log — the lazy
+basePath either never evaluates (draw never called — lane a) or the
+lookup succeeds silently. NEXT: EXDBG '.draw' census scoped to
+CachedDrawable/ColoredVectorDrawable/DrawableWrapper class names on a
+MASTER-RANK boot — if zero entries, the dex custom-drawable draw
+dispatch for DrawableWrapper subclasses is the root lane (vectormaster
+core is proven working — SUMMARY weakness/poison icons render colored).
+Note SUMMARY icons use the SAME getVectorDrawable chain per source —
+if truly same chain works there, lane (a) weakens and the difference
+may be list-row ImageView specifics. Verify which SUMMARY icons are
+vectormaster vs PNG first.
